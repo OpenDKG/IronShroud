@@ -57,9 +57,10 @@ public sealed class PageIconConverter : IValueConverter
             "Integrations" => "Ironshroud.Icon.Integrations",
             "Settings" => "Ironshroud.Icon.Settings",
             "Enterprise" or "License & Admin" => "Ironshroud.Icon.Enterprise",
-            "Deployment Guide" => "Ironshroud.Icon.Guide",
-            "Help & Support" => "Ironshroud.Icon.Support",
-            "About IronShroud" or "ThreatShield Dashboard" => "Ironshroud.Icon.ShieldCheck",
+            "Deployment Guide" => "Ironshroud.Icon.Deploy",
+            "Help & Support" or "How to Use" => "Ironshroud.Icon.Guide",
+            "About IronShroud" => "Ironshroud.Icon.InfoCircle",
+            "ThreatShield Dashboard" => "Ironshroud.Icon.ShieldCheck",
             _ => glyph switch
             {
                 "H" or "M" => "Ironshroud.Icon.Home",

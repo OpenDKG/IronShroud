@@ -160,6 +160,9 @@ public partial class App : Application
                 UiTheme.LightWarm => IronshroudThemeVariants.LightWarm,
                 UiTheme.GlassDark => IronshroudThemeVariants.GlassDark,
                 UiTheme.GlassLight => IronshroudThemeVariants.GlassLight,
+                UiTheme.MatteCarbon => IronshroudThemeVariants.MatteCarbon,
+                UiTheme.BrushedPlatinum => IronshroudThemeVariants.BrushedPlatinum,
+                UiTheme.SovereignPlatinum => IronshroudThemeVariants.SovereignPlatinum,
                 _ => ThemeVariant.Dark,
             };
             var autostart = new WindowsAutostartService();

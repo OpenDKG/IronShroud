@@ -20,10 +20,10 @@ namespace Ironshroud.UI.Avalonia.Tests;
 public sealed class AvaloniaPageTests
 {
     [Theory]
-    [InlineData("SUSPICIOUS", "high", "High-priority finding", "#B83E48", "#DC2626")]
-    [InlineData("SUSPICIOUS", "medium", "Flagged for review", "#C29538", "#B45309")]
-    [InlineData("LOW_OBSERVED_RISK", "low", "Low observed risk", "#2FA87A", "#059669")]
-    [InlineData("UNKNOWN", "unknown", "Inconclusive", "#6F7A75", "#475569")]
+    [InlineData("SUSPICIOUS", "high", "High-priority finding", "#E0525E", "#DC2626")]
+    [InlineData("SUSPICIOUS", "medium", "Flagged for review", "#D9A13B", "#B45309")]
+    [InlineData("LOW_OBSERVED_RISK", "low", "Low observed risk", "#34A876", "#059669")]
+    [InlineData("UNKNOWN", "unknown", "Inconclusive", "#6E7480", "#475569")]
     public void Analyst_shows_matching_badges_in_history_and_details(
         string status, string severity, string label, string dark, string light)
     {

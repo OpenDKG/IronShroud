@@ -62,6 +62,6 @@ public abstract class PageViewModel : ObservableObject
     }
 
     private string? _groupLabel;
-    private bool _isGroupExpanded = true;
-    private bool _isNavItemVisible = true;
+    private bool _isGroupExpanded;
+    private bool _isNavItemVisible;
 }
