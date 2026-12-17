@@ -119,6 +119,9 @@
     <DataTemplate DataType="local:EnterprisePageViewModel">
       <views:EnterpriseView />
     </DataTemplate>
+    <DataTemplate DataType="local:EnterpriseGuidePageViewModel">
+      <views:EnterpriseGuideView />
+    </DataTemplate>
     <DataTemplate DataType="local:SettingsPageViewModel">
       <views:SettingsView />
     </DataTemplate>
@@ -435,7 +438,7 @@
           <ListBox.ItemTemplate>
             <DataTemplate>
               <StackPanel>
-                <TextBlock Text="{Binding GroupLabel}" IsVisible="{Binding HasGroupLabel}"
+                <TextBlock Classes="nav-group" Text="{Binding GroupLabel}" IsVisible="{Binding HasGroupLabel}"
                            FontSize="9.5" FontWeight="SemiBold" LetterSpacing="0.9"
                            Foreground="{DynamicResource Ironshroud.TextMuted}"
                            Margin="10,10,0,4" />

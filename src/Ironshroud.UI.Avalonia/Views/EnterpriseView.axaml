@@ -171,14 +171,20 @@
 
             <StackPanel Spacing="4">
               <controls:IronshroudSelectableTextBlock Text="SELF-HOSTED FLEET CONSOLE URL" Classes="kpi-label" />
-              <TextBox Text="{Binding FleetConsoleUrl, Mode=TwoWay}" PlaceholderText="https://fleet.company.internal:8443" FontSize="11.5" />
+              <TextBox Text="{Binding FleetConsoleUrl, Mode=TwoWay}" PlaceholderText="http://127.0.0.1:8443/ or https://fleet.company.internal:8443" FontSize="11.5" />
             </StackPanel>
 
-            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
-              <Button Content="Save Admin Policy" Command="{Binding SaveAdminPolicyCommand}" Classes="primary" Padding="14,7" FontSize="11" />
-              <Button Content="Open Fleet Console" Command="{Binding OpenFleetConsoleCommand}" Padding="12,7" FontSize="11" />
-              <Button Content="Export SOC2 Evidence" Command="{Binding ExportComplianceEvidenceCommand}" Padding="12,7" FontSize="11" />
+            <StackPanel Spacing="4">
+              <controls:IronshroudSelectableTextBlock Text="FLEET BEARER TOKEN" Classes="kpi-label" />
+              <TextBox Text="{Binding FleetBearerToken, Mode=TwoWay}" PasswordChar="•" PlaceholderText="Paste Fleet Admin / Agent Bearer Token (>= 16 chars)" FontSize="11.5" />
             </StackPanel>
+
+            <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+              <Button Content="Save Admin Policy" Command="{Binding SaveAdminPolicyCommand}" Classes="primary" Padding="14,7" Margin="0,0,8,6" FontSize="11" />
+              <Button Content="Send Test Heartbeat" Command="{Binding SendFleetHeartbeatCommand}" Padding="12,7" Margin="0,0,8,6" FontSize="11" />
+              <Button Content="Open Fleet Console" Command="{Binding OpenFleetConsoleCommand}" Padding="12,7" Margin="0,0,8,6" FontSize="11" />
+              <Button Content="Export SOC2 Evidence" Command="{Binding ExportComplianceEvidenceCommand}" Padding="12,7" Margin="0,0,0,6" FontSize="11" />
+            </WrapPanel>
           </StackPanel>
         </Border>
       </Grid>

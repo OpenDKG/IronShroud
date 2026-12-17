@@ -1,0 +1,87 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.EnterpriseGuideView">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="26,20,26,32" Spacing="16">
+
+      <!-- Header -->
+      <Border Classes="card" Padding="24">
+        <StackPanel Spacing="6">
+          <controls:IronshroudSelectableTextBlock Text="ENTERPRISE ROLLOUT BLUEPRINT" Classes="kpi-label" />
+          <controls:IronshroudSelectableTextBlock Text="Enterprise Deployment Guide" Classes="page-title" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          <controls:IronshroudSelectableTextBlock Text="Deploy IronShroud across 5 to 500+ engineering workstations with zero cloud dependency, cryptographic offline licensing, MDM/GPO policy locking, and your own self-hosted Fleet Console."
+                                                  FontSize="12" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" MaxWidth="780" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <!-- Step 1 & Step 2 -->
+      <Grid ColumnDefinitions="*,16,*">
+        <Border Grid.Column="0" Classes="card" Padding="20">
+          <StackPanel Spacing="10">
+            <controls:IronshroudSelectableTextBlock Text="STEP 01 · OFFLINE LICENSE ACTIVATION" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="Provision Signed islic1. Key" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Text="Every Enterprise license is signed with ECDSA P-256 and verified 100% offline. For single machines, paste the key in License &amp; Admin. For fleet rollout, deploy license.key to:"
+                                                    FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
+              <controls:IronshroudSelectableTextBlock Text="{Binding MachineLicensePath}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="card" Padding="20">
+          <StackPanel Spacing="10">
+            <controls:IronshroudSelectableTextBlock Text="STEP 02 · SILENT MDM / INTUNE DEPLOY" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="Zero-Touch Workstation Install" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Text="Run Ironshroud-Setup.exe silently via Microsoft Intune, SCCM, or Jamf. The installer validates the ECDSA key fail-closed before installing:"
+                                                    FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
+              <controls:IronshroudSelectableTextBlock Text="{Binding SilentInstallWindowsCmd}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            </Border>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Step 3: Managed Policy JSON -->
+      <Border Classes="card" Padding="20">
+        <StackPanel Spacing="10">
+          <controls:IronshroudSelectableTextBlock Text="STEP 03 · GPO / MDM MANAGED POLICY LOCK" Classes="kpi-label" />
+          <controls:IronshroudSelectableTextBlock Text="Tamper-Resistant managed-policy.json" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          <controls:IronshroudSelectableTextBlock Text="{Binding ManagedPolicyPath, StringFormat='Deploy as admin-owned read-only file at {0} to lock Firewall, Privacy DNS, 2-Way PII DLP, and Fleet reporting:'}"
+                                                  FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+          <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="2" Padding="12,10">
+            <controls:IronshroudSelectableTextBlock Text="{Binding ManagedPolicySampleJson}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Step 4 & Step 5 -->
+      <Grid ColumnDefinitions="*,16,*">
+        <Border Grid.Column="0" Classes="card" Padding="20">
+          <StackPanel Spacing="10">
+            <controls:IronshroudSelectableTextBlock Text="STEP 04 · SELF-HOSTED FLEET CONSOLE" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="Central Compliance Dashboard (Client VPC)" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Text="Run the lightweight SQLite Fleet Console inside your own VPC or on-prem server, then enter its URL &amp; Bearer Token in License &amp; Admin to connect endpoints:"
+                                                    FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
+              <controls:IronshroudSelectableTextBlock Text="{Binding FleetDockerCmd}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="card" Padding="20">
+          <StackPanel Spacing="10">
+            <controls:IronshroudSelectableTextBlock Text="STEP 05 · SHADOW AI &amp; MCP ORG SCANNER" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="Offline Repository &amp; CI/CD Audit" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Text="Scan internal repositories locally for unauthorized MCP servers, leaked API keys, and risky AI agent hooks with zero cloud uploads:"
+                                                    FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
+              <controls:IronshroudSelectableTextBlock Text="{Binding OrgScanCmd}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            </Border>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -197,6 +197,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         AgentHealth = new AgentHealthPageViewModel(Agents, Security);
         AboutIronshroud = new AboutIronshroudPageViewModel(VersionText);
         Enterprise = new EnterprisePageViewModel();
+        EnterpriseGuide = new EnterpriseGuidePageViewModel();
         SimpleHome = new SimpleHomePageViewModel(
             Overview,
             Firewall,
@@ -250,6 +251,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             Support,
             AboutIronshroud,
             Enterprise,
+            EnterpriseGuide,
         ];
 
         ApplyNavigationMode(_uiMode.Current, initialSetup: true);
@@ -718,6 +720,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             NavigationPages.Add(Support);
             NavigationPages.Add(AboutIronshroud);
             NavigationPages.Add(Enterprise);
+            NavigationPages.Add(EnterpriseGuide);
         }
         else
         {
@@ -808,6 +811,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public AboutIronshroudPageViewModel AboutIronshroud { get; }
 
     public EnterprisePageViewModel Enterprise { get; }
+
+    public EnterpriseGuidePageViewModel EnterpriseGuide { get; }
 
     public SettingsPageViewModel Settings { get; }
 

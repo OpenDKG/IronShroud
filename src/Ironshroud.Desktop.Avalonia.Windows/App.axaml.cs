@@ -352,18 +352,54 @@ public partial class App : Application
     {
         try
         {
-            var icon = new WindowIcon(AssetLoader.Open(
-                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-active.png")));
+            var allActive = _shell?.IsAllDefensesActive ?? false;
+            var iconUri = allActive
+                ? new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-active.png")
+                : new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-inactive.png");
+            var icon = new WindowIcon(AssetLoader.Open(iconUri));
             var tray = new TrayIcon
             {
                 Icon = icon,
-                ToolTipText = "IronShroud - Free Open-Source Network & AI Agent Security",
+                ToolTipText = allActive
+                    ? "IronShroud — All Defenses Active"
+                    : "IronShroud — Defense Off / Incomplete",
                 IsVisible = true,
             };
 
             var menu = new NativeMenu();
             var openItem = new NativeMenuItem("Open IronShroud");
             openItem.Click += (_, _) => ShowWindow();
+
+            var toggleAllItem = new NativeMenuItem("Toggle All Defenses (On / Off)");
+            toggleAllItem.Click += (_, _) => _shell?.ToggleMasterDefenseCommand.Execute(null);
+
+            var toggleFwItem = new NativeMenuItem("Toggle OS Firewall Shield");
+            toggleFwItem.Click += (_, _) => _shell?.SimpleHome.ToggleShieldCommand.Execute(null);
+
+            var toggleDnsItem = new NativeMenuItem("Toggle Privacy DNS (DoH)");
+            toggleDnsItem.Click += (_, _) => _shell?.SimpleHome.TogglePrivacyCommand.Execute(null);
+
+            var viewMenu = new NativeMenu();
+            var miniModeItem = new NativeMenuItem("Mini Mode");
+            miniModeItem.Click += (_, _) => { _shell?.SwitchToMiniModeCommand.Execute(null); ShowWindow(); };
+            var simpleModeItem = new NativeMenuItem("Simple Mode");
+            simpleModeItem.Click += (_, _) => { _shell?.SwitchToSimpleModeCommand.Execute(null); ShowWindow(); };
+            var advancedModeItem = new NativeMenuItem("Advanced Mode");
+            advancedModeItem.Click += (_, _) => { _shell?.SwitchToAdvancedModeCommand.Execute(null); ShowWindow(); };
+            viewMenu.Add(miniModeItem);
+            viewMenu.Add(simpleModeItem);
+            viewMenu.Add(advancedModeItem);
+            var viewItem = new NativeMenuItem("View Mode") { Menu = viewMenu };
+
+            var enterpriseItem = new NativeMenuItem("Enterprise & Fleet Console");
+            enterpriseItem.Click += (_, _) =>
+            {
+                if (_shell is not null)
+                {
+                    _shell.SelectedPage = _shell.Enterprise;
+                }
+                ShowWindow();
+            };
 
             var notificationsItem = new NativeMenuItem("Show problem notifications")
             {
@@ -381,6 +417,13 @@ public partial class App : Application
             };
 
             menu.Add(openItem);
+            menu.Add(new NativeMenuItemSeparator());
+            menu.Add(toggleAllItem);
+            menu.Add(toggleFwItem);
+            menu.Add(toggleDnsItem);
+            menu.Add(new NativeMenuItemSeparator());
+            menu.Add(viewItem);
+            menu.Add(enterpriseItem);
             menu.Add(notificationsItem);
             menu.Add(new NativeMenuItemSeparator());
             menu.Add(exitItem);
@@ -392,6 +435,7 @@ public partial class App : Application
             // last also guarantees the icon, tooltip and menu exist before the native icon shows.
             TrayIcon.SetIcons(this, new TrayIcons { tray });
             _tray = tray;
+            _window?.ForceSyncWindowAndTrayIcon();
         }
 #pragma warning disable CA1031 // A missing tray must not prevent the monitor from opening.
         catch (Exception exception)

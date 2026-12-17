@@ -584,6 +584,15 @@ public partial class MainWindow : Window
             maximized ? "Restore" : "Maximize");
     }
 
+    public void ForceSyncWindowAndTrayIcon()
+    {
+        _lastWindowIconActive = null;
+        if (DataContext is ShellViewModel shell)
+        {
+            UpdateWindowDefenseIcon(shell.IsAllDefensesActive);
+        }
+    }
+
     private void UpdateWindowDefenseIcon(bool allDefensesActive)
     {
         if (_lastWindowIconActive == allDefensesActive)

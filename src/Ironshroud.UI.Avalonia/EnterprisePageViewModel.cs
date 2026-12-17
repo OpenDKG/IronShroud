@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Globalization;
 using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -20,6 +22,7 @@ namespace Ironshroud.UI.Avalonia;
 public sealed partial class EnterprisePageViewModel : PageViewModel
 {
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+    private static readonly HttpClient FleetHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
 
     private IronshroudLicenseInfo _license = IronshroudLicenseInfo.Community();
     private EnterpriseManagedPolicy _managedPolicy = EnterpriseManagedPolicy.Inactive();
@@ -37,7 +40,10 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     private string _siemWebhookUrl = string.Empty;
 
     [ObservableProperty]
-    private string _fleetConsoleUrl = string.Empty;
+    private string _fleetConsoleUrl = "http://127.0.0.1:8443/";
+
+    [ObservableProperty]
+    private string _fleetBearerToken = string.Empty;
 
     [ObservableProperty]
     private bool _enforceOutboundDlp = true;
@@ -52,7 +58,7 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     private int _circuitBreakerMaxDenials = 5;
 
     public EnterprisePageViewModel()
-        : base("Enterprise", "Offline ECDSA license activation, Managed Policy, 2-Way PII DLP, SIEM & Fleet Admin", "K")
+        : base("License & Admin", "Offline ECDSA license activation, Managed Policy, 2-Way PII DLP, SIEM & Fleet Admin", "K")
     {
         LoadAdminConfig();
         ReloadLicenseState();
@@ -160,6 +166,66 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         catch (Exception ex)
         {
             SetFeedback($"Could not remove license key: {ex.Message}", isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task SendFleetHeartbeatAsync()
+    {
+        if (!IsEnterpriseUnlocked)
+        {
+            SetFeedback("Activate a valid Enterprise license key before reporting to Fleet Console.", isError: true);
+            return;
+        }
+
+        var rawUrl = string.IsNullOrWhiteSpace(FleetConsoleUrl) ? "http://127.0.0.1:8443/" : FleetConsoleUrl.Trim();
+        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var baseUri) ||
+            !(baseUri.Scheme == Uri.UriSchemeHttps || (baseUri.Scheme == Uri.UriSchemeHttp && baseUri.IsLoopback)))
+        {
+            SetFeedback("Fleet Console URL must be HTTPS or loopback HTTP.", isError: true);
+            return;
+        }
+
+        var token = (FleetBearerToken ?? string.Empty).Trim();
+        if (token.Length < 16)
+        {
+            SetFeedback("Enter your Fleet Bearer Token (>= 16 chars) to authenticate the heartbeat.", isError: true);
+            return;
+        }
+
+        try
+        {
+            var endpoint = new Uri(baseUri, "/api/v1/heartbeat");
+            var payload = new
+            {
+                nodeId = $"{Environment.MachineName.ToLowerInvariant()}-{Environment.UserName.ToLowerInvariant()}",
+                hostname = Environment.MachineName,
+                os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
+                version = "2.2.2-enterprise",
+                organization = _license.Organization,
+                firewallOn = true,
+                privacyOn = true,
+                threatBlockOn = true,
+                dlpOn = EnforceOutboundDlp || EnforceInboundDlp,
+                blocks24h = 0,
+            };
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            using var resp = await FleetHttp.SendAsync(req);
+            if (resp.IsSuccessStatusCode)
+            {
+                SetFeedback($"Fleet heartbeat accepted (HTTP {(int)resp.StatusCode}) by {endpoint}. Open Fleet Console to view this workstation live.", isError: false);
+            }
+            else
+            {
+                SetFeedback($"Fleet heartbeat rejected (HTTP {(int)resp.StatusCode}). Check your Fleet Bearer Token.", isError: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            SetFeedback($"Could not reach Fleet Console at {rawUrl}: {ex.Message}", isError: true);
         }
     }
 

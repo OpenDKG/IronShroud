@@ -63,7 +63,7 @@ public sealed class AvaloniaPageTests
     {
         var shell = new ShellViewModel(new FakeSource(), new FakeTimerFactory());
 
-        Assert.Equal(15, shell.Pages.Count);
+        Assert.Equal(16, shell.Pages.Count);
         Assert.Contains(shell.Pages, page => page.Title == "Agent Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Network Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Privacy Dashboard");
@@ -97,7 +97,8 @@ public sealed class AvaloniaPageTests
                 "Settings",
                 "How to Use",
                 "About IronShroud",
-                "Enterprise",
+                "License & Admin",
+                "Deployment Guide",
             ],
             shell.Pages.Select(page => page.Title));
 
@@ -120,7 +121,7 @@ public sealed class AvaloniaPageTests
                 ("Agent Protection", "AI"),
                 ("Network Control", "NETWORK & PRIVACY"),
                 ("Settings", "GENERAL"),
-                ("Enterprise", "ENTERPRISE"),
+                ("License & Admin", "ENTERPRISE"),
             ],
             groups);
 

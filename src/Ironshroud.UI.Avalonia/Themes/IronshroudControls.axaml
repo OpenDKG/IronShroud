@@ -1143,6 +1143,18 @@
   <Style Selector="Grid#RootLayout.sovereign ListBox.nav-list > ListBoxItem:selected PathIcon.nav-icon">
     <Setter Property="Foreground" Value="#ECEAE4" />
   </Style>
+  <Style Selector="Grid#RootLayout.sovereign ListBox.nav-list TextBlock.nav-label">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontSize" Value="15.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="0.3" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign ListBox.nav-list TextBlock.nav-group">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="FontSize" Value="9" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1.8" />
+  </Style>
   <Style Selector="Grid#RootLayout.sovereign ListBox.data-list > ListBoxItem">
     <Setter Property="CornerRadius" Value="2" />
   </Style>

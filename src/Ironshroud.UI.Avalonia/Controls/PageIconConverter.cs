@@ -56,7 +56,8 @@ public sealed class PageIconConverter : IValueConverter
             "Privacy Dashboard" or "Privacy Shield" => "Ironshroud.Icon.Privacy",
             "Integrations" => "Ironshroud.Icon.Integrations",
             "Settings" => "Ironshroud.Icon.Settings",
-            "Enterprise" => "Ironshroud.Icon.Enterprise",
+            "Enterprise" or "License & Admin" => "Ironshroud.Icon.Enterprise",
+            "Deployment Guide" => "Ironshroud.Icon.Guide",
             "Help & Support" => "Ironshroud.Icon.Support",
             "About IronShroud" or "ThreatShield Dashboard" => "Ironshroud.Icon.ShieldCheck",
             _ => glyph switch
