@@ -60,7 +60,7 @@ internal sealed record SetupThemePalette(
 
     public static SetupThemePalette ForTheme(UiTheme theme) => theme switch
     {
-        UiTheme.Dark or UiTheme.MatteCarbon => CreateDark(),
+        UiTheme.Dark or UiTheme.MatteCarbon or UiTheme.SovereignPlatinum => CreateDark(),
         UiTheme.DarkMidnight => CreateDarkMidnight(),
         UiTheme.Light or UiTheme.BrushedPlatinum => CreateLight(),
         UiTheme.GlassLight => CreateGlassLight(),

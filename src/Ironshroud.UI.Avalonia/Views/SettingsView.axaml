@@ -27,6 +27,7 @@
               <Button Content="Light Warm" Command="{Binding UseLightWarmThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsLightWarmTheme}" />
               <Button Content="Matte Carbon" Command="{Binding UseMatteCarbonThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsMatteCarbonTheme}" />
               <Button Content="Brushed Platinum" Command="{Binding UseBrushedPlatinumThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsBrushedPlatinumTheme}" />
+              <Button Content="Sovereign Platinum" Command="{Binding UseSovereignPlatinumThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsSovereignPlatinumTheme}" />
             </WrapPanel>
             <controls:IronshroudSelectableTextBlock Text="Interface scale" FontSize="12"
                                                Foreground="{DynamicResource Ironshroud.TextSecondary}" Margin="0,4,0,0" />

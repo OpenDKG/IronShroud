@@ -83,6 +83,7 @@ public sealed class LinuxThemeService : IThemeService
         UiTheme.GlassLight => IronshroudThemeVariants.GlassLight,
         UiTheme.MatteCarbon => IronshroudThemeVariants.MatteCarbon,
         UiTheme.BrushedPlatinum => IronshroudThemeVariants.BrushedPlatinum,
+        UiTheme.SovereignPlatinum => IronshroudThemeVariants.SovereignPlatinum,
         _ => ThemeVariant.Dark,
     };
 

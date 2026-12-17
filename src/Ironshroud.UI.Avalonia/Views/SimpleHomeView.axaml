@@ -5,10 +5,39 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="26,18,26,26" Spacing="14">
 
-      <!-- Hero overall status card -->
-      <Border Classes="card" Padding="20">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="18">
-          <StackPanel Grid.Column="0" Spacing="6">
+      <!-- Hero overall status card with horological brushed-platinum emblem bezel -->
+      <Border Classes="card" Padding="22">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
+          <!-- Precision Platinum Circular Bezel around dynamic Emerald/Ruby Emblem -->
+          <Border Grid.Column="0" Width="80" Height="80" CornerRadius="40" BorderThickness="2" VerticalAlignment="Center">
+            <Border.Background>
+              <RadialGradientBrush Center="50%,35%" GradientOrigin="50%,35%" RadiusX="65%" RadiusY="65%">
+                <GradientStop Color="#FF1A1E26" Offset="0" />
+                <GradientStop Color="#FF0A0C10" Offset="0.72" />
+                <GradientStop Color="#FF050608" Offset="1" />
+              </RadialGradientBrush>
+            </Border.Background>
+            <Border.BorderBrush>
+              <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Color="#DCE2E8F0" Offset="0" />
+                <GradientStop Color="#4A94A3B8" Offset="0.45" />
+                <GradientStop Color="#B8CBD5E1" Offset="1" />
+              </LinearGradientBrush>
+            </Border.BorderBrush>
+            <Border Margin="4" CornerRadius="36" BorderThickness="1" BorderBrush="#33E2E8F0">
+              <Grid>
+                <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-active.png"
+                       IsVisible="{Binding IsFullyProtected}"
+                       Width="48" Height="48" Stretch="Uniform"
+                       RenderOptions.BitmapInterpolationMode="HighQuality" />
+                <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-inactive.png"
+                       IsVisible="{Binding !IsFullyProtected}"
+                       Width="48" Height="48" Stretch="Uniform"
+                       RenderOptions.BitmapInterpolationMode="HighQuality" />
+              </Grid>
+            </Border>
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="12" Padding="10,4" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -29,7 +58,7 @@
                                                FontSize="12" Foreground="{DynamicResource Ironshroud.TextSecondary}"
                                                TextWrapping="Wrap" MaxWidth="680" HorizontalAlignment="Left" />
           </StackPanel>
-          <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
+          <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
             <Button Content="{Binding ShieldButtonText}" Command="{Binding ToggleShieldCommand}"
                     Classes="primary" Padding="18,8" FontSize="12.5" HorizontalAlignment="Stretch" />
             <Button Content="Switch to Advanced view" Command="{Binding SwitchToAdvancedCommand}"

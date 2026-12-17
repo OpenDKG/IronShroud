@@ -12,6 +12,7 @@ public enum UiTheme
     GlassLight,
     MatteCarbon,
     BrushedPlatinum,
+    SovereignPlatinum,
 }
 
 /// <summary>User-facing interface scale preference (inspired by Apple Display scaling).</summary>

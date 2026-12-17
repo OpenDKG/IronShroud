@@ -26,4 +26,7 @@ public static class IronshroudThemeVariants
 
     public static ThemeVariant BrushedPlatinum { get; } =
         new("BrushedPlatinum", ThemeVariant.Light);
+
+    public static ThemeVariant SovereignPlatinum { get; } =
+        new("SovereignPlatinum", ThemeVariant.Dark);
 }

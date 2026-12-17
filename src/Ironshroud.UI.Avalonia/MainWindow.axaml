@@ -131,7 +131,8 @@
         Classes.glassdark="{Binding IsGlassDarkTheme}"
         Classes.glasslight="{Binding IsGlassLight}"
         Classes.matte="{Binding IsMatteCarbonTheme}"
-        Classes.platinum="{Binding IsBrushedPlatinumTheme}">
+        Classes.platinum="{Binding IsBrushedPlatinumTheme}"
+        Classes.sovereign="{Binding IsSovereignPlatinumTheme}">
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Ironshroud.Window}" />
     <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
            Source="avares://Ironshroud.UI.Avalonia/Assets/theme-dark-2030-bg.jpg"
@@ -187,27 +188,91 @@
                   VerticalAlignment="Center" Cursor="Hand"
                   chrome:WindowDecorationProperties.ElementRole="User">
             <Grid>
+              <!-- Tactile Machined-Platinum Metallic Switch: ACTIVE (Emerald Jewel) -->
               <Border IsVisible="{Binding IsAllDefensesActive}"
-                      Background="#1F10B981" BorderBrush="#10B981" BorderThickness="1"
-                      CornerRadius="13" Height="26" Padding="8,0,6,0">
-                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                  <Ellipse Width="7" Height="7" Fill="#10B981" VerticalAlignment="Center" />
-                  <TextBlock Text="DEFENSE ON" FontSize="10" FontWeight="Bold" LetterSpacing="0.5"
-                             Foreground="#34D399" VerticalAlignment="Center" />
-                  <Border Width="26" Height="14" CornerRadius="7" Background="#10B981" Padding="2" VerticalAlignment="Center">
-                    <Ellipse Width="10" Height="10" Fill="#FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                      CornerRadius="13" Height="26" Padding="10,0,4,0" BorderThickness="1">
+                <Border.Background>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Color="#FF1A1F28" Offset="0" />
+                    <GradientStop Color="#FF0D1016" Offset="1" />
+                  </LinearGradientBrush>
+                </Border.Background>
+                <Border.BorderBrush>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Color="#A0E2E8F0" Offset="0" />
+                    <GradientStop Color="#5210B981" Offset="1" />
+                  </LinearGradientBrush>
+                </Border.BorderBrush>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock Text="DEFENSE ON" FontSize="9.5" FontWeight="Bold" LetterSpacing="1.0"
+                             Foreground="#E2E8F0" VerticalAlignment="Center" />
+                  <Border Width="34" Height="18" CornerRadius="9" Padding="2" VerticalAlignment="Center" BorderThickness="1">
+                    <Border.Background>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Color="#FF071A13" Offset="0" />
+                        <GradientStop Color="#FF0E3A2A" Offset="1" />
+                      </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.BorderBrush>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Color="#99CBD5E1" Offset="0" />
+                        <GradientStop Color="#6610B981" Offset="1" />
+                      </LinearGradientBrush>
+                    </Border.BorderBrush>
+                    <Border Width="12" Height="12" CornerRadius="6" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            BorderThickness="1" BorderBrush="#E2E8F0">
+                      <Border.Background>
+                        <RadialGradientBrush Center="38%,35%" GradientOrigin="38%,35%" RadiusX="65%" RadiusY="65%">
+                          <GradientStop Color="#FF6EE7B7" Offset="0" />
+                          <GradientStop Color="#FF10B981" Offset="0.6" />
+                          <GradientStop Color="#FF047857" Offset="1" />
+                        </RadialGradientBrush>
+                      </Border.Background>
+                    </Border>
                   </Border>
                 </StackPanel>
               </Border>
+              <!-- Tactile Machined-Platinum Metallic Switch: INACTIVE (Ruby Jewel) -->
               <Border IsVisible="{Binding !IsAllDefensesActive}"
-                      Background="#24EF4444" BorderBrush="#EF4444" BorderThickness="1"
-                      CornerRadius="13" Height="26" Padding="8,0,6,0">
-                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                  <Ellipse Width="7" Height="7" Fill="#EF4444" VerticalAlignment="Center" />
-                  <TextBlock Text="DEFENSE OFF" FontSize="10" FontWeight="Bold" LetterSpacing="0.5"
-                             Foreground="#F87171" VerticalAlignment="Center" />
-                  <Border Width="26" Height="14" CornerRadius="7" Background="#7F1D1D" Padding="2" VerticalAlignment="Center">
-                    <Ellipse Width="10" Height="10" Fill="#FCA5A5" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                      CornerRadius="13" Height="26" Padding="10,0,4,0" BorderThickness="1">
+                <Border.Background>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Color="#FF1E1418" Offset="0" />
+                    <GradientStop Color="#FF100A0C" Offset="1" />
+                  </LinearGradientBrush>
+                </Border.Background>
+                <Border.BorderBrush>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Color="#88E2E8F0" Offset="0" />
+                    <GradientStop Color="#77EF4444" Offset="1" />
+                  </LinearGradientBrush>
+                </Border.BorderBrush>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock Text="DEFENSE OFF" FontSize="9.5" FontWeight="Bold" LetterSpacing="1.0"
+                             Foreground="#FCA5A5" VerticalAlignment="Center" />
+                  <Border Width="34" Height="18" CornerRadius="9" Padding="2" VerticalAlignment="Center" BorderThickness="1">
+                    <Border.Background>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Color="#FF21090B" Offset="0" />
+                        <GradientStop Color="#FF3F1115" Offset="1" />
+                      </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.BorderBrush>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Color="#80CBD5E1" Offset="0" />
+                        <GradientStop Color="#80EF4444" Offset="1" />
+                      </LinearGradientBrush>
+                    </Border.BorderBrush>
+                    <Border Width="12" Height="12" CornerRadius="6" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            BorderThickness="1" BorderBrush="#E2E8F0">
+                      <Border.Background>
+                        <RadialGradientBrush Center="38%,35%" GradientOrigin="38%,35%" RadiusX="65%" RadiusY="65%">
+                          <GradientStop Color="#FFFCA5A5" Offset="0" />
+                          <GradientStop Color="#FFEF4444" Offset="0.6" />
+                          <GradientStop Color="#FF991B1B" Offset="1" />
+                        </RadialGradientBrush>
+                      </Border.Background>
+                    </Border>
                   </Border>
                 </StackPanel>
               </Border>
