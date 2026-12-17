@@ -9,7 +9,7 @@
         Width="1460" Height="900" MinWidth="900" MinHeight="600"
         Background="Transparent" TransparencyBackgroundFallback="Transparent"
         Foreground="{DynamicResource Ironshroud.TextPrimary}"
-        FontFamily="Segoe UI Variable Text, Segoe UI, Inter, Noto Sans"
+        FontFamily="avares://Ironshroud.UI.Avalonia/Assets/Fonts#Inter, Segoe UI Variable Text, Segoe UI, Noto Sans"
         UseLayoutRounding="True"
         WindowDecorations="BorderOnly"
         ExtendClientAreaToDecorationsHint="True"
@@ -165,19 +165,14 @@
             BorderThickness="0,0,0,1" chrome:WindowDecorationProperties.ElementRole="TitleBar">
       <Grid ColumnDefinitions="*,Auto" Margin="18,0,4,0">
         <StackPanel x:Name="TitleContent" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-active.png"
-                 IsVisible="{Binding IsAllDefensesActive}"
+          <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-neutral.png"
                  Width="22" Height="22" Stretch="Uniform"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
-          <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-inactive.png"
-                 IsVisible="{Binding !IsAllDefensesActive}"
-                 Width="22" Height="22" Stretch="Uniform"
-                 RenderOptions.BitmapInterpolationMode="HighQuality" />
-          <TextBlock Text="IronShroud" FontFamily="Georgia, 'Bodoni MT', 'Times New Roman', serif"
-                     FontSize="14" FontWeight="Normal" LetterSpacing="0.6" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
-          <TextBlock Text="Network &amp; AI Agent Security" FontSize="10.5" LetterSpacing="0.4"
+          <TextBlock Text="IronShroud" FontFamily="avares://Ironshroud.UI.Avalonia/Assets/Fonts#Cormorant Garamond, Georgia, serif"
+                     FontSize="17" FontWeight="Medium" LetterSpacing="0.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" VerticalAlignment="Center" />
+          <TextBlock Text="Network &amp; AI Agent Security" FontSize="10" LetterSpacing="1.2"
                      IsVisible="{Binding !IsMiniMode}"
-                     Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                     Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="0" VerticalAlignment="Stretch">
           <Button x:Name="MasterDefenseToggleButton"
@@ -189,22 +184,26 @@
                   VerticalAlignment="Center" Cursor="Hand"
                   chrome:WindowDecorationProperties.ElementRole="User">
             <Grid>
-              <!-- Architectural Milled-Platinum Switch: ACTIVE (Mineral Emerald Jewel) -->
+              <!-- Architectural Milled-Platinum Switch: ACTIVE (Emerald Shield Status Icon) -->
               <Border IsVisible="{Binding IsAllDefensesActive}"
-                      CornerRadius="3" Height="26" Padding="10,0,8,0" BorderThickness="1"
+                      CornerRadius="2" Height="26" Padding="8,0,10,0" BorderThickness="1"
                       Background="#FF111216" BorderBrush="#44ECEAE4">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <Ellipse Width="7" Height="7" Fill="#2D9B70" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                  <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-active.png"
+                         Width="15" Height="15" Stretch="Uniform"
+                         RenderOptions.BitmapInterpolationMode="HighQuality" />
                   <TextBlock Text="DEFENSE ACTIVE" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.3"
                              Foreground="#ECEAE4" VerticalAlignment="Center" />
                 </StackPanel>
               </Border>
-              <!-- Architectural Milled-Platinum Switch: INACTIVE (Venetian Ruby Jewel) -->
+              <!-- Architectural Milled-Platinum Switch: INACTIVE (Ruby Shield Status Icon) -->
               <Border IsVisible="{Binding !IsAllDefensesActive}"
-                      CornerRadius="3" Height="26" Padding="10,0,8,0" BorderThickness="1"
+                      CornerRadius="2" Height="26" Padding="8,0,10,0" BorderThickness="1"
                       Background="#FF171012" BorderBrush="#77C8414B">
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <Ellipse Width="7" Height="7" Fill="#C8414B" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                  <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-inactive.png"
+                         Width="15" Height="15" Stretch="Uniform"
+                         RenderOptions.BitmapInterpolationMode="HighQuality" />
                   <TextBlock Text="DEFENSE OFF" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.3"
                              Foreground="#E8A2A8" VerticalAlignment="Center" />
                 </StackPanel>

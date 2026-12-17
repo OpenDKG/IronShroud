@@ -8,20 +8,13 @@
       <!-- Hero overall status card with Milanese architectural platinum bezel -->
       <Border Classes="card" Padding="26,24">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="24">
-          <!-- Whisper-thin Architectural Platinum Bezel around dynamic Emerald/Ruby Emblem -->
-          <Border Grid.Column="0" Width="76" Height="76" CornerRadius="38" BorderThickness="1" VerticalAlignment="Center"
+          <!-- Whisper-thin Architectural Platinum Bezel around Neutral Master Platinum Emblem -->
+          <Border Grid.Column="0" Width="78" Height="78" CornerRadius="39" BorderThickness="1" VerticalAlignment="Center"
                   Background="#FF0B0B0E" BorderBrush="#44ECEAE4">
-            <Border Margin="4" CornerRadius="34" BorderThickness="1" BorderBrush="#1AECEAE4">
-              <Grid>
-                <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-active.png"
-                       IsVisible="{Binding IsFullyProtected}"
-                       Width="46" Height="46" Stretch="Uniform"
-                       RenderOptions.BitmapInterpolationMode="HighQuality" />
-                <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-inactive.png"
-                       IsVisible="{Binding !IsFullyProtected}"
-                       Width="46" Height="46" Stretch="Uniform"
-                       RenderOptions.BitmapInterpolationMode="HighQuality" />
-              </Grid>
+            <Border Margin="4" CornerRadius="35" BorderThickness="1" BorderBrush="#1AECEAE4">
+              <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-neutral.png"
+                     Width="48" Height="48" Stretch="Uniform"
+                     RenderOptions.BitmapInterpolationMode="HighQuality" />
             </Border>
           </Border>
           <StackPanel Grid.Column="1" Spacing="7" VerticalAlignment="Center">
@@ -39,8 +32,8 @@
                                                  FontSize="9.5" LetterSpacing="1.4" VerticalAlignment="Center" />
             </StackPanel>
             <controls:IronshroudSelectableTextBlock Text="{Binding HeroHeadlineText}"
-                                               FontFamily="Georgia, 'Bodoni MT', 'Times New Roman', serif"
-                                               FontSize="22" FontWeight="Normal"
+                                               FontFamily="avares://Ironshroud.UI.Avalonia/Assets/Fonts#Cormorant Garamond, Georgia, serif"
+                                               FontSize="26" FontWeight="Normal"
                                                Foreground="{DynamicResource Ironshroud.TextPrimary}" />
             <controls:IronshroudSelectableTextBlock Text="{Binding HeroSummaryText}"
                                                FontSize="12" Foreground="{DynamicResource Ironshroud.TextSecondary}"

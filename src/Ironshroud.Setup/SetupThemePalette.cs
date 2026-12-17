@@ -60,13 +60,66 @@ internal sealed record SetupThemePalette(
 
     public static SetupThemePalette ForTheme(UiTheme theme) => theme switch
     {
-        UiTheme.Dark or UiTheme.MatteCarbon or UiTheme.SovereignPlatinum => CreateDark(),
+        UiTheme.SovereignPlatinum => CreateSovereignPlatinum(),
+        UiTheme.Dark or UiTheme.MatteCarbon => CreateDark(),
         UiTheme.DarkMidnight => CreateDarkMidnight(),
         UiTheme.Light or UiTheme.BrushedPlatinum => CreateLight(),
         UiTheme.GlassLight => CreateGlassLight(),
         UiTheme.LightWarm => CreateLightWarm(),
         _ => CreateGlassDark(),
     };
+
+    /// <summary>
+    /// Italian Quiet Luxury (Milanese Architectural Obsidian, Warm Alabaster-Platinum &amp; Mineral Emerald).
+    /// </summary>
+    private static SetupThemePalette CreateSovereignPlatinum() => new(
+        IsDark: true,
+        BgTop: SetupGdiPlus.Rgb(9, 9, 11),              // #09090B matte basalt obsidian
+        BgBottom: SetupGdiPlus.Rgb(8, 8, 10),           // #08080A
+        HeaderTop: SetupGdiPlus.Rgb(11, 11, 14),        // #0B0B0E
+        HeaderBottom: SetupGdiPlus.Rgb(9, 9, 11),       // #09090B
+        FooterBg: SetupGdiPlus.Rgb(8, 8, 10),           // #08080A
+        Surface: SetupGdiPlus.Rgb(17, 17, 21),          // #111115 architectural card
+        SurfaceHover: SetupGdiPlus.Rgb(23, 23, 28),     // #17171C
+        CardActiveTop: SetupGdiPlus.Rgb(24, 24, 30),    // #18181E
+        CardActiveBottom: SetupGdiPlus.Rgb(17, 17, 21), // #111115
+        CardActiveHighlight: SetupGdiPlus.Argb(110, 236, 234, 228),
+        Border: SetupGdiPlus.Rgb(34, 34, 40),           // subtle hairline platinum
+        BorderStrong: SetupGdiPlus.Rgb(72, 71, 70),     // warm platinum seam
+        Accent: SetupGdiPlus.Rgb(236, 234, 228),        // #ECEAE4 warm alabaster-platinum CTA
+        AccentHover: SetupGdiPlus.Rgb(247, 245, 240),   // #F7F5F0
+        AccentPressed: SetupGdiPlus.Rgb(214, 210, 202),
+        AccentContrast: SetupGdiPlus.Rgb(10, 10, 13),   // #0A0A0D deep obsidian ink
+        PillFill: SetupGdiPlus.Rgb(22, 22, 27),
+        PillBorder: SetupGdiPlus.Rgb(64, 63, 62),
+        PillText: SetupGdiPlus.Rgb(236, 234, 228),
+        BtnBg: SetupGdiPlus.Rgb(19, 19, 23),
+        BtnHover: SetupGdiPlus.Rgb(29, 29, 36),
+        BtnPressed: SetupGdiPlus.Rgb(14, 14, 18),
+        BtnDisabledBg: SetupGdiPlus.Rgb(14, 14, 17),
+        DangerBg: SetupGdiPlus.Rgb(120, 32, 39),
+        DangerHover: SetupGdiPlus.Rgb(148, 39, 47),
+        DangerBorder: SetupGdiPlus.Rgb(200, 65, 75),    // #C8414B Venetian ruby
+        DangerText: SetupGdiPlus.Rgb(246, 243, 236),
+        TextPrimary: SetupGdiPlus.Rgb(236, 234, 228),   // #ECEAE4 warm alabaster
+        TextSecondary: SetupGdiPlus.Rgb(166, 163, 155), // #A6A39B stone silver
+        TextMuted: SetupGdiPlus.Rgb(111, 108, 102),     // #6F6C66 muted slate
+        WarnBg: SetupGdiPlus.Rgb(24, 21, 16),
+        WarnBorder: SetupGdiPlus.Rgb(125, 98, 52),
+        WarnAccent: SetupGdiPlus.Rgb(201, 162, 91),     // #C9A25B warm bronze-amber
+        WarnText: SetupGdiPlus.Rgb(224, 193, 132),
+        SuccessBg: SetupGdiPlus.Rgb(14, 25, 21),
+        SuccessBorder: SetupGdiPlus.Rgb(38, 110, 82),
+        SuccessAccent: SetupGdiPlus.Rgb(45, 155, 112),  // #2D9B70 mineral emerald
+        SuccessText: SetupGdiPlus.Rgb(106, 210, 166),
+        ErrorBg: SetupGdiPlus.Rgb(28, 15, 17),
+        ErrorBorder: SetupGdiPlus.Rgb(148, 46, 54),
+        ErrorAccent: SetupGdiPlus.Rgb(200, 65, 75),     // #C8414B Venetian ruby
+        ErrorText: SetupGdiPlus.Rgb(232, 162, 168),
+        EditBgGdi: GdiRgb(11, 11, 14),
+        EditTextGdi: GdiRgb(236, 234, 228),
+        DwmCaptionGdi: GdiRgb(11, 11, 14),
+        DwmBorderGdi: GdiRgb(38, 38, 44));
 
     private static SetupThemePalette CreateGlassDark() => new(
         IsDark: true,

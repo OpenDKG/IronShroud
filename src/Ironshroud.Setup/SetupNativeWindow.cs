@@ -434,10 +434,10 @@ internal sealed class SetupNativeWindow : IDisposable
         _editFont = NativeMethods.CreateFont(
             -S(11), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Consolas");
 
-        _gpTitle = SetupGdiPlus.CreateFont("Segoe UI", S(20), SetupGdiPlus.FontStyleBold);
-        _gpSubtitle = SetupGdiPlus.CreateFont("Segoe UI", S(12.5f));
-        _gpSection = SetupGdiPlus.CreateFont("Segoe UI", S(10.5f), SetupGdiPlus.FontStyleBold);
-        _gpCardTitle = SetupGdiPlus.CreateFont("Segoe UI", S(15), SetupGdiPlus.FontStyleBold);
+        _gpTitle = SetupGdiPlus.CreateFont("Georgia", S(21), SetupGdiPlus.FontStyleRegular);
+        _gpSubtitle = SetupGdiPlus.CreateFont("Segoe UI", S(12f));
+        _gpSection = SetupGdiPlus.CreateFont("Segoe UI", S(10f), SetupGdiPlus.FontStyleBold);
+        _gpCardTitle = SetupGdiPlus.CreateFont("Georgia", S(15.5f), SetupGdiPlus.FontStyleRegular);
         _gpBodyBold = SetupGdiPlus.CreateFont("Segoe UI", S(12.5f), SetupGdiPlus.FontStyleBold);
         _gpBody = SetupGdiPlus.CreateFont("Segoe UI", S(12.5f));
         _gpSmall = SetupGdiPlus.CreateFont("Segoe UI", S(11));

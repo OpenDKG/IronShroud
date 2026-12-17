@@ -7,20 +7,23 @@ using Avalonia.Media;
 namespace Ironshroud.UI.Avalonia.Controls;
 
 /// <summary>
-/// Native Avalonia mini-graph for ThreatBridge Cloud Threat Shield.
-/// Renders the central ThreatBridge hub orbited by the 5 live threat categories
-/// (Malware, Phishing, Spyware, Trackers, Ads) with zero WebView overhead.
+/// Architectural ThreatBridge intelligence breakdown for ThreatShield.
+/// Displays the verified indicator total, live sync state, a segmented composition strip,
+/// and proportional category telemetry rows harmonized with the active IronShroud theme.
 /// </summary>
 public sealed class ThreatBridgeMiniGraphControl : Control
 {
     private static readonly (string Key, string Label, Color Color)[] CategorySpec =
     [
-        ("security:malware", "Malware", Color.FromRgb(0xF4, 0x3F, 0x5E)),
-        ("security:ransomware", "Ransomware", Color.FromRgb(0xEF, 0x44, 0x44)),
-        ("security:phishing", "Phishing", Color.FromRgb(0xFB, 0x92, 0x3C)),
-        ("security:spyware", "Spyware", Color.FromRgb(0xC0, 0x84, 0xFC)),
-        ("security:ai_supply_chain", "AI Supply Chain", Color.FromRgb(0x38, 0xBD, 0xF8)),
+        ("security:malware", "Malware", Color.FromRgb(0xC8, 0x41, 0x4B)),
+        ("security:ransomware", "Ransomware", Color.FromRgb(0xA6, 0x36, 0x40)),
+        ("security:phishing", "Phishing", Color.FromRgb(0xC9, 0xA2, 0x5B)),
+        ("security:spyware", "Spyware", Color.FromRgb(0x9C, 0x98, 0x90)),
+        ("security:ai_supply_chain", "AI Supply Chain", Color.FromRgb(0x2D, 0x9B, 0x70)),
     ];
+
+    private static readonly FontFamily SerifFont = new("avares://Ironshroud.UI.Avalonia/Assets/Fonts#Cormorant Garamond, Georgia, serif");
+    private static readonly FontFamily SansFont = new("avares://Ironshroud.UI.Avalonia/Assets/Fonts#Inter, Segoe UI Variable Text, Segoe UI, sans-serif");
 
     public static readonly StyledProperty<IReadOnlyDictionary<string, int>?> CategoryTotalsProperty =
         AvaloniaProperty.Register<ThreatBridgeMiniGraphControl, IReadOnlyDictionary<string, int>?>(nameof(CategoryTotals));
@@ -33,19 +36,19 @@ public sealed class ThreatBridgeMiniGraphControl : Control
 
     public static readonly StyledProperty<IBrush> TextBrushProperty =
         AvaloniaProperty.Register<ThreatBridgeMiniGraphControl, IBrush>(
-            nameof(TextBrush), new SolidColorBrush(Color.Parse("#E6EDF3")));
+            nameof(TextBrush), new SolidColorBrush(Color.Parse("#ECEAE4")));
 
     public static readonly StyledProperty<IBrush> MutedBrushProperty =
         AvaloniaProperty.Register<ThreatBridgeMiniGraphControl, IBrush>(
-            nameof(MutedBrush), new SolidColorBrush(Color.Parse("#8A98A8")));
+            nameof(MutedBrush), new SolidColorBrush(Color.Parse("#8A8780")));
 
     public static readonly StyledProperty<IBrush> SurfaceBrushProperty =
         AvaloniaProperty.Register<ThreatBridgeMiniGraphControl, IBrush>(
-            nameof(SurfaceBrush), new SolidColorBrush(Color.Parse("#161B22")));
+            nameof(SurfaceBrush), new SolidColorBrush(Color.Parse("#111115")));
 
     public static readonly StyledProperty<IBrush> BorderBrushProperty =
         AvaloniaProperty.Register<ThreatBridgeMiniGraphControl, IBrush>(
-            nameof(BorderBrush), new SolidColorBrush(Color.Parse("#2E3A47")));
+            nameof(BorderBrush), new SolidColorBrush(Color.Parse("#26ECEAE4")));
 
     static ThreatBridgeMiniGraphControl()
     {
@@ -103,125 +106,161 @@ public sealed class ThreatBridgeMiniGraphControl : Control
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        var w = double.IsInfinity(availableSize.Width) ? 520 : Math.Max(260, availableSize.Width);
-        return new Size(w, 210);
+        var w = double.IsInfinity(availableSize.Width) ? 540 : Math.Max(280, availableSize.Width);
+        return new Size(w, 224);
     }
 
     public override void Render(DrawingContext context)
     {
-        var w = Math.Max(260, Bounds.Width);
-        var h = Math.Max(180, Bounds.Height);
+        var w = Math.Max(280, Bounds.Width);
+        var h = Math.Max(200, Bounds.Height);
 
-        // Subtle rounded canvas backdrop
-        context.DrawRectangle(
-            SurfaceBrush,
-            new Pen(BorderBrush, 1),
-            new Rect(0.5, 0.5, w - 1, h - 1),
-            10,
-            10);
+        var surface = ResolveThemeBrush(SurfaceBrushProperty, "Ironshroud.Surface", SurfaceBrush);
+        var border = ResolveThemeBrush(BorderBrushProperty, "Ironshroud.Border", BorderBrush);
+        var textBrush = ResolveThemeBrush(TextBrushProperty, "Ironshroud.TextPrimary", TextBrush);
+        var mutedBrush = ResolveThemeBrush(MutedBrushProperty, "Ironshroud.TextMuted", MutedBrush);
+        var emerald = ResolveBrush("Ironshroud.Success", "#2D9B70");
 
-        var cx = w * 0.5;
-        var cy = h * 0.52;
-        var rx = Math.Min(w * 0.34, 175);
-        var ry = Math.Min(h * 0.33, 66);
+        // Crisp architectural container (3px micro-chamfer, 1px hairline border)
+        context.DrawRectangle(surface, new Pen(border, 1), new Rect(0.5, 0.5, w - 1, h - 1), 3, 3);
 
-        // Subtle orbital ring
-        var orbitPen = new Pen(new SolidColorBrush(Color.FromArgb(55, 0x38, 0xBD, 0xF8)), 1, DashStyle.Dash);
-        context.DrawEllipse(null, orbitPen, new Point(cx, cy), rx, ry);
+        var padX = 20.0;
+        var padTop = 16.0;
+        var innerW = w - padX * 2;
 
+        var serifFace = new Typeface(SerifFont, FontStyle.Normal, FontWeight.Medium);
+        var sansFace = new Typeface(SansFont, FontStyle.Normal, FontWeight.Normal);
+        var sansMedium = new Typeface(SansFont, FontStyle.Normal, FontWeight.Medium);
+
+        // Collect counts
         var totals = CategoryTotals;
-        var typeface = new Typeface("Segoe UI");
-        var boldFace = new Typeface("Segoe UI", FontStyle.Normal, FontWeight.SemiBold);
-
-        // Draw category hubs + mini leaf dots
+        var counts = new int[CategorySpec.Length];
+        var sumCounts = 0;
         for (var i = 0; i < CategorySpec.Length; i++)
         {
-            var (key, label, color) = CategorySpec[i];
-            var count = 0;
+            var c = 0;
             if (totals is not null)
             {
-                totals.TryGetValue(key, out count);
-                if (count == 0 && key == "privacy:adblock")
-                {
-                    totals.TryGetValue("privacy:ad", out count);
-                }
+                totals.TryGetValue(CategorySpec[i].Key, out c);
             }
-
-            var angle = -Math.PI / 2.0 + (i * Math.PI * 2.0 / CategorySpec.Length);
-            var hx = cx + Math.Cos(angle) * rx;
-            var hy = cy + Math.Sin(angle) * ry;
-
-            // Link from center core to category hub
-            var edgePen = new Pen(new SolidColorBrush(Color.FromArgb(120, color.R, color.G, color.B)), 1.5);
-            context.DrawLine(edgePen, new Point(cx, cy), new Point(hx, hy));
-
-            // Mini satellite leaf dots around each hub
-            var leafCount = count > 0 ? Math.Min(4, 2 + (int)Math.Log10(count + 1)) : 2;
-            var leafBrush = new SolidColorBrush(Color.FromArgb(185, color.R, color.G, color.B));
-            var leafPen = new Pen(new SolidColorBrush(Color.FromArgb(75, color.R, color.G, color.B)), 1);
-            for (var k = 0; k < leafCount; k++)
-            {
-                var spread = angle + (k - (leafCount - 1) / 2.0) * 0.42;
-                var lx = hx + Math.Cos(spread) * 26;
-                var ly = hy + Math.Sin(spread) * 20;
-                context.DrawLine(leafPen, new Point(hx, hy), new Point(lx, ly));
-                context.DrawEllipse(leafBrush, null, new Point(lx, ly), 3.2, 3.2);
-            }
-
-            // Hub glow + circle
-            var hubRadius = count > 0 ? 11.0 : 8.5;
-            context.DrawEllipse(
-                new SolidColorBrush(Color.FromArgb(52, color.R, color.G, color.B)),
-                null,
-                new Point(hx, hy),
-                hubRadius + 5,
-                hubRadius + 5);
-            context.DrawEllipse(
-                new SolidColorBrush(color),
-                new Pen(new SolidColorBrush(Color.FromArgb(180, 0xFF, 0xFF, 0xFF)), 1),
-                new Point(hx, hy),
-                hubRadius,
-                hubRadius);
-
-            // Category label + count
-            var countText = $"{label} ({FormatCompact(count)})";
-            var ft = new FormattedText(countText, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, boldFace, 10.5, TextBrush);
-            var tx = Math.Clamp(hx - ft.Width / 2.0, 8, w - ft.Width - 8);
-            var ty = hy < cy ? hy - hubRadius - ft.Height - 4 : hy + hubRadius + 4;
-            context.DrawText(ft, new Point(tx, Math.Clamp(ty, 6, h - ft.Height - 6)));
+            counts[i] = Math.Max(0, c);
+            sumCounts += counts[i];
         }
 
-        // Central ThreatBridge core hub
-        var coreColor = Color.FromRgb(0x38, 0xBD, 0xF8);
-        context.DrawEllipse(
-            new SolidColorBrush(Color.FromArgb(60, coreColor.R, coreColor.G, coreColor.B)),
-            null,
-            new Point(cx, cy),
-            24,
-            24);
-        context.DrawEllipse(
-            new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A)),
-            new Pen(new SolidColorBrush(coreColor), 2.2),
-            new Point(cx, cy),
-            16,
-            16);
+        var displayTotal = TotalIndicators > 0 ? TotalIndicators : sumCounts;
+        var denominator = Math.Max(1, sumCounts);
 
-        var coreLabel = new FormattedText("TB", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, boldFace, 11, new SolidColorBrush(coreColor));
-        context.DrawText(coreLabel, new Point(cx - coreLabel.Width / 2.0, cy - coreLabel.Height / 2.0));
+        // Top header strip: Title + Total indicators (left), Status Jewel + StateText (right)
+        var kicker = new FormattedText("THREATBRIDGE SIGNED BLOOM INTELLIGENCE", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, sansMedium, 9.5, mutedBrush);
+        context.DrawText(kicker, new Point(padX, padTop));
 
-        // Top-left state pill & top-right indicator total
-        var stateFt = new FormattedText(StateText ?? "VERIFIED SYNC", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, boldFace, 9.5, new SolidColorBrush(coreColor));
-        context.DrawText(stateFt, new Point(12, 9));
+        var totalFt = new FormattedText(
+            displayTotal > 0 ? $"{FormatCompact(displayTotal)} verified indicators" : "Awaiting signed feed sync",
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            serifFace,
+            21,
+            textBrush);
+        context.DrawText(totalFt, new Point(padX, padTop + 14));
 
-        var totalLabel = TotalIndicators > 0 ? $"{TotalIndicators:N0} verified indicators" : "ThreatBridge Observatory";
-        var totalFt = new FormattedText(totalLabel, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 10, MutedBrush);
-        context.DrawText(totalFt, new Point(w - totalFt.Width - 12, 9));
+        var stateLabel = string.IsNullOrWhiteSpace(StateText) ? "VERIFIED SYNC" : StateText.Trim().ToUpperInvariant();
+        var stateFt = new FormattedText(stateLabel, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, sansMedium, 9.5, textBrush);
+        var badgeRight = w - padX;
+        var badgeX = Math.Max(padX + 180, badgeRight - stateFt.Width - 16);
+        context.DrawEllipse(emerald, null, new Point(badgeX + 4, padTop + 6), 3.5, 3.5);
+        context.DrawText(stateFt, new Point(badgeX + 13, padTop));
+
+        // Segmented proportional composition strip (4px architectural bar)
+        var stripY = padTop + 47;
+        var trackBrush = new SolidColorBrush(Color.FromArgb(26, 0xEC, 0xEA, 0xE4));
+        context.DrawRectangle(trackBrush, null, new Rect(padX, stripY, innerW, 4), 1, 1);
+
+        if (sumCounts > 0)
+        {
+            var cursor = padX;
+            for (var i = 0; i < CategorySpec.Length; i++)
+            {
+                if (counts[i] <= 0)
+                {
+                    continue;
+                }
+                var segW = Math.Max(3.0, innerW * counts[i] / denominator);
+                if (cursor + segW > padX + innerW)
+                {
+                    segW = Math.Max(0, padX + innerW - cursor);
+                }
+                context.DrawRectangle(new SolidColorBrush(CategorySpec[i].Color), null, new Rect(cursor, stripY, segW, 4), 1, 1);
+                cursor += segW + 2;
+            }
+        }
+
+        // Hairline divider
+        var dividerY = stripY + 14;
+        context.DrawLine(new Pen(border, 1), new Point(padX, dividerY), new Point(w - padX, dividerY));
+
+        // 5 Clean Architectural Category Rows
+        var rowStartY = dividerY + 11;
+        var rowHeight = 25.0;
+        var maxCat = Math.Max(1, counts.Max());
+        var labelColW = 128.0;
+        var valueColW = 92.0;
+        var barAreaW = Math.Max(60.0, innerW - labelColW - valueColW - 16);
+
+        for (var i = 0; i < CategorySpec.Length; i++)
+        {
+            var (_, label, color) = CategorySpec[i];
+            var count = counts[i];
+            var pct = sumCounts > 0 ? (count * 100.0 / denominator) : 0.0;
+            var y = rowStartY + i * rowHeight;
+
+            // Mineral jewel dot
+            context.DrawEllipse(new SolidColorBrush(color), null, new Point(padX + 4, y + 8), 3.0, 3.0);
+
+            // Category name
+            var lblFt = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, sansFace, 11.5, textBrush);
+            context.DrawText(lblFt, new Point(padX + 15, y + 1));
+
+            // Hairline track + proportional fill bar
+            var barX = padX + labelColW;
+            var barY = y + 7;
+            context.DrawRectangle(trackBrush, null, new Rect(barX, barY, barAreaW, 3), 1, 1);
+            if (count > 0)
+            {
+                var fillW = Math.Max(4.0, barAreaW * count / maxCat);
+                context.DrawRectangle(new SolidColorBrush(color), null, new Rect(barX, barY, fillW, 3), 1, 1);
+            }
+
+            // Right-aligned tabular count + share
+            var valText = sumCounts > 0
+                ? $"{FormatCompact(count)}  ({pct:0}%)"
+                : "0";
+            var valFt = new FormattedText(valText, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, sansMedium, 11, count > 0 ? textBrush : mutedBrush);
+            context.DrawText(valFt, new Point(w - padX - valFt.Width, y + 1));
+        }
     }
 
-    private static string FormatCompact(int n)
+    private IBrush ResolveThemeBrush(StyledProperty<IBrush> property, string key, IBrush fallback) =>
+        IsSet(property) ? GetValue(property) : ResolveBrush(key, fallback);
+
+    private static IBrush ResolveBrush(string key, string fallbackHex) =>
+        ResolveBrush(key, new SolidColorBrush(Color.Parse(fallbackHex)));
+
+    private static IBrush ResolveBrush(string key, IBrush fallback) =>
+        Application.Current?.TryFindResource(key, Application.Current.ActualThemeVariant, out var value) == true &&
+        value is IBrush brush
+            ? brush
+            : fallback;
+
+    private static string FormatCompact(int value)
     {
-        if (n >= 1_000_000) return $"{n / 1_000_000.0:F1}M";
-        if (n >= 1_000) return $"{n / 1_000.0:F1}k";
-        return n.ToString(CultureInfo.InvariantCulture);
+        if (value >= 1_000_000)
+        {
+            return $"{value / 1_000_000.0:0.#}M";
+        }
+        if (value >= 1_000)
+        {
+            return $"{value / 1_000.0:0.#}k";
+        }
+        return value.ToString(CultureInfo.InvariantCulture);
     }
 }

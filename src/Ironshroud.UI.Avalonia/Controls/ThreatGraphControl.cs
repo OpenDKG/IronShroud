@@ -8,25 +8,27 @@ using Ironshroud.Contracts.Blackbox;
 namespace Ironshroud.UI.Avalonia.Controls;
 
 /// <summary>
-/// Native rendering of the local verified-threat graph. It uses the dashboard's category
-/// vocabulary and colours but draws everything locally; no WebView or second browser process.
+/// Architectural local verified-threat telemetry distribution for Agent Protection.
+/// Replaces decorative spiderwebs with a clean proportional breakdown, severity share,
+/// and top verified indicator sample harmonized with the active IronShroud theme.
 /// </summary>
 public sealed class ThreatGraphControl : Control
 {
-    private const int MaxLeavesPerCategory = 6;
-
     private static readonly Dictionary<string, (string Label, Color Color)> Categories =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            ["dependency"] = ("Dependency", Color.FromRgb(0xF5, 0x9E, 0x0B)),
-            ["injection"] = ("Prompt injection", Color.FromRgb(0xFB, 0x71, 0x85)),
-            ["escalation"] = ("Escalation", Color.FromRgb(0xEF, 0x44, 0x44)),
-            ["fileaccess"] = ("File access", Color.FromRgb(0x3B, 0x82, 0xF6)),
-            ["skill"] = ("Suspicious skill", Color.FromRgb(0xA7, 0x8B, 0xFA)),
-            ["secret"] = ("Secret exposure", Color.FromRgb(0xF9, 0x73, 0x16)),
-            ["ioc"] = ("IOC", Color.FromRgb(0x14, 0xB8, 0xA6)),
-            ["other"] = ("Other", Color.FromRgb(0x94, 0xA3, 0xB8)),
+            ["escalation"] = ("Privilege escalation", Color.FromRgb(0xC8, 0x41, 0x4B)),
+            ["injection"] = ("Prompt injection", Color.FromRgb(0xD4, 0x62, 0x6A)),
+            ["secret"] = ("Secret exposure", Color.FromRgb(0xC9, 0xA2, 0x5B)),
+            ["dependency"] = ("Supply chain", Color.FromRgb(0xB8, 0x94, 0x56)),
+            ["fileaccess"] = ("Sensitive file access", Color.FromRgb(0x9C, 0x98, 0x90)),
+            ["skill"] = ("Suspicious skill", Color.FromRgb(0x88, 0x92, 0xA0)),
+            ["ioc"] = ("Network IOC", Color.FromRgb(0x2D, 0x9B, 0x70)),
+            ["other"] = ("Other guard rule", Color.FromRgb(0x6F, 0x6C, 0x66)),
         };
+
+    private static readonly FontFamily SerifFont = new("avares://Ironshroud.UI.Avalonia/Assets/Fonts#Cormorant Garamond, Georgia, serif");
+    private static readonly FontFamily SansFont = new("avares://Ironshroud.UI.Avalonia/Assets/Fonts#Inter, Segoe UI Variable Text, Segoe UI, sans-serif");
 
     public static readonly StyledProperty<IReadOnlyList<BlackboxGraphThreat>?> ThreatsProperty =
         AvaloniaProperty.Register<ThreatGraphControl, IReadOnlyList<BlackboxGraphThreat>?>(nameof(Threats));
@@ -38,27 +40,27 @@ public sealed class ThreatGraphControl : Control
         AvaloniaProperty.Register<ThreatGraphControl, int>(nameof(Total));
 
     public static readonly StyledProperty<string> StateTextProperty =
-        AvaloniaProperty.Register<ThreatGraphControl, string>(nameof(StateText), "Verified graph");
+        AvaloniaProperty.Register<ThreatGraphControl, string>(nameof(StateText), "Verified telemetry");
 
     public static readonly StyledProperty<IBrush> TextBrushProperty =
         AvaloniaProperty.Register<ThreatGraphControl, IBrush>(
             nameof(TextBrush),
-            new SolidColorBrush(Color.Parse("#E6EDF3")));
+            new SolidColorBrush(Color.Parse("#ECEAE4")));
 
     public static readonly StyledProperty<IBrush> MutedBrushProperty =
         AvaloniaProperty.Register<ThreatGraphControl, IBrush>(
             nameof(MutedBrush),
-            new SolidColorBrush(Color.Parse("#8A98A8")));
+            new SolidColorBrush(Color.Parse("#8A8780")));
 
     public static readonly StyledProperty<IBrush> SurfaceBrushProperty =
         AvaloniaProperty.Register<ThreatGraphControl, IBrush>(
             nameof(SurfaceBrush),
-            new SolidColorBrush(Color.Parse("#161B22")));
+            new SolidColorBrush(Color.Parse("#111115")));
 
     public static readonly StyledProperty<IBrush> BorderBrushProperty =
         AvaloniaProperty.Register<ThreatGraphControl, IBrush>(
             nameof(BorderBrush),
-            new SolidColorBrush(Color.Parse("#2E3A47")));
+            new SolidColorBrush(Color.Parse("#26ECEAE4")));
 
     public static readonly StyledProperty<IBrush?> AccentBrushProperty =
         AvaloniaProperty.Register<ThreatGraphControl, IBrush?>(nameof(AccentBrush));
@@ -145,169 +147,182 @@ public sealed class ThreatGraphControl : Control
     {
         base.Render(context);
 
-        var width = Bounds.Width;
-        var height = Bounds.Height;
-        if (width < 200 || height < 160)
+        var w = Bounds.Width;
+        var h = Bounds.Height;
+        if (w < 200 || h < 140)
         {
             return;
         }
 
         var surface = ResolveThemeBrush(SurfaceBrushProperty, "Ironshroud.Surface", SurfaceBrush);
-        context.FillRectangle(surface, new Rect(0, 0, width, height));
-        var center = new Point(width / 2, height / 2);
-        var radius = Math.Min(width, height) / 2;
+        var border = ResolveThemeBrush(BorderBrushProperty, "Ironshroud.Border", BorderBrush);
+        var textBrush = ResolveThemeBrush(TextBrushProperty, "Ironshroud.TextPrimary", TextBrush);
+        var mutedBrush = ResolveThemeBrush(MutedBrushProperty, "Ironshroud.TextMuted", MutedBrush);
+        var emerald = ResolveBrush("Ironshroud.Success", "#2D9B70");
+
+        context.DrawRectangle(surface, new Pen(border, 1), new Rect(0.5, 0.5, w - 1, h - 1), 3, 3);
+
+        var padX = 20.0;
+        var padTop = 16.0;
+        var innerW = w - padX * 2;
+        var serifFace = new Typeface(SerifFont, FontStyle.Normal, FontWeight.Medium);
+        var sansFace = new Typeface(SansFont, FontStyle.Normal, FontWeight.Normal);
+        var sansMedium = new Typeface(SansFont, FontStyle.Normal, FontWeight.Medium);
+
         var threats = Threats ?? [];
         var slices = BuildSlices(threats);
+        var total = Total > 0 ? Total : slices.Sum(s => s.Count);
 
-        if (slices.Count == 0)
+        // Header
+        var kicker = new FormattedText("AGENT PROTECTION — VERIFIED THREAT DISTRIBUTION", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, sansMedium, 9.5, mutedBrush);
+        context.DrawText(kicker, new Point(padX, padTop));
+
+        var headline = new FormattedText(
+            total > 0 ? $"{FormatCount(total)} verified signatures" : "Zero active threats",
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            serifFace,
+            21,
+            textBrush);
+        context.DrawText(headline, new Point(padX, padTop + 14));
+
+        var stateText = string.IsNullOrWhiteSpace(StateText) ? "LOCAL GUARD ACTIVE" : StateText.Trim().ToUpperInvariant();
+        var stateFt = new FormattedText(stateText, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, sansMedium, 9.5, textBrush);
+        var stateX = Math.Max(padX + 180, w - padX - stateFt.Width - 14);
+        context.DrawEllipse(emerald, null, new Point(stateX + 4, padTop + 6), 3.5, 3.5);
+        context.DrawText(stateFt, new Point(stateX + 13, padTop));
+
+        var dividerY = padTop + 50;
+        context.DrawLine(new Pen(border, 1), new Point(padX, dividerY), new Point(w - padX, dividerY));
+
+        if (slices.Count == 0 || total == 0)
         {
-            DrawEmptyState(context, center, radius);
+            var emptyTitle = new FormattedText(
+                "All watched AI agents are operating within policy.",
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                sansMedium,
+                12.5,
+                textBrush);
+            var emptySub = new FormattedText(
+                "Prompt injection, privilege escalation, secret exfiltration, and supply-chain findings appear here automatically.",
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                sansFace,
+                11,
+                mutedBrush)
+            {
+                MaxTextWidth = innerW,
+            };
+            context.DrawText(emptyTitle, new Point(padX, dividerY + 22));
+            context.DrawText(emptySub, new Point(padX, dividerY + 42));
             return;
         }
 
-        var categoryRadius = Math.Max(58, radius * 0.48);
-        var leafRadius = Math.Max(34, radius * 0.18);
-        var span = Math.PI * 2 / slices.Count;
-        var accent = AccentBrush ?? ResolveBrush("Ironshroud.Accent", "#FAFAFA");
+        // Segmented composition bar
+        var trackBrush = new SolidColorBrush(Color.FromArgb(26, 0xEC, 0xEA, 0xE4));
+        var stripY = dividerY + 12;
+        context.DrawRectangle(trackBrush, null, new Rect(padX, stripY, innerW, 4), 1, 1);
 
-        DrawHub(
-            context,
-            center,
-            radius > 150 ? 34 : 28,
-            accent,
-            "Verified graph",
-            Total > 0 ? $"{FormatCount(Total)} threats" : $"{threats.Count} loaded");
-
-        for (var categoryIndex = 0; categoryIndex < slices.Count; categoryIndex++)
+        var sliceSum = Math.Max(1, slices.Sum(s => s.Count));
+        var cursor = padX;
+        foreach (var slice in slices)
         {
-            var slice = slices[categoryIndex];
-            var (label, color) = Categories.TryGetValue(slice.Key, out var meta)
-                ? meta
-                : Categories["other"];
-            var categoryAngle = -Math.PI / 2 + categoryIndex * span;
-            var categoryPoint = Polar(center, categoryRadius, categoryAngle);
-            var categoryBrush = new SolidColorBrush(color);
-            var edgePen = new Pen(new SolidColorBrush(Color.FromArgb(105, color.R, color.G, color.B)), 1.1);
-            var hubRadius = radius > 150 ? 23 : 19;
-
-            context.DrawLine(edgePen, center, categoryPoint);
-            context.DrawEllipse(
-                new SolidColorBrush(Color.FromArgb(42, color.R, color.G, color.B)),
-                new Pen(categoryBrush, 1.5),
-                categoryPoint,
-                hubRadius,
-                hubRadius);
-            DrawText(
-                context,
-                FormatCount(slice.Count),
-                categoryPoint.X,
-                categoryPoint.Y - 4,
-                10,
-                ResolveThemeBrush(TextBrushProperty, "Ironshroud.TextPrimary", TextBrush),
-                center: true);
-
-            var labelY = categoryPoint.Y + hubRadius + 6;
-            if (labelY > height - 26)
+            var color = Categories.TryGetValue(slice.Key, out var spec) ? spec.Color : Color.FromRgb(0x6F, 0x6C, 0x66);
+            var segW = Math.Max(3.0, innerW * slice.Count / sliceSum);
+            if (cursor + segW > padX + innerW)
             {
-                labelY = categoryPoint.Y - hubRadius - 24;
+                segW = Math.Max(0, padX + innerW - cursor);
             }
+            context.DrawRectangle(new SolidColorBrush(color), null, new Rect(cursor, stripY, segW, 4), 1, 1);
+            cursor += segW + 2;
+        }
 
-            DrawWrappedText(context, label, categoryPoint.X, labelY, 9, ResolveThemeBrush(MutedBrushProperty, "Ironshroud.TextMuted", MutedBrush), 120);
+        // Proportional category rows
+        var rowY = stripY + 16;
+        var rowHeight = 28.0;
+        var maxRows = Math.Max(1, (int)((h - rowY - 12) / rowHeight));
+        var visible = slices.Take(maxRows).ToArray();
+        var maxCount = Math.Max(1, visible.Max(s => s.Count));
+        var labelColW = 148.0;
+        var valueColW = 86.0;
+        var barAreaW = Math.Max(60.0, innerW - labelColW - valueColW - 14);
 
-            var leaves = slice.Threats
-                .OrderByDescending(threat => SeverityRank(threat.Severity))
-                .ThenBy(threat => threat.DisplayName, StringComparer.OrdinalIgnoreCase)
-                .Take(MaxLeavesPerCategory)
-                .ToList();
-            for (var leafIndex = 0; leafIndex < leaves.Count; leafIndex++)
-            {
-                var leaf = leaves[leafIndex];
-                var offset = leaves.Count == 1
-                    ? 0
-                    : (leafIndex - (leaves.Count - 1) / 2.0) / Math.Max(1, (leaves.Count - 1) / 2.0) * (span * 0.30);
-                var leafPoint = Polar(categoryPoint, leafRadius, categoryAngle + offset);
-                var severityColor = SeverityColor(leaf.Severity);
-                var outline = new Pen(
-                    new SolidColorBrush(severityColor),
-                    SeverityRank(leaf.Severity) >= 4 ? 2 : 1);
+        for (var i = 0; i < visible.Length; i++)
+        {
+            var slice = visible[i];
+            var (label, color) = Categories.TryGetValue(slice.Key, out var spec)
+                ? spec
+                : ("Other", Color.FromRgb(0x6F, 0x6C, 0x66));
+            var y = rowY + i * rowHeight;
+            var pct = slice.Count * 100.0 / sliceSum;
 
-                context.DrawLine(
-                    new Pen(new SolidColorBrush(Color.FromArgb(70, color.R, color.G, color.B)), 0.8),
-                    categoryPoint,
-                    leafPoint);
-                context.DrawEllipse(new SolidColorBrush(color), outline, leafPoint, 4.5, 4.5);
-            }
+            context.DrawEllipse(new SolidColorBrush(color), null, new Point(padX + 4, y + 8), 3.0, 3.0);
+            var lblFt = new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, sansFace, 11.5, textBrush);
+            context.DrawText(lblFt, new Point(padX + 15, y + 1));
+
+            var barX = padX + labelColW;
+            var barY = y + 7;
+            context.DrawRectangle(trackBrush, null, new Rect(barX, barY, barAreaW, 3), 1, 1);
+            var fillW = Math.Max(4.0, barAreaW * slice.Count / maxCount);
+            context.DrawRectangle(new SolidColorBrush(color), null, new Rect(barX, barY, fillW, 3), 1, 1);
+
+            var valFt = new FormattedText(
+                $"{FormatCount(slice.Count)}  ({pct:0}%)",
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                sansMedium,
+                11,
+                textBrush);
+            context.DrawText(valFt, new Point(w - padX - valFt.Width, y + 1));
         }
     }
 
     private List<CategorySlice> BuildSlices(IReadOnlyList<BlackboxGraphThreat> threats)
     {
-        var totals = CategoryTotals;
-        var groups = threats
-            .GroupBy(threat => NormalizeCategory(threat.Category), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
-        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (totals is not null)
+        var byCategory = new Dictionary<string, List<BlackboxGraphThreat>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var threat in threats)
         {
-            foreach (var key in totals.Keys)
+            var key = NormalizeCategory(threat.Category);
+            if (!byCategory.TryGetValue(key, out var list))
             {
-                keys.Add(NormalizeCategory(key));
+                list = [];
+                byCategory[key] = list;
+            }
+            list.Add(threat);
+        }
+
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        if (CategoryTotals is not null)
+        {
+            foreach (var (rawKey, rawCount) in CategoryTotals)
+            {
+                if (rawCount <= 0)
+                {
+                    continue;
+                }
+                var key = NormalizeCategory(rawKey);
+                counts[key] = counts.TryGetValue(key, out var existing) ? existing + rawCount : rawCount;
             }
         }
 
-        foreach (var key in groups.Keys)
+        foreach (var (key, list) in byCategory)
         {
-            keys.Add(key);
+            if (!counts.ContainsKey(key))
+            {
+                counts[key] = list.Count;
+            }
         }
 
-        return keys
-            .Select(key =>
-            {
-                var loaded = groups.TryGetValue(key, out var items) ? items : [];
-                var count = totals is not null && totals.TryGetValue(key, out var total)
-                    ? total
-                    : loaded.Count;
-                return new CategorySlice(key, count, loaded);
-            })
-            .Where(slice => slice.Count > 0)
-            .OrderByDescending(slice => slice.Count)
-            .ThenBy(slice => slice.Key, StringComparer.OrdinalIgnoreCase)
+        return counts
+            .Where(kv => kv.Value > 0)
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => new CategorySlice(
+                kv.Key,
+                kv.Value,
+                byCategory.TryGetValue(kv.Key, out var list) ? list : []))
             .ToList();
-    }
-
-    private void DrawEmptyState(DrawingContext context, Point center, double radius)
-    {
-        var border = ResolveThemeBrush(BorderBrushProperty, "Ironshroud.Border", BorderBrush);
-        var surface = ResolveThemeBrush(SurfaceBrushProperty, "Ironshroud.Surface", SurfaceBrush);
-        var text = ResolveThemeBrush(TextBrushProperty, "Ironshroud.TextPrimary", TextBrush);
-        var muted = ResolveThemeBrush(MutedBrushProperty, "Ironshroud.TextMuted", MutedBrush);
-        var outline = new Pen(border, 1.4);
-        context.DrawEllipse(surface, outline, center, radius > 150 ? 32 : 26, radius > 150 ? 32 : 26);
-        DrawText(context, "Verified graph", center.X, center.Y - 7, 11, text, center: true);
-        DrawText(context, StateText, center.X, center.Y + 9, 10, muted, center: true);
-        DrawText(
-            context,
-            "Waiting for a non-empty verified graph from the local DKG node.",
-            center.X,
-            center.Y + 48,
-            10,
-            muted,
-            center: true);
-    }
-
-    private void DrawHub(DrawingContext context, Point point, double size, IBrush brush, string label, string detail)
-    {
-        var fill = HubFillBrush ?? ResolveBrush("Ironshroud.AccentSoft", "#20FFFFFF");
-        var text = ResolveThemeBrush(TextBrushProperty, "Ironshroud.TextPrimary", TextBrush);
-        var muted = ResolveThemeBrush(MutedBrushProperty, "Ironshroud.TextMuted", MutedBrush);
-        context.DrawEllipse(
-            fill,
-            new Pen(brush, 1.6),
-            point,
-            size,
-            size);
-        DrawText(context, label, point.X, point.Y - 16, 10, text, center: true);
-        DrawText(context, detail, point.X, point.Y + 2, 9, muted, center: true);
     }
 
     private IBrush ResolveThemeBrush(StyledProperty<IBrush> property, string key, IBrush fallback) =>
@@ -322,73 +337,16 @@ public sealed class ThreatGraphControl : Control
             ? brush
             : fallback;
 
-    private void DrawText(
-        DrawingContext context,
-        string value,
-        double x,
-        double y,
-        double size,
-        IBrush brush,
-        bool center)
+    private static string NormalizeCategory(string? category)
     {
-        var text = CreateText(value, size, brush);
-        context.DrawText(text, new Point(center ? x - text.Width / 2 : x, y));
-    }
-
-    private void DrawWrappedText(
-        DrawingContext context,
-        string value,
-        double x,
-        double y,
-        double size,
-        IBrush brush,
-        double maxWidth)
-    {
-        var text = CreateText(value, size, brush);
-        text.MaxTextWidth = maxWidth;
-        context.DrawText(text, new Point(x - maxWidth / 2, y));
-    }
-
-    private static FormattedText CreateText(string value, double size, IBrush brush) =>
-        new(
-            value,
-            CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight,
-            Typeface.Default,
-            size,
-            brush);
-
-    private static string NormalizeCategory(string category)
-    {
-        var key = category.Trim().ToLowerInvariant();
+        var key = (category ?? string.Empty).Trim().ToLowerInvariant();
         return Categories.ContainsKey(key) ? key : "other";
     }
-
-    private static Point Polar(Point origin, double radius, double angle) =>
-        new(origin.X + Math.Cos(angle) * radius, origin.Y + Math.Sin(angle) * radius);
-
-    private static int SeverityRank(string severity) => severity.ToLowerInvariant() switch
-    {
-        "critical" => 5,
-        "high" => 4,
-        "medium" => 3,
-        "low" => 2,
-        _ => 1,
-    };
-
-    private static Color SeverityColor(string severity) => severity.ToLowerInvariant() switch
-    {
-        "critical" => Color.FromRgb(0xEF, 0x44, 0x44),
-        "high" => Color.FromRgb(0xFB, 0x71, 0x85),
-        "medium" => Color.FromRgb(0xF5, 0x9E, 0x0B),
-        "low" => Color.FromRgb(0x3B, 0x82, 0xF6),
-        _ => Color.FromRgb(0x94, 0xA3, 0xB8),
-    };
 
     private static string FormatCount(int value) => value switch
     {
         >= 1_000_000 => (value / 1_000_000d).ToString("0.0", CultureInfo.InvariantCulture) + "M",
-        >= 1_000 => (value / 1_000d).ToString("0", CultureInfo.InvariantCulture) + "K",
+        >= 1_000 => (value / 1_000d).ToString("0.#", CultureInfo.InvariantCulture) + "k",
         _ => value.ToString(CultureInfo.InvariantCulture),
     };
 
