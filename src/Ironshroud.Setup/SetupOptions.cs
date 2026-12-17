@@ -29,7 +29,9 @@ public sealed record SetupOptions(
     bool InstallAgentHooks = true,
     bool RemoveData = false,
     bool AllowDowngrade = false,
-    string? ParseError = null)
+    string? ParseError = null,
+    string? LicenseFilePath = null,
+    string? PolicyFilePath = null)
 {
     public SetupInstallMode EffectiveMode =>
         Mode == SetupInstallMode.Complete && !CompleteInstallation
@@ -84,6 +86,8 @@ public sealed record SetupOptions(
         var enableAutomaticThreatSharing = false;
         var disableAutomaticThreatSharing = false;
         string? parseError = null;
+        string? licenseFilePath = null;
+        string? policyFilePath = null;
 
         for (var index = 0; index < args.Length; index++)
         {
@@ -93,11 +97,27 @@ public sealed record SetupOptions(
                 TrySetInstallDir(arg["--install-dir=".Length..], ref installDir);
                 continue;
             }
+            if (arg.StartsWith("--license-file=", StringComparison.OrdinalIgnoreCase))
+            {
+                TrySetOptionalFilePath(arg["--license-file=".Length..], "--license-file", ref licenseFilePath, ref parseError);
+                continue;
+            }
+            if (arg.StartsWith("--policy-file=", StringComparison.OrdinalIgnoreCase))
+            {
+                TrySetOptionalFilePath(arg["--policy-file=".Length..], "--policy-file", ref policyFilePath, ref parseError);
+                continue;
+            }
 
             switch (arg.ToLowerInvariant())
             {
                 case "--install-dir" when index + 1 < args.Length:
                     TrySetInstallDir(args[++index], ref installDir);
+                    break;
+                case "--license-file" when index + 1 < args.Length:
+                    TrySetOptionalFilePath(args[++index], "--license-file", ref licenseFilePath, ref parseError);
+                    break;
+                case "--policy-file" when index + 1 < args.Length:
+                    TrySetOptionalFilePath(args[++index], "--policy-file", ref policyFilePath, ref parseError);
                     break;
                 case "--no-shortcut":
                     createShortcut = false;
@@ -203,6 +223,10 @@ public sealed record SetupOptions(
                     }
                     break;
                 case "--silent":
+                case "/silent":
+                case "/s":
+                case "/qn":
+                case "/quiet":
                     silent = true;
                     break;
                 case "--accept-risk":
@@ -256,7 +280,35 @@ public sealed record SetupOptions(
             installAgentHooks,
             removeData,
             allowDowngrade,
-            parseError);
+            parseError,
+            licenseFilePath,
+            policyFilePath);
+    }
+
+    private static void TrySetOptionalFilePath(string raw, string flagName, ref string? target, ref string? parseError)
+    {
+        var trimmed = raw.Trim().Trim('"');
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            parseError ??= $"{flagName} requires a non-empty file path.";
+            return;
+        }
+
+        try
+        {
+            var full = Path.GetFullPath(trimmed);
+            if (!File.Exists(full))
+            {
+                parseError ??= $"{flagName} file not found: '{full}'.";
+                return;
+            }
+
+            target = full;
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            parseError ??= $"{flagName} path is invalid: '{trimmed}'.";
+        }
     }
 
     private static void TrySetInstallDir(string raw, ref string installDir)
