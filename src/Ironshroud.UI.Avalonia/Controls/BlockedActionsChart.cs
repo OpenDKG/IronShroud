@@ -13,7 +13,13 @@ namespace Ironshroud.UI.Avalonia.Controls;
 /// </summary>
 public sealed class BlockedActionsChart : Control
 {
-    private static readonly FontFamily SansFont = new("avares://Ironshroud.UI.Avalonia/Assets/Fonts#Inter, Segoe UI Variable Text, Segoe UI, sans-serif");
+    private static readonly FontFamily LuxurySansFont = new("avares://Ironshroud.UI.Avalonia/Assets/Fonts#Inter");
+    private static readonly FontFamily DefaultSansFont = new("Segoe UI");
+
+    private static FontFamily ActiveSansFont =>
+        Application.Current?.ActualThemeVariant == IronshroudThemeVariants.SovereignPlatinum
+            ? LuxurySansFont
+            : DefaultSansFont;
 
     public static readonly StyledProperty<IReadOnlyList<AgentBlockBar>?> BarsProperty =
         AvaloniaProperty.Register<BlockedActionsChart, IReadOnlyList<AgentBlockBar>?>(nameof(Bars));
@@ -97,7 +103,7 @@ public sealed class BlockedActionsChart : Control
                 "No blocked actions recorded yet.",
                 CultureInfo.CurrentCulture,
                 FlowDirection.LeftToRight,
-                new Typeface(SansFont),
+                new Typeface(ActiveSansFont),
                 11.5,
                 mutedBrush);
             context.DrawText(empty, new Point(2, 8));
@@ -108,8 +114,8 @@ public sealed class BlockedActionsChart : Control
         var width = Math.Max(240, Bounds.Width);
         var maximum = Math.Max(1, bars.Max(bar => bar.Count));
         var barArea = Math.Max(48, width - LabelWidth - ValueWidth - 8);
-        var sansFace = new Typeface(SansFont, FontStyle.Normal, FontWeight.Normal);
-        var sansMedium = new Typeface(SansFont, FontStyle.Normal, FontWeight.Medium);
+        var sansFace = new Typeface(ActiveSansFont, FontStyle.Normal, FontWeight.Normal);
+        var sansMedium = new Typeface(ActiveSansFont, FontStyle.Normal, FontWeight.Medium);
 
         for (var index = 0; index < bars.Length; index++)
         {

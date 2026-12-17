@@ -4,6 +4,8 @@
   <Styles.Resources>
     <ImageBrush x:Key="Ironshroud.WebsiteLogoMask"
                 Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon.png" Stretch="Uniform" />
+    <FontFamily x:Key="Ironshroud.Font.Editorial">avares://Ironshroud.UI.Avalonia/Assets/Fonts#Cormorant Garamond</FontFamily>
+    <FontFamily x:Key="Ironshroud.Font.Sans">avares://Ironshroud.UI.Avalonia/Assets/Fonts#Inter</FontFamily>
   </Styles.Resources>
 
   <Style Selector="Button">
@@ -1023,6 +1025,30 @@
   </Style>
 
   <!-- Sovereign Platinum: Italian Quiet Luxury (Milanese Architectural Minimalism) -->
+  <!-- Scoped Luxury Typography: Cormorant Garamond + Inter ONLY when Sovereign Platinum is active -->
+  <Style Selector="Grid#RootLayout.sovereign">
+    <Setter Property="TextElement.FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign TextBlock.brand-wordmark">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontSize" Value="19" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="0.4" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.editorial-title, Grid#RootLayout.sovereign TextBlock.editorial-title">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontSize" Value="28" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.page-title, Grid#RootLayout.sovereign TextBlock.page-title">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontSize" Value="26" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.kpi-value, Grid#RootLayout.sovereign TextBlock.kpi-value">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
   <Style Selector="Grid#RootLayout.sovereign Border.card">
     <Setter Property="CornerRadius" Value="3" />
     <Setter Property="BorderThickness" Value="1" />

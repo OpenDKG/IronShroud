@@ -27,8 +27,12 @@ public sealed class ThreatGraphControl : Control
             ["other"] = ("Other guard rule", Color.FromRgb(0x6F, 0x6C, 0x66)),
         };
 
-    private static readonly FontFamily SerifFont = new("avares://Ironshroud.UI.Avalonia/Assets/Fonts#Cormorant Garamond, Georgia, serif");
-    private static readonly FontFamily SansFont = new("avares://Ironshroud.UI.Avalonia/Assets/Fonts#Inter, Segoe UI Variable Text, Segoe UI, sans-serif");
+    private static readonly FontFamily LuxurySerifFont = new("avares://Ironshroud.UI.Avalonia/Assets/Fonts#Cormorant Garamond");
+    private static readonly FontFamily LuxurySansFont = new("avares://Ironshroud.UI.Avalonia/Assets/Fonts#Inter");
+    private static readonly FontFamily DefaultSansFont = new("Segoe UI");
+
+    private static bool IsSovereignTheme =>
+        Application.Current?.ActualThemeVariant == IronshroudThemeVariants.SovereignPlatinum;
 
     public static readonly StyledProperty<IReadOnlyList<BlackboxGraphThreat>?> ThreatsProperty =
         AvaloniaProperty.Register<ThreatGraphControl, IReadOnlyList<BlackboxGraphThreat>?>(nameof(Threats));
@@ -165,9 +169,9 @@ public sealed class ThreatGraphControl : Control
         var padX = 20.0;
         var padTop = 16.0;
         var innerW = w - padX * 2;
-        var serifFace = new Typeface(SerifFont, FontStyle.Normal, FontWeight.Medium);
-        var sansFace = new Typeface(SansFont, FontStyle.Normal, FontWeight.Normal);
-        var sansMedium = new Typeface(SansFont, FontStyle.Normal, FontWeight.Medium);
+        var serifFace = new Typeface(IsSovereignTheme ? LuxurySerifFont : DefaultSansFont, FontStyle.Normal, FontWeight.Medium);
+        var sansFace = new Typeface(IsSovereignTheme ? LuxurySansFont : DefaultSansFont, FontStyle.Normal, FontWeight.Normal);
+        var sansMedium = new Typeface(IsSovereignTheme ? LuxurySansFont : DefaultSansFont, FontStyle.Normal, FontWeight.Medium);
 
         var threats = Threats ?? [];
         var slices = BuildSlices(threats);
