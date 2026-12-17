@@ -99,3 +99,28 @@ ironshroud gateway \
   --auth-token "$GATEWAY_TOKEN"
 ```
 All SIEM events are secret-free structured JSON — raw prompts, API keys, and PII values are **never** emitted.
+
+---
+
+## 6. Self-Hosted Enterprise Fleet Console (Optional, Customer VPC Only)
+
+For organizations managing 50–5,000+ endpoints that want a central green/red compliance view **without** sending telemetry to any third-party cloud:
+
+```bash
+docker build -f Dockerfile.fleet -t ironshroud-fleet:latest .
+docker run -d --name ironshroud-fleet \
+  -p 8443:8443 \
+  -v ironshroud_fleet_data:/data \
+  -e IRONSHROUD_FLEET_TOKEN="$(openssl rand -hex 24)" \
+  ironshroud-fleet:latest
+```
+
+Place behind your internal TLS reverse proxy (Nginx, Caddy, Envoy, Azure App Gateway) and point `managed-policy.json` to your internal HTTPS endpoint:
+```json
+{
+  "fleetEndpoint": "https://fleet.internal.corp/api/v1/heartbeat",
+  "fleetToken": "<same-bearer-token>"
+}
+```
+> **Zero-Telemetry Guarantee:** Community editions never contact any fleet endpoint. Even in Enterprise mode, fleet reporting is strictly opt-in and only activates when a verified `islic1.` license and an explicit `https://` `fleetEndpoint` are deployed by the organization's IT administrator.
+
