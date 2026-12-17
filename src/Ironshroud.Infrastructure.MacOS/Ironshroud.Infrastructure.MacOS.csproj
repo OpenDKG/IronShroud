@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    macOS adapters of the ironshroudd launchd daemon: the IronshroudFilter rule table and flow-event socket,
+    the Unix-socket IPC transport, libproc connection/process facts and networksetup DNS control.
+    Targets plain net10.0 so it builds (and its pure logic is tested) on Linux; macOS-only runtime
+    code is marked [SupportedOSPlatform("macos")] and guarded with OperatingSystem.IsMacOS().
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ironshroud.Infrastructure.MacOS</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ironshroud.Contracts\Ironshroud.Contracts.csproj" />
+    <ProjectReference Include="..\Ironshroud.Core\Ironshroud.Core.csproj" />
+    <ProjectReference Include="..\Ironshroud.Service.Hosting\Ironshroud.Service.Hosting.csproj" />
+    <ProjectReference Include="..\Ironshroud.Infrastructure.Unix\Ironshroud.Infrastructure.Unix.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Unix-generic types (moved to Ironshroud.Infrastructure.Unix) keep their short names here. -->
+    <Using Include="Ironshroud.Infrastructure.Unix" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Diagnostics" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Filter" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Install" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Interop" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Ipc" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Monitoring" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Required for self-contained single-file publish under central package management. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

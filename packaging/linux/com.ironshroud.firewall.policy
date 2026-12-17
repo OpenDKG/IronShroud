@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Installed by the package to /usr/share/polkit-1/actions/com.ironshroud.firewall.policy.
+     The desktop runs pkexec /usr/libexec/ironshroud/ironshroudd with the install-service flag (install,
+     upgrade) or the uninstall-service flag; polkit matches the exec.path annotation and shows this
+     message instead of the generic "Authentication is required to run /path as the super user".
+     auth_admin_keep keeps the authorization for a few minutes so install + uninstall in one
+     sitting prompt once. The very first install from an unpacked bundle runs the daemon from the
+     application directory, which does not match exec.path, so pkexec falls back to its generic
+     prompt; the package postinst avoids that by running the install itself.
+     (XML comments must not contain a double hyphen: polkitd silently drops a file that does.) -->
+<policyconfig>
+  <vendor>Ironshroud</vendor>
+  <vendor_url>https://github.com/a-51-50/Ironshroud</vendor_url>
+  <icon_name>com.ironshroud.firewall</icon_name>
+  <action id="com.ironshroud.firewall.install">
+    <description>Install or update the Ironshroud background service</description>
+    <message>Authentication is required to install the Ironshroud background service (ironshroudd)</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ironshroud/ironshroudd</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">false</annotate>
+  </action>
+</policyconfig>

@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+<#
+.SYNOPSIS
+    Publishes the single-file Ironshroud Setup executable with an embedded desktop/service payload.
+
+.DESCRIPTION
+    First publishes the self-contained desktop and service, then embeds them into Ironshroud.Setup.exe (internal executable name).
+    The resulting setup EXE needs no .NET runtime and installs the application per user.
+#>
+param(
+    [string]$OutputDir = "",
+    [switch]$ReusePayload
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
+if ($dotnet) {
+    $sdks = & $dotnet --list-sdks 2>$null
+    if (-not $sdks) { $dotnet = $null }
+}
+if (-not $dotnet) {
+    foreach ($candidate in @(
+        (Join-Path $env:USERPROFILE ".dotnet-sdk\dotnet.exe"),
+        (Join-Path $env:USERPROFILE ".dotnet\dotnet.exe")
+    )) {
+        if (Test-Path $candidate) { $dotnet = $candidate; break }
+    }
+}
+if (-not $dotnet) { throw "dotnet CLI not found. Install the .NET 10 SDK." }
+
+if (-not $OutputDir) {
+    $OutputDir = Join-Path $root "artifacts\publish\setup"
+}
+
+$resolvedOutput = [IO.Path]::GetFullPath($OutputDir)
+$artifactsRoot = [IO.Path]::GetFullPath((Join-Path $root "artifacts"))
+if (-not ($resolvedOutput -eq $artifactsRoot -or
+          $resolvedOutput.StartsWith($artifactsRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase))) {
+    throw "OutputDir must stay inside $artifactsRoot."
+}
+$OutputDir = $resolvedOutput
+
+$desktopOut = Join-Path $root "artifacts\publish\win-x64"
+$serviceOut = Join-Path $root "artifacts\publish\service"
+$payloadOut = Join-Path $root "artifacts\publish\setup-payload"
+$setupProject = Join-Path $root "src\Ironshroud.Setup\Ironshroud.Setup.csproj"
+
+if (-not $ReusePayload) {
+    # Publish locks from an earlier run would be checked as if they came from this one.
+    Get-ChildItem -Path (Join-Path $root "src") -Recurse -File -Filter "publish.packages.lock.json" |
+        Where-Object { $_.Directory.Name -eq "obj" } | Remove-Item -Force
+    Write-Host "Publishing desktop payload..." -ForegroundColor Cyan
+    & $dotnet publish (Join-Path $root "src\Ironshroud.Desktop.Avalonia.Windows\Ironshroud.Desktop.Avalonia.Windows.csproj") `
+        -c Release -p:PublishProfile=win-x64-selfcontained `
+        -p:RestoreLockedMode=false -p:RestorePackagesWithLockFile=true -p:NuGetLockFilePath=obj/publish.packages.lock.json
+    if ($LASTEXITCODE -ne 0) { throw "Desktop publish failed." }
+
+    Write-Host "Publishing service payload..." -ForegroundColor Cyan
+    Remove-Item $serviceOut -Recurse -Force -ErrorAction SilentlyContinue
+    & $dotnet publish (Join-Path $root "src\Ironshroud.Service\Ironshroud.Service.csproj") `
+        -c Release -f net10.0-windows -r win-x64 --self-contained true `
+        -p:RestoreLockedMode=false -p:RestorePackagesWithLockFile=true -p:NuGetLockFilePath=obj/publish.packages.lock.json `
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:EnableCompressionInSingleFile=true `
+        -p:DebugType=None -p:DebugSymbols=false `
+        -p:AllowedReferenceRelatedFileExtensions=none -o $serviceOut
+    if ($LASTEXITCODE -ne 0) { throw "Service publish failed." }
+}
+
+Remove-Item $payloadOut -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $payloadOut | Out-Null
+Copy-Item (Join-Path $desktopOut "Ironshroud.Desktop.exe") $payloadOut -Force
+Copy-Item (Join-Path $serviceOut "Ironshroud.Service.exe") $payloadOut -Force
+Copy-Item (Join-Path $desktopOut "community") $payloadOut -Recurse -Force
+$companionsOut = Join-Path $root "artifacts\publish\companions"
+if (Test-Path $companionsOut) {
+    foreach ($companion in "Ironshroud.McpGuard.exe", "membridged.exe", "membridge-mcp.exe") {
+        $companionPath = Join-Path $companionsOut $companion
+        if (Test-Path $companionPath) {
+            Copy-Item $companionPath $payloadOut -Force
+            Write-Host "Bundled companion binary: $companion" -ForegroundColor Cyan
+        }
+    }
+}
+# Setup installs these into <install folder>\licenses.
+$payloadLicenses = Join-Path $payloadOut "licenses"
+& (Join-Path $PSScriptRoot "collect-dotnet-licenses.ps1") `
+    -Program (Join-Path $payloadOut "Ironshroud.Desktop.exe"), (Join-Path $payloadOut "Ironshroud.Service.exe") `
+    -OutputDir $payloadLicenses
+foreach ($document in "LICENSE", "NOTICE", "AUTHORS.md", "THIRD_PARTY_NOTICES.md") {
+    Copy-Item (Join-Path $root $document) $payloadLicenses -Force
+}
+
+$payloadZip = Join-Path $root "artifacts\publish\setup-payload.zip"
+Remove-Item $payloadZip -Force -ErrorAction SilentlyContinue
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory(
+    $payloadOut,
+    $payloadZip,
+    [System.IO.Compression.CompressionLevel]::Optimal,
+    $false)
+$zipSize = [math]::Round((Get-Item $payloadZip).Length / 1MB, 1)
+Write-Host "Compressed payload archive: $payloadZip ($zipSize MB)" -ForegroundColor Cyan
+
+Remove-Item $OutputDir -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host "Publishing setup EXE..." -ForegroundColor Cyan
+& $dotnet publish $setupProject `
+    -c Release -r win-x64 --self-contained true `
+    -p:RestoreLockedMode=false -p:RestorePackagesWithLockFile=true -p:NuGetLockFilePath=obj/publish.packages.lock.json `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
+    -p:AllowedReferenceRelatedFileExtensions=none `
+    -p:IronshroudPayloadZip="$payloadZip" -o $OutputDir
+if ($LASTEXITCODE -ne 0) { throw "Setup publish failed." }
+
+# Runtime-specific publishes cannot restore in locked mode; prove they resolved the tested versions.
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "verify-publish-locks.ps1") -Root $root
+if ($LASTEXITCODE -ne 0) { throw "Publish lock verification failed." }
+
+$setupExe = Join-Path $OutputDir "Ironshroud.Setup.exe"
+if (-not (Test-Path $setupExe)) { throw "Setup executable not found: $setupExe" }
+
+& (Join-Path $PSScriptRoot "verify-publish-natives.ps1") -PublishDir $desktopOut, $serviceOut, $OutputDir
+
+$size = [math]::Round((Get-Item $setupExe).Length / 1MB, 1)
+Write-Host "Done: $setupExe ($size MB, self-contained single-file setup)" -ForegroundColor Green

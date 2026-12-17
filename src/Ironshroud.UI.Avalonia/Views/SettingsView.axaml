@@ -1,0 +1,222 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:presentation="using:Ironshroud.Presentation"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.SettingsView">
+  <UserControl.Styles>
+    <Style Selector=":is(TextBlock).tone-ok">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Success}" />
+    </Style>
+    <Style Selector=":is(TextBlock).tone-fail">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Critical}" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid ColumnDefinitions="*,14,*" Margin="24,18,24,24">
+      <StackPanel Grid.Column="0" Spacing="14">
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="8">
+            <controls:IronshroudSelectableTextBlock Text="Appearance" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding CurrentThemeText, StringFormat=Current theme: {0}}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+            <WrapPanel Orientation="Horizontal">
+              <Button Content="Ironshroud Glass Dark" Command="{Binding UseGlassDarkThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsGlassDarkTheme}" />
+              <Button Content="Ironshroud Glass Light" Command="{Binding UseGlassLightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsGlassLightTheme}" />
+              <Button Content="Dark" Command="{Binding UseDarkThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsDarkTheme}" />
+              <Button Content="Light" Command="{Binding UseLightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsLightTheme}" />
+              <Button Content="Dark Midnight" Command="{Binding UseDarkMidnightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsDarkMidnightTheme}" />
+              <Button Content="Light Warm" Command="{Binding UseLightWarmThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsLightWarmTheme}" />
+              <Button Content="Matte Carbon" Command="{Binding UseMatteCarbonThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsMatteCarbonTheme}" />
+              <Button Content="Brushed Platinum" Command="{Binding UseBrushedPlatinumThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsBrushedPlatinumTheme}" />
+            </WrapPanel>
+            <controls:IronshroudSelectableTextBlock Text="Interface scale" FontSize="12"
+                                               Foreground="{DynamicResource Ironshroud.TextSecondary}" Margin="0,4,0,0" />
+            <Border Classes="segmented-control" HorizontalAlignment="Left">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="Compact" Command="{Binding UseCompactScaleCommand}" Classes="segment" Classes.primary="{Binding IsCompactScale}" Padding="12,4" />
+                <Button Content="Comfortable" Command="{Binding UseComfortableScaleCommand}" Classes="segment" Classes.primary="{Binding IsComfortableScale}" Padding="12,4" />
+                <Button Content="Large" Command="{Binding UseLargeScaleCommand}" Classes="segment" Classes.primary="{Binding IsLargeScale}" Padding="12,4" />
+              </StackPanel>
+            </Border>
+            <controls:IronshroudSelectableTextBlock Text="Visual effects" FontSize="12"
+                                               Foreground="{DynamicResource Ironshroud.TextSecondary}" Margin="0,4,0,0" />
+            <WrapPanel Orientation="Horizontal">
+              <Button Content="Auto" Command="{Binding UseAutoEffectsCommand}" Padding="12,5" Margin="0,0,8,0" Classes.primary="{Binding IsAutoEffects}" />
+              <Button Content="Full" Command="{Binding UseFullEffectsCommand}" Padding="12,5" Margin="0,0,8,0" Classes.primary="{Binding IsFullEffects}" />
+              <Button Content="Reduced" Command="{Binding UseReducedEffectsCommand}" Padding="12,5" Margin="0,0,8,0" Classes.primary="{Binding IsReducedEffects}" />
+              <Button Content="Off" Command="{Binding UseNoEffectsCommand}" Padding="12,5" Classes.primary="{Binding IsNoEffects}" />
+            </WrapPanel>
+            <controls:IronshroudSelectableTextBlock Text="{Binding CurrentVisualEffectsText}" FontSize="10"
+                                               Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+            <Button Content="Set up optional modules…" Click="OnRunOnboardingClick"
+                    Padding="12,6" Margin="0,0,8,8"
+                    ToolTip.Tip="Reopens the first-run component picker: DKG, Blackbox, community feed and sharing." />
+            <Button Content="Restore network settings" Command="{Binding RestoreNetworkSettingsCommand}"
+                    IsVisible="{Binding HasNetworkRecovery}" Padding="12,6" HorizontalAlignment="Left" Margin="0,2,0,0"
+                    ToolTip.Tip="Restores the DNS servers saved before the last protection change and removes only Ironshroud-owned firewall rules." />
+            <controls:IronshroudSelectableTextBlock Text="{Binding NetworkRecoveryStatusText}" IsVisible="{Binding HasNetworkRecovery}"
+                                               FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+            <CheckBox Content="{x:Static presentation:PlatformText.HideConsoleWindowsLabel}" IsChecked="{Binding HideBackgroundWindows}"
+                      Foreground="{DynamicResource Ironshroud.TextPrimary}" Margin="0,4,0,0" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="8">
+            <controls:IronshroudSelectableTextBlock Text="Notifications" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <CheckBox Content="Show notifications" IsChecked="{Binding NotificationsEnabled}"
+                      Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <CheckBox Content="Show tray icon" IsChecked="{Binding TrayNotificationsEnabled}"
+                      Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <Button Content="Test alert (preview only; ignores off switch)" Command="{Binding TestNotificationCommand}"
+                    HorizontalAlignment="Left" Padding="10,4" Margin="0,2,0,0" />
+            <controls:IronshroudSelectableTextBlock Text="When Show notifications is off, Ironshroud suppresses both pop-up alert cards and unread badge indicators. The tray icon and close-to-tray behaviour are separate."
+                                               FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="8">
+            <controls:IronshroudSelectableTextBlock Text="Startup" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <CheckBox Content="{x:Static presentation:PlatformText.StartWithOs}" IsChecked="{Binding StartWithWindows}"
+                      IsEnabled="{Binding IsAutostartSupported}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <CheckBox Content="Start minimized" IsChecked="{Binding StartMinimized}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding StartupStatusText}" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <Button Content="Repair startup entry" Command="{Binding RepairStartupCommand}"
+                    IsEnabled="{Binding CanRepairStartup}" Padding="12,6" HorizontalAlignment="Left" />
+            <controls:IronshroudSelectableTextBlock Text="{x:Static presentation:PlatformText.StartupScopeNote}"
+                       FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="8">
+            <controls:IronshroudSelectableTextBlock Text="Updates" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <CheckBox Content="Check for updates" IsChecked="{Binding CheckForUpdates}"
+                      Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Check for updates now" Command="{Binding CheckForUpdatesNowCommand}"
+                      IsEnabled="{Binding !IsCheckingForUpdates}" Padding="12,6" />
+            </StackPanel>
+            <controls:IronshroudSelectableTextBlock Text="{Binding UpdateCheckStatusText}" FontSize="10.5"
+                                               Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            <controls:IronshroudSelectableTextBlock Text="Checks a-51-50/Ironshroud for newer stable releases on startup and every 15 minutes."
+                       FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+            <Border Height="1" Background="{DynamicResource Ironshroud.Border}" Margin="0,4,0,2" />
+            <controls:IronshroudSelectableTextBlock Text="Local data &amp; privacy" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Clear local logs &amp; cache" Command="{Binding ClearLocalDataCommand}" Padding="12,6" />
+            </StackPanel>
+            <controls:IronshroudSelectableTextBlock Text="{Binding ClearLocalDataStatusText}" FontSize="10.5"
+                                               Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            <controls:IronshroudSelectableTextBlock Text="Removes per-user logs, evidence trails, cached snapshots, and crash dumps without changing firewall rules."
+                       FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <StackPanel Grid.Column="2" Spacing="14" VerticalAlignment="Top">
+        <Border Classes="card" Padding="16">
+        <StackPanel Spacing="8">
+          <controls:IronshroudSelectableTextBlock Text="Build information" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="7">
+            <controls:IronshroudSelectableTextBlock Grid.Row="0" Grid.Column="0" Text="Milestone" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,14,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="0" Grid.Column="1" Text="{Binding MilestoneText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="1" Grid.Column="0" Text="Protocol" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,14,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ProtocolText}" FontSize="11"
+                                               Classes.tone-ok="{Binding IsServiceConnected}"
+                                               Classes.tone-fail="{Binding !IsServiceConnected}"
+                                               TextWrapping="Wrap" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="2" Grid.Column="0" Text="Data mode" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,14,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DataModeText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="3" Grid.Column="0" Text="Collector" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,14,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CollectorText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="4" Grid.Column="0" Text="Polling" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,14,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding PollText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="5" Grid.Column="0" Text="Storage" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,14,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="5" Grid.Column="1" Text="{Binding StorageText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="6" Grid.Column="0" Text="OS" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,14,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="6" Grid.Column="1" Text="{Binding OsText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="7" Grid.Column="0" Text="Process" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,14,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="7" Grid.Column="1" Text="{Binding ProcessText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+          </Grid>
+          <controls:IronshroudSelectableTextBlock Text="Local only · no telemetry · no remote access" FontSize="10" Foreground="{DynamicResource Ironshroud.Accent}" Margin="0,6,0,0" />
+        </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="About Ironshroud" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding AppVersion}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+            </Grid>
+            <controls:IronshroudSelectableTextBlock Text="{Binding AboutTagline}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+
+            <controls:IronshroudSelectableTextBlock Text="Project Leadership" FontSize="13" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Ironshroud.TextPrimary}" Margin="0,6,0,0" />
+            <Grid ColumnDefinitions="116,*" ColumnSpacing="10">
+              <Button Grid.Column="0" Content="{Binding AboutFounder.GitHubHandle}" Command="{Binding OpenProfileCommand}"
+                      CommandParameter="{Binding AboutFounder.ProfileUrl}"
+                      Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"
+                      HorizontalAlignment="Left" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="11.5" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding AboutFounder.Role}" FontSize="10.5"
+                                                 Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap"
+                                                 VerticalAlignment="Center" />
+            </Grid>
+            <controls:IronshroudSelectableTextBlock Text="Co-Founders &amp; Core Maintainers" FontSize="10.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Ironshroud.TextPrimary}" Margin="0,8,0,2" />
+            <ItemsControl ItemsSource="{Binding AboutCoreTeam}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="116,*" ColumnSpacing="10" Margin="0,0,0,4">
+                    <Button Grid.Column="0" Content="{Binding GitHubHandle}"
+                            Command="{Binding $parent[UserControl].DataContext.OpenProfileCommand}"
+                            CommandParameter="{Binding ProfileUrl}"
+                            Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"
+                            HorizontalAlignment="Left" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="11.5" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding Role}" FontSize="10.5"
+                                                       Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap"
+                                                       VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <controls:IronshroudSelectableTextBlock Text="Special Thanks" FontSize="10.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Ironshroud.TextPrimary}" Margin="0,8,0,2" />
+            <ItemsControl ItemsSource="{Binding AboutSpecialThanks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="116,*" ColumnSpacing="10" Margin="0,0,0,4">
+                    <Button Grid.Column="0" Content="{Binding GitHubHandle}"
+                            Command="{Binding $parent[UserControl].DataContext.OpenProfileCommand}"
+                            CommandParameter="{Binding ProfileUrl}"
+                            Background="Transparent" BorderThickness="0" Padding="0" VerticalAlignment="Center"
+                            HorizontalAlignment="Left" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="11.5" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding Role}" FontSize="10.5"
+                                                       Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap"
+                                                       VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <controls:IronshroudSelectableTextBlock Text="{Binding AboutCoreTeamStatement}" FontSize="10"
+                                               Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+
+            <Border Height="1" Background="{DynamicResource Ironshroud.Border}" Margin="0,6,0,2" />
+            <WrapPanel Orientation="Horizontal">
+              <Button Content="View license" Command="{Binding ViewLicenseCommand}" Padding="12,6" Margin="0,0,8,8" />
+              <Button Content="Notices" Command="{Binding ViewThirdPartyNoticesCommand}" Padding="12,6" Margin="0,0,8,8" />
+              <Button Content="Authors" Command="{Binding ViewContributorsCommand}" Padding="12,6" Margin="0,0,8,8" />
+              <Button Content="Privacy" Command="{Binding ViewPrivacyPolicyCommand}" Padding="12,6" Margin="0,0,8,8" />
+              <Button Content="Source code" Command="{Binding OpenSourceCommand}" Padding="12,6" Margin="0,0,8,8" />
+              <Button Content="OpenDKG" Command="{Binding OpenAffiliationCommand}" Padding="12,6" Margin="0,0,8,8" />
+            </WrapPanel>
+            <controls:IronshroudSelectableTextBlock Text="{Binding AboutLegalLine}" FontSize="10"
+                                               Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding AboutAffiliation}" FontSize="10"
+                                               Foreground="{DynamicResource Ironshroud.Accent}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Ironshroud.Infrastructure.Windows</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ironshroud.Contracts\Ironshroud.Contracts.csproj" />
+    <ProjectReference Include="..\Ironshroud.Core\Ironshroud.Core.csproj" />
+    <ProjectReference Include="..\Ironshroud.Service.Hosting\Ironshroud.Service.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Required for self-contained single-file publish under central package management. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+    <!-- Windows Management Instrumentation for command line and service-host metadata. -->
+    <PackageReference Include="System.Management" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ironshroud.Presentation\Ironshroud.Presentation.csproj" />
+  </ItemGroup>
+</Project>

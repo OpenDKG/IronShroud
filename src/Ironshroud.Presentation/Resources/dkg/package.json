@@ -1,0 +1,1 @@
+{"name":"ironshroud-dkg","private":true,"dependencies":{"@origintrail-official/dkg":"10.1.2"},"overrides":{"@digitalbazaar/http-client":{"undici":"6.29.1"},"dompurify":"3.5.1","lodash-es":"4.18.1","cross-spawn":"7.1.2","tar":"8.1.4","ws":"8.23.1","@bytecodealliance/weval":"0.5.1"}}

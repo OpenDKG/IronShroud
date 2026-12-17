@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Minimal multi-stage Dockerfile for Ironshroud AI Security Gateway (Azure Container Apps / Kubernetes / Docker)
+#
+# Build:
+#   docker build -f Dockerfile.gateway -t ironshroud-gateway:2.1.0 .
+#
+# Run (Community):
+#   docker run --rm -p 8787:8787 ironshroud-gateway:2.1.0 \
+#     gateway --upstream https://<your-resource>.openai.azure.com --listen http://+:8787/ --mode block --redact
+#
+# Run (Enterprise with PII DLP + SIEM):
+#   docker run --rm -p 8787:8787 -e IRONSHROUD_LICENSE_KEY="islic1...." ironshroud-gateway:2.1.0 \
+#     gateway --upstream https://<your-resource>.openai.azure.com --listen http://+:8787/ --mode block --redact --pii-dlp --siem-webhook https://<siem-endpoint>
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY . .
+RUN dotnet publish src/Ironshroud.Cli/Ironshroud.Cli.csproj -c Release -r linux-x64 --self-contained true \
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false \
+    -p:RestoreLockedMode=false -o /out
+
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled AS runtime
+WORKDIR /app
+COPY --from=build /out/ironshroud /app/ironshroud
+EXPOSE 8787
+ENTRYPOINT ["/app/ironshroud"]
+CMD ["--help"]

@@ -1,0 +1,80 @@
+# Build output
+bin/
+obj/
+build/
+artifacts/
+publish/
+TestResults/
+*.binlog
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# NuGet
+*.nupkg
+*.snupkg
+.nuget/
+project.lock.json
+!packages.lock.json
+
+# Test / coverage
+coverage*.xml
+coverage*.json
+coverage*.coverage
+*.coverage
+*.trx
+
+# Local runtime data and diagnostics
+*.db
+*.db-wal
+*.db-shm
+*.corrupt-*
+*.etl
+*.dmp
+*.log
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Internal planning documents (kept local, not published)
+*_SR.md
+
+# macOS app bundles from scripts/macos/package-app.sh
+/build/macos/
+# Local uncropped source brand exports in repo root
+/6217172f-fa7d-4ba8-81d9-eb02c00eaa6d.png
+/67b652cd-be32-4bd5-b0bf-a83f5686a363.png
+
+# Local AI agent handoff and tool instruction files (keep local, do not push)
+.claude/
+.codex/
+.cursor/
+.cursorrules
+.windsurf/
+.windsurfrules
+.gemini/
+.antigravity/
+.opencode/
+.roo/
+.cline/
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+CODEX.md
+DEEPSEEK.md
+*handoff*.md
+*Handoff*.md
+*HANDOFF*.md
+
+# Environment files (never commit real secrets; examples stay tracked)
+.env
+.env.*
+!.env.example

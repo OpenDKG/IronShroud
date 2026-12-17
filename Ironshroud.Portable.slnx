@@ -1,0 +1,29 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Ironshroud.Cli/Ironshroud.Cli.csproj" />
+    <Project Path="src/Ironshroud.Contracts/Ironshroud.Contracts.csproj" />
+    <Project Path="src/Ironshroud.Core/Ironshroud.Core.csproj" />
+    <Project Path="src/Ironshroud.Desktop.Avalonia.MacOS/Ironshroud.Desktop.Avalonia.MacOS.csproj" />
+    <Project Path="src/Ironshroud.Infrastructure.MacOS/Ironshroud.Infrastructure.MacOS.csproj" />
+    <Project Path="src/Ironshroud.Infrastructure.Unix/Ironshroud.Infrastructure.Unix.csproj" />
+    <Project Path="src/Ironshroud.Infrastructure.Linux/Ironshroud.Infrastructure.Linux.csproj" />
+    <Project Path="src/Ironshroud.McpServer/Ironshroud.McpServer.csproj" />
+    <Project Path="src/Ironshroud.Persistence/Ironshroud.Persistence.csproj" />
+    <Project Path="src/Ironshroud.Presentation/Ironshroud.Presentation.csproj" />
+    <Project Path="src/Ironshroud.Service.Hosting/Ironshroud.Service.Hosting.csproj" />
+    <Project Path="src/Ironshroud.UI.Avalonia/Ironshroud.UI.Avalonia.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ironshroud.Contracts.Tests/Ironshroud.Contracts.Tests.csproj" />
+    <Project Path="tests/Ironshroud.Core.Tests/Ironshroud.Core.Tests.csproj" />
+    <Project Path="tests/Ironshroud.Desktop.Avalonia.MacOS.Tests/Ironshroud.Desktop.Avalonia.MacOS.Tests.csproj" />
+    <Project Path="tests/Ironshroud.Infrastructure.MacOS.Tests/Ironshroud.Infrastructure.MacOS.Tests.csproj" />
+    <Project Path="tests/Ironshroud.Infrastructure.Unix.Tests/Ironshroud.Infrastructure.Unix.Tests.csproj" />
+    <Project Path="tests/Ironshroud.Infrastructure.Linux.Tests/Ironshroud.Infrastructure.Linux.Tests.csproj" />
+    <Project Path="tests/Ironshroud.McpServer.Tests/Ironshroud.McpServer.Tests.csproj" />
+    <Project Path="tests/Ironshroud.Persistence.Tests/Ironshroud.Persistence.Tests.csproj" />
+    <Project Path="tests/Ironshroud.Presentation.Tests/Ironshroud.Presentation.Tests.csproj" />
+    <Project Path="tests/Ironshroud.Service.Hosting.Tests/Ironshroud.Service.Hosting.Tests.csproj" />
+    <Project Path="tests/Ironshroud.UI.Avalonia.Tests/Ironshroud.UI.Avalonia.Tests.csproj" />
+  </Folder>
+</Solution>

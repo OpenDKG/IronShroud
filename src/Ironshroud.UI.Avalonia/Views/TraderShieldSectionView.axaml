@@ -1,0 +1,115 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.TraderShieldSectionView">
+  <Border Classes="card" Padding="16">
+    <StackPanel Spacing="10">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Grid.Column="0" Spacing="2">
+          <controls:IronshroudSelectableTextBlock Text="Trader Shield" Classes="section-title" />
+          <controls:IronshroudSelectableTextBlock
+            Text="Blocks agent access to wallet keystores and labelled seed phrases or private keys. Settings and public addresses stay local in your Hermes config and are never shared."
+            FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <CheckBox Content="Enabled"
+                    IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                    Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          <Button Content="Save"
+                  Classes="primary"
+                  Command="{Binding SaveSettingsCommand}"
+                  Padding="12,5" />
+          <Button Content="Run self-test"
+                  Command="{Binding RunSelfTestCommand}"
+                  IsEnabled="{Binding !IsTesting}"
+                  Padding="12,5" />
+        </StackPanel>
+      </Grid>
+
+      <controls:IronshroudSelectableTextBlock Text="{Binding StatusText}"
+                                         FontSize="10.5"
+                                         Foreground="{DynamicResource Ironshroud.TextSecondary}"
+                                         TextWrapping="Wrap" />
+
+      <StackPanel Spacing="4">
+        <controls:IronshroudSelectableTextBlock Text="Protected wallets"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+        <ItemsControl ItemsSource="{Binding Wallets}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <CheckBox Content="{Binding DisplayName}"
+                        IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                        Margin="0,2,16,2"
+                        FontSize="11.5"
+                        Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <StackPanel Spacing="6">
+        <controls:IronshroudSelectableTextBlock Text="Your own public EVM addresses (local-only private-key guard)"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBox Grid.Column="0"
+                   Text="{Binding NewAddressInput, Mode=TwoWay}"
+                   PlaceholderText="0x... (40 hex characters)" />
+          <Button Grid.Column="1"
+                  Content="Add address"
+                  Command="{Binding AddAddressCommand}"
+                  Padding="12,5" />
+        </Grid>
+        <controls:IronshroudSelectableTextBlock Text="No custom addresses added."
+                                           IsVisible="{Binding HasNoAddresses}"
+                                           FontSize="10"
+                                           Foreground="{DynamicResource Ironshroud.TextMuted}" />
+        <ItemsControl ItemsSource="{Binding Addresses}" IsVisible="{Binding HasAddresses}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                <controls:IronshroudSelectableTextBlock Grid.Column="0"
+                                                   Text="{Binding .}"
+                                                   Classes="mono"
+                                                   FontSize="10.5"
+                                                   Foreground="{DynamicResource Ironshroud.TextSecondary}"
+                                                   VerticalAlignment="Center" />
+                <Button Grid.Column="1"
+                        Content="Remove"
+                        Padding="8,2"
+                        FontSize="10"
+                        Command="{Binding $parent[ItemsControl].DataContext.RemoveAddressCommand}"
+                        CommandParameter="{Binding .}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <Border Background="{DynamicResource Ironshroud.SurfaceAlt}"
+              BorderBrush="{DynamicResource Ironshroud.Border}"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="10,7">
+        <StackPanel Spacing="2">
+          <controls:IronshroudSelectableTextBlock Text="SELF-TEST (SYNTHETIC SEED WRITE + KEYSTORE READ)"
+                                             FontSize="9.5"
+                                             FontWeight="SemiBold"
+                                             Foreground="{DynamicResource Ironshroud.TextMuted}" />
+          <controls:IronshroudSelectableTextBlock Text="{Binding SelfTestStatusText}"
+                                             FontSize="10.5"
+                                             Foreground="{DynamicResource Ironshroud.TextPrimary}"
+                                             TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Ironshroud.Setup</RootNamespace>
+    <AssemblyName>Ironshroud.Setup</AssemblyName>
+    <AssemblyTitle>Ironshroud Setup</AssemblyTitle>
+    <ApplicationIcon>..\Ironshroud.UI.Avalonia\Assets\ironshroud.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <StartupObject>Ironshroud.Setup.Program</StartupObject>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ironshroud.Contracts\Ironshroud.Contracts.csproj" />
+    <ProjectReference Include="..\Ironshroud.Presentation\Ironshroud.Presentation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Required for a single-file self-contained setup under central package management. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\packaging\msix\Assets\Square150x150Logo.png"
+                      LogicalName="Ironshroud.Setup.Logo.png" />
+  </ItemGroup>
+
+  <!--
+    Release publishing compresses the desktop/service payload and community feed into a single
+    SmallestSize ZIP resource (IronshroudPayloadZip). Normal developer builds have no embedded
+    payload; the setup then falls back to payload files next to the setup executable.
+  -->
+  <ItemGroup Condition="'$(IronshroudPayloadZip)' != ''">
+    <EmbeddedResource Include="$(IronshroudPayloadZip)"
+                      LogicalName="Ironshroud.Setup.Payload.zip" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(IronshroudPayloadZip)' == '' and '$(IronshroudPayloadDir)' != ''">
+    <EmbeddedResource Include="$(IronshroudPayloadDir)\Ironshroud.Desktop.exe"
+                      LogicalName="Ironshroud.Setup.Payload.Ironshroud.Desktop.exe" />
+    <EmbeddedResource Include="$(IronshroudPayloadDir)\Ironshroud.Service.exe"
+                      LogicalName="Ironshroud.Setup.Payload.Ironshroud.Service.exe" />
+    <EmbeddedResource Include="$(IronshroudPayloadDir)\community\feed.json"
+                      LogicalName="Ironshroud.Setup.Payload.community.feed.json" />
+  </ItemGroup>
+
+</Project>

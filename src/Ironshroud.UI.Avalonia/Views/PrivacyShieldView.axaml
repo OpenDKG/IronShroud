@@ -1,0 +1,325 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             xmlns:presentation="using:Ironshroud.Presentation"
+             x:Class="Ironshroud.UI.Avalonia.Views.PrivacyShieldView">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <Grid RowDefinitions="Auto,Auto,Auto" Margin="24,18,24,24">
+    <Border Grid.Row="0" Classes="card" Padding="18">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Grid.Column="0" Spacing="5">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.AccentSoft}">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.Privacy}" />
+            </Border>
+            <controls:IronshroudSelectableTextBlock Text="Privacy Shield" Classes="section-title" VerticalAlignment="Center" />
+            <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
+              <controls:IronshroudSelectableTextBlock Text="{Binding StatusBadge}" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="10" FontWeight="Bold" />
+            </Border>
+          </StackPanel>
+          <controls:IronshroudSelectableTextBlock Text="{Binding StatusText}" Foreground="{DynamicResource Ironshroud.TextPrimary}" FontSize="12" TextWrapping="Wrap" />
+          <controls:IronshroudSelectableTextBlock Text="{Binding DetailText}" Foreground="{DynamicResource Ironshroud.TextMuted}" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="{Binding ProtectionToggleText}" Command="{Binding ToggleProtectionCommand}"
+                  Classes.primary="{Binding !IsProtectionOn}" Classes.danger="{Binding IsProtectionOn}"
+                  IsEnabled="{Binding !IsBusy}" Padding="16,7" FontSize="12" />
+          <Button Content="Refresh" Command="{Binding RefreshCommand}" Padding="12,7" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="1.15*,14,*" Margin="0,12,0,0">
+      <Border Grid.Column="0" Classes="card" Padding="16">
+        <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <controls:IronshroudSelectableTextBlock Text="Filter protection" Classes="section-title" />
+                <controls:IronshroudSelectableTextBlock Text="Choose a protection preset, categories, and community blocklists." FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="Save filter changes" Command="{Binding ApplyCommand}"
+                      Classes="primary" IsEnabled="{Binding !IsBusy}" Padding="13,6" VerticalAlignment="Center"
+                      ToolTip.Tip="Save and apply your selected profile, categories, blocklist sources, and custom lists." />
+            </Grid>
+
+            <Grid ColumnDefinitions="*,12,Auto">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <controls:IronshroudSelectableTextBlock Text="Protection profile" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" HorizontalAlignment="Stretch" />
+              </StackPanel>
+              <CheckBox Grid.Column="2" Content="Auto-update lists (24h)" IsChecked="{Binding AutoUpdateSources}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+            </Grid>
+
+            <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+              <StackPanel Spacing="6">
+                <controls:IronshroudSelectableTextBlock Text="BLOCKED CATEGORIES" Classes="kpi-label" />
+                <WrapPanel Orientation="Horizontal">
+                  <CheckBox Content="Telemetry" IsChecked="{Binding Telemetry}" Foreground="{DynamicResource Ironshroud.TextPrimary}" Margin="0,0,14,4" />
+                  <CheckBox Content="Ads" IsChecked="{Binding Ads}" Foreground="{DynamicResource Ironshroud.TextPrimary}" Margin="0,0,14,4" />
+                  <CheckBox Content="Tracking" IsChecked="{Binding Tracking}" Foreground="{DynamicResource Ironshroud.TextPrimary}" Margin="0,0,14,4" />
+                  <CheckBox Content="Analytics" IsChecked="{Binding Analytics}" Foreground="{DynamicResource Ironshroud.TextPrimary}" Margin="0,0,14,4" />
+                  <CheckBox Content="Malware" IsChecked="{Binding Malware}" Foreground="{DynamicResource Ironshroud.TextPrimary}" Margin="0,0,14,4" />
+                  <CheckBox Content="Phishing" IsChecked="{Binding Phishing}" Foreground="{DynamicResource Ironshroud.TextPrimary}" Margin="0,0,0,4" />
+                </WrapPanel>
+                <controls:IronshroudSelectableTextBlock Text="{Binding StarterRulesText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+              <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="Blocklist sources" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="Update sources now" Command="{Binding UpdateSourcesCommand}" Padding="10,4" FontSize="11" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Sources}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
+                    <CheckBox Grid.Column="0" IsChecked="{Binding Enabled, Mode=TwoWay}" Margin="0,0,8,0" />
+                    <StackPanel Grid.Column="1" Spacing="1">
+                      <controls:IronshroudSelectableTextBlock Text="{Binding Name}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                      <controls:IronshroudSelectableTextBlock Text="{Binding License}" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                      <controls:IronshroudSelectableTextBlock Text="{Binding ErrorText}" FontSize="10" Foreground="{DynamicResource Ironshroud.Critical}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding UpdatedText}" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}"
+                               VerticalAlignment="Center" Width="190" TextTrimming="CharacterEllipsis"
+                               TextAlignment="Right" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Expander Header="Advanced DNS, Upstream DoH &amp; Custom Lists" IsExpanded="False" HorizontalAlignment="Stretch">
+              <StackPanel Spacing="10" Margin="0,6,0,0">
+                <controls:IronshroudSelectableTextBlock Text="Upstream resolver" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <ComboBox ItemsSource="{Binding ResolverOptions}" SelectedItem="{Binding SelectedResolverOption}" HorizontalAlignment="Stretch" />
+                <controls:IronshroudSelectableTextBlock Text="{Binding SelectedResolverOption.Description}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="110,10,*">
+                  <StackPanel Grid.Column="0" Spacing="4">
+                    <controls:IronshroudSelectableTextBlock Text="Local port" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                    <TextBox Text="{Binding PortText}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Spacing="4">
+                    <controls:IronshroudSelectableTextBlock Text="Custom upstream DNS / DoH" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                    <TextBox Text="{Binding UpstreamText}" PlaceholderText="1.1.1.1, 9.9.9.9 (empty = automatic DoH)" />
+                  </StackPanel>
+                </Grid>
+                <CheckBox Content="Encrypt upstream DNS via DoH (HTTPS — hides queries from your ISP)" IsChecked="{Binding EncryptDnsViaDoh}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="Custom allowlist (one domain per line)" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,4,0,0" />
+                <TextBox Text="{Binding AllowedDomainsText}" AcceptsReturn="True" MinHeight="60" MaxHeight="110" />
+                <controls:IronshroudSelectableTextBlock Text="Custom blocklist (one domain per line)" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <TextBox Text="{Binding BlockedDomainsText}" AcceptsReturn="True" MinHeight="60" MaxHeight="120" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Import list…" Command="{Binding ImportBlocklistCommand}" Padding="10,5" />
+                  <Button Content="Clear lists" Command="{Binding ClearDomainsCommand}" Padding="10,5" />
+                  <Button Content="Save advanced settings" Command="{Binding ApplyCommand}" Classes="primary" Padding="12,5" />
+                </StackPanel>
+                <controls:IronshroudSelectableTextBlock Text="{Binding BypassText}" Foreground="{DynamicResource Ironshroud.TextMuted}" FontSize="10.5" TextWrapping="Wrap" />
+              </StackPanel>
+            </Expander>
+
+            <controls:IronshroudSelectableTextBlock Text="{Binding LastErrorText}" FontSize="11" Foreground="{DynamicResource Ironshroud.Critical}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Grid Grid.Column="2" RowDefinitions="Auto,12,Auto,12,Auto">
+        <Border Grid.Row="0" Classes="card" Padding="16">
+          <StackPanel Spacing="6">
+            <controls:IronshroudSelectableTextBlock Text="Resolver statistics" Classes="section-title" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding StatsText}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding StatsHintText}" IsVisible="{Binding HasStatsHint}" FontSize="11"
+                                               Foreground="{DynamicResource Ironshroud.Accent}" TextWrapping="Wrap" MaxWidth="420" />
+            <Border IsVisible="{Binding HasDohBypass}" Background="{DynamicResource Ironshroud.SurfaceAlt}"
+                    BorderBrush="{DynamicResource Ironshroud.Warning}" BorderThickness="1" CornerRadius="8" Padding="10,8">
+              <StackPanel Spacing="3">
+                <controls:IronshroudSelectableTextBlock Text="Browser secure DNS (DoH) bypass" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Ironshroud.Warning}" />
+                <controls:IronshroudSelectableTextBlock Text="{Binding DohBypassText}" FontSize="11"
+                                                   Foreground="{DynamicResource Ironshroud.Warning}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <controls:IronshroudSelectableTextBlock Text="{Binding DohBypassText}" IsVisible="{Binding !HasDohBypass}" FontSize="11"
+                                               Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" MaxWidth="420" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding LastUpdatedText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.Accent}" />
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Row="2" Classes="card" Padding="16">
+          <StackPanel Spacing="8">
+            <controls:IronshroudSelectableTextBlock Text="{x:Static presentation:PlatformText.AdapterDnsTitle}" Classes="section-title" />
+            <CheckBox Content="Auto-point active adapter DNS to 127.0.0.1 while Privacy Shield runs"
+                      IsChecked="{Binding AutoPointAdapterDns}" FontSize="11.5" />
+            <Border IsVisible="{Binding HasDnsOutageRisk}" Background="{DynamicResource Ironshroud.SurfaceAlt}"
+                    BorderBrush="{DynamicResource Ironshroud.Warning}" BorderThickness="1" CornerRadius="8" Padding="10,8">
+              <controls:IronshroudSelectableTextBlock Text="{Binding DnsOutageWarningText}" FontSize="11"
+                         Foreground="{DynamicResource Ironshroud.Warning}" TextWrapping="Wrap" />
+            </Border>
+            <ComboBox ItemsSource="{Binding Adapters}" SelectedItem="{Binding SelectedAdapter}"
+                      HorizontalAlignment="Stretch" MaxWidth="420" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Point adapter at resolver" Command="{Binding EnableSystemDnsCommand}" Classes="primary" Padding="12,6"
+                      ToolTip.Tip="Starts Privacy Shield if needed and points the selected network adapter DNS at 127.0.0.1 with fallback." />
+              <Button Content="Restore default DNS" Command="{Binding RestoreSystemDnsCommand}" Padding="12,6"
+                      ToolTip.Tip="Emergency recovery: restores saved DNS or resets adapters to automatic DHCP DNS so internet works immediately." />
+            </StackPanel>
+            <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="8" Padding="10,7">
+              <controls:IronshroudSelectableTextBlock Text="{Binding DnsHelperStatusText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Row="4" Classes="card" Padding="16">
+          <StackPanel Spacing="8" HorizontalAlignment="Stretch">
+              <Grid ColumnDefinitions="*,Auto">
+                <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="Recently blocked" Classes="section-title" />
+                <Button Grid.Column="1" Content="{Binding RecentBlockedToggleText}" Command="{Binding ToggleRecentBlockedCommand}" Padding="10,4" FontSize="11" />
+              </Grid>
+              <controls:IronshroudSelectableTextBlock Text="{Binding RecentBlockedSummary}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="1.6*,1.1*,72,38,134,Auto,Auto,Auto" Margin="0,2">
+                <controls:IronshroudSelectableTextBlock Text="DOMAIN" Classes="table-header" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="APP" Classes="table-header" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="KIND" Classes="table-header" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="N" Classes="table-header" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="4" Text="DATE / TIME" Classes="table-header" />
+              </Grid>
+              <ListBox Classes="flat-list" MaxHeight="210" ItemsSource="{Binding RecentBlockedGroups}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Grid ColumnDefinitions="1.6*,1.1*,72,38,134,Auto,Auto,Auto" Margin="0,2" ToolTip.Tip="{Binding Tooltip}"
+                            Tag="{Binding $parent[ItemsControl].DataContext}">
+                        <Grid.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="Copy domain"
+                                      Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyBlockedDomainCommand}"
+                                      CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                            <MenuItem Header="Check in Blackbox graph"
+                                      Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CheckGraphCommand}"
+                                      CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext.Latest}" />
+                            <Separator />
+                            <MenuItem Header="Allow domain"
+                                      IsVisible="{Binding $parent[ContextMenu].PlacementTarget.DataContext.CanAllow}"
+                                      Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.AllowBlockedDomainCommand}"
+                                      CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext.Latest}" />
+                            <MenuItem Header="Block domain"
+                                      IsVisible="{Binding $parent[ContextMenu].PlacementTarget.DataContext.CanBlock}"
+                                      Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockBlockedDomainCommand}"
+                                      CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext.Latest}" />
+                          </ContextMenu>
+                        </Grid.ContextMenu>
+                        <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding Domain}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding AppDisplay}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding CategoryText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="{Binding CountText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.Accent}" VerticalAlignment="Center" />
+                        <controls:IronshroudSelectableTextBlock Grid.Column="4" Text="{Binding LastLocalDateTimeText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                        <Button Grid.Column="5" Content="Graph" Padding="8,2" Margin="4,0,0,0" FontSize="10.5"
+                                ToolTip.Tip="Look up this domain in the local Blackbox graph (read-only)."
+                                Command="{Binding $parent[ItemsControl].DataContext.CheckGraphCommand}"
+                                CommandParameter="{Binding Latest}" />
+                        <Button Grid.Column="6" Content="Allow" Padding="8,2" Margin="4,0,0,0" FontSize="10.5"
+                                IsVisible="{Binding CanAllow}"
+                                Command="{Binding $parent[ItemsControl].DataContext.AllowBlockedDomainCommand}"
+                                CommandParameter="{Binding Latest}" />
+                        <Button Grid.Column="7" Content="Block" Padding="8,2" Margin="4,0,0,0" FontSize="10.5"
+                                IsVisible="{Binding CanBlock}"
+                                Command="{Binding $parent[ItemsControl].DataContext.BlockBlockedDomainCommand}"
+                                CommandParameter="{Binding Latest}" />
+                      </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <controls:IronshroudSelectableTextBlock Text="Top blocked domains" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" Margin="0,6,0,0" />
+              <ItemsControl ItemsSource="{Binding TopBlocked}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,2"
+                          Tag="{Binding $parent[ItemsControl].DataContext}">
+                      <Grid.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Copy domain"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyBlockedDomainCommand}"
+                                    CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        </ContextMenu>
+                      </Grid.ContextMenu>
+                      <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding Domain}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                      <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding Count}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <Border Height="1" Background="{DynamicResource Ironshroud.Border}" Margin="0,6" />
+              <Grid ColumnDefinitions="*,Auto">
+                <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="Blocked query history" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <Button Grid.Column="1" Content="Clear history" Command="{Binding ClearBlockedHistoryCommand}" Padding="10,4" />
+              </Grid>
+              <controls:IronshroudSelectableTextBlock Text="{Binding BlockedHistorySummary}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+              <ScrollViewer x:Name="BlockedHistoryScroll" MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding BlockedHistoryGroups}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Expander HorizontalAlignment="Stretch" Margin="0,2" ToolTip.Tip="{Binding Tooltip}"
+                                IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
+                        <Expander.Header>
+                          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" HorizontalAlignment="Stretch">
+                            <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding AppDisplay}" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                            <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding SummaryText}" FontSize="10.5"
+                                       Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                            <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding LastLocalDateTimeText}" Classes="mono" FontSize="10.5"
+                                       Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                          </Grid>
+                        </Expander.Header>
+                        <ItemsControl ItemsSource="{Binding Domains}" Margin="18,4,0,4">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Grid ColumnDefinitions="1.4*,72,38,134,Auto,Auto,Auto" Margin="0,2" ToolTip.Tip="{Binding Tooltip}"
+                                    Tag="{Binding $parent[UserControl].DataContext}">
+                                <Grid.ContextMenu>
+                                  <ContextMenu>
+                                    <MenuItem Header="Copy domain"
+                                              Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyBlockedDomainCommand}"
+                                              CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                                    <MenuItem Header="Check in Blackbox graph"
+                                              Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CheckGraphCommand}"
+                                              CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext.Latest}" />
+                                    <Separator />
+                                    <MenuItem Header="Allow domain"
+                                              IsVisible="{Binding $parent[ContextMenu].PlacementTarget.DataContext.CanAllow}"
+                                              Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.AllowBlockedDomainCommand}"
+                                              CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext.Latest}" />
+                                    <MenuItem Header="Block domain"
+                                              IsVisible="{Binding $parent[ContextMenu].PlacementTarget.DataContext.CanBlock}"
+                                              Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockBlockedDomainCommand}"
+                                              CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext.Latest}" />
+                                  </ContextMenu>
+                                </Grid.ContextMenu>
+                                <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding Domain}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding CategoryText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding CountText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.Accent}" VerticalAlignment="Center" />
+                                <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="{Binding LastLocalDateTimeText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                                <Button Grid.Column="4" Content="Graph" Padding="8,2" Margin="4,0,0,0" FontSize="10.5"
+                                        ToolTip.Tip="Look up this domain in the local Blackbox graph (read-only)."
+                                        Command="{Binding $parent[UserControl].DataContext.CheckGraphCommand}"
+                                        CommandParameter="{Binding Latest}" />
+                                <Button Grid.Column="5" Content="Allow" Padding="8,2" Margin="4,0,0,0" FontSize="10.5"
+                                        IsVisible="{Binding CanAllow}"
+                                        Command="{Binding $parent[UserControl].DataContext.AllowBlockedDomainCommand}"
+                                        CommandParameter="{Binding Latest}" />
+                                <Button Grid.Column="6" Content="Block" Padding="8,2" Margin="4,0,0,0" FontSize="10.5"
+                                        IsVisible="{Binding CanBlock}"
+                                        Command="{Binding $parent[UserControl].DataContext.BlockBlockedDomainCommand}"
+                                        CommandParameter="{Binding Latest}" />
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </Expander>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</ScrollViewer>
+</UserControl>

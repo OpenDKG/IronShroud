@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ironshroud.UI.Avalonia</RootNamespace>
+    <AssemblyName>Ironshroud.UI.Avalonia</AssemblyName>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <NoWarn>$(NoWarn);CA1822</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ironshroud.Contracts\Ironshroud.Contracts.csproj" />
+    <ProjectReference Include="..\Ironshroud.Presentation\Ironshroud.Presentation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ironshroud.UI.Avalonia.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\**\*.old" />
+  </ItemGroup>
+
+  <!--
+    Legal text ships inside the assembly so an offline or single-file installation can show the
+    license and notices without reading files next to the executable.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="Ironshroud.Documents.LICENSE.txt" />
+    <EmbeddedResource Include="..\..\NOTICE" LogicalName="Ironshroud.Documents.NOTICE.txt" />
+    <EmbeddedResource Include="..\..\AUTHORS.md" LogicalName="Ironshroud.Documents.AUTHORS.md" />
+    <EmbeddedResource Include="..\..\THIRD_PARTY_NOTICES.md" LogicalName="Ironshroud.Documents.THIRD_PARTY_NOTICES.md" />
+    <EmbeddedResource Include="..\..\PRIVACY.md" LogicalName="Ironshroud.Documents.PRIVACY.md" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,521 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System.Collections.Concurrent;
+using System.Net;
+
+namespace Ironshroud.Presentation;
+
+public sealed record LocalHeuristicMatch(
+    string Indicator,
+    string PolicyCategory,
+    string Reason,
+    double Confidence);
+
+/// <summary>
+/// Lightweight, zero-AV-bloat local heuristic detector for Ironshroud.
+/// Detects suspicious DGA/punycode domains, crypto/brand phishing lookalikes,
+/// and suspicious temporary-directory outbound raw-IP activity so Ironshroud can surface
+/// novel local FLAG signals and push them to ThreatBridge for community verification.
+/// </summary>
+public static class LocalThreatHeuristics
+{
+    private static readonly string[] SuspiciousTlds =
+    [
+        ".xyz", ".top", ".click", ".tk", ".ml", ".gq", ".cf", ".zip", ".mov", ".rest", ".buzz", ".work",
+    ];
+
+    private static readonly (string Brand, string[] OfficialRoots)[] ProtectedBrands =
+    [
+        ("metamask", ["metamask.io"]),
+        ("phantom", ["phantom.app"]),
+        ("ledger", ["ledger.com"]),
+        ("trezor", ["trezor.io"]),
+        ("binance", ["binance.com", "binance.us"]),
+        ("coinbase", ["coinbase.com"]),
+        ("kraken", ["kraken.com"]),
+        ("exodus", ["exodus.com"]),
+        ("trustwallet", ["trustwallet.com"]),
+        ("uniswap", ["uniswap.org"]),
+        ("paypal", ["paypal.com"]),
+        ("microsoft", ["microsoft.com", "live.com", "office.com", "azure.com"]),
+    ];
+
+    private static readonly string[] PhishKeywords =
+    [
+        "verify", "login", "wallet", "airdrop", "claim", "recover", "seed", "sync", "unlock", "support", "secure", "update",
+    ];
+
+    private static readonly string[] TempPathMarkers =
+    [
+        @"\temp\", "/tmp/", @"\downloads\", "/downloads/", @"\appdata\local\temp\",
+    ];
+
+    private static readonly HashSet<string> KnownLegitimateRawIpApps = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // Messaging, browsers, media & popular desktop apps
+        "telegram.exe", "telegram", "discord.exe", "discord", "code.exe", "spotify.exe",
+        "slack.exe", "zoom.exe", "steam.exe", "chrome.exe", "msedge.exe", "firefox.exe",
+        "brave.exe", "vivaldi.exe", "vivaldi", "zen.exe", "arc.exe", "teams.exe", "ms-teams.exe",
+        "whatsapp.exe", "signal.exe", "viber.exe", "skype.exe", "opera.exe", "opera_autoupdate.exe",
+        "obsidian.exe", "notion.exe", "1password.exe", "bitwarden.exe", "epicgameslauncher.exe", "battle.net.exe",
+        // Windows / Microsoft OS & Visual Studio updaters/services
+        "installer.exe", "setup.exe", "update.exe", "backgrounddownload.exe",
+        "vs_installer.exe", "vs_setup_bootstrapper.exe", "msiexec.exe", "tiworker.exe",
+        "trustedinstaller.exe", "usocoreworker.exe", "mousocoreworker.exe", "winget.exe",
+        "dotnet.exe", "msedgewebview2.exe", "onedrivesetup.exe", "onedrive.exe",
+        "officeclicktorun.exe", "svchost.exe", "wuauclt.exe", "searchhost.exe",
+        "widgets.exe", "smartscreen.exe", "msmpeng.exe", "googleupdate.exe", "googlecrashhandler.exe",
+        "nvcontainer.exe",
+        // Apple / macOS system daemons & Homebrew
+        "softwareupdated", "nsurlsessiond", "cloudd", "bird", "trustd", "appstored",
+        "itunescloudd", "com.apple.webkit.networking", "safari", "brew",
+        // Linux package managers & system daemons
+        "apt", "apt-get", "dpkg", "dnf", "yum", "pacman", "snapd", "flatpak",
+        "fwupd", "systemd-resolved", "systemd-timesyncd", "networkmanager", "packagekitd",
+        // Developer tools, IDEs & VPN clients
+        "cursor.exe", "windsurf.exe", "antigravity.exe", "claude.exe",
+        "node.exe", "node", "python.exe", "python3", "git.exe", "git", "gh.exe",
+        "docker.exe", "com.docker.backend", "jetbrains-toolbox.exe", "rider64.exe", "idea64.exe", "pycharm64.exe",
+        "protonvpn.exe", "protonvpn-service.exe", "mullvad-daemon.exe", "wireguard.exe", "tailscaled.exe", "openvpn.exe",
+    };
+
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> Cooldown = new(StringComparer.OrdinalIgnoreCase);
+
+    public static LocalHeuristicMatch? EvaluateIndicator(string? rawIndicator, string? processPath = null)
+    {
+        var raw = (rawIndicator ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var domain = ExtractDomain(raw);
+        if (!string.IsNullOrWhiteSpace(domain))
+        {
+            var phish = CheckBrandPhishing(domain);
+            if (phish is not null)
+            {
+                return phish;
+            }
+
+            var dga = CheckDgaOrPunycode(domain);
+            if (dga is not null)
+            {
+                return dga;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(processPath))
+        {
+            var staging = CheckSuspiciousTempOutbound(raw, processPath);
+            if (staging is not null)
+            {
+                return staging;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// ClickFix / Script Guard &amp; Anti-Infostealer command-line heuristic.
+    /// Flags encoded PowerShell, mshta/certutil remote payloads, curl|bash pipes,
+    /// and unauthorized access to browser credential stores or crypto wallets.
+    /// </summary>
+    public static LocalHeuristicMatch? EvaluateCommandLine(string? commandLine, string? processName = null)
+    {
+        var cmd = (commandLine ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(cmd))
+        {
+            return null;
+        }
+
+        var lower = cmd.ToLowerInvariant();
+        var proc = (processName ?? string.Empty).Trim().ToLowerInvariant();
+
+        // ClickFix / encoded PowerShell / LOLBins
+        if ((lower.Contains("powershell", StringComparison.Ordinal) || proc.Contains("powershell", StringComparison.Ordinal) || proc == "pwsh") &&
+            (lower.Contains(" -enc ", StringComparison.Ordinal) ||
+             lower.Contains(" -encodedcommand ", StringComparison.Ordinal) ||
+             lower.Contains("frombase64string", StringComparison.Ordinal) ||
+             (lower.Contains("downloadstring", StringComparison.Ordinal) && lower.Contains("iex", StringComparison.Ordinal))))
+        {
+            return new LocalHeuristicMatch(
+                "ioc:script:clickfix-powershell-encoded",
+                "security:malware",
+                "Encoded or in-memory PowerShell download/execution (ClickFix pattern)",
+                0.86);
+        }
+
+        if ((lower.Contains("mshta", StringComparison.Ordinal) && (lower.Contains("http://", StringComparison.Ordinal) || lower.Contains("https://", StringComparison.Ordinal))) ||
+            (lower.Contains("certutil", StringComparison.Ordinal) && lower.Contains("-urlcache", StringComparison.Ordinal)))
+        {
+            return new LocalHeuristicMatch(
+                "ioc:script:lolbin-remote-fetch",
+                "security:malware",
+                "Suspicious LOLBin remote payload execution (mshta/certutil)",
+                0.84);
+        }
+
+        if ((lower.Contains("curl ", StringComparison.Ordinal) || lower.Contains("wget ", StringComparison.Ordinal)) &&
+            (lower.Contains("| sh", StringComparison.Ordinal) || lower.Contains("| bash", StringComparison.Ordinal) || lower.Contains("|sh", StringComparison.Ordinal) || lower.Contains("|bash", StringComparison.Ordinal)))
+        {
+            return new LocalHeuristicMatch(
+                "ioc:script:remote-pipe-shell",
+                "security:malware",
+                "Remote script piped directly into shell (curl/wget | sh)",
+                0.80);
+        }
+
+        // Anti-Ransomware: shadow-copy / backup / recovery destruction commands
+        if ((lower.Contains("vssadmin", StringComparison.Ordinal) &&
+             (lower.Contains("delete shadows", StringComparison.Ordinal) || lower.Contains("resize shadowstorage", StringComparison.Ordinal))) ||
+            (lower.Contains("wmic", StringComparison.Ordinal) && lower.Contains("shadowcopy", StringComparison.Ordinal) && lower.Contains("delete", StringComparison.Ordinal)) ||
+            (lower.Contains("wbadmin", StringComparison.Ordinal) && lower.Contains("delete", StringComparison.Ordinal) &&
+             (lower.Contains("catalog", StringComparison.Ordinal) || lower.Contains("systemstatebackup", StringComparison.Ordinal))) ||
+            (lower.Contains("bcdedit", StringComparison.Ordinal) &&
+             (lower.Contains("recoveryenabled no", StringComparison.Ordinal) || lower.Contains("ignoreallfailures", StringComparison.Ordinal))))
+        {
+            return new LocalHeuristicMatch(
+                "ioc:behavior:ransomware-shadow-deletion",
+                "security:ransomware",
+                "Ransomware backup/shadow-copy destruction command detected",
+                0.96);
+        }
+
+        // Anti-Infostealer: non-browser process targeting credential stores or crypto wallets
+        var isBrowser = proc is "chrome" or "chrome.exe" or "msedge" or "msedge.exe" or "brave" or "brave.exe" or "firefox" or "firefox.exe";
+        if (!isBrowser &&
+            (lower.Contains("login data", StringComparison.Ordinal) ||
+             lower.Contains("nkbihfbeogaeaoehlefnkodbefgpgknn", StringComparison.Ordinal) ||
+             lower.Contains("bfnaelmomeimhlpmgjnjophhpkkoljpa", StringComparison.Ordinal) ||
+             lower.Contains("exodus.wallet", StringComparison.Ordinal)))
+        {
+            return new LocalHeuristicMatch(
+                "ioc:behavior:infostealer-wallet-or-browser-store",
+                "security:spyware",
+                "Non-browser process targeting browser credentials or crypto wallet store",
+                0.85);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Ensures each novel heuristic indicator is pushed to ThreatBridge at most once per 6 hours.
+    /// </summary>
+    public static bool TryClaimPushSlot(string indicator)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (Cooldown.TryGetValue(indicator, out var until) && until > now)
+        {
+            return false;
+        }
+
+        Cooldown[indicator] = now.AddHours(6);
+        return true;
+    }
+
+    private static string? ExtractDomain(string raw)
+    {
+        var val = raw;
+        if (val.StartsWith("ioc:domain:", StringComparison.OrdinalIgnoreCase))
+        {
+            val = val["ioc:domain:".Length..];
+        }
+        else if (val.StartsWith("ioc:url:", StringComparison.OrdinalIgnoreCase))
+        {
+            val = val["ioc:url:".Length..];
+        }
+        else if (val.StartsWith("dep:", StringComparison.OrdinalIgnoreCase) ||
+                 val.StartsWith("ioc:hash:", StringComparison.OrdinalIgnoreCase) ||
+                 val.StartsWith("ioc:ip:", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (val.Contains("://", StringComparison.Ordinal) &&
+            Uri.TryCreate(val, UriKind.Absolute, out var uri))
+        {
+            return uri.Host.Trim().TrimEnd('.').ToLowerInvariant();
+        }
+
+        var slash = val.IndexOf('/');
+        if (slash > 0)
+        {
+            val = val[..slash];
+        }
+
+        val = val.Trim().TrimEnd('.').ToLowerInvariant();
+        return val.Contains('.') && !IPAddress.TryParse(val, out _) ? val : null;
+    }
+
+    private static LocalHeuristicMatch? CheckBrandPhishing(string domain)
+    {
+        foreach (var (brand, officialRoots) in ProtectedBrands)
+        {
+            if (!domain.Contains(brand, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var isOfficial = officialRoots.Any(root =>
+                string.Equals(domain, root, StringComparison.Ordinal) ||
+                domain.EndsWith("." + root, StringComparison.Ordinal));
+            if (isOfficial)
+            {
+                continue;
+            }
+
+            var hasKeyword = PhishKeywords.Any(k => domain.Contains(k, StringComparison.Ordinal));
+            var hasSuspiciousTld = SuspiciousTlds.Any(tld => domain.EndsWith(tld, StringComparison.Ordinal));
+            if (hasKeyword || hasSuspiciousTld)
+            {
+                return new LocalHeuristicMatch(
+                    $"ioc:domain:{domain}",
+                    "security:phishing",
+                    $"Lookalike {brand} phishing domain detected by local heuristic",
+                    hasKeyword && hasSuspiciousTld ? 0.88 : 0.74);
+            }
+        }
+
+        return null;
+    }
+
+    private static LocalHeuristicMatch? CheckDgaOrPunycode(string domain)
+    {
+        var hasSuspiciousTld = SuspiciousTlds.Any(tld => domain.EndsWith(tld, StringComparison.Ordinal));
+        if (domain.Contains("xn--", StringComparison.Ordinal) && hasSuspiciousTld)
+        {
+            return new LocalHeuristicMatch(
+                $"ioc:domain:{domain}",
+                "security:phishing",
+                "Punycode (IDN homograph) domain on high-risk TLD",
+                0.76);
+        }
+
+        var firstLabel = domain.Split('.')[0];
+        if (firstLabel.Length >= 16 && hasSuspiciousTld)
+        {
+            var entropy = ShannonEntropy(firstLabel);
+            if (entropy >= 3.85)
+            {
+                return new LocalHeuristicMatch(
+                    $"ioc:domain:{domain}",
+                    "security:malware",
+                    $"High-entropy DGA-like domain (entropy {entropy:F2}) on high-risk TLD",
+                    0.72);
+            }
+        }
+
+        return null;
+    }
+
+    private static LocalHeuristicMatch? CheckSuspiciousTempOutbound(string rawIndicator, string processPath)
+    {
+        var normPath = processPath.ToLowerInvariant();
+        var fileName = Path.GetFileName(normPath);
+        if (!string.IsNullOrEmpty(fileName) && KnownLegitimateRawIpApps.Contains(fileName))
+        {
+            return null;
+        }
+
+        // Skip legitimate Microsoft Visual Studio / Windows Setup / IDE updater binaries that
+        // routinely stage inside Temp\...\ServiceHub\Services\Microsoft.VisualStudio.Setup.Service\.
+        if (normPath.Contains("microsoft.visualstudio.setup.service", StringComparison.Ordinal) ||
+            fileName is "backgrounddownload.exe" or "vs_installer.exe" or "vs_setup_bootstrapper.exe" or "onedrivesetup.exe" or "googleupdate.exe")
+        {
+            return null;
+        }
+
+        var inTemp = TempPathMarkers.Any(m => normPath.Contains(m, StringComparison.Ordinal));
+        if (!inTemp)
+        {
+            return null;
+        }
+
+        var candidate = rawIndicator.StartsWith("ioc:ip:", StringComparison.OrdinalIgnoreCase)
+            ? rawIndicator["ioc:ip:".Length..]
+            : rawIndicator;
+
+        // Only flag IPv4 raw-IP connections from Temp/Downloads; modern installers/CDNs routinely use IPv6.
+        if (IPAddress.TryParse(candidate, out var ip) &&
+            ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+            !IPAddress.IsLoopback(ip) &&
+            !IsPrivateIp(ip) &&
+            !IsKnownLegitimateServiceIp(ip))
+        {
+            return new LocalHeuristicMatch(
+                $"ioc:ip:{ip}",
+                "security:malware",
+                $"Executable in temporary/downloads folder contacted external raw IP {ip}",
+                0.70);
+        }
+
+        return null;
+    }
+
+    private static readonly string[] ProtectedDomains =
+    [
+        "opendkg.org", "github.com", "githubusercontent.com", "ghcr.io",
+        "microsoft.com", "windowsupdate.com", "windows.com", "msftncsi.com", "msedge.net",
+        "live.com", "office.com", "office365.com", "visualstudio.com", "nuget.org", "azure.com",
+        "apple.com", "icloud.com", "mzstatic.com", "cdn-apple.com",
+        "ubuntu.com", "canonical.com", "debian.org", "fedoraproject.org", "archlinux.org", "kernel.org",
+        "google.com", "googleapis.com", "gstatic.com", "akamaiedge.net", "akamai.net", "akadns.net", "fastly.net",
+        "telegram.org", "t.me", "cloudflare.com", "workers.dev", "stripe.com",
+        "mozilla.org", "mozilla.com", "firefox.com", "brave.com", "vivaldi.com",
+        "discord.com", "steampowered.com", "viber.com", "whatsapp.net", "whatsapp.com", "zoom.us",
+        "npmjs.org", "pypi.org", "crates.io", "rust-lang.org", "golang.org", "python.org", "nodejs.org", "brew.sh",
+        "docker.com", "docker.io", "jetbrains.com", "proton.me", "protonvpn.com", "mullvad.net", "tailscale.com",
+        "amazonaws.com", "cloudfront.net", "openai.com", "anthropic.com", "claude.ai",
+    ];
+
+    private static readonly string[] ProtectedIpv6Prefixes =
+    [
+        "::1", "fe80:", "fc", "fd", "::ffff:127.", "::ffff:10.", "::ffff:192.168.",
+        "2606:4700:", "2803:f800:", "2400:cb00:", "2405:b500:", "2405:8100:", "2a06:98c0:",
+        "2001:4860:", "2a00:1450:", "2607:f8b0:", "2404:6800:",
+        "2001:b28:", "2001:67c:4e8:", "2a0a:f280:",
+        "2a02:26f0:", "2600:1400:", "2a04:4e40:", "2a04:4e42:", "2603:10", "2620:1ec:", "2001:4c28:",
+    ];
+
+    public static bool IsProtectedInfrastructureIndicator(string? rawIndicator)
+    {
+        var s = (rawIndicator ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(s)) return true;
+
+        var candidate = s.StartsWith("ioc:ip:", StringComparison.Ordinal)
+            ? s["ioc:ip:".Length..].Split('/')[0].Trim('[', ']')
+            : s;
+
+        if (IPAddress.TryParse(candidate, out var ip))
+        {
+            return IPAddress.IsLoopback(ip) || IsPrivateIp(ip) || IsKnownLegitimateServiceIp(ip);
+        }
+
+        if (s.StartsWith("ioc:domain:", StringComparison.Ordinal) || s.StartsWith("ioc:url:", StringComparison.Ordinal))
+        {
+            var host = ExtractDomain(s);
+            if (!string.IsNullOrWhiteSpace(host))
+            {
+                foreach (var dom in ProtectedDomains)
+                {
+                    if (string.Equals(host, dom, StringComparison.Ordinal) ||
+                        host.EndsWith("." + dom, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsKnownLegitimateServiceIp(IPAddress ip)
+    {
+        var b = ip.GetAddressBytes();
+        if (b.Length == 16)
+        {
+            var ipStr = ip.ToString().ToLowerInvariant();
+            foreach (var pfx in ProtectedIpv6Prefixes)
+            {
+                if (ipStr == pfx || ipStr.StartsWith(pfx, StringComparison.Ordinal)) return true;
+            }
+            return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal;
+        }
+
+        if (b.Length != 4) return false;
+        // Telegram Messenger DCs (AS62041 / AS59930)
+        if (b[0] == 149 && b[1] == 154 && b[2] >= 160 && b[2] <= 175) return true;
+        if (b[0] == 91 && b[1] == 108 && ((b[2] >= 4 && b[2] <= 23) || (b[2] >= 56 && b[2] <= 59))) return true;
+        if (b[0] == 95 && b[1] == 161 && b[2] >= 64 && b[2] <= 79) return true;
+        // Cloudflare & public DNS
+        if ((b[0] == 1 && (b[1] == 1 || b[1] == 0) && b[2] == 1) || (b[0] == 9 && b[1] == 9 && b[2] == 9)) return true;
+        if (b[0] == 104 && b[1] >= 16 && b[1] <= 31) return true;
+        if (b[0] == 172 && b[1] >= 64 && b[1] <= 71) return true;
+        if (b[0] == 162 && (b[1] == 158 || b[1] == 159)) return true;
+        if (b[0] == 198 && b[1] == 41 && b[2] >= 128) return true;
+        // Apple Inc. (17.0.0.0/8)
+        if (b[0] == 17) return true;
+        // Microsoft / Azure / Windows Update core ranges
+        if (b[0] == 13 && b[1] >= 64 && b[1] <= 95) return true;
+        if (b[0] == 20) return true;
+        if (b[0] == 40 && b[1] >= 64 && b[1] <= 127) return true;
+        if (b[0] == 52 && b[1] >= 96 && b[1] <= 111) return true;
+        if (b[0] == 131 && b[1] == 107) return true;
+        if (b[0] == 204 && b[1] == 79 && b[2] == 197) return true;
+        // Akamai CDN (Microsoft / Apple / Linux mirrors)
+        if (b[0] == 23 && ((b[1] >= 32 && b[1] <= 63) || (b[1] >= 192 && b[1] <= 223))) return true;
+        if (b[0] == 92 && (b[1] == 122 || b[1] == 123)) return true;
+        if (b[0] == 104 && b[1] >= 64 && b[1] <= 127) return true;
+        // Fastly CDN (GitHub / PyPI / npm / RubyGems)
+        if (b[0] == 151 && b[1] == 101) return true;
+        // Google DNS & core services
+        if (b[0] == 8 && b[1] == 8 && (b[2] == 8 || b[2] == 4)) return true;
+        if (b[0] == 142 && (b[1] == 250 || b[1] == 251)) return true;
+        if (b[0] == 172 && b[1] == 217) return true;
+        if (b[0] == 216 && b[1] == 58 && b[2] >= 192 && b[2] <= 223) return true;
+        // GitHub
+        if (b[0] == 140 && b[1] == 82 && b[2] >= 112 && b[2] <= 127) return true;
+        if (b[0] == 185 && b[1] == 199 && b[2] >= 108 && b[2] <= 111) return true;
+        // Akamai CDN
+        if (b[0] == 2 && b[1] >= 16 && b[1] <= 23) return true;
+        if (b[0] == 23 && ((b[1] <= 95) || (b[1] >= 192 && b[1] <= 223))) return true;
+        if (b[0] == 104 && b[1] >= 64 && b[1] <= 127) return true;
+        // Google / YouTube
+        if (b[0] == 8 && b[1] == 8 && (b[2] == 8 || b[2] == 4)) return true;
+        if (b[0] == 142 && (b[1] == 250 || b[1] == 251)) return true;
+        if (b[0] == 172 && b[1] == 217) return true;
+        if (b[0] == 216 && b[1] == 58 && b[2] >= 192 && b[2] <= 223) return true;
+        // Fastly, GitHub, Microsoft Azure, CloudFront
+        if (b[0] == 151 && b[1] == 101) return true;
+        if (b[0] == 140 && b[1] == 82 && b[2] >= 112 && b[2] <= 127) return true;
+        if (b[0] == 185 && b[1] == 199 && b[2] >= 108 && b[2] <= 111) return true;
+        if (b[0] == 13 && b[1] >= 64 && b[1] <= 95) return true;
+        if (b[0] == 20 && b[1] <= 127) return true;
+        if (b[0] == 40 && b[1] >= 64 && b[1] <= 127) return true;
+        if (b[0] == 52 && b[1] >= 96 && b[1] <= 111) return true;
+        if (b[0] == 13 && (b[1] == 32 || b[1] == 33)) return true;
+        if (b[0] == 99 && b[1] == 84) return true;
+        return false;
+    }
+
+    private static bool IsPrivateIp(IPAddress ip)
+    {
+        var b = ip.GetAddressBytes();
+        if (b.Length != 4)
+        {
+            return false;
+        }
+
+        return b[0] == 10
+            || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+            || (b[0] == 192 && b[1] == 168)
+            || (b[0] == 169 && b[1] == 254);
+    }
+
+    private static double ShannonEntropy(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+        {
+            return 0;
+        }
+
+        var counts = new Dictionary<char, int>();
+        foreach (var ch in input)
+        {
+            counts[ch] = counts.TryGetValue(ch, out var c) ? c + 1 : 1;
+        }
+
+        double entropy = 0;
+        var len = (double)input.Length;
+        foreach (var count in counts.Values)
+        {
+            var p = count / len;
+            entropy -= p * Math.Log2(p);
+        }
+
+        return entropy;
+    }
+}

@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using Ironshroud.Core;
+
+namespace Ironshroud.Presentation;
+
+/// <summary>
+/// Cross-platform (Windows, macOS, Linux) persistence for ThreatBridge's
+/// system-wide threat intelligence mode (<c>audit</c> or <c>block</c>).
+/// Separate from Blackbox AI Agent Protection.
+/// </summary>
+public sealed class ThreatBridgeModeStore
+{
+    public const string DefaultRelayBaseUrl = "https://threatbridge-thin-relay.opendkg.workers.dev";
+    public const string AuditMode = "audit";
+    public const string BlockMode = "block";
+
+    public ThreatBridgeModeStore(string? localAppData = null)
+    {
+        var baseDir = localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(baseDir))
+        {
+            baseDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".local",
+                "share");
+        }
+
+        ConfigPath = Path.Combine(baseDir, "Ironshroud", "threatbridge-mode.json");
+    }
+
+    public string ConfigPath { get; }
+
+    public string GetMode()
+    {
+        try
+        {
+            if (!File.Exists(ConfigPath))
+            {
+                return AuditMode;
+            }
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(ConfigPath));
+            if (doc.RootElement.TryGetProperty("mode", out var prop))
+            {
+                var value = (prop.GetString() ?? string.Empty).Trim().ToLowerInvariant();
+                if (value is AuditMode or BlockMode)
+                {
+                    return value;
+                }
+            }
+
+            return AuditMode;
+        }
+        catch
+        {
+            return AuditMode;
+        }
+    }
+
+    public bool GetOfflineMode()
+    {
+        if (IsOfflineEnvActive())
+        {
+            return true;
+        }
+
+        var managedPolicy = EnterpriseManagedPolicy.Load(IronshroudLicenseVerifier.LoadFromMachineOrEnvironment());
+        if (managedPolicy.IsEnforced && managedPolicy.ForceStrictOffline)
+        {
+            return true;
+        }
+
+        try
+        {
+            if (!File.Exists(ConfigPath))
+            {
+                return false;
+            }
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(ConfigPath));
+            if (doc.RootElement.TryGetProperty("offlineMode", out var prop) &&
+                prop.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                return prop.GetBoolean();
+            }
+
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool IsOfflineEnvActive()
+    {
+        var env = Environment.GetEnvironmentVariable("IRONSHROUD_OFFLINE");
+        return string.Equals(env, "1", StringComparison.Ordinal) ||
+               string.Equals(env, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsStrictOfflineActive(string? localAppData = null) =>
+        new ThreatBridgeModeStore(localAppData).GetOfflineMode();
+
+    /// <summary>
+    /// Removes the legacy <c>anon-node-id.txt</c> file left behind by installations prior to v2.2.2.
+    /// Ironshroud never reads, generates, or transmits any persistent node/machine identifier.
+    /// </summary>
+    public static bool TryPurgeLegacyNodeIdFile(string? localAppData = null)
+    {
+        try
+        {
+            var baseDir = localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(baseDir))
+            {
+                return false;
+            }
+
+            var legacyPath = Path.Combine(baseDir, "Ironshroud", "anon-node-id.txt");
+            if (!File.Exists(legacyPath))
+            {
+                return false;
+            }
+
+            File.Delete(legacyPath);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public bool SetOfflineMode(bool offline)
+    {
+        return SaveConfig(GetMode(), offline);
+    }
+
+    public bool SetMode(string mode)
+    {
+        var normalized = (mode ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalized is not (AuditMode or BlockMode))
+        {
+            return false;
+        }
+
+        return SaveConfig(normalized, GetOfflineMode());
+    }
+
+    private bool SaveConfig(string mode, bool offlineMode)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(ConfigPath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            var json = JsonSerializer.Serialize(new
+            {
+                mode,
+                offlineMode,
+                updatedUtc = DateTimeOffset.UtcNow.ToString("O"),
+            });
+            File.WriteAllText(ConfigPath, json + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public string BuildGraphUrl(string? baseUrl = null)
+    {
+        var raw = (baseUrl
+            ?? Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
+            ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
+            ?? DefaultRelayBaseUrl).Trim().TrimEnd('/');
+        var mode = GetMode();
+        return $"{raw}/graph?mode={mode}";
+    }
+}

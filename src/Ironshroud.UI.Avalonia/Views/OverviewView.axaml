@@ -1,0 +1,157 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             xmlns:views="using:Ironshroud.UI.Avalonia.Views"
+             x:Class="Ironshroud.UI.Avalonia.Views.OverviewView">
+  <UserControl.Styles>
+    <Style Selector=":is(TextBlock).security">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Success}" />
+    </Style>
+    <Style Selector=":is(TextBlock).security.threat">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Critical}" />
+    </Style>
+    <Style Selector=":is(TextBlock).security.flagged">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Warning}" />
+    </Style>
+    <Style Selector="TabControl.monitoring-tabs views|ConnectionsView > Grid">
+      <Setter Property="Margin" Value="0,10,0,0" />
+    </Style>
+    <Style Selector="TabControl.monitoring-tabs views|AppsView > Grid">
+      <Setter Property="Margin" Value="0,10,0,0" />
+    </Style>
+    <Style Selector="TabControl.monitoring-tabs views|EventsView > Grid">
+      <Setter Property="Margin" Value="0,10,0,0" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="24,14,24,18" Spacing="12">
+      <Border Classes="card" Padding="16,12" IsVisible="{Binding HasFirewall}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.AccentSoft}">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.Firewall}" />
+            </Border>
+            <StackPanel Spacing="2" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:IronshroudSelectableTextBlock Text="Network Firewall Shield" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                  <controls:IronshroudSelectableTextBlock Text="{Binding Firewall.ShieldBadgeText}" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="9.5" FontWeight="Bold" />
+                </Border>
+              </StackPanel>
+              <controls:IronshroudSelectableTextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis" MaxWidth="620" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Turn Network Firewall Shield On or Off">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="Firewall On" Classes="segment" Classes.primary="{Binding Firewall.ShieldEnabled}"
+                        Command="{Binding Firewall.SetShieldOnCommand}" Padding="11,4" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding !Firewall.ShieldEnabled}"
+                        Command="{Binding Firewall.SetShieldOffCommand}" Padding="10,4" />
+              </StackPanel>
+            </Border>
+            <Border Classes="segmented-control" VerticalAlignment="Center"
+                    IsVisible="{Binding PrivacyShield, Converter={x:Static ObjectConverters.IsNotNull}}"
+                    ToolTip.Tip="Turn local DNS Shield resolver On or Off">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="DNS On" Classes="segment" Classes.primary="{Binding PrivacyShield.IsProtectionOn}"
+                        IsEnabled="{Binding !PrivacyShield.IsBusy}"
+                        Command="{Binding PrivacyShield.SetProtectionOnCommand}" Padding="11,4" />
+                <Button Content="DNS Off" Classes="segment" Classes.primary="{Binding !PrivacyShield.IsProtectionOn}"
+                        IsEnabled="{Binding !PrivacyShield.IsBusy}"
+                        Command="{Binding PrivacyShield.SetProtectionOffCommand}" Padding="10,4" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Grid ColumnDefinitions="*,14,*,14,*,14,*">
+        <Border Grid.Column="0" Classes="card" Padding="14,8">
+          <StackPanel Spacing="3">
+            <Border Width="24" Height="2" CornerRadius="1.5" Background="{DynamicResource Ironshroud.Accent}" HorizontalAlignment="Left" />
+            <controls:IronshroudSelectableTextBlock Text="ACTIVE SOCKETS" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding ConnectionsText}" Classes="kpi-value" FontSize="24" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding SourceBadgeText}" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="11" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Classes="card" Padding="14,8">
+          <StackPanel Spacing="3">
+            <Border Width="24" Height="2" CornerRadius="1.5" Background="{DynamicResource Ironshroud.Download}" HorizontalAlignment="Left" />
+            <controls:IronshroudSelectableTextBlock Text="PROCESSES" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding ProcessesText}" Classes="kpi-value" FontSize="24" />
+            <controls:IronshroudSelectableTextBlock Text="with at least one socket" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="4" Classes="card" Padding="14,8">
+          <StackPanel Spacing="3">
+            <Border Width="24" Height="2" CornerRadius="1.5" Background="{DynamicResource Ironshroud.AccentStrong}" HorizontalAlignment="Left" />
+            <controls:IronshroudSelectableTextBlock Text="LOOPBACK" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding LoopbackText}" Classes="kpi-value" FontSize="24" />
+            <controls:IronshroudSelectableTextBlock Text="local-only endpoints" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="6" Classes="card" Padding="14,8">
+          <StackPanel Spacing="3">
+            <Border Width="24" Height="2" CornerRadius="1.5" Background="{DynamicResource Ironshroud.Success}" HorizontalAlignment="Left" />
+            <controls:IronshroudSelectableTextBlock Text="THROUGHPUT" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding DownloadText}" Classes="kpi-value" FontSize="23" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding UploadText, StringFormat=Upload: {0}}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <controls:IronshroudSelectableTextBlock Text="System-wide throughput" Classes="section-title" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding BucketLabel}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            </StackPanel>
+            <ComboBox Grid.Column="1" ItemsSource="{Binding RangeOptions}" SelectedItem="{Binding SelectedRange}" Width="96" />
+          </Grid>
+          <Grid>
+            <controls:TrafficChartControl Height="136" UploadSeries="{Binding UploadSeries}" DownloadSeries="{Binding DownloadSeries}"
+                                          GridLineBrush="{DynamicResource Ironshroud.GridLine}"
+                                          UploadBrush="{DynamicResource Ironshroud.Upload}"
+                                          DownloadBrush="{DynamicResource Ironshroud.Download}"
+                                          MutedBrush="{DynamicResource Ironshroud.TextMuted}" />
+            <Border IsVisible="{Binding ShowNoDataOverlay}"
+                    Background="{DynamicResource Ironshroud.Surface}"
+                    BorderBrush="{DynamicResource Ironshroud.Border}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="14">
+              <controls:IronshroudSelectableTextBlock Text="{Binding NoDataText}"
+                         Foreground="{DynamicResource Ironshroud.TextMuted}"
+                         FontSize="11.5"
+                         TextWrapping="Wrap"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         TextAlignment="Center"
+                         MaxWidth="460" />
+            </Border>
+          </Grid>
+          <Grid ColumnDefinitions="Auto,Auto,*">
+            <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding DownloadText, StringFormat=Down: {0}}" Foreground="{DynamicResource Ironshroud.Download}" FontSize="11" FontWeight="Medium" Margin="0,0,16,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding UploadText, StringFormat=Up: {0}}" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="11" FontWeight="Medium" Margin="0,0,16,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding RangeNote}" Foreground="{DynamicResource Ironshroud.TextMuted}" FontSize="11" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" MaxWidth="520" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" Padding="14,10">
+        <TabControl Classes="monitoring-tabs" SelectedIndex="{Binding SelectedMonitoringTabIndex}" Height="760" MinHeight="680">
+          <TabItem Header="Live Connections">
+            <views:ConnectionsView DataContext="{Binding ConnectionsTab}" />
+          </TabItem>
+          <TabItem Header="Applications">
+            <views:AppsView DataContext="{Binding AppsTab}" />
+          </TabItem>
+          <TabItem Header="Network Events">
+            <views:EventsView DataContext="{Binding EventsTab}" />
+          </TabItem>
+        </TabControl>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

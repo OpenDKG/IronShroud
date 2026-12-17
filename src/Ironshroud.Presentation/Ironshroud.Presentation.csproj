@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ironshroud.Presentation</RootNamespace>
+    <AssemblyName>Ironshroud.Presentation</AssemblyName>
+    <NoWarn>$(NoWarn);CA1822</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ironshroud.Contracts\Ironshroud.Contracts.csproj" />
+    <ProjectReference Include="..\Ironshroud.Core\Ironshroud.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Required for self-contained single-file publish under central package management. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ironshroud.Presentation.Tests" />
+    <InternalsVisibleTo Include="Ironshroud.UI.Avalonia.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Resources\support-links.json" />
+    <EmbeddedResource Include="Resources\support-links.json"
+                      LogicalName="Ironshroud.Presentation.Resources.support-links.json" />
+    <EmbeddedResource Include="Resources\dkg\package.json"
+                      LogicalName="Ironshroud.Presentation.Resources.dkg.package.json" />
+    <EmbeddedResource Include="Resources\dkg\package-lock.json"
+                      LogicalName="Ironshroud.Presentation.Resources.dkg.package-lock.json" />
+    <EmbeddedResource Include="Resources\blackbox\requirements.lock.txt"
+                      LogicalName="Ironshroud.Presentation.Resources.blackbox.requirements.lock.txt" />
+    <EmbeddedResource Include="Resources\shields-manifest.json"
+                      LogicalName="Ironshroud.Presentation.Resources.shields-manifest.json" />
+  </ItemGroup>
+
+</Project>

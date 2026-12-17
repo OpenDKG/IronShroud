@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!--
+      macOS-only runtime behaviour ('/' paths, File.SetUnixFileMode, launchd/sysext wording): the
+      project still compiles everywhere, but `dotnet test Ironshroud.sln` on a Windows runner skips it.
+    -->
+    <IsTestProject Condition="!$([MSBuild]::IsOSPlatform('Windows'))">true</IsTestProject>
+    <IsTestProject Condition="$([MSBuild]::IsOSPlatform('Windows'))">false</IsTestProject>
+    <RootNamespace>Ironshroud.Infrastructure.MacOS.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Ironshroud.Infrastructure.Unix" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Diagnostics" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Filter" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Install" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Interop" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Ipc" />
+    <Using Include="Ironshroud.Infrastructure.Unix.Monitoring" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ironshroud.Infrastructure.MacOS\Ironshroud.Infrastructure.MacOS.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared with the Swift tests (macos/Tests/main.swift): the rule-semantics contract. -->
+    <None Include="..\..\macos\Tests\fixtures\rules-cases.json" Link="fixtures\rules-cases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

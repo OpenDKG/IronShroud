@@ -1,0 +1,20 @@
+# Per-file lintian overrides for ironshroud-firewall (installed to
+# /usr/share/lintian/overrides/ironshroud-firewall). The wildcards still pin one file each; there is
+# no package-wide tag suppression. Keep this file in sync with the staged payload.
+
+# The connect-time filter is a BPF object (ELF machine EM_BPF = 247). Lintian's architecture
+# table models executable architectures only, so it calls the object "another architecture".
+# The object is architecture-neutral CO-RE/BTF and is loaded by bpftool on the running kernel.
+ironshroud-firewall: binary-from-other-architecture *ironshroud_connect.bpf.o*
+
+# SkiaSharp ships its own freetype, libjpeg and libpng because the .NET native binding is built
+# against that bundle; the system libraries are not ABI-compatible drop-ins. This is the upstream
+# self-contained publish, not a locally vendored copy.
+ironshroud-firewall: embedded-library freetype *libSkiaSharp.so*
+ironshroud-firewall: embedded-library libjpeg *libSkiaSharp.so*
+ironshroud-firewall: embedded-library libpng *libSkiaSharp.so*
+
+# The .NET runtime compression shim statically links zlib in the same way (window and daemon
+# copies). Replacing it would require rebuilding the runtime's native library.
+ironshroud-firewall: embedded-library zlib *ironshroudd/libSystem.IO.Compression.Native.so*
+ironshroud-firewall: embedded-library zlib *firewall/libSystem.IO.Compression.Native.so*

@@ -1,0 +1,134 @@
+name: macOS port build and tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        required: true
+        default: main
+        type: string
+      runner:
+        description: GitHub-hosted macOS runner
+        required: true
+        default: macos-15-intel
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-15
+          - macos-14
+          - macos-13
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-port-${{ inputs.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-port:
+    name: Build and test (${{ inputs.runner }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out requested ref
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 10.0.403
+
+      - name: Environment
+        run: |
+          sw_vers
+          uname -m
+          dotnet --info
+          xcode-select -p || true
+          swiftc --version || true
+
+      - name: Use a short temp directory for macOS Unix sockets
+        run: |
+          # macOS Unix domain socket paths are limited to 104 characters. The GitHub
+          # runner temp path is longer than that, so point Path.GetTempPath() at /tmp.
+          mkdir -p /private/tmp/ironshroud-ci
+          echo "TMPDIR=/private/tmp/ironshroud-ci" >> "$GITHUB_ENV"
+
+      - name: Build the solution
+        run: dotnet build Ironshroud.sln -c Release -p:EnableWindowsTargeting=true
+
+      - name: Swift filter unit tests
+        run: bash macos/build.sh test
+
+      - name: macOS infrastructure tests
+        run: |
+          dotnet test tests/Ironshroud.Infrastructure.MacOS.Tests/Ironshroud.Infrastructure.MacOS.Tests.csproj \
+            -c Release --no-build \
+            --logger "trx;LogFileName=macos-infrastructure.trx" \
+            --results-directory "${{ runner.temp }}/test-results"
+
+      - name: macOS desktop host tests
+        run: |
+          dotnet test tests/Ironshroud.Desktop.Avalonia.MacOS.Tests/Ironshroud.Desktop.Avalonia.MacOS.Tests.csproj \
+            -c Release --no-build \
+            --logger "trx;LogFileName=macos-desktop.trx" \
+            --results-directory "${{ runner.temp }}/test-results"
+
+      - name: Portable core, Unix and service-hosting tests
+        run: |
+          status=0
+          for project in \
+            tests/Ironshroud.Contracts.Tests/Ironshroud.Contracts.Tests.csproj \
+            tests/Ironshroud.McpServer.Tests/Ironshroud.McpServer.Tests.csproj \
+            tests/Ironshroud.Persistence.Tests/Ironshroud.Persistence.Tests.csproj \
+            tests/Ironshroud.Presentation.Tests/Ironshroud.Presentation.Tests.csproj \
+            tests/Ironshroud.Infrastructure.Unix.Tests/Ironshroud.Infrastructure.Unix.Tests.csproj \
+            tests/Ironshroud.Service.Hosting.Tests/Ironshroud.Service.Hosting.Tests.csproj; do
+            dotnet test "$project" \
+              -c Release --no-build \
+              --logger "trx;LogFileName=$(basename "$project" .csproj).trx" \
+              --results-directory "${{ runner.temp }}/test-results" || status=1
+          done
+          exit $status
+
+      - name: Avalonia UI tests
+        run: |
+          dotnet test tests/Ironshroud.UI.Avalonia.Tests/Ironshroud.UI.Avalonia.Tests.csproj \
+            -c Release --no-build \
+            --logger "trx;LogFileName=avalonia-ui.trx" \
+            --results-directory "${{ runner.temp }}/test-results"
+
+      - name: Core tests
+        run: |
+          dotnet test tests/Ironshroud.Core.Tests/Ironshroud.Core.Tests.csproj \
+            -c Release --no-build \
+            --logger "trx;LogFileName=core.trx" \
+            --results-directory "${{ runner.temp }}/test-results"
+
+      - name: Package, sign and verify the app bundle
+        run: |
+          arch=x86_64
+          rid=osx-x64
+          if [ "$(uname -m)" = "arm64" ]; then arch=arm64; rid=osx-arm64; fi
+          mkdir -p "$RUNNER_TEMP/ironshroud"
+          export TMPDIR="$RUNNER_TEMP/ironshroud"
+          IRONSHROUD_BUILD=26 bash scripts/macos/package-app.sh "$rid" --build-filter
+          app="build/macos/$rid/Ironshroud.app"
+          codesign --verify --deep --strict "$app"
+          test -d "$app/Contents/Library/SystemExtensions/com.ironshroud.firewall.filter.systemextension"
+          test "$(lipo -archs "$app/Contents/MacOS/Ironshroud")" = "$arch"
+          test "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" = 26
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos-test-results
+          path: ${{ runner.temp }}/test-results/**/*.trx
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!--
+      Linux-only desktop behaviour (pkexec wording, '/' paths, desktop.lock): the project still compiles everywhere, but `dotnet test Ironshroud.sln` on a Windows runner skips it.
+    -->
+    <IsTestProject Condition="!$([MSBuild]::IsOSPlatform('Windows'))">true</IsTestProject>
+    <IsTestProject Condition="$([MSBuild]::IsOSPlatform('Windows'))">false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Ironshroud.Desktop.Avalonia.Linux\Ironshroud.Desktop.Avalonia.Linux.csproj" />
+    <ProjectReference Include="..\..\src\Ironshroud.Presentation\Ironshroud.Presentation.csproj" />
+    <ProjectReference Include="..\..\src\Ironshroud.Contracts\Ironshroud.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    macOS desktop host (Contents/MacOS/Ironshroud inside Ironshroud.app). It references only the portable
+    projects: the ironshroudd daemon owns monitoring, firewall and DNS; this process talks to it over
+    /var/run/ironshroud/ironshroud.sock and manages the IronshroudFilter system extension through ironshroud-sysext.
+    Plain net10.0 so it builds on Linux (dotnet publish -r osx-x64|osx-arm64).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ironshroud.Desktop.Avalonia.MacOS</RootNamespace>
+    <AssemblyName>Ironshroud</AssemblyName>
+    <AssemblyTitle>Ironshroud</AssemblyTitle>
+    <UseAppHost>true</UseAppHost>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ironshroud.Contracts\Ironshroud.Contracts.csproj" />
+    <ProjectReference Include="..\Ironshroud.UI.Avalonia\Ironshroud.UI.Avalonia.csproj" />
+    <ProjectReference Include="..\Ironshroud.Presentation\Ironshroud.Presentation.csproj" />
+    <ProjectReference Include="..\Ironshroud.Persistence\Ironshroud.Persistence.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ironshroud.Desktop.Avalonia.MacOS.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\community\feed.json"
+             Link="community\feed.json"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Keeps packages.lock.json identical for normal restore and self-contained publish. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

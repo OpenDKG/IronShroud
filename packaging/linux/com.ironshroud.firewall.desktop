@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Ironshroud
+GenericName=Network and AI agent security
+Comment=Free open-source network and AI agent security
+Exec=/usr/bin/ironshroud-firewall
+Icon=com.ironshroud.firewall
+Terminal=false
+Categories=Network;Security;Monitor;
+StartupWMClass=com.ironshroud.firewall
+Keywords=firewall;dns;privacy;agent;

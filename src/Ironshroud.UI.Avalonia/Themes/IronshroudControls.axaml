@@ -1,0 +1,1024 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Ironshroud.UI.Avalonia.Controls">
+  <Styles.Resources>
+    <ImageBrush x:Key="Ironshroud.WebsiteLogoMask"
+                Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon.png" Stretch="Uniform" />
+  </Styles.Resources>
+
+  <Style Selector="Button">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="12,5" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Button:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="Button:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Border}" />
+  </Style>
+  <Style Selector="Button:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Button:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.AccentContrast}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.AccentStrong}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.AccentContrast}" />
+    <Setter Property="Opacity" Value="0.90" />
+  </Style>
+  <Style Selector="Button.primary:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.AccentContrast}" />
+    <Setter Property="Opacity" Value="0.80" />
+  </Style>
+  <Style Selector="Button.primary:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Button.primary:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Button.danger">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.DangerBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Critical}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.DangerBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Critical}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="0.90" />
+  </Style>
+  <Style Selector="Button.danger:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.DangerBackground}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="0.80" />
+  </Style>
+  <Style Selector="Button.danger:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Button.danger:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+
+  <Style Selector="TextBox">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassInput}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+    <Setter Property="PlaceholderForeground" Value="{DynamicResource Ironshroud.TextMuted}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="TextBox /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassInput}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControlHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+  </Style>
+  <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassInput}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TextBox:disabled /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+
+  <Style Selector="ComboBox">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+    <Setter Property="PlaceholderForeground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="ComboBox /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="ComboBox:pointerover /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControlHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+  </Style>
+  <Style Selector="ComboBox:pressed /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+  </Style>
+  <Style Selector="ComboBox /template/ Border#HighlightBackground">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="ComboBox /template/ Border#PopupBorder">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.PopupSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="10,6" />
+  </Style>
+  <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.NavHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="ComboBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+
+  <Style Selector="NumericUpDown">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassInput}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="NumericUpDown /template/ ButtonSpinner#PART_Spinner">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="NumericUpDown /template/ ButtonSpinner#PART_Spinner RepeatButton">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextSecondary}" />
+  </Style>
+  <Style Selector="NumericUpDown /template/ ButtonSpinner#PART_Spinner RepeatButton:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControlHover}" />
+  </Style>
+  <Style Selector="NumericUpDown /template/ ButtonSpinner#PART_Spinner RepeatButton:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+  </Style>
+
+  <Style Selector="Separator">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Margin" Value="0,4" />
+  </Style>
+
+  <Style Selector="ProgressBar">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="CornerRadius" Value="4" />
+  </Style>
+
+  <Style Selector="CheckBox">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="CheckBox /template/ Border#NormalRectangle">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassInput}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1.2" />
+  </Style>
+  <Style Selector="CheckBox:pointerover /template/ Border#NormalRectangle">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControlHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+  </Style>
+  <Style Selector="CheckBox:pressed /template/ Border#NormalRectangle">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.AccentStrong}" />
+  </Style>
+  <Style Selector="CheckBox:checked /template/ Border#NormalRectangle">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+  </Style>
+  <Style Selector="CheckBox:checked:pointerover /template/ Border#NormalRectangle">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentStrong}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.AccentStrong}" />
+  </Style>
+  <Style Selector="CheckBox:checked:pressed /template/ Border#NormalRectangle">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="Opacity" Value="0.88" />
+  </Style>
+  <Style Selector="CheckBox:indeterminate /template/ Border#NormalRectangle">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+  </Style>
+  <Style Selector="CheckBox:checked /template/ Path#CheckGlyph">
+    <Setter Property="Fill" Value="{DynamicResource Ironshroud.AccentContrast}" />
+    <Setter Property="Stroke" Value="{DynamicResource Ironshroud.AccentContrast}" />
+  </Style>
+  <Style Selector="CheckBox:indeterminate /template/ Rectangle#IndeterminateMark">
+    <Setter Property="Fill" Value="{DynamicResource Ironshroud.AccentContrast}" />
+  </Style>
+  <Style Selector="CheckBox:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="CheckBox:disabled /template/ Border#NormalRectangle">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+  <Style Selector="CheckBox:checked:disabled /template/ Border#NormalRectangle">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+
+  <Style Selector="TabControl">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="TabItem">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Padding" Value="14,6" />
+    <Setter Property="Margin" Value="0,0,6,0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="TabItem /template/ Border#PART_LayoutRoot">
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="TabItem:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="TabItem:pointerover /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.NavHover}" />
+  </Style>
+  <Style Selector="TabItem:selected">
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="TabItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.NavSelected}" />
+  </Style>
+  <Style Selector="TabItem:selected /template/ Border#PART_SelectedPipe">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Accent}" />
+  </Style>
+
+  <Style Selector="ToolTip">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.PopupSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+
+  <Style Selector="ContextMenu">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.PopupSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="4" />
+  </Style>
+  <Style Selector="MenuItem">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Padding" Value="10,6" />
+  </Style>
+
+  <Style Selector="ListBox.data-list">
+    <Setter Property="controls:DataListSelection.SelectOnPointerPress" Value="True" />
+  </Style>
+  <Style Selector="ListBox.data-list > ListBoxItem">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ListBox.data-list > ListBoxItem /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="ListBox.data-list > ListBoxItem:selected">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="ListBox.data-list > ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="ListBox.data-list > ListBoxItem:pointerover">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+  </Style>
+  <Style Selector="ListBox.data-list > ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+
+  <Style Selector="ListBox.nav-list > ListBoxItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,1" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.nav-list > ListBoxItem:pointerover">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.nav-list > ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.nav-list > ListBoxItem:selected">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.nav-list > ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.nav-list > ListBoxItem Border.nav-item">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,7,12,7" />
+  </Style>
+  <Style Selector="ListBox.nav-list > ListBoxItem:pointerover Border.nav-item">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.NavHover}" />
+  </Style>
+  <Style Selector="ListBox.nav-list > ListBoxItem:selected Border.nav-item">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.NavSelected}" />
+  </Style>
+
+  <Style Selector="Expander">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="Expander /template/ ToggleButton#ExpanderHeader">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="Expander /template/ ToggleButton#ExpanderHeader /template/ Border#ToggleButtonBackground">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Expander /template/ ToggleButton#ExpanderHeader:pointerover /template/ Border#ToggleButtonBackground">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControlHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+  </Style>
+  <Style Selector="Expander /template/ ToggleButton#ExpanderHeader:pressed /template/ Border#ToggleButtonBackground">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+  </Style>
+  <Style Selector="Expander /template/ Border#ExpanderContent">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,6,8,2" />
+  </Style>
+
+  <Style Selector="Border.glass-chrome">
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.CardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="16" />
+  </Style>
+  <Style Selector="Grid.glass Border.card">
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+  </Style>
+  <Style Selector="Grid.glasslight Border.card">
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+  </Style>
+
+  <Style Selector="Grid.glass Button">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.CardBorder}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Grid.glass Button /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Grid.glass Button:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControlHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="Grid.glass Button:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="Grid.glass Button:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Grid.glass Button:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Grid.glass Button.primary">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControlHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="Grid.glass Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControlHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+    <Setter Property="Opacity" Value="0.94" />
+  </Style>
+  <Style Selector="Grid.glass Button.primary:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControlHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+    <Setter Property="Opacity" Value="0.82" />
+  </Style>
+  <Style Selector="Grid.glass Button.primary:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Grid.glass Button.primary:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Grid.glass Button.danger">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.DangerBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Critical}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+  </Style>
+  <Style Selector="Grid.glass Button.danger:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.DangerBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Critical}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="0.92" />
+  </Style>
+  <Style Selector="Grid.glass Button.danger:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.DangerBackground}" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="0.82" />
+  </Style>
+  <Style Selector="Grid.glass Button.danger:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Grid.glass Button.danger:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Grid.glass TextBox">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassInput}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.CardBorder}" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Grid.glass TextBox /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassInput}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.CardBorder}" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Grid.glass TextBox:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+  </Style>
+  <Style Selector="Grid.glass ComboBox">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.CardBorder}" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Grid.glass ComboBox /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.CardBorder}" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Grid.glass Expander /template/ ToggleButton#ExpanderHeader">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.CardBorder}" />
+  </Style>
+  <Style Selector="Grid.glass Expander /template/ ToggleButton#ExpanderHeader /template/ Border#ToggleButtonBackground">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.CardBorder}" />
+  </Style>
+  <Style Selector="Grid.glass ListBox.nav-list > ListBoxItem Border.nav-item">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Grid.glass ListBox.nav-list > ListBoxItem:pointerover Border.nav-item">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.NavHover}" />
+  </Style>
+  <Style Selector="Grid.glass ListBox.nav-list > ListBoxItem:selected Border.nav-item">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.NavSelected}" />
+    <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+  </Style>
+  <Style Selector="Grid.glasslight ListBox.nav-list > ListBoxItem:selected Border.nav-item">
+    <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+  </Style>
+  <Style Selector="Grid.glass Border.glass-pill">
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.CardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+
+  <Style Selector=":is(TextBlock).page-title">
+    <Setter Property="FontSize" Value="21" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector=":is(TextBlock).page-subtitle">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextSecondary}" />
+  </Style>
+  <Style Selector=":is(TextBlock).section-title">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector=":is(TextBlock).kpi-label">
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector=":is(TextBlock).kpi-value">
+    <Setter Property="FontSize" Value="28" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector=":is(TextBlock).eyebrow">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Accent}" />
+  </Style>
+  <Style Selector=":is(TextBlock).table-header">
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector=":is(TextBlock).mono">
+    <Setter Property="FontFamily" Value="Cascadia Mono, JetBrains Mono, Consolas, monospace" />
+  </Style>
+
+  <!-- The ScrollViewer's built-in scroll context menu swallowed every row menu (issue #296). -->
+  <Style Selector="ScrollViewer">
+    <Setter Property="ContextMenu" Value="{x:Null}" />
+  </Style>
+  <!-- Ghost link button: no chrome until hover, then a soft theme-aware highlight. -->
+  <Style Selector="Button.ghost">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Button.ghost /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.ghost:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.ghost:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.website-logo">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Button.website-logo:pointerover /template/ ContentPresenter, Button.website-logo:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.website-logo-highlight">
+    <Setter Property="Background" Value="White" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+  <Style Selector="Button.website-logo:pointerover Border.website-logo-highlight">
+    <Setter Property="Opacity" Value="0.22" />
+  </Style>
+
+  <!-- ====================================================================== -->
+  <!-- 2030 Zero-Lag Spatial UI System — ALL 6 THEMES                         -->
+  <!-- Zero BoxShadowsTransition / zero scale() jitter -> butter-smooth 120fps -->
+  <!-- ====================================================================== -->
+
+  <!-- Editorial Cross-Platform Typography (macOS SF Pro / Windows Segoe UI Variable / Linux Inter) -->
+  <Style Selector=":is(TextBlock).page-title">
+    <Setter Property="FontFamily" Value="SF Pro Display, Segoe UI Variable Display, Inter, Cantarell, Ubuntu, Segoe UI" />
+    <Setter Property="FontSize" Value="23" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.4" />
+  </Style>
+  <Style Selector=":is(TextBlock).page-subtitle">
+    <Setter Property="FontFamily" Value="SF Pro Text, Segoe UI Variable Text, Inter, Cantarell, Ubuntu, Segoe UI" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="LetterSpacing" Value="0.05" />
+  </Style>
+  <Style Selector=":is(TextBlock).section-title">
+    <Setter Property="FontFamily" Value="SF Pro Display, Segoe UI Variable Display, Inter, Cantarell, Ubuntu, Segoe UI" />
+    <Setter Property="FontSize" Value="15.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.2" />
+  </Style>
+  <Style Selector=":is(TextBlock).kpi-value">
+    <Setter Property="FontFamily" Value="SF Pro Display, Segoe UI Variable Display, Inter, Cantarell, Ubuntu, Segoe UI" />
+    <Setter Property="FontSize" Value="30" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.8" />
+  </Style>
+  <Style Selector=":is(TextBlock).kpi-label">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1.15" />
+  </Style>
+  <Style Selector=":is(TextBlock).eyebrow">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1.2" />
+  </Style>
+  <Style Selector=":is(TextBlock).table-header">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.95" />
+  </Style>
+
+  <!-- Unified 2030 spatial card geometry & zero-blur 120fps scroll across all 8 themes -->
+  <!-- Zero Gaussian BoxShadow on scrolling cards eliminates Skia per-frame blur stutter -->
+  <Style Selector="Grid#RootLayout Border.card">
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.CardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+  </Style>
+  <Style Selector="Border.floating-card">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.PopupSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="BoxShadow" Value="0 16 40 0 #48000000" />
+  </Style>
+  <Style Selector="Grid#RootLayout Border.card:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+  </Style>
+
+  <!-- Apple macOS Auto-Hiding Thin Pill ScrollBars (6px -> 8px on hover, zero track clutter) -->
+  <Style Selector="ScrollBar">
+    <Setter Property="AllowAutoHide" Value="True" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ScrollBar:vertical">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="MinWidth" Value="10" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal">
+    <Setter Property="Height" Value="10" />
+    <Setter Property="MinHeight" Value="10" />
+  </Style>
+  <Style Selector="ScrollBar /template/ RepeatButton#PART_LineUpButton, ScrollBar /template/ RepeatButton#PART_LineDownButton">
+    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="Height" Value="0" />
+    <Setter Property="Width" Value="0" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Border#TrackRect">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb#thumb">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="Opacity" Value="0.45" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Margin" Value="2" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb#thumb:pointerover">
+    <Setter Property="Opacity" Value="0.80" />
+  </Style>
+
+  <!-- Apple macOS/iOS Pill ToggleSwitch -->
+  <Style Selector="ToggleSwitch">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="ToggleSwitch /template/ Border#SwitchKnobBounds">
+    <Setter Property="CornerRadius" Value="11" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+  </Style>
+  <Style Selector="ToggleSwitch:checked /template/ Border#SwitchKnobBounds">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+  </Style>
+
+  <!-- Apple macOS Segmented Mode Switcher -->
+  <Style Selector="Border.segmented-control">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="2" />
+  </Style>
+  <Style Selector="Grid#RootLayout Button.segment">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextSecondary}" />
+  </Style>
+  <Style Selector="Grid#RootLayout Button.segment /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Grid#RootLayout Button.segment:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.NavHover}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+
+  <!-- Unified 2030 zero-lag tactile buttons (fast BrushTransition only on chrome, zero shadow/scale lag) -->
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):not(.segment)">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="FontFamily" Value="SF Pro Text, Segoe UI Variable Text, Inter, Cantarell, Ubuntu, Segoe UI" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="0.05" />
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):not(.segment) /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):not(.segment):pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControlHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+  </Style>
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):not(.segment):pressed /template/ ContentPresenter">
+    <Setter Property="Opacity" Value="0.88" />
+  </Style>
+
+  <!-- Apple macOS HIG Dark & Light: crisp flat cards, native Apple blue primary, soft Finder sidebar pills -->
+  <Style Selector="Grid#RootLayout.dark ListBox.nav-list > ListBoxItem:selected Border.nav-item, Grid#RootLayout.light ListBox.nav-list > ListBoxItem:selected Border.nav-item, Grid#RootLayout.matte ListBox.nav-list > ListBoxItem:selected Border.nav-item, Grid#RootLayout.platinum ListBox.nav-list > ListBoxItem:selected Border.nav-item">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+
+  <!-- Theme-Signature Primary CTA Buttons (zero lag, luxury contrast) -->
+  <!-- Apple Dark: Apple System Blue #0A84FF -->
+  <Style Selector="Grid.dark Button.primary">
+    <Setter Property="Background" Value="#0A84FF" />
+    <Setter Property="BorderBrush" Value="#0A84FF" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.dark Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#2194FF" />
+    <Setter Property="BorderBrush" Value="#409CFF" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Dark Midnight: Liquid Platinum-White Primary -->
+  <Style Selector="Grid.midnight Button.primary">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#FFFFFF" Offset="0" />
+        <GradientStop Color="#E2E8F0" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#FFFFFFFF" />
+    <Setter Property="Foreground" Value="#07090D" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.midnight Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#FFFFFF" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+    <Setter Property="Foreground" Value="#05070A" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Apple Light: Apple System Blue #007AFF -->
+  <Style Selector="Grid.light Button.primary">
+    <Setter Property="Background" Value="#007AFF" />
+    <Setter Property="BorderBrush" Value="#007AFF" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.light Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#0066D6" />
+    <Setter Property="BorderBrush" Value="#0062CC" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Light Warm: Rich Espresso-Bronze Primary -->
+  <Style Selector="Grid.warm Button.primary">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#36271E" Offset="0" />
+        <GradientStop Color="#211711" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#7AD9A679" />
+    <Setter Property="Foreground" Value="#FAF5ED" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.warm Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#4D3729" />
+    <Setter Property="BorderBrush" Value="#E0B184" />
+    <Setter Property="Foreground" Value="#FAF5ED" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Glass Dark: Cultured Atlantic Sapphire-Teal Primary (zero purple!) -->
+  <Style Selector="Grid.glassdark Button.primary">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#0284C7" Offset="0" />
+        <GradientStop Color="#0D9488" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#887DD3FC" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.glassdark Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#0EA5E9" Offset="0" />
+        <GradientStop Color="#14B8A6" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#BAE6FD" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Glass Light: Cultured Deep Sea-Glass Teal Primary (zero purple!) -->
+  <Style Selector="Grid.glasslight Button.primary">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#0F766E" Offset="0" />
+        <GradientStop Color="#1E293B" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#885EEAD4" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.glasslight Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#115E59" />
+    <Setter Property="BorderBrush" Value="#99F6E4" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Matte Carbon: Crisp Emerald-Mint Primary (DKG Sidekick Edition) -->
+  <Style Selector="Grid.matte Button.primary">
+    <Setter Property="Background" Value="#10B981" />
+    <Setter Property="BorderBrush" Value="#34D399" />
+    <Setter Property="Foreground" Value="#04150E" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.matte Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#34D399" />
+    <Setter Property="BorderBrush" Value="#6EE7B7" />
+    <Setter Property="Foreground" Value="#04150E" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Brushed Platinum: Precision Deep Steel-Sapphire Primary (DKG Sidekick Edition) -->
+  <Style Selector="Grid.platinum Button.primary">
+    <Setter Property="Background" Value="#0369A1" />
+    <Setter Property="BorderBrush" Value="#0284C7" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.platinum Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#0284C7" />
+    <Setter Property="BorderBrush" Value="#38BDF8" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Unified 2030 Sidebar Nav Pills with Crisp Vector Icon Tinting (all 8 themes) -->
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem Border.nav-item">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Padding" Value="10,7,10,7" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem PathIcon.nav-icon">
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:pointerover PathIcon.nav-icon">
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:selected PathIcon.nav-icon">
+    <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Accent}" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:selected TextBlock.nav-label">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:pointerover Border.nav-item">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.NavHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Border}" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:selected Border.nav-item">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.NavSelected}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
+  </Style>
+
+  <!-- Virtualized display-only flat list (replaces non-virtualized ItemsControl inside ScrollViewer) -->
+  <Style Selector="ListBox.flat-list">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+  </Style>
+  <Style Selector="ListBox.flat-list > ListBoxItem">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ListBox.flat-list > ListBoxItem:pointerover /template/ ContentPresenter, ListBox.flat-list > ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- Unified 2030 Data-List Rows & Rounded Inputs (all 8 themes, zero lag) -->
+  <Style Selector="Grid#RootLayout ListBox.data-list > ListBoxItem">
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Margin" Value="0,1" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.data-list > ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.NavHover}" />
+    <Setter Property="CornerRadius" Value="7" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.data-list > ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+    <Setter Property="CornerRadius" Value="7" />
+  </Style>
+  <Style Selector="Grid#RootLayout TextBox, Grid#RootLayout ComboBox">
+    <Setter Property="CornerRadius" Value="9" />
+  </Style>
+  <Style Selector="Grid#RootLayout TextBox /template/ Border#PART_BorderElement, Grid#RootLayout ComboBox /template/ Border#Background">
+    <Setter Property="CornerRadius" Value="9" />
+  </Style>
+  <Style Selector="Grid#RootLayout TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+  </Style>
+  <Style Selector="Grid#RootLayout ProgressBar">
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+</Styles>

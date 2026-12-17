@@ -1,0 +1,45 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# RPM %postun: $1 = 0 on erase, 1 on upgrade. Erase = the Debian postrm remove branch (unit
+# file, protected image and runtime directory, only if prerm could not). RPM has no purge:
+# /var/lib/ironshroud and /var/log/ironshroud are kept; delete them by hand to start from scratch.
+#
+# The leftover unit/image is removed only after its stop is confirmed (systemd reports
+# inactive/failed); an unconfirmed or still-active stop keeps everything and fails the erase.
+# `IRONSHROUD_MAINTAINER_TEST_ROOT` relocates every path for packaging tests only.
+set -e
+[ "$1" = 0 ] || exit 0
+
+IRONSHROUD_ROOT=${IRONSHROUD_MAINTAINER_TEST_ROOT:-}
+IRONSHROUD_UNIT=$IRONSHROUD_ROOT/etc/systemd/system/ironshroudd.service
+IRONSHROUD_IMAGE_DIR=$IRONSHROUD_ROOT/usr/libexec/ironshroud
+IRONSHROUD_RUN_DIR=$IRONSHROUD_ROOT/run/ironshroud
+IRONSHROUD_SYSTEMD_RUN_DIR=$IRONSHROUD_ROOT/run/systemd/system
+
+service_stopped() {
+    state=$(systemctl is-active ironshroudd.service 2>/dev/null) || true
+    case "$state" in
+        inactive|failed) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+stop_confirmed() {
+    [ -d "$IRONSHROUD_SYSTEMD_RUN_DIR" ] || return 0
+    if ! command -v systemctl >/dev/null 2>&1; then
+        return 1
+    fi
+    systemctl disable --now ironshroudd.service >/dev/null 2>&1 || true
+    service_stopped
+}
+
+if ! stop_confirmed; then
+    echo "ironshroud %postun: ironshroudd.service is still active or its stop is unconfirmed; keeping $IRONSHROUD_UNIT, $IRONSHROUD_IMAGE_DIR and $IRONSHROUD_RUN_DIR for recovery." >&2
+    exit 1
+fi
+rm -f "$IRONSHROUD_UNIT"
+if [ -d "$IRONSHROUD_SYSTEMD_RUN_DIR" ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+fi
+rm -rf "$IRONSHROUD_IMAGE_DIR" "$IRONSHROUD_RUN_DIR"
+exit 0

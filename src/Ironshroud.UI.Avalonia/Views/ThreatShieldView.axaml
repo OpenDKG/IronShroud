@@ -1,0 +1,439 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.ThreatShieldView">
+  <UserControl.Styles>
+    <Style Selector=":is(TextBlock).tone-ok">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Success}" />
+    </Style>
+    <Style Selector=":is(TextBlock).tone-fail">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Critical}" />
+    </Style>
+    <Style Selector=":is(TextBlock).tone-warn">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Warning}" />
+    </Style>
+    <Style Selector=":is(TextBlock).tone-idle">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="26,18,26,26" Spacing="14">
+
+      <!-- Top Header Banner (matches AgentDashboardView) -->
+      <Border Classes="card" Padding="16,12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.AccentSoft}">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.ShieldCheck}" />
+            </Border>
+            <StackPanel Spacing="2" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:IronshroudSelectableTextBlock Text="ThreatShield Dashboard" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                  <controls:IronshroudSelectableTextBlock Text="{Binding VerificationBadge}" FontSize="9.5" FontWeight="Bold"
+                                                     Classes.tone-ok="{Binding IsVerifiedSync}"
+                                                     Classes.tone-fail="{Binding IsDisconnected}"
+                                                     Classes.tone-idle="{Binding IsChecking}" />
+                </Border>
+                <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                  <controls:IronshroudSelectableTextBlock Text="{Binding RealtimeGuardBadge}" FontSize="9" FontWeight="SemiBold"
+                                                     Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                </Border>
+              </StackPanel>
+              <controls:IronshroudSelectableTextBlock Text="{Binding StatusSummary}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis" MaxWidth="540" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Switch Cloud Threat Shield between active Block enforcement and monitor-only Audit mode">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="Block (On)" Classes="segment" Classes.primary="{Binding IsBlockMode}"
+                        Command="{Binding SetBlockModeCommand}" Padding="12,4" />
+                <Button Content="Audit (Monitor)" Classes="segment" Classes.primary="{Binding IsAuditMode}"
+                        Command="{Binding SetAuditModeCommand}" Padding="12,4" />
+              </StackPanel>
+            </Border>
+            <Button Content="Run Full Scan" Classes="primary" Command="{Binding RunFullLocalScanCommand}"
+                    IsEnabled="{Binding !IsFullScanRunning}" Padding="11,5" FontSize="11"
+                    ToolTip.Tip="Scan browser &amp; IDE extensions, AI/MCP configs, Downloads executables (SHA-256), hosts file, startup persistence, and running processes against ThreatBridge" />
+            <Button Content="Test Shield" Command="{Binding TestShieldCommand}" Padding="11,5" FontSize="11" />
+            <Button Content="Refresh" Command="{Binding RefreshStatusCommand}" Padding="10,5" FontSize="11" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- On-Demand Full Local Scan Status Banner -->
+      <Border Classes="card" Padding="14,10" IsVisible="{Binding HasFullScanStatus}">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+          <PathIcon Grid.Column="0" Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.ShieldCheck}" VerticalAlignment="Center" />
+          <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding FullScanStatusText}" FontSize="11.5"
+                                             Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </Grid>
+      </Border>
+
+      <!-- 4 KPI Cards (matches AgentDashboardView) -->
+      <Grid ColumnDefinitions="*,14,*,14,*,14,*">
+        <Border Grid.Column="0" Classes="card" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <controls:IronshroudSelectableTextBlock Text="CHECKED" Classes="kpi-label" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding TotalCheckedCount}" Classes="kpi-value" FontSize="26" />
+              <controls:IronshroudSelectableTextBlock Text="indicators evaluated" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11" />
+            </StackPanel>
+            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.AccentSoft}" VerticalAlignment="Top">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.Connections}" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <Border Grid.Column="2" Classes="card" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <controls:IronshroudSelectableTextBlock Text="BLOCKED" Classes="kpi-label" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding BlockedHitCount}" Classes="kpi-value" FontSize="26" Foreground="{DynamicResource Ironshroud.Critical}" />
+              <controls:IronshroudSelectableTextBlock Text="enforced threat blocks" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11" />
+            </StackPanel>
+            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.SurfaceAlt}" VerticalAlignment="Top">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Critical}" Data="{DynamicResource Ironshroud.Icon.ShieldCheck}" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <Border Grid.Column="4" Classes="card" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <controls:IronshroudSelectableTextBlock Text="AUDITED / FLAGGED" Classes="kpi-label" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding AuditedFlaggedCount}" Classes="kpi-value" FontSize="26" Foreground="{DynamicResource Ironshroud.Warning}" />
+              <controls:IronshroudSelectableTextBlock Text="audit &amp; local heuristic alerts" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11" />
+            </StackPanel>
+            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.SurfaceAlt}" VerticalAlignment="Top">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Warning}" Data="{DynamicResource Ironshroud.Icon.Bell}" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <Border Grid.Column="6" Classes="card" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <controls:IronshroudSelectableTextBlock Text="SYNCED INDICATORS" Classes="kpi-label" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding SyncedIndicatorsText}" Classes="kpi-value" FontSize="26" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding BloomFingerprintText}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="10.5" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.SurfaceAlt}" VerticalAlignment="Top">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Success}" Data="{DynamicResource Ironshroud.Icon.Firewall}" />
+            </Border>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- Mini Live Threat Graph + Category Breakdown -->
+      <Grid ColumnDefinitions="1.35*,14,*">
+        <Border Grid.Column="0" Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <controls:IronshroudSelectableTextBlock Text="Live Threat Graph (ThreatBridge)" Classes="section-title" />
+                <controls:IronshroudSelectableTextBlock Text="{Binding CorpusDetail}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="Open Full Observatory" Padding="10,4" FontSize="11"
+                      Command="{Binding OpenThreatGraphCommand}" VerticalAlignment="Top" />
+            </Grid>
+            <controls:ThreatBridgeMiniGraphControl
+                CategoryTotals="{Binding GraphCategoryTotals}"
+                TotalIndicators="{Binding SyncedIndicatorsCount}"
+                StateText="{Binding VerificationBadge}"
+                TextBrush="{DynamicResource Ironshroud.TextPrimary}"
+                MutedBrush="{DynamicResource Ironshroud.TextMuted}"
+                SurfaceBrush="{DynamicResource Ironshroud.SurfaceAlt}"
+                BorderBrush="{DynamicResource Ironshroud.Border}" />
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="2">
+              <controls:IronshroudSelectableTextBlock Text="Hits by category" Classes="section-title" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding HitSummaryText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+            </StackPanel>
+            <controls:BlockedActionsChart Bars="{Binding HitCategoryBars}"
+                       TextBrush="{DynamicResource Ironshroud.TextSecondary}"
+                       MutedBrush="{DynamicResource Ironshroud.TextMuted}"
+                       BarBrush="{DynamicResource Ironshroud.Critical}" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Live Hit Feed + Right-Side Threat Inspector -->
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <controls:IronshroudSelectableTextBlock Text="Live Threat Shield Activity" Classes="section-title" />
+              <controls:IronshroudSelectableTextBlock Text="Filter real-time hits from ThreatBridge Cloud Relay and local guards. Click any entry to inspect details on the right or copy text."
+                                                 FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <controls:IronshroudSelectableTextBlock Text="{Binding FilteredHitsCountText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+              <Button Content="{Binding ResetTrustedLabel}" Padding="10,4" FontSize="11"
+                      IsVisible="{Binding HasTrustedIndicators}"
+                      Command="{Binding ClearTrustedIndicatorsCommand}" VerticalAlignment="Center" />
+              <Button Content="Clear log" Padding="10,4" FontSize="11"
+                      IsVisible="{Binding HasHits}"
+                      Command="{Binding ClearHitsCommand}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Filter bar -->
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding HasHits}">
+            <TextBox Grid.Column="0" Text="{Binding ActivitySearchText}" PlaceholderText="Filter by indicator, domain, hash, process, or detail…" />
+            <ComboBox Grid.Column="1" MinWidth="112" ItemsSource="{Binding ActionFilterOptions}" SelectedItem="{Binding SelectedActionFilter}" ToolTip.Tip="Filter by enforcement action" />
+            <ComboBox Grid.Column="2" MinWidth="138" ItemsSource="{Binding CategoryFilterOptions}" SelectedItem="{Binding SelectedCategoryFilter}" ToolTip.Tip="Filter by threat category" />
+            <Button Grid.Column="3" Content="Reset" Padding="10,5" FontSize="11" Command="{Binding ResetActivityFiltersCommand}" />
+          </Grid>
+
+          <Border IsVisible="{Binding HasNoHits}" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="8" Padding="14,12">
+            <controls:IronshroudSelectableTextBlock Text="No threat hits recorded yet. Use 'Test Shield' above or check any package/domain below to see live decisions here."
+                                               FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+          </Border>
+
+          <Border IsVisible="{Binding HasNoFilteredHits}" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="8" Padding="12,10">
+            <controls:IronshroudSelectableTextBlock Text="No hits match the current filter. Click Reset to view all activity."
+                                               FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+          </Border>
+
+          <Grid IsVisible="{Binding HasFilteredHits}" ColumnDefinitions="*,12,330">
+            <!-- Left: filterable activity list -->
+            <ListBox Grid.Column="0" Classes="flat-list" Background="Transparent" BorderThickness="0" MaxHeight="300"
+                     AutoScrollToSelectedItem="False"
+                     ItemsSource="{Binding FilteredHits}"
+                     SelectedItem="{Binding SelectedHit, Mode=TwoWay}">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1"
+                          Tag="{Binding $parent[ListBox].DataContext}">
+                    <Border.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Copy indicator"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyHitIndicatorCommand}"
+                                  CommandParameter="{Binding}" />
+                        <MenuItem Header="Copy full details"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopySelectedHitCommand}"
+                                  CommandParameter="{Binding}" />
+                        <MenuItem Header="Verify in ThreatBridge Relay"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.InspectSelectedHitInRelayCommand}"
+                                  CommandParameter="{Binding}" />
+                        <MenuItem Header="Trust (False Positive)"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.TrustSelectedHitCommand}"
+                                  CommandParameter="{Binding}" />
+                      </ContextMenu>
+                    </Border.ContextMenu>
+                    <Grid ColumnDefinitions="58,78,*,Auto" ColumnSpacing="8">
+                      <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding TimeLabel}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                      <Border Grid.Column="1" Background="{DynamicResource Ironshroud.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <controls:IronshroudSelectableTextBlock Text="{Binding Decision}" FontSize="9.5" FontWeight="Bold"
+                                                           Classes.tone-fail="{Binding IsBlocked}"
+                                                           Classes.tone-warn="{Binding IsFlagged}" />
+                      </Border>
+                      <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                        <controls:IronshroudSelectableTextBlock Text="{Binding Indicator}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                        <controls:IronshroudSelectableTextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="{Binding Category}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextSecondary}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- Right: Threat Inspector panel -->
+            <Border Grid.Column="2" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="10" Padding="14" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" VerticalAlignment="Stretch">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="THREAT INSPECTOR" Classes="kpi-label" VerticalAlignment="Center" />
+                  <Border Grid.Column="1" IsVisible="{Binding HasSelectedHit}" Background="{DynamicResource Ironshroud.Surface}" CornerRadius="5" Padding="7,2">
+                    <controls:IronshroudSelectableTextBlock Text="{Binding SelectedHit.Decision}" FontSize="9.5" FontWeight="Bold"
+                                                       Classes.tone-fail="{Binding SelectedHit.IsBlocked}"
+                                                       Classes.tone-warn="{Binding SelectedHit.IsFlagged}" />
+                  </Border>
+                </Grid>
+
+                <controls:IronshroudSelectableTextBlock IsVisible="{Binding HasNoSelectedHit}"
+                                                   Text="Click any activity item on the left to inspect its full details."
+                                                   FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+
+                <StackPanel IsVisible="{Binding HasSelectedHit}" Spacing="6">
+                  <StackPanel Spacing="2">
+                    <controls:IronshroudSelectableTextBlock Text="INDICATOR" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                    <controls:IronshroudSelectableTextBlock Text="{Binding SelectedHit.Indicator}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+                  </StackPanel>
+
+                  <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                      <controls:IronshroudSelectableTextBlock Text="CATEGORY" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                      <controls:IronshroudSelectableTextBlock Text="{Binding SelectedHit.Category}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <controls:IronshroudSelectableTextBlock Text="TIME" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                      <controls:IronshroudSelectableTextBlock Text="{Binding SelectedHit.TimeLabel}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                    </StackPanel>
+                  </Grid>
+
+                  <StackPanel Spacing="2">
+                    <controls:IronshroudSelectableTextBlock Text="DETECTION ENGINE / SOURCE" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                    <controls:IronshroudSelectableTextBlock Text="{Binding SelectedHit.ProcessOrSource}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+                  </StackPanel>
+
+                  <StackPanel Spacing="2">
+                    <controls:IronshroudSelectableTextBlock Text="WHAT THIS MEANS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                    <controls:IronshroudSelectableTextBlock Text="{Binding SelectedHitExplanationText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+                  </StackPanel>
+
+                  <StackPanel Spacing="2">
+                    <controls:IronshroudSelectableTextBlock Text="EVENT DETAIL" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                    <controls:IronshroudSelectableTextBlock Text="{Binding SelectedHit.Detail}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+                  </StackPanel>
+
+                  <StackPanel IsVisible="{Binding SelectedHitHasFilePath}" Spacing="2">
+                    <controls:IronshroudSelectableTextBlock Text="FILE PATH" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                    <controls:IronshroudSelectableTextBlock Text="{Binding SelectedHit.FilePath}" Classes="mono" FontSize="10" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+                  </StackPanel>
+
+                  <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <Button Content="Verify Relay" Padding="9,4" Margin="0,0,6,6" FontSize="10.5" Command="{Binding InspectSelectedHitInRelayCommand}" />
+                    <Button Content="Trust (False Positive)" Padding="9,4" Margin="0,0,6,6" FontSize="10.5" Command="{Binding TrustSelectedHitCommand}" />
+                    <Button Content="Copy Details" Padding="9,4" Margin="0,0,6,6" FontSize="10.5" Command="{Binding CopySelectedHitCommand}" />
+                    <Button Content="Quarantine" Classes="danger" Padding="9,4" Margin="0,0,0,6" FontSize="10.5"
+                            IsVisible="{Binding SelectedHit.CanQuarantine}"
+                            Command="{Binding QuarantineHitCommand}"
+                            CommandParameter="{Binding SelectedHit}" />
+                  </WrapPanel>
+
+                  <Border IsVisible="{Binding HasSelectedHitVerify}" Background="{DynamicResource Ironshroud.Surface}" CornerRadius="6" Padding="9,7" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1">
+                    <controls:IronshroudSelectableTextBlock Text="{Binding SelectedHitVerifyText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+                  </Border>
+
+                  <controls:IronshroudSelectableTextBlock IsVisible="{Binding HasCopyStatus}" Text="{Binding CopyStatusText}" FontSize="10" Foreground="{DynamicResource Ironshroud.Success}" TextWrapping="Wrap" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- Local Data Protection (DLP & Secret Guard) -->
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <StackPanel Spacing="2">
+            <controls:IronshroudSelectableTextBlock Text="Data Protection (Local DLP &amp; Secret Guard)" Classes="section-title" />
+            <controls:IronshroudSelectableTextBlock Text="Prevent API keys, private keys, and credentials from leaking into AI chats or public repos. Scan local folders for exposed secrets or check password exposure anonymously via 5-char k-anonymity."
+                                               FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" Text="{Binding DlpFolderInput}" PlaceholderText="Local project or folder path to audit for exposed keys / .env (e.g. C:\Users\...\Projects\app)" />
+            <Button Grid.Column="1" Content="Scan Folder for Secrets" Padding="12,6" FontSize="11.5" Command="{Binding ScanFolderForSecretsCommand}" />
+          </Grid>
+          <Border IsVisible="{Binding HasDlpFolderResult}" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="6" Padding="10,7">
+            <controls:IronshroudSelectableTextBlock Text="{Binding DlpFolderResultText}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+          </Border>
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" Text="{Binding DlpBreachInput}" PasswordChar="•" PlaceholderText="Check if a password or token appeared in public breaches (anonymous k-anonymity — never leaves PC)" />
+            <Button Grid.Column="1" Content="Check Exposure" Padding="12,6" FontSize="11.5" Command="{Binding CheckBreachExposureCommand}" />
+          </Grid>
+          <Border IsVisible="{Binding HasDlpBreachResult}" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="6" Padding="10,7">
+            <controls:IronshroudSelectableTextBlock Text="{Binding DlpBreachResultText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Safe Local Quarantine (user-initiated, always reversible) -->
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <StackPanel Spacing="2">
+            <controls:IronshroudSelectableTextBlock Text="Safe Quarantine Vault" Classes="section-title" />
+            <controls:IronshroudSelectableTextBlock Text="Isolate suspicious files (stops matching process, strips execute rights, renames to .quar). Files are never auto-deleted — Restore or Delete permanently anytime."
+                                               FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" Text="{Binding QuarantinePathInput}" PlaceholderText="Full path to suspicious file (e.g. C:\Users\...\Downloads\suspect.exe)" />
+            <Button Grid.Column="1" Content="Quarantine File" Classes="danger" Padding="12,6" FontSize="11.5" Command="{Binding QuarantineFileFromInputCommand}" />
+          </Grid>
+          <Border IsVisible="{Binding HasQuarantineStatus}" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="6" Padding="10,7">
+            <controls:IronshroudSelectableTextBlock Text="{Binding QuarantineStatusText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+          </Border>
+          <Border IsVisible="{Binding HasNoQuarantinedItems}" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="8" Padding="12,10">
+            <controls:IronshroudSelectableTextBlock Text="Quarantine vault is empty." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+          </Border>
+          <ListBox IsVisible="{Binding HasQuarantinedItems}" Classes="flat-list" Background="Transparent" BorderThickness="0" MaxHeight="200" ItemsSource="{Binding QuarantinedItems}">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:IronshroudSelectableTextBlock Text="{Binding FileName}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                        <controls:IronshroudSelectableTextBlock Text="{Binding SizeLabel}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                        <controls:IronshroudSelectableTextBlock Text="{Binding ShortSha256}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                        <controls:IronshroudSelectableTextBlock Text="{Binding TimeLabel}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <controls:IronshroudSelectableTextBlock Text="{Binding OriginalPath}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                      <controls:IronshroudSelectableTextBlock Text="{Binding Reason}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Content="Restore &amp; Trust" Padding="9,4" FontSize="11"
+                              ToolTip.Tip="Restore this file and permanently trust its SHA-256 hash locally so Ironshroud won't re-quarantine it."
+                              Command="{Binding $parent[ListBox].DataContext.RestoreQuarantinedCommand}"
+                              CommandParameter="{Binding}" />
+                      <Button Content="Delete" Classes="danger" Padding="9,4" FontSize="11"
+                              Command="{Binding $parent[ListBox].DataContext.DeleteQuarantinedCommand}"
+                              CommandParameter="{Binding}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel IsVisible="{Binding HasAllowedHashes}" Spacing="6" Margin="0,4,0,0">
+            <controls:IronshroudSelectableTextBlock Text="PERMANENTLY TRUSTED FILE HASHES (ALLOWLIST)" Classes="kpi-label" />
+            <ItemsControl ItemsSource="{Binding AllowedHashes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="6" Margin="0,0,0,4" Padding="8,5" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <controls:IronshroudSelectableTextBlock Text="{Binding FileName}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.Success}" />
+                        <controls:IronshroudSelectableTextBlock Text="{Binding ShortSha256}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                        <controls:IronshroudSelectableTextBlock Text="{Binding TimeLabel}" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Content="Revoke" Padding="8,2" FontSize="10.5"
+                              Command="{Binding $parent[ItemsControl].DataContext.RevokeAllowedHashCommand}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Quick Live Indicator Check -->
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <controls:IronshroudSelectableTextBlock Text="Quick Threat &amp; Heuristic Lookup" Classes="section-title" />
+          <controls:IronshroudSelectableTextBlock Text="Check any npm/PyPI package, domain, URL, or SHA-256 hash against ThreatBridge + local Ironshroud heuristics."
+                                             FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" Text="{Binding LookupInput}" PlaceholderText="dep:npm:--hiljson@1.0.0 or metamask-verify-wallet.xyz" />
+            <Button Grid.Column="1" Content="Check" Padding="14,6" FontSize="11.5" Command="{Binding CheckIndicatorCommand}" />
+          </Grid>
+          <Border IsVisible="{Binding HasLookupResult}" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="6" Padding="10,8">
+            <controls:IronshroudSelectableTextBlock Text="{Binding LookupResult}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

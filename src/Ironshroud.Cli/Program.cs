@@ -1,0 +1,687 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System.IO;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Ironshroud.Contracts.Threat;
+using Ironshroud.Core;
+using Ironshroud.Presentation;
+
+namespace Ironshroud.Cli;
+
+internal static class Program
+{
+    private static readonly JsonSerializerOptions PrettyJson = new() { WriteIndented = true };
+
+    public static async Task<int> Main(string[] args)
+    {
+        if (args.Length == 0 ||
+            args[0] is "-h" or "--help" or "help")
+        {
+            PrintUsage();
+            return 0;
+        }
+
+        var cmd = args[0].Trim().ToLowerInvariant();
+        var rest = args.Skip(1).ToArray();
+
+        return cmd switch
+        {
+            "version" or "--version" or "-v" => PrintVersion(),
+            "scan-secrets" => RunScanSecrets(rest),
+            "breach-check" => await RunBreachCheckAsync(rest),
+            "check" => await RunCheckIndicatorAsync(rest),
+            "scan-mcp" => await RunScanMcpAsync(rest),
+            "scan-extensions" => await RunScanExtensionsAsync(rest),
+            "gateway" => await RunGatewayAsync(rest),
+            "license-info" => RunLicenseInfo(rest),
+            _ => UnknownCommand(args[0]),
+        };
+    }
+
+    private static int PrintVersion()
+    {
+        var ver = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "2.0.0";
+        Console.WriteLine($"ironshroud {ver} (cross-platform CLI & AI Security Gateway)");
+        return 0;
+    }
+
+    private static void PrintUsage()
+    {
+        var ver = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "2.0.0";
+        Console.WriteLine($$"""
+            Ironshroud CLI v{{ver}} — Cross-Platform Security CLI, Local DLP & AI Security Gateway
+            https://opendkg.org/ironshroud/ | https://github.com/a-51-50/Ironshroud
+
+            Usage:
+              ironshroud <command> [options]
+
+            Commands:
+              scan-secrets <dir> [--json]       Audit a local repo/folder for exposed API keys, private keys, and tokens
+              breach-check [--secret <val>]     Anonymous HIBP k-anonymity check (sends ONLY 5-char SHA-1 prefix; reads stdin if omitted)
+              check <indicator> [--relay <url>] Check a domain, IP, SHA-256 hash, or package against ThreatBridge + heuristics
+              scan-mcp [<dir|file>] [--json]    Audit local AI/MCP configs or a specific workspace folder/file (Claude, Cursor, Windsurf, VS Code)
+              scan-extensions [--json]          Audit installed browser (Chrome/Edge/Brave/Vivaldi/Opera/Firefox/LibreWolf/Zen) & IDE extensions
+              gateway --upstream <url> [opts]   Run Ironshroud AI Security Gateway (HTTP reverse proxy for Azure AI / OpenAI / Anthropic)
+              license-info [--license <key>]    Verify an offline ECDSA-signed Ironshroud Enterprise license key (or IRONSHROUD_LICENSE_KEY env)
+              version                           Print CLI version
+
+            Gateway options:
+              --upstream <url>                  Upstream AI API base URL (e.g. https://<resource>.openai.azure.com)
+              --listen <url>                    Local listen prefix (default: http://127.0.0.1:8787/)
+              --allow-remote                    Explicitly allow binding --listen to a non-loopback interface (requires --auth-token)
+              --auth-token <token>              Bearer/header token required on gateway requests (or set IRONSHROUD_GATEWAY_TOKEN env var)
+              --mode <block|audit>              Enforcement mode (default: block)
+              --redact                          Automatically mask/redact leaked secrets in outbound prompts instead of blocking
+              --relay <url>                     ThreatBridge relay URL (default: https://threatbridge-thin-relay.opendkg.workers.dev)
+              --license <key>                   Enterprise offline ECDSA license key (or set IRONSHROUD_LICENSE_KEY env var)
+              --pii-dlp                         [Enterprise] Enable PII/GDPR/HIPAA DLP (Luhn payment cards, IBAN, SSN, emails)
+              --dlp-rules <path.json>           [Enterprise] Load custom organization DLP regex rules from JSON policy file
+              --siem-webhook <url>              [Enterprise] Stream secret-free JSON security events to Microsoft Sentinel / Splunk / Datadog
+
+            Exit codes:
+              0 = Clean / OK
+              1 = Usage or runtime error
+              2 = Security finding / threat detected (CI/CD gate)
+            """);
+    }
+
+    private static int UnknownCommand(string raw)
+    {
+        Console.Error.WriteLine($"Unknown command: '{raw}'. Run 'ironshroud --help' for usage.");
+        return 1;
+    }
+
+    private static int RunScanSecrets(string[] args)
+    {
+        var jsonMode = args.Contains("--json", StringComparer.OrdinalIgnoreCase);
+        var folder = args.FirstOrDefault(a => !a.StartsWith('-'));
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            folder = Directory.GetCurrentDirectory();
+        }
+
+        if (!Directory.Exists(folder) && !File.Exists(folder))
+        {
+            Console.Error.WriteLine($"Path not found: {folder}");
+            return 1;
+        }
+
+        var findings = LocalDataProtectionGuard.ScanDirectoryForSecrets(folder);
+        var skippedLarge = LocalDataProtectionGuard.LastSkippedLargeFiles;
+        if (jsonMode)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                folder = Path.GetFullPath(folder),
+                findings_count = findings.Count,
+                skipped_large_files = skippedLarge,
+                findings,
+            }, PrettyJson));
+            return findings.Count > 0 ? 2 : 0;
+        }
+
+        if (findings.Count == 0)
+        {
+            var skipNote = skippedLarge > 0 ? $" (warning: {skippedLarge} file(s) > 20 MiB skipped)" : string.Empty;
+            Console.WriteLine($"[CLEAN] No exposed API keys, private keys, or credential tokens found in '{folder}'{skipNote}.");
+            return 0;
+        }
+
+        Console.WriteLine($"[FOUND {findings.Count}] Exposed secret(s) detected in '{folder}':");
+        if (skippedLarge > 0)
+        {
+            Console.WriteLine($"  [WARN] {skippedLarge} file(s) > 20 MiB exceeded scan limit and were skipped.");
+        }
+        foreach (var f in findings)
+        {
+            Console.WriteLine($"  - [{f.Severity.ToUpperInvariant()}] {f.SecretType} ({f.MaskedPreview}) in {f.Location}");
+        }
+
+        return 2;
+    }
+
+    private static async Task<int> RunBreachCheckAsync(string[] args)
+    {
+        var secret = GetOptionValue(args, "--secret");
+        if (string.IsNullOrEmpty(secret))
+        {
+            if (!Console.IsInputRedirected)
+            {
+                Console.Error.Write("Enter password/token (input will not be saved): ");
+            }
+            secret = await Console.In.ReadLineAsync() ?? string.Empty;
+        }
+
+        using var http = CreateHttpClient();
+        var result = await LocalDataProtectionGuard.CheckPasswordExposureAsync(http, secret.Trim());
+        var prefix = result.IsExposed ? "[EXPOSED]" : (result.Checked ? "[OK]" : "[ERROR]");
+        Console.WriteLine($"{prefix} {result.Message}");
+        return result.IsExposed ? 2 : (result.Checked ? 0 : 1);
+    }
+
+    private static async Task<int> RunCheckIndicatorAsync(string[] args)
+    {
+        var relay = GetOptionValue(args, "--relay") ?? ThreatBridgeModeStore.DefaultRelayBaseUrl;
+        var indicator = args.FirstOrDefault(a => !a.StartsWith('-'));
+        if (string.IsNullOrWhiteSpace(indicator))
+        {
+            Console.Error.WriteLine("Usage: ironshroud check <domain|ip|sha256|dep:...>");
+            return 1;
+        }
+
+        var trimmed = indicator.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) ||
+            trimmed.Length > 512 ||
+            trimmed.Any(char.IsWhiteSpace) ||
+            trimmed == "." ||
+            trimmed.Any(c => c is '!' or '?' or '<' or '>' or '"' or '\'' or ';' or '|' or '`'))
+        {
+            Console.Error.WriteLine($"[ERROR] Invalid indicator format: '{trimmed}'. Expected a domain, IP, 64-char SHA-256, package name, or canonical prefix (ioc:/dep:/skill:/ext:).");
+            return 1;
+        }
+
+        string canonical;
+        if (trimmed.Contains(':', StringComparison.Ordinal))
+        {
+            canonical = trimmed;
+        }
+        else if (trimmed.Length == 64 && trimmed.All(Uri.IsHexDigit))
+        {
+            // Check 64-char hex SHA-256 BEFORE IPAddress.TryParse (so all-zero/hex strings are never misclassified as IP)
+            canonical = $"ioc:hash:{trimmed.ToLowerInvariant()}";
+        }
+        else if (System.Net.IPAddress.TryParse(trimmed, out _))
+        {
+            canonical = $"ioc:ip:{trimmed}";
+        }
+        else if (trimmed.Contains('.', StringComparison.Ordinal) && !trimmed.StartsWith('.') && !trimmed.EndsWith('.'))
+        {
+            canonical = $"ioc:domain:{trimmed.ToLowerInvariant()}";
+        }
+        else if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^@?[A-Za-z0-9][A-Za-z0-9._/@-]{0,127}$"))
+        {
+            canonical = $"dep:npm:{trimmed.ToLowerInvariant()}";
+        }
+        else
+        {
+            Console.Error.WriteLine($"[ERROR] Invalid indicator format: '{trimmed}'.");
+            return 1;
+        }
+
+        // Normalize ioc:sha256:<hex> to ThreatBridge canonical ioc:hash:<hex>
+        if (canonical.StartsWith("ioc:sha256:", StringComparison.OrdinalIgnoreCase))
+        {
+            canonical = "ioc:hash:" + canonical["ioc:sha256:".Length..].ToLowerInvariant();
+        }
+
+        // Built-in deterministic EICAR starter-feed test signature check (works 100% offline)
+        if (canonical.Equals($"ioc:hash:{DownloadsThreatWatcher.EicarTestSha256}", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine($"[BLOCK] {canonical} matched built-in EICAR anti-malware test signature (security:malware, tier=starter-feed)");
+            return 2;
+        }
+
+        var heuristic = LocalThreatHeuristics.EvaluateIndicator(trimmed);
+        if (heuristic is not null)
+        {
+            Console.WriteLine($"[FLAGGED] Local Heuristic: {heuristic.Reason} ({heuristic.PolicyCategory})");
+            return 2;
+        }
+
+        using var http = CreateHttpClient();
+        try
+        {
+            var url = $"{relay.TrimEnd('/')}/v1/check?indicator={Uri.EscapeDataString(canonical)}";
+            using var resp = await http.GetAsync(url);
+            if (!resp.IsSuccessStatusCode)
+            {
+                Console.Error.WriteLine($"ThreatBridge relay returned HTTP {(int)resp.StatusCode}.");
+                return 1;
+            }
+
+            var body = await resp.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("verdict", out var v) || v.ValueKind != JsonValueKind.String)
+            {
+                Console.Error.WriteLine("[ERROR] Invalid ThreatBridge relay response (missing 'verdict' field).");
+                return 1;
+            }
+            var verdict = v.GetString() ?? "unknown";
+            if (!string.Equals(verdict, "unknown", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(verdict, "clean", StringComparison.OrdinalIgnoreCase))
+            {
+                var cat = root.TryGetProperty("policy_category", out var c) ? c.GetString() : "unknown";
+                var tier = root.TryGetProperty("tier", out var t) ? t.GetString() : "relay";
+                Console.WriteLine($"[{verdict.ToUpperInvariant()}] {canonical} matched ThreatBridge ({cat}, tier={tier})");
+                return 2;
+            }
+
+            Console.WriteLine($"[CLEAN] {canonical} — no active ThreatBridge or local heuristic match.");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"ThreatBridge check failed: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static async Task<int> RunScanMcpAsync(string[] args)
+    {
+        var jsonMode = args.Contains("--json", StringComparer.OrdinalIgnoreCase);
+        var approvePins = args.Contains("--approve-pins", StringComparer.OrdinalIgnoreCase);
+        var relay = GetOptionValue(args, "--relay") ?? ThreatBridgeModeStore.DefaultRelayBaseUrl;
+
+        // K26: Honor optional positional <dir|file> argument so `ironshroud scan-mcp <workspace>` actually scans
+        // that workspace's .mcp.json / .cursor/mcp.json / .vscode/mcp.json instead of silently returning CLEAN.
+        string? targetPath = null;
+        for (var i = 0; i < args.Length; i++)
+        {
+            var a = args[i];
+            if (string.Equals(a, "--relay", StringComparison.OrdinalIgnoreCase))
+            {
+                i++; // skip option value
+                continue;
+            }
+
+            if (!a.StartsWith('-'))
+            {
+                targetPath = a;
+                break;
+            }
+        }
+
+        List<string>? explicitPaths = null;
+        if (!string.IsNullOrWhiteSpace(targetPath))
+        {
+            if (File.Exists(targetPath))
+            {
+                explicitPaths = [Path.GetFullPath(targetPath)];
+            }
+            else if (Directory.Exists(targetPath))
+            {
+                var fullDir = Path.GetFullPath(targetPath);
+                explicitPaths = new List<string>();
+                foreach (var rel in new[]
+                {
+                    ".mcp.json",
+                    "mcp.json",
+                    "claude_desktop_config.json",
+                    Path.Combine(".cursor", "mcp.json"),
+                    Path.Combine(".vscode", "mcp.json"),
+                })
+                {
+                    var candidate = Path.Combine(fullDir, rel);
+                    if (File.Exists(candidate))
+                    {
+                        explicitPaths.Add(candidate);
+                    }
+                }
+            }
+            else
+            {
+                Console.Error.WriteLine($"[ERROR] Path not found: {targetPath}");
+                return 1;
+            }
+        }
+
+        using var http = CreateHttpClient();
+        var shields = await LoadSignedShieldsAsync(http, relay);
+        var guard = new LocalMcpAgentGuard();
+        var findings = guard.ScanConfigs(explicitPaths: explicitPaths, extraContentEvaluator: (content, configPath) =>
+        {
+            var fileName = Path.GetFileName(configPath);
+            var m = shields.EvaluateMcpContent(content, fileName);
+            if (m is not null)
+            {
+                return new McpGuardFinding(m.Indicator, m.PolicyCategory, m.Confidence >= 0.95 ? "critical" : "high", m.Reason, configPath);
+            }
+
+            var dlp = LocalDataProtectionGuard.ScanText(content, fileName);
+            if (dlp.Count > 0)
+            {
+                return new McpGuardFinding(
+                    $"dlp:mcp-secret:{dlp[0].SecretType.ToLowerInvariant().Replace(' ', '-')}",
+                    "security:spyware",
+                    dlp[0].Severity,
+                    $"Data Protection (DLP): {dlp[0].Summary}",
+                    configPath);
+            }
+
+            return null;
+        }, approvePins: approvePins);
+
+        if (jsonMode)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                active_shields = shields.ActiveCount,
+                findings_count = findings.Count,
+                findings,
+            }, PrettyJson));
+            return findings.Count > 0 ? 2 : 0;
+        }
+
+        if (findings.Count == 0)
+        {
+            Console.WriteLine($"[CLEAN] Local MCP configs clean (verified with {shields.ActiveCount} signed Runtime Shields + DLP).");
+            return 0;
+        }
+
+        Console.WriteLine($"[FOUND {findings.Count}] Local MCP / AI config issue(s):");
+        foreach (var f in findings)
+        {
+            Console.WriteLine($"  - [{f.Severity.ToUpperInvariant()}] {f.Indicator} :: {f.Summary} ({f.ConfigPath})");
+        }
+
+        return 2;
+    }
+
+    private static async Task<int> RunScanExtensionsAsync(string[] args)
+    {
+        var jsonMode = args.Contains("--json", StringComparer.OrdinalIgnoreCase);
+        var relay = GetOptionValue(args, "--relay") ?? ThreatBridgeModeStore.DefaultRelayBaseUrl;
+
+        using var http = CreateHttpClient();
+        var shields = await LoadSignedShieldsAsync(http, relay);
+        var bloom = await LoadVerifiedBloomAsync(http, relay);
+        var guard = new LocalExtensionGuard();
+        // Match strictly against cryptographically signed Runtime Shields (0% Bloom false-positive rate)
+        var findings = guard.ScanInstalledExtensions(
+            shields.GetMaliciousBrowserExtensionIds(),
+            shields.GetMaliciousIdeExtensionMarkers(),
+            isFlaggedByBloom: null);
+
+        if (jsonMode)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                active_shields = shields.ActiveCount,
+                bloom_indicators = bloom?.Count ?? 0UL,
+                scanned_profiles = guard.LastScannedProfilesCount,
+                scanned_extensions = guard.LastScannedExtensionsCount,
+                findings_count = findings.Count,
+                findings,
+            }, PrettyJson));
+            return findings.Count > 0 ? 2 : 0;
+        }
+
+        if (findings.Count == 0)
+        {
+            Console.WriteLine($"[CLEAN] Scanned {guard.LastScannedExtensionsCount} extension(s) across {guard.LastScannedProfilesCount} browser/IDE profile(s) — 0 threats ({shields.ActiveCount} signed shields).");
+            return 0;
+        }
+
+        Console.WriteLine($"[FOUND {findings.Count}] Malicious browser/IDE extension(s) detected:");
+        foreach (var f in findings)
+        {
+            Console.WriteLine($"  - [{f.Severity.ToUpperInvariant()}] {f.Indicator} :: {f.Summary} ({f.ExtensionPath})");
+        }
+
+        return 2;
+    }
+
+    private static int RunLicenseInfo(string[] args)
+    {
+        var explicitKey = GetOptionValue(args, "--license");
+        var info = IronshroudLicenseVerifier.LoadFromMachineOrEnvironment(explicitKey);
+        Console.WriteLine(info.IsValid ? $"[VALID] {info.StatusMessage}" : $"[COMMUNITY] {info.StatusMessage}");
+        if (info.IsValid)
+        {
+            if (!string.IsNullOrWhiteSpace(info.LicenseId))
+            {
+                Console.WriteLine($"  License ID: {info.LicenseId}");
+            }
+            Console.WriteLine($"  Features:   {string.Join(", ", info.Features)}");
+            var managedPolicy = EnterpriseManagedPolicy.Load(info);
+            Console.WriteLine($"  MDM Policy: {managedPolicy.StatusMessage}");
+        }
+
+        // Community (no key supplied) is a valid state -> exit 0. Only an explicitly supplied invalid key returns exit 1.
+        return string.IsNullOrWhiteSpace(explicitKey) || info.IsValid ? 0 : 1;
+    }
+
+    private static async Task<int> RunGatewayAsync(string[] args)
+    {
+        var upstreamRaw = GetOptionValue(args, "--upstream");
+        if (string.IsNullOrWhiteSpace(upstreamRaw) || !Uri.TryCreate(upstreamRaw, UriKind.Absolute, out var upstreamUri))
+        {
+            Console.Error.WriteLine("Usage: ironshroud gateway --upstream https://<your-ai-endpoint> [--listen http://127.0.0.1:8787/] [--mode block|audit] [--redact]");
+            return 1;
+        }
+
+        var listen = GetOptionValue(args, "--listen") ?? "http://127.0.0.1:8787/";
+        if (!Uri.TryCreate(listen, UriKind.Absolute, out var listenUri) ||
+            (listenUri.Scheme != Uri.UriSchemeHttp && listenUri.Scheme != Uri.UriSchemeHttps) ||
+            !listen.EndsWith('/'))
+        {
+            Console.Error.WriteLine($"[ERROR] Invalid --listen prefix '{listen}'. Expected an absolute http:// or https:// URL ending with '/' (e.g. http://127.0.0.1:8787/).");
+            return 1;
+        }
+
+        var allowRemote = args.Contains("--allow-remote", StringComparer.OrdinalIgnoreCase);
+        var authToken = GetOptionValue(args, "--auth-token") ?? Environment.GetEnvironmentVariable("IRONSHROUD_GATEWAY_TOKEN");
+        var isLoopbackListen = listenUri.IsLoopback ||
+                               string.Equals(listenUri.Host, "127.0.0.1", StringComparison.Ordinal) ||
+                               string.Equals(listenUri.Host, "localhost", StringComparison.OrdinalIgnoreCase);
+        if (!isLoopbackListen)
+        {
+            if (!allowRemote)
+            {
+                Console.Error.WriteLine($"[ERROR] Refusing to bind gateway to non-loopback address '{listen}' without --allow-remote (H9).");
+                return 1;
+            }
+
+            if (string.IsNullOrWhiteSpace(authToken))
+            {
+                Console.Error.WriteLine("[ERROR] Non-loopback gateway bind (--allow-remote) requires --auth-token <token> or IRONSHROUD_GATEWAY_TOKEN.");
+                return 1;
+            }
+
+            Console.Error.WriteLine($"[Ironshroud Gateway] [WARN] Remote bind enabled on {listen} with mandatory bearer token authentication.");
+        }
+
+        var mode = (GetOptionValue(args, "--mode") ?? "block").Trim().ToLowerInvariant();
+        if (mode is not ("block" or "audit"))
+        {
+            Console.Error.WriteLine($"[ERROR] Invalid --mode '{mode}'. Allowed values: block, audit.");
+            return 1;
+        }
+        var redact = args.Contains("--redact", StringComparer.OrdinalIgnoreCase);
+        var relay = GetOptionValue(args, "--relay") ?? ThreatBridgeModeStore.DefaultRelayBaseUrl;
+
+        var rawLicense = GetOptionValue(args, "--license");
+        var license = IronshroudLicenseVerifier.LoadFromMachineOrEnvironment(rawLicense);
+        Console.Error.WriteLine($"[Ironshroud License] {license.StatusMessage}");
+
+        var managedPolicy = EnterpriseManagedPolicy.Load(license);
+        if (managedPolicy.IsEnforced)
+        {
+            Console.Error.WriteLine($"[Ironshroud Enterprise] {managedPolicy.StatusMessage}");
+            if (managedPolicy.RequireGatewayAuth && string.IsNullOrWhiteSpace(authToken))
+            {
+                Console.Error.WriteLine("[ERROR] Enterprise managed policy requires --auth-token (or IRONSHROUD_GATEWAY_TOKEN) on AI Gateway.");
+                return 1;
+            }
+        }
+
+        var wantPiiDlp = args.Contains("--pii-dlp", StringComparer.OrdinalIgnoreCase)
+            || (managedPolicy.IsEnforced && (managedPolicy.ForceOutboundPiiDlp || managedPolicy.ForceInboundPiiDlp));
+        if (wantPiiDlp && !license.HasFeature("pii-dlp"))
+        {
+            Console.Error.WriteLine("[Ironshroud Enterprise] --pii-dlp requires a valid Enterprise/Pro license key (IRONSHROUD_LICENSE_KEY or license.key). Running in Community mode.");
+        }
+
+        var customRulesPath = GetOptionValue(args, "--dlp-rules");
+        IReadOnlyList<CustomDlpRule> customRules = Array.Empty<CustomDlpRule>();
+        if (!string.IsNullOrWhiteSpace(customRulesPath))
+        {
+            if (license.HasFeature("custom-rules"))
+            {
+                customRules = EnterpriseDlpEngine.LoadCustomRulesFromFile(customRulesPath);
+                Console.Error.WriteLine($"[Ironshroud Enterprise] Loaded {customRules.Count} custom DLP rule(s) from '{customRulesPath}'.");
+            }
+            else
+            {
+                Console.Error.WriteLine("[Ironshroud Enterprise] --dlp-rules requires a valid Enterprise/Pro license key (IRONSHROUD_LICENSE_KEY or license.key). Ignoring custom rules.");
+            }
+        }
+
+        Uri? siemUri = null;
+        var siemRaw = GetOptionValue(args, "--siem-webhook");
+        if (!string.IsNullOrWhiteSpace(siemRaw))
+        {
+            if (license.HasFeature("siem-export") && Uri.TryCreate(siemRaw, UriKind.Absolute, out var parsedSiem))
+            {
+                if (!string.Equals(parsedSiem.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) && !parsedSiem.IsLoopback)
+                {
+                    Console.Error.WriteLine("[ERROR] --siem-webhook must use HTTPS (or loopback for local collectors). SIEM export disabled.");
+                }
+                else
+                {
+                    siemUri = parsedSiem;
+                    Console.Error.WriteLine($"[Ironshroud Enterprise] SIEM webhook export active -> {siemUri.Host}");
+                }
+            }
+            else if (!license.HasFeature("siem-export"))
+            {
+                Console.Error.WriteLine("[Ironshroud Enterprise] --siem-webhook requires a valid Enterprise/Pro license key (IRONSHROUD_LICENSE_KEY or license.key). SIEM export disabled.");
+            }
+        }
+
+        var strictOffline = ThreatBridgeModeStore.IsStrictOfflineActive() || (managedPolicy.IsEnforced && managedPolicy.ForceStrictOffline);
+        RuntimeShieldsCatalog shields;
+        ThreatBridgeBloomFilter? bloom = null;
+        if (strictOffline)
+        {
+            shields = new RuntimeShieldsCatalog();
+            Console.Error.WriteLine($"[Ironshroud Gateway] Strict Offline Mode active — zero outbound relay sync ({shields.ActiveCount} embedded ECDSA-signed shields + local DLP active).");
+        }
+        else
+        {
+            using var syncHttp = CreateHttpClient();
+            Console.Error.WriteLine("[Ironshroud Gateway] Syncing signed Runtime Shields & ThreatBridge Bloom filter…");
+            shields = await LoadSignedShieldsAsync(syncHttp, relay);
+            bloom = await LoadVerifiedBloomAsync(syncHttp, relay);
+            if (bloom is null || shields.ActiveCount == 0)
+            {
+                Console.Error.WriteLine(
+                    $"[Ironshroud Gateway] [WARN] Offline/degraded sync: bloom={(bloom is null ? "offline" : "loaded")}, shields={shields.ActiveCount} ({shields.StatusSummary}). Local DLP remains active.");
+            }
+        }
+
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            cts.Cancel();
+        };
+
+        using var gateway = new IronshroudGatewayEngine(
+            upstreamUri,
+            mode,
+            redact,
+            shields,
+            bloom,
+            license: license,
+            enablePiiDlp: wantPiiDlp,
+            customDlpRules: customRules,
+            siemWebhookUri: siemUri,
+            gatewayAuthToken: authToken);
+        await gateway.RunHttpListenerAsync(listen, Console.Error, cts.Token);
+        return 0;
+    }
+
+    private static async Task<RuntimeShieldsCatalog> LoadSignedShieldsAsync(HttpClient http, string relayBaseUrl)
+    {
+        var catalog = new RuntimeShieldsCatalog();
+        await catalog.RefreshAsync(http, relayBaseUrl);
+        return catalog;
+    }
+
+    private static async Task<ThreatBridgeBloomFilter?> LoadVerifiedBloomAsync(HttpClient http, string relayBaseUrl)
+    {
+        try
+        {
+            var baseUrl = relayBaseUrl.TrimEnd('/');
+            string? expectedSha = null;
+            using (var metaResp = await http.GetAsync($"{baseUrl}/v1/index/index.json"))
+            {
+                if (metaResp.IsSuccessStatusCode)
+                {
+                    var metaJson = await metaResp.Content.ReadAsStringAsync();
+                    using var metaDoc = JsonDocument.Parse(metaJson);
+                    if (metaDoc.RootElement.TryGetProperty("bloom", out var b) &&
+                        b.TryGetProperty("sha256", out var shaEl))
+                    {
+                        expectedSha = shaEl.GetString();
+                    }
+                }
+            }
+
+            // Verify TUF detached ECDSA P-256 trust manifest & anti-rollback sequence when served.
+            try
+            {
+                using var trustResp = await http.GetAsync($"{baseUrl}/v1/trust/manifest.json");
+                if (trustResp.IsSuccessStatusCode)
+                {
+                    var trustRaw = await trustResp.Content.ReadAsStringAsync();
+                    var trustVerifier = new ThreatBridgeTrustVerifier();
+                    var trustRes = trustVerifier.VerifyManifestJson(trustRaw);
+                    if (!trustRes.IsValid)
+                    {
+                        return null;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(trustRes.BloomSha256))
+                    {
+                        expectedSha = trustRes.BloomSha256;
+                    }
+                }
+            }
+            catch
+            {
+                // Preserve compatibility with custom self-hosted relays without /v1/trust/manifest.json.
+            }
+
+            using var binResp = await http.GetAsync($"{baseUrl}/v1/index/bloom.bin");
+            if (!binResp.IsSuccessStatusCode) return null;
+            var bytes = await binResp.Content.ReadAsByteArrayAsync();
+
+            if (!string.IsNullOrWhiteSpace(expectedSha) &&
+                !ThreatBridgeTrustVerifier.VerifyTargetSha256(bytes, expectedSha))
+            {
+                return null;
+            }
+
+            return ThreatBridgeBloomFilter.FromBytes(bytes);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static HttpClient CreateHttpClient()
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        var version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "2.2.0";
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"Ironshroud-CLI/{version}");
+        http.DefaultRequestHeaders.TryAddWithoutValidation("X-Client-App", "ironshroud-cli");
+        return http;
+    }
+
+    private static string? GetOptionValue(string[] args, string flag)
+    {
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[i + 1];
+            }
+        }
+        return null;
+    }
+}

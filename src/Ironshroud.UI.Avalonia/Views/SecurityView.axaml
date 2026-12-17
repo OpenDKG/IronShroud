@@ -1,0 +1,204 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.SecurityView">
+  <UserControl.Styles>
+    <Style Selector=":is(TextBlock).tone-ok">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Success}" />
+    </Style>
+    <Style Selector=":is(TextBlock).tone-fail">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Critical}" />
+    </Style>
+    <Style Selector=":is(TextBlock).tone-idle">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextMuted}" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24,18,24,24" Spacing="14">
+
+      <Border Classes="card" Padding="16">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <controls:IronshroudSelectableTextBlock Text="{Binding SecurityStatusTitle}" Classes="section-title" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding SecurityStatusText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="1" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="5" Padding="8,3" VerticalAlignment="Top">
+            <controls:IronshroudSelectableTextBlock Text="{Binding SecurityStatusBadge}" FontSize="10" FontWeight="Bold"
+                                               Classes.tone-ok="{Binding IsSecurityConnected}"
+                                               Classes.tone-fail="{Binding !IsSecurityConnected}" />
+          </Border>
+        </Grid>
+      </Border>
+
+      <Border Classes="card" Padding="0">
+        <ItemsControl ItemsSource="{Binding Modules}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Padding="16,12" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="0,0,0,1"
+                      IsVisible="{Binding IsSecurityModule}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <Border Grid.Column="0" Width="34" Height="34" CornerRadius="8" Background="{DynamicResource Ironshroud.SurfaceAlt}" Margin="0,0,12,0">
+                    <controls:IronshroudSelectableTextBlock Text="{Binding DisplayGlyph}" FontSize="14" Foreground="{DynamicResource Ironshroud.TextSecondary}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <controls:IronshroudSelectableTextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                    <controls:IronshroudSelectableTextBlock Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                    <Button Content="{Binding ActionLabel}" Padding="10,4" FontSize="11.5"
+                            IsVisible="{Binding CanAct}"
+                            Command="{Binding $parent[ItemsControl].DataContext.ActOnModuleCommand}"
+                            CommandParameter="{Binding Name}" />
+                    <Button Content="Uninstall" Padding="10,4" FontSize="11.5"
+                            IsVisible="{Binding CanUninstall}"
+                            Command="{Binding $parent[ItemsControl].DataContext.UninstallModuleCommand}"
+                            CommandParameter="{Binding Name}" />
+                    <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="5" Padding="8,3" VerticalAlignment="Center">
+                      <controls:IronshroudSelectableTextBlock Text="{Binding Status}" FontSize="10" FontWeight="SemiBold"
+                                 Classes.tone-ok="{Binding IsConnected}"
+                                 Classes.tone-fail="{Binding IsDisconnected}"
+                                 Classes.tone-idle="{Binding IsChecking}" />
+                    </Border>
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <controls:IronshroudSelectableTextBlock Text="Local file scan" Classes="section-title" />
+              <controls:IronshroudSelectableTextBlock Text="SHA-256 only; files are never uploaded, deleted or quarantined."
+                         FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            </StackPanel>
+            <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding FileScanStatus}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}"
+                       VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="360" />
+          </Grid>
+          <Border IsVisible="{Binding HasCommunityMatches}"
+                  Background="{DynamicResource Ironshroud.DangerBackground}"
+                  BorderBrush="{DynamicResource Ironshroud.Critical}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="12">
+            <controls:IronshroudSelectableTextBlock Text="{Binding CommunityMatchesText}"
+                       FontSize="11" FontWeight="SemiBold"
+                       Foreground="#FFFFFF" TextWrapping="Wrap" />
+          </Border>
+          <Border IsVisible="{Binding HasScanCommunityNotice}"
+                  Background="{DynamicResource Ironshroud.SurfaceAlt}"
+                  BorderBrush="{DynamicResource Ironshroud.Border}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="10,8">
+            <controls:IronshroudSelectableTextBlock Text="{Binding CommunityMatchesText}"
+                       FontSize="11"
+                       Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+          </Border>
+          <ListBox Classes="flat-list" MaxHeight="240" ItemsSource="{Binding FileScanResults}">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Border Padding="8,6" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="0,0,0,1"
+                          Tag="{Binding $parent[ItemsControl].DataContext}">
+                    <Border.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Check hash on VirusTotal"
+                                  IsEnabled="{Binding $parent[ContextMenu].PlacementTarget.DataContext.HasHash}"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CheckHashCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        <MenuItem Header="Block executable"
+                                  IsVisible="{Binding $parent[ContextMenu].PlacementTarget.DataContext.CanBlockFromCommunity}"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockCommunityMatchCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        <Separator />
+                        <MenuItem Header="Copy SHA-256 hash"
+                                  IsEnabled="{Binding $parent[ContextMenu].PlacementTarget.DataContext.HasHash}"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyScanHashCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        <MenuItem Header="Copy file path"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyScanPathCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                      </ContextMenu>
+                    </Border.ContextMenu>
+                    <Grid ColumnDefinitions="*,180,86,76,150,148">
+                      <StackPanel Grid.Column="0" Spacing="2">
+                        <controls:IronshroudSelectableTextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                        <controls:IronshroudSelectableTextBlock Text="{Binding Path}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis" />
+                        <controls:IronshroudSelectableTextBlock Text="{Binding CommunityText}" IsVisible="{Binding IsCommunityMatch}"
+                                   FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.Critical}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding HashText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding SizeText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                      <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="{Binding StatusText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                      <controls:IronshroudSelectableTextBlock Grid.Column="4" Text="{Binding VerdictText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Button Content="VT Check" Padding="8,3" FontSize="11"
+                                IsEnabled="{Binding HasHash}"
+                                ToolTip.Tip="Look up this SHA-256 hash online via VirusTotal (API key required). Local Community feed hashes are checked automatically on scan."
+                                Command="{Binding $parent[ItemsControl].DataContext.CheckHashCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Content="Block" Classes="danger" Padding="8,3" FontSize="11"
+                                IsVisible="{Binding CanBlockFromCommunity}"
+                                ToolTip.Tip="Create an outbound Ironshroud firewall block rule for this executable"
+                                Command="{Binding $parent[ItemsControl].DataContext.BlockCommunityMatchCommand}"
+                                CommandParameter="{Binding}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <controls:IronshroudSelectableTextBlock Text="Community feed" Classes="section-title" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding CommunityStatusText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button Content="Test feed" Command="{Binding TestCommunityCommand}" Padding="10,4" />
+              <Button Content="Refresh feed" Command="{Binding RefreshCommunityCommand}" Padding="10,4" />
+            </StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="200,*,110,110" Margin="0,6,0,2">
+            <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="SHA-256" Classes="table-header" />
+            <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="NAME" Classes="table-header" />
+            <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="VERDICT" Classes="table-header" />
+            <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="SOURCE" Classes="table-header" />
+          </Grid>
+          <ListBox Classes="flat-list" MaxHeight="210" ItemsSource="{Binding CommunityEntries}">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="200,*,110,110" Margin="0,3"
+                        Tag="{Binding $parent[ItemsControl].DataContext}">
+                    <Grid.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Copy SHA-256 hash"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyCommunityHashCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                      </ContextMenu>
+                    </Grid.ContextMenu>
+                    <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding Sha256}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding Verdict}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="{Binding Source}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <controls:IronshroudSelectableTextBlock Text="Reputation and community lookups are opt-in; the local file scan never uploads files. Agent installers and protection live on the Agents page."
+                     FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

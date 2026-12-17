@@ -1,0 +1,151 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.AppsView">
+  <Grid ColumnDefinitions="1.55*,8,*" Margin="24,18,24,24">
+    <Border Grid.Column="0" Classes="card" Padding="12" MinWidth="320">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="6,4,6,12">
+          <StackPanel Grid.Column="0" Spacing="2">
+            <controls:IronshroudSelectableTextBlock Text="Observed executables" Classes="section-title" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding SummaryText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+          </StackPanel>
+          <Border Grid.Column="1" Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="5" Padding="8,3" VerticalAlignment="Top">
+            <controls:IronshroudSelectableTextBlock Text="{Binding ModeBadgeText}" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="10" FontWeight="Bold" />
+          </Border>
+        </Grid>
+
+        <ListBox Grid.Row="1" Classes="data-list" ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp}"
+                 Background="Transparent" BorderThickness="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3"
+                    Background="Transparent"
+                    Tag="{Binding $parent[ListBox].DataContext}">
+                <Grid.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Block outbound"
+                              Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockOutboundAppCommand}"
+                              CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                    <MenuItem Header="Block inbound"
+                              Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockInboundAppCommand}"
+                              CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                    <Separator />
+                    <MenuItem Header="End application"
+                              Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.EndTaskAppCommand}"
+                              CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                    <MenuItem Header="Copy executable path"
+                              Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyPathAppCommand}"
+                              CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                    <MenuItem Header="Copy application details"
+                              Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyDetailsAppCommand}"
+                              CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                  </ContextMenu>
+                </Grid.ContextMenu>
+                <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource Ironshroud.AccentSoft}" Margin="0,0,12,0">
+                  <controls:IronshroudSelectableTextBlock Text="{Binding Initial}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource Ironshroud.Accent}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                  <controls:IronshroudSelectableTextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                  <controls:IronshroudSelectableTextBlock Text="{Binding PathText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}"
+                             TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" MaxWidth="440" />
+                  <Border Width="{Binding BarWidth}" Height="3" CornerRadius="1.5" Background="{DynamicResource Ironshroud.Accent}"
+                          HorizontalAlignment="Left" Margin="0,4,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0"
+                            HorizontalAlignment="Right" Spacing="2">
+                  <controls:IronshroudSelectableTextBlock Text="{Binding SocketsText}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Ironshroud.TextPrimary}" HorizontalAlignment="Right" />
+                  <controls:IronshroudSelectableTextBlock Text="{Binding ProtocolText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" HorizontalAlignment="Right" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+
+    <GridSplitter Grid.Column="1" Width="8" Background="Transparent" ResizeDirection="Columns"
+                  ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+
+    <Border Grid.Column="2" Classes="card" Padding="18" MinWidth="300">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid>
+        <StackPanel IsVisible="{Binding HasSelection}" Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding SelectedApp.Name}" FontSize="17" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="5" Padding="8,3" VerticalAlignment="Top">
+              <controls:IronshroudSelectableTextBlock Text="OBSERVED" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="10" FontWeight="Bold" />
+            </Border>
+          </Grid>
+
+          <controls:IronshroudSelectableTextBlock Text="{Binding SelectedApp.PathText}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+          <Border Height="1" Background="{DynamicResource Ironshroud.Border}" Margin="0,4" />
+
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+            <controls:IronshroudSelectableTextBlock Grid.Row="0" Grid.Column="0" Text="PIDs" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,16,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedApp.PidText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="1" Grid.Column="0" Text="Sockets" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,16,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedApp.SocketsText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="2" Grid.Column="0" Text="Protocols" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,16,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedApp.ProtocolText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="3" Grid.Column="0" Text="States" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,16,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedApp.StatesText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="4" Grid.Column="0" Text="First seen" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,16,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SelectedApp.FirstSeenText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="5" Grid.Column="0" Text="Rule" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,0,16,0" />
+            <controls:IronshroudSelectableTextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SelectedApp.RuleText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          </Grid>
+
+          <Expander Header="Advanced scope (protocol, ports, addresses, profiles)" IsExpanded="False"
+                    Foreground="{DynamicResource Ironshroud.TextPrimary}" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="6" Margin="0,8,0,0">
+              <controls:IronshroudSelectableTextBlock Text="Protocol" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              <ComboBox ItemsSource="{Binding ProtocolOptions}" SelectedItem="{Binding SelectedProtocolText}" Width="120" HorizontalAlignment="Left" />
+              <controls:IronshroudSelectableTextBlock Text="Remote ports (TCP/UDP only; e.g. 443,8000-8100)" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              <TextBox Text="{Binding RemotePortsText}" />
+              <controls:IronshroudSelectableTextBlock Text="Remote addresses (IPv4/IPv6 or CIDR; comma-separated)" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              <TextBox Text="{Binding RemoteAddressesText}" />
+              <controls:IronshroudSelectableTextBlock Text="Profiles" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <CheckBox Content="Domain" IsChecked="{Binding BlockDomain}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <CheckBox Content="Private" IsChecked="{Binding BlockPrivate}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <CheckBox Content="Public" IsChecked="{Binding BlockPublic}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              </StackPanel>
+              <controls:IronshroudSelectableTextBlock Text="Scope applies to the next block action." FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            </StackPanel>
+          </Expander>
+
+          <WrapPanel Orientation="Horizontal">
+            <Button Content="Block outbound" Command="{Binding BlockOutboundCommand}"
+                    IsEnabled="{Binding CanWrite}" Margin="0,0,8,8" Padding="12,6" />
+            <Button Content="Block inbound" Command="{Binding BlockInboundCommand}"
+                    IsEnabled="{Binding CanWrite}" Margin="0,0,8,8" Padding="12,6" />
+            <Button Content="End application" Classes="danger" Command="{Binding EndTaskAppCommand}"
+                    CommandParameter="{Binding SelectedApp}" Margin="0,0,8,8" Padding="12,6"
+                    ToolTip.Tip="End all running processes belonging to this application." />
+            <Button Content="Copy path" Command="{Binding CopyPathAppCommand}"
+                    CommandParameter="{Binding SelectedApp}" Margin="0,0,8,8" Padding="12,6" />
+            <Button Content="Copy details" Command="{Binding CopyDetailsAppCommand}"
+                    CommandParameter="{Binding SelectedApp}" Margin="0,0,8,8" Padding="12,6" />
+            <Button Content="Copy status" Command="{Binding CopyStatusCommand}"
+                    Margin="0,0,8,8" Padding="12,6" />
+          </WrapPanel>
+
+          <controls:IronshroudSelectableTextBlock Text="{Binding WriteStatusText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel IsVisible="{Binding !HasSelection}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Spacing="6" MaxWidth="300">
+          <controls:IronshroudSelectableTextBlock Text="No executable selected" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}"
+                     HorizontalAlignment="Center" />
+          <controls:IronshroudSelectableTextBlock Text="Select an application from the live inventory." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}"
+                     TextAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+        </Grid>
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

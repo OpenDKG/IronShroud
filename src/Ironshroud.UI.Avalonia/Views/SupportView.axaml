@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.SupportView">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24,18,24,24" Spacing="14">
+      <controls:IronshroudSelectableTextBlock Text="Getting started" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+      <ItemsControl ItemsSource="{Binding UsageSteps}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Classes="card" Padding="14" Margin="0,0,0,8">
+              <StackPanel Spacing="3">
+                <controls:IronshroudSelectableTextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

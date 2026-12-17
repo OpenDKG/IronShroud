@@ -1,0 +1,217 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.AboutIronshroudView">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="26,20,26,28" Spacing="16">
+
+      <!-- Hero Overview Card -->
+      <Border Classes="card" Padding="20">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="18">
+          <StackPanel Grid.Column="0" Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource Ironshroud.AccentSoft}" VerticalAlignment="Center">
+                <PathIcon Width="20" Height="20" Foreground="{DynamicResource Ironshroud.Accent}"
+                          Data="{DynamicResource Ironshroud.Icon.ShieldCheck}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <controls:IronshroudSelectableTextBlock Text="About Ironshroud" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                  <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="8" Padding="8,2" VerticalAlignment="Center">
+                    <controls:IronshroudSelectableTextBlock Text="{Binding VersionText}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource Ironshroud.Accent}" />
+                  </Border>
+                </StackPanel>
+                <controls:IronshroudSelectableTextBlock Text="Open-Source · GPL-3.0-or-later · Windows, macOS &amp; Linux · Zero Telemetry"
+                                                   FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+            </StackPanel>
+
+            <controls:IronshroudSelectableTextBlock Text="Ironshroud is a lightweight, cross-platform host firewall, DNS privacy shield, cloud threat shield, anti-ransomware guard, and AI agent security platform. It runs cleanly alongside built-in OS security (such as Windows Defender) and works out of the box in Simple / Light Mode with zero heavy local servers."
+                                               FontSize="12" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" />
+
+            <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+              <Button Content="OpenDKG Website" Command="{Binding OpenWebsiteCommand}" Classes="primary" Padding="12,5" Margin="0,0,8,6" FontSize="11" />
+              <Button Content="Live ThreatBridge Graph" Command="{Binding OpenObservatoryCommand}" Padding="12,5" Margin="0,0,8,6" FontSize="11" />
+              <Button Content="GitHub Repository" Command="{Binding OpenRepositoryCommand}" Padding="12,5" Margin="0,0,8,6" FontSize="11" />
+              <Button Content="Report an Issue" Command="{Binding OpenIssuesCommand}" Padding="12,5" Margin="0,0,8,6" FontSize="11" />
+              <Button Command="{Binding OpenSupportCommand}" Padding="12,5" Margin="0,0,0,6" FontSize="11">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Width="11" Height="11" Foreground="{DynamicResource Ironshroud.Critical}" Data="{DynamicResource Ironshroud.Icon.Heart}" />
+                  <TextBlock Text="Support &amp; Donate" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </WrapPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <controls:IronshroudSelectableTextBlock Text="CORE PROTECTION LAYERS &amp; HOW IRONSHROUD DEFENDS YOUR PC" Classes="kpi-label" Margin="2,2,0,0" />
+
+      <!-- Row 1: Firewall + Privacy Shield -->
+      <Grid ColumnDefinitions="*,14,*">
+        <Border Grid.Column="0" Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Ironshroud.AccentSoft}">
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.Firewall}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <controls:IronshroudSelectableTextBlock Text="OS-Level Outbound Firewall Shield" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="Native WFP · nftables/eBPF · pf enforcement" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <controls:IronshroudSelectableTextBlock Text="• Monitors every application opening outbound network connections in real time." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Enforces user-approved Allow / Block decisions directly through native OS firewall rules." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Automatically creates real outbound block rules when verified critical threats are detected in Block mode." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Ironshroud.SurfaceAlt}">
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource Ironshroud.Success}" Data="{DynamicResource Ironshroud.Icon.Privacy}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <controls:IronshroudSelectableTextBlock Text="Privacy Shield (Local DNS Blocker + DoH)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="Encrypted DNS-over-HTTPS · zero tracking" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <controls:IronshroudSelectableTextBlock Text="• Filters ads, trackers, telemetry, and known malicious domains locally before connections are established." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Encrypts DNS queries via DNS-over-HTTPS (DoH) to prevent ISP/network snooping and DNS tampering." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Checks newly blocked domains against Cloudflare ThreatBridge and submits deduplicated flags when new." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Row 2: ThreatShield Cloud Intelligence + Anti-Ransomware -->
+      <Grid ColumnDefinitions="*,14,*">
+        <Border Grid.Column="0" Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Ironshroud.AccentSoft}">
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.ShieldCheck}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <controls:IronshroudSelectableTextBlock Text="ThreatShield Cloud Intelligence" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="ThreatBridge Thin Relay · ~319 KB Bloom · 266k+ indicators" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <controls:IronshroudSelectableTextBlock Text="• Syncs a SHA-256 verified local Bloom filter covering Malware, Ransomware, AI Supply Chain, Phishing, and Spyware." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Privacy-first (~0.01 ms local lookup): 99.9% of clean checks resolve in local RAM with zero data leaving your PC; only Bloom candidates verify via /v1/check." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Bidirectional defense: pulls live community flags every 60m and full Bloom updates every 6h while sharing anonymized non-PII sightings back to the Observatory." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Ironshroud.SurfaceAlt}">
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource Ironshroud.Critical}" Data="{DynamicResource Ironshroud.Icon.Bell}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <controls:IronshroudSelectableTextBlock Text="Anti-Ransomware &amp; Command-Line Guard" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="48+ ransomware extensions · burst &amp; shadow-copy defense" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <controls:IronshroudSelectableTextBlock Text="• Continuously watches Documents &amp; Desktop for 48+ known ransomware file extensions, ransom note drops, and rapid mass-rename bursts." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Monitors high-risk binaries (vssadmin, wbadmin, wmic, bcdedit, powershell, mshta, certutil) to catch backup/shadow-copy deletion and ClickFix encoded scripts." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Automatically terminates confirmed malicious command chains in Block mode." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Row 3: Downloads & Quarantine + Offline AI Agent & MCP Guard -->
+      <Grid ColumnDefinitions="*,14,*">
+        <Border Grid.Column="0" Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Ironshroud.SurfaceAlt}">
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource Ironshroud.Warning}" Data="{DynamicResource Ironshroud.Icon.Apps}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <controls:IronshroudSelectableTextBlock Text="Downloads Watcher &amp; Safe Quarantine Vault" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="Real-time SHA-256 · Restore &amp; Trust allowlist" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <controls:IronshroudSelectableTextBlock Text="• Computes SHA-256 hashes of newly downloaded executables, installers, and scripts (plus Temp/Downloads outbound binaries) against ThreatBridge." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• In Block mode, confirmed malicious files are safely isolated into .quar (process stopped, execute bits stripped — never auto-deleted)." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• One-click Restore &amp; Trust permanently allows a verified file's SHA-256 locally, with instant Revoke anytime." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Ironshroud.AccentSoft}">
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.Agents}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <controls:IronshroudSelectableTextBlock Text="Standalone Offline AI Agent &amp; MCP Guard" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="Works without Blackbox or DKG · optional deep integration" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <controls:IronshroudSelectableTextBlock Text="• Scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for Hidden Unicode prompt smuggling (U+E0000–E007F, BiDi overrides) and tool poisoning." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Detects silent MCP rug-pull tampering via local SHA-256 config pinning and checks npx / uvx / pip packages against OpenSSF &amp; OSV.dev advisories." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Optional deep integration with OriginTrail DKG v10 (WM/SWM) and Blackbox for verifiable AI agent audit trails and harness hooks." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Row 4 (Full Width): Persistence, Hosts & Self-Defense -->
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Ironshroud.SurfaceAlt}">
+              <PathIcon Width="17" Height="17" Foreground="{DynamicResource Ironshroud.Success}" Data="{DynamicResource Ironshroud.Icon.AgentHealth}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+              <controls:IronshroudSelectableTextBlock Text="Persistence, hosts File &amp; Self-Defense (Tamper Protection)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <controls:IronshroudSelectableTextBlock Text="Startup monitoring · hosts hijack detection · OS service auto-recovery" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            </StackPanel>
+          </StackPanel>
+          <Grid ColumnDefinitions="*,14,*,14,*">
+            <Border Grid.Column="0" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="8" Padding="12">
+              <StackPanel Spacing="4">
+                <controls:IronshroudSelectableTextBlock Text="Persistence Watcher" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="Detects newly added unauthorized startup entries across Windows Startup, macOS LaunchAgents, and Linux autostart." FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="8" Padding="12">
+              <StackPanel Spacing="4">
+                <controls:IronshroudSelectableTextBlock Text="hosts File Tamper Guard" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="Monitors the OS hosts file SHA-256 baseline to catch silent banking, crypto, or security-domain redirects." FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="4" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="8" Padding="12">
+              <StackPanel Spacing="4">
+                <controls:IronshroudSelectableTextBlock Text="Tamper Protection" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="Configures automatic OS service recovery (1s/2s/5s) and unclean-termination alerts so malware cannot silently disable Ironshroud." FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <controls:IronshroudSelectableTextBlock
+          Text="Independent open-source project (GPL-3.0-or-later) — not affiliated with or endorsed by Umanitek or OriginTrail. Third-party integrations are optional; all trademarks and logos belong to their respective owners."
+          FontSize="10.5"
+          Foreground="{DynamicResource Ironshroud.TextMuted}"
+          TextWrapping="Wrap"
+          Margin="4,2,4,8" />
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

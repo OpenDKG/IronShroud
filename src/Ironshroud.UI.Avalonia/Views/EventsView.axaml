@@ -1,0 +1,259 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.EventsView">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="24,18,24,24">
+    <Border Grid.Row="0" Classes="card" Padding="12,10">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="Auto,14,Auto,14,*,14,Auto,10,Auto,10,Auto">
+          <StackPanel Grid.Column="0" Spacing="5">
+            <controls:IronshroudSelectableTextBlock Text="Range" Foreground="{DynamicResource Ironshroud.TextMuted}" FontSize="11" />
+            <ComboBox Width="96" ItemsSource="{Binding Ranges}" SelectedItem="{Binding SelectedRange}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="5">
+            <controls:IronshroudSelectableTextBlock Text="Category" Foreground="{DynamicResource Ironshroud.TextMuted}" FontSize="11" />
+            <ComboBox Width="116" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" />
+          </StackPanel>
+          <StackPanel Grid.Column="4" Spacing="5">
+            <controls:IronshroudSelectableTextBlock Text="Search app, path, remote or PID" Foreground="{DynamicResource Ironshroud.TextMuted}" FontSize="11" />
+            <TextBox Text="{Binding SearchText}" PlaceholderText="Search application, path, endpoint or PID…" />
+          </StackPanel>
+          <StackPanel Grid.Column="6" VerticalAlignment="Bottom" Spacing="5" Margin="0,0,0,2">
+            <CheckBox Content="Group by application" IsChecked="{Binding IsGroupedByApp}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          </StackPanel>
+          <Button Grid.Column="8" Content="Refresh" Command="{Binding RefreshCommand}"
+                  VerticalAlignment="Bottom" Padding="12,6" />
+          <StackPanel Grid.Column="10" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
+            <Button Content="Export CSV" Command="{Binding ExportCsvCommand}"
+                    IsEnabled="{Binding CanExport}" Classes="primary" Padding="12,6" />
+            <Button Content="Export JSON" Command="{Binding ExportJsonCommand}"
+                    IsEnabled="{Binding CanExport}" Padding="12,6" />
+          </StackPanel>
+        </Grid>
+        <controls:IronshroudSelectableTextBlock Text="Times are stored in UTC and shown in local time. Byte counts are not stored yet."
+                   Foreground="{DynamicResource Ironshroud.TextMuted}" FontSize="11" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <controls:IronshroudSelectableTextBlock Grid.Row="1" Text="{Binding StatusText}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11.5"
+               TextWrapping="Wrap" Margin="2,10,0,0" />
+
+    <Border Grid.Row="2" Classes="card" Padding="0" Margin="0,10,0,0">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <Border Grid.Row="0" Padding="16,12" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <controls:IronshroudSelectableTextBlock Text="Event timeline" Classes="section-title" />
+              <controls:IronshroudSelectableTextBlock Text="Persisted network flows from the local service. Right-click any event to inspect details, copy endpoints, block or end the process."
+                         Foreground="{DynamicResource Ironshroud.TextMuted}" FontSize="11" />
+            </StackPanel>
+            <Border Grid.Column="1" Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="5" Padding="8,3" VerticalAlignment="Top">
+              <controls:IronshroudSelectableTextBlock Text="NETWORK" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="10" FontWeight="Bold" />
+            </Border>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Padding="14,8" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="0,0,0,1">
+          <StackPanel Spacing="6">
+            <WrapPanel Orientation="Horizontal">
+              <Button Content="Inspect event" Command="{Binding InspectEventCommand}"
+                      CommandParameter="{Binding SelectedEvent}" Padding="10,4" Margin="0,0,8,4" />
+              <Button Content="Block outbound" Command="{Binding BlockEventOutboundCommand}"
+                      CommandParameter="{Binding SelectedEvent}" Padding="10,4" Margin="0,0,8,4" />
+              <Button Content="Block inbound" Command="{Binding BlockEventInboundCommand}"
+                      CommandParameter="{Binding SelectedEvent}" Padding="10,4" Margin="0,0,8,4" />
+              <Button Content="End process (PID)" Classes="danger" Command="{Binding EndEventTaskCommand}"
+                      CommandParameter="{Binding SelectedEvent}" Padding="10,4" Margin="0,0,8,4"
+                      ToolTip.Tip="End only the specific PID associated with this event." />
+              <Button Content="Copy details" Command="{Binding CopyEventDetailsCommand}"
+                      CommandParameter="{Binding SelectedEvent}" Padding="10,4" Margin="0,0,8,4" />
+              <Button Content="Copy path" Command="{Binding CopyEventPathCommand}"
+                      CommandParameter="{Binding SelectedEvent}" Padding="10,4" Margin="0,0,8,4" />
+              <Button Content="Copy local" Command="{Binding CopyEventLocalCommand}"
+                      CommandParameter="{Binding SelectedEvent}" Padding="10,4" Margin="0,0,8,4" />
+              <Button Content="Copy remote" Command="{Binding CopyEventRemoteCommand}"
+                      CommandParameter="{Binding SelectedEvent}" Padding="10,4" Margin="0,0,8,4" />
+              <Button Content="Copy status" Command="{Binding CopyEventStatusCommand}"
+                      Padding="10,4" Margin="0,0,0,4" />
+            </WrapPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <controls:IronshroudSelectableTextBlock Text="{Binding WriteStatusText}" IsVisible="{Binding !CanWrite}"
+                         FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding ActionStatusText}"
+                         FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2" MinHeight="340">
+          <Grid IsVisible="{Binding !IsGroupedByApp}" RowDefinitions="Auto,*">
+            <Grid Grid.Row="0" ColumnDefinitions="72,1.2*,58,58,1.1*,1.2*,44,86,80,130,130" Margin="16,10,16,6">
+              <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="TYPE" Classes="table-header" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="APPLICATION" Classes="table-header" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="PID" Classes="table-header" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="PROTO" Classes="table-header" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="4" Text="LOCAL" Classes="table-header" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="5" Text="REMOTE" Classes="table-header" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="6" Text="DIR" Classes="table-header" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="7" Text="STATE" Classes="table-header" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="8" Text="QUALITY" Classes="table-header" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="9" Text="FIRST" Classes="table-header" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="10" Text="LAST" Classes="table-header" />
+            </Grid>
+            <ListBox Grid.Row="1" Classes="data-list" ItemsSource="{Binding Rows}"
+                     SelectedItem="{Binding SelectedEvent, Mode=TwoWay}"
+                     Background="Transparent" BorderThickness="0" Padding="8,0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="72,1.2*,58,58,1.1*,1.2*,44,86,80,130,130" Margin="0,2"
+                        Background="Transparent"
+                        ToolTip.Tip="{Binding RowTooltip}"
+                        Tag="{Binding $parent[UserControl].DataContext}">
+                    <Grid.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Inspect event details"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.InspectEventCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        <MenuItem Header="Copy event details"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyEventDetailsCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        <MenuItem Header="Copy executable path"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyEventPathCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        <Separator />
+                        <MenuItem Header="Copy local endpoint"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyEventLocalCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        <MenuItem Header="Copy remote endpoint"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyEventRemoteCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        <Separator />
+                        <MenuItem Header="Block outbound"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockEventOutboundCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        <MenuItem Header="Block inbound"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockEventInboundCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        <Separator />
+                        <MenuItem Header="End process (PID)"
+                                  Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.EndEventTaskCommand}"
+                                  CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                      </ContextMenu>
+                    </Grid.ContextMenu>
+                    <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding TypeText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding AppDisplayName}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding ProcessId}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="{Binding Protocol}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="4" Text="{Binding LocalEndpoint}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="5" Text="{Binding RemoteEndpoint}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="6" Text="{Binding DirectionText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="7" Text="{Binding State}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="8" Text="{Binding Quality}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="9" Text="{Binding FirstSeenText}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                    <controls:IronshroudSelectableTextBlock Grid.Column="10" Text="{Binding LastSeenText}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+
+          <ScrollViewer IsVisible="{Binding IsGroupedByApp}" VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled" Margin="0,4,0,0">
+            <ItemsControl ItemsSource="{Binding AppGroups}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="0,0,0,1" Padding="14,6"
+                          HorizontalAlignment="Stretch">
+                    <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" HorizontalContentAlignment="Stretch"
+                              HorizontalAlignment="Stretch" Foreground="{DynamicResource Ironshroud.TextPrimary}">
+                      <Expander.Header>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,3">
+                          <StackPanel Grid.Column="0" Spacing="2" Margin="0,0,14,0">
+                            <controls:IronshroudSelectableTextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                            <controls:IronshroudSelectableTextBlock Text="{Binding SummaryText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                            <controls:IronshroudSelectableTextBlock Text="{Binding PathText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}"
+                                       TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <Border Grid.Column="1" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="5" Padding="8,3" VerticalAlignment="Center">
+                            <controls:IronshroudSelectableTextBlock Text="{Binding CountText}" FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Ironshroud.Accent}" />
+                          </Border>
+                        </Grid>
+                      </Expander.Header>
+                      <ListBox Classes="data-list" ItemsSource="{Binding Events}"
+                               controls:DataListSelection.SharedSelectedItem="{Binding $parent[UserControl].DataContext.SelectedEvent, Mode=TwoWay}"
+                               Background="Transparent" BorderThickness="0"
+                               MaxHeight="440" Margin="0,8,0,0">
+                        <ListBox.ItemTemplate>
+                          <DataTemplate>
+                            <Grid ColumnDefinitions="58,58,1.1*,1.2*,44,86,80,130,130" Margin="0,2"
+                                  Background="Transparent"
+                                  ToolTip.Tip="{Binding RowTooltip}"
+                                  Tag="{Binding $parent[UserControl].DataContext}">
+                              <Grid.ContextMenu>
+                                <ContextMenu>
+                                  <MenuItem Header="Inspect event details"
+                                            Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.InspectEventCommand}"
+                                            CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                                  <MenuItem Header="Copy event details"
+                                            Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyEventDetailsCommand}"
+                                            CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                                  <MenuItem Header="Copy executable path"
+                                            Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyEventPathCommand}"
+                                            CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                                  <Separator />
+                                  <MenuItem Header="Copy local endpoint"
+                                            Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyEventLocalCommand}"
+                                            CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                                  <MenuItem Header="Copy remote endpoint"
+                                            Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyEventRemoteCommand}"
+                                            CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                                  <Separator />
+                                  <MenuItem Header="Block outbound"
+                                            Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockEventOutboundCommand}"
+                                            CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                                  <MenuItem Header="Block inbound"
+                                            Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockEventInboundCommand}"
+                                            CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                                  <Separator />
+                                  <MenuItem Header="End process (PID)"
+                                            Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.EndEventTaskCommand}"
+                                            CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                                </ContextMenu>
+                              </Grid.ContextMenu>
+                              <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding ProcessId}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding Protocol}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding LocalEndpoint}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="{Binding RemoteEndpoint}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="4" Text="{Binding DirectionText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="5" Text="{Binding State}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="6" Text="{Binding Quality}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="7" Text="{Binding FirstSeenText}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="8" Text="{Binding LastSeenText}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                            </Grid>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                    </Expander>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <Border IsVisible="{Binding IsEmpty}" Background="Transparent">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Spacing="6">
+              <controls:IronshroudSelectableTextBlock Text="No events in this view." FontSize="15" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Ironshroud.TextPrimary}" HorizontalAlignment="Center" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding StatusText}" FontSize="12" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextAlignment="Center"
+                         TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding EmptyHintText}"
+                         FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

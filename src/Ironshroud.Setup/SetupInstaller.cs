@@ -1,0 +1,1753 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Win32;
+using Ironshroud.Contracts.Blackbox;
+using Ironshroud.Contracts.Enforcement;
+using Ironshroud.Presentation;
+
+namespace Ironshroud.Setup;
+
+internal sealed record ExistingInstallationInfo(
+    bool Exists,
+    string? Version,
+    string? DesktopPath,
+    string? ServicePath);
+
+internal sealed record SetupInstallResult(
+    bool Success,
+    string Message,
+    IReadOnlyList<string> Log,
+    string? Warning = null,
+    bool CoreInstalled = false,
+    bool PartialSuccess = false);
+
+internal static class SetupInstaller
+{
+    public static ExistingInstallationInfo DetectExistingInstallation(string installDir)
+    {
+        if (string.IsNullOrWhiteSpace(installDir))
+        {
+            return new ExistingInstallationInfo(false, null, null, null);
+        }
+
+        var desktop = Path.Combine(installDir, "Ironshroud.Desktop.exe");
+        var service = Path.Combine(installDir, "Ironshroud.Service.exe");
+        var exists = File.Exists(desktop) || File.Exists(service);
+        string? version = null;
+
+        var manifestPath = Path.Combine(installDir, "install.json");
+        if (File.Exists(manifestPath))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(manifestPath));
+                if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                    doc.RootElement.TryGetProperty("version", out var v) &&
+                    v.ValueKind == JsonValueKind.String)
+                {
+                    version = v.GetString();
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+            {
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(version) && File.Exists(desktop))
+        {
+            version = FileVersionInfo.GetVersionInfo(desktop).ProductVersion;
+        }
+
+        return new ExistingInstallationInfo(
+            exists,
+            string.IsNullOrWhiteSpace(version) ? null : version,
+            File.Exists(desktop) ? desktop : null,
+            File.Exists(service) ? service : null);
+    }
+    private const string PayloadPrefix = "Ironshroud.Setup.Payload.";
+
+    private static readonly JsonSerializerOptions ManifestJsonOptions = new()
+    {
+        WriteIndented = true,
+    };
+
+    private static readonly HttpClient ProbeClient = new()
+    {
+        Timeout = TimeSpan.FromSeconds(3),
+    };
+
+    public static async Task<SetupInstallResult> InstallAsync(
+        SetupOptions options,
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
+    {
+        var log = new List<string>();
+        // Every step is timestamped so the UI and the log show how long a slow phase has been
+        // running; a complete install can legitimately take 10-20 minutes.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        void Report(string message)
+        {
+            var line = string.Create(CultureInfo.InvariantCulture, $"[{clock.Elapsed:mm\\:ss}] {message}");
+            log.Add(line);
+            progress?.Report(line);
+        }
+
+        try
+        {
+            if (!StopRunningDesktopProcesses(Report))
+            {
+                return new SetupInstallResult(false, "Ironshroud is running and could not be closed automatically.", log);
+            }
+
+            var tempDir = Path.Combine(Path.GetTempPath(), "ironshroud-setup-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                var payload = await ExtractPayloadAsync(tempDir, Report, cancellationToken).ConfigureAwait(false);
+                if (!payload.HasDesktop || !payload.HasService)
+                {
+                    return new SetupInstallResult(false,
+                        "The setup payload is incomplete. Use the official Ironshroud release.", log);
+                }
+
+                // H26: Verify extracted payload integrity against an embedded payload-sha256.json manifest
+                // when bundled, and verify PE header validity so bit-flipped/corrupted binaries are never installed.
+                if (!VerifyExtractedPayloadIntegrity(tempDir, payload, Report, out var integrityError))
+                {
+                    return new SetupInstallResult(false, integrityError, log);
+                }
+
+                if (StorageSafety.IsReparsePointInPath(options.InstallDir))
+                {
+                    return new SetupInstallResult(
+                        false,
+                        "Install location contains a junction or symbolic link. Choose a normal directory.",
+                        log);
+                }
+
+                Directory.CreateDirectory(options.InstallDir);
+                var existing = DetectExistingInstallation(options.InstallDir);
+                var payloadVersion = NormalizeVersionString(FileVersionInfo.GetVersionInfo(payload.DesktopPath!).ProductVersion);
+                var serviceExeInstalled = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    "Ironshroud",
+                    "Service",
+                    "Ironshroud.Service.exe");
+                var installedServiceVersion = File.Exists(serviceExeInstalled)
+                    ? NormalizeVersionString(FileVersionInfo.GetVersionInfo(serviceExeInstalled).ProductVersion)
+                    : null;
+                var highestInstalled = MaxVersion(NormalizeVersionString(existing.Version), installedServiceVersion);
+
+                if (highestInstalled is not null && payloadVersion is not null)
+                {
+                    var cmp = CompareVersions(payloadVersion, highestInstalled);
+                    if (cmp < 0 && !options.AllowDowngrade)
+                    {
+                        return new SetupInstallResult(
+                            false,
+                            $"Cannot downgrade installed Ironshroud v{highestInstalled} to older v{payloadVersion}. " +
+                            "Uninstall the newer version first or pass --allow-downgrade.",
+                            log);
+                    }
+                }
+
+                if (existing.Exists)
+                {
+                    Report($"Existing Ironshroud installation detected at {options.InstallDir}" +
+                           $"{(highestInstalled is null ? "" : $" (v{highestInstalled})")}; updating in place.");
+                }
+
+                StopInstallDirServiceProcesses(options.InstallDir, Report);
+                Report($"Installing to {options.InstallDir}");
+
+                var desktopTarget = Path.Combine(options.InstallDir, "Ironshroud.Desktop.exe");
+                var serviceTarget = Path.Combine(options.InstallDir, "Ironshroud.Service.exe");
+                CopyFile(payload.DesktopPath!, desktopTarget, overwrite: true);
+                CopyFile(payload.ServicePath!, serviceTarget, overwrite: true);
+
+                foreach (var companionName in new[] { "Ironshroud.McpGuard.exe", "membridged.exe", "membridge-mcp.exe" })
+                {
+                    var companionSource = Path.Combine(tempDir, companionName);
+                    if (File.Exists(companionSource))
+                    {
+                        CopyFile(companionSource, Path.Combine(options.InstallDir, companionName), overwrite: true);
+                        Report($"Installed lightweight companion: {companionName}");
+                    }
+                }
+
+                var communityTarget = Path.Combine(options.InstallDir, "community", "feed.json");
+                if (payload.CommunityPath is not null)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(communityTarget)!);
+                    CopyFile(payload.CommunityPath, communityTarget, overwrite: true);
+                }
+
+                var licenses = BundledLegalFiles.Install(tempDir, options.InstallDir);
+                Report(licenses > 0
+                    ? $"Installed {licenses} license and notice files."
+                    : "This setup build carries no license files.");
+
+                var version = FileVersionInfo.GetVersionInfo(desktopTarget).ProductVersion ?? "0.0.0";
+                var manifest = new
+                {
+                    product = "Ironshroud",
+                    version,
+                    sha256 = HashFile(desktopTarget),
+                    serviceSha256 = HashFile(serviceTarget),
+                    installedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                    source = "Ironshroud.Setup",
+                };
+                await File.WriteAllTextAsync(
+                    Path.Combine(options.InstallDir, "install.json"),
+                    JsonSerializer.Serialize(manifest, ManifestJsonOptions),
+                    cancellationToken).ConfigureAwait(false);
+                Report($"Installed Ironshroud {version}");
+                CleanupLegacyInstall();
+                Report("Removed legacy executable and shortcut names.");
+
+                var mode = options.EffectiveMode;
+                var modeLabel = mode switch
+                {
+                    SetupInstallMode.Complete => "Complete protection",
+                    SetupInstallMode.Light => "Light protection",
+                    _ => "Optional custom setup",
+                };
+
+                var selectedComponents = new List<string>();
+                if (options.EffectiveFirewallShield) selectedComponents.Add("Firewall Shield");
+                if (options.EffectivePrivacyShield) selectedComponents.Add("Privacy Shield DNS/DoH");
+                if (options.EffectiveAutostartAndFeed) selectedComponents.Add("Autostart & Threat Feed");
+                if (options.EffectiveInstallBlackbox) selectedComponents.Add("Blackbox");
+                if (options.EffectiveInstallDkg) selectedComponents.Add("DKG node");
+                if (options.EffectiveInstallAgentHooks) selectedComponents.Add("Agent hooks");
+
+                Report($"{modeLabel} selected: {(selectedComponents.Count > 0 ? string.Join(", ", selectedComponents) : "desktop application only")}.");
+
+                var blackboxInstalled = false;
+                var dkgInstalled = false;
+                var blackboxExit = false;
+                var dkgStepSucceeded = false;
+                var serviceRegisteredEarly = false;
+                string? upgradeWarning = null;
+                var partialIssues = new List<string>();
+
+                if (options.RequiresWindowsService)
+                {
+                    serviceRegisteredEarly = SetupDefaults.EnsureServiceRegistered(
+                        options.InstallDir,
+                        Report,
+                        modeLabel,
+                        options.EffectiveFirewallShield,
+                        options.EffectivePrivacyShield);
+                }
+
+                if (options.EffectiveInstallBlackbox || options.EffectiveInstallDkg)
+                {
+                    Report("AI agent module setup may take 10-20 minutes: prerequisites, the verified " +
+                           "Blackbox runtime and/or local DKG node run in sequence.");
+                    var setupProtection = new UserStateProtection();
+                    var setupSnapshot = await Task.Run(
+                        () => setupProtection.Capture(includeDirectories: false),
+                        cancellationToken).ConfigureAwait(false);
+                    var moduleInstaller = new OptionalModuleInstaller();
+
+                    // The vendor installer owns the Blackbox tree. Back up the findings, history and
+                    // identity first so an update can never silently drop them.
+                    var upgradeBackup = UpgradeDataGuard.Capture();
+                    if (upgradeBackup is not null)
+                    {
+                        Report($"Protected data backup: {upgradeBackup.Entries.Count} file(s), " +
+                               $"{upgradeBackup.TotalBytes / 1_048_576.0:F1} MB at {upgradeBackup.Directory}.");
+                    }
+
+                    var prereqs = Ironshroud.Contracts.Modules.ModulePrerequisites.Probe();
+                    var includeVcRedist = !OptionalModuleInstaller.HasVcRuntime();
+                    if (!prereqs.IsSatisfied || includeVcRedist)
+                    {
+                        Report($"Checking module prerequisites (missing: {(prereqs.IsSatisfied ? "VC++ x64 redistributable" : prereqs.MissingSummary)}; VC++ x64={(includeVcRedist ? "missing" : "ready")})...");
+                        var prereqReady = await Task.Run(
+                            () => moduleInstaller.InstallPrerequisitesAndWait(prereqs, includeVcRedist, Report),
+                            cancellationToken).ConfigureAwait(false);
+                        Report(prereqReady
+                            ? "Module prerequisites are ready."
+                            : $"Module prerequisite installation incomplete: {moduleInstaller.LastError ?? "see log above"}");
+                        Environment.SetEnvironmentVariable("PATH", OptionalModuleInstaller.BuildEffectivePath());
+                    }
+
+                    Report("Auditing official installer scope: Ironshroud modules, Hermes plugin config/mode and scheduled task only.");
+
+                    if (options.EffectiveInstallBlackbox)
+                    {
+                        var blackboxPrereqs = Ironshroud.Contracts.Modules.ModulePrerequisites.Probe();
+                        if (!blackboxPrereqs.IsSatisfied)
+                        {
+                            var pythonNote = blackboxPrereqs.RejectedPythonVersions.Count == 0
+                                ? string.Empty
+                                : $" Found incompatible Python: {string.Join(", ", blackboxPrereqs.RejectedPythonVersions)}.";
+                            Report(
+                                $"Blackbox was not installed: the vendor installer requires " +
+                                $"{blackboxPrereqs.MissingSummary}.{pythonNote} " +
+                                "Ironshroud core is installed. Install the missing tools (Python 3.11-3.13, preferably 3.12), " +
+                                "then click Repair on the Blackbox card.");
+                            blackboxExit = false;
+                        }
+                        else
+                        {
+                            Report("Configuring the official Blackbox runtime silently in the background...");
+                            blackboxExit = await Task.Run(
+                                () => moduleInstaller.InstallBlackboxAndWait(Report),
+                                cancellationToken).ConfigureAwait(false);
+                            Report($"Blackbox installer exit code: {(blackboxExit ? "0" : "non-zero")}.");
+                            if (blackboxExit && !LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort))
+                            {
+                                Report("Starting the installed Blackbox dashboard...");
+                                moduleInstaller.StartBlackboxDashboard();
+                            }
+                        }
+                    }
+                    else
+                    {
+                        Report("Blackbox runtime: skipped (not included in selected installation profile).");
+                    }
+
+                    if (upgradeBackup is not null)
+                    {
+                        var dataCheck = UpgradeDataGuard.VerifyAndRestore(upgradeBackup.Directory);
+                        var intact = upgradeBackup.Entries.Count - dataCheck.Restored.Count - dataCheck.Shrunk.Count;
+                        Report($"Upgrade data check: {intact} intact, {dataCheck.Restored.Count} restored, " +
+                               $"{dataCheck.Shrunk.Count} smaller than the backup, {dataCheck.Failed.Count} failed.");
+                        if (!dataCheck.Ok)
+                        {
+                            upgradeWarning =
+                                $"{dataCheck.Failed.Count} protected file(s) could not be restored. " +
+                                $"The pre-upgrade copy is kept at {upgradeBackup.Directory}.";
+                        }
+                    }
+
+                    var storageReport = await Task.Run(
+                        () => ModuleStorageMaintenance.RunOnce(),
+                        cancellationToken).ConfigureAwait(false);
+                    if (storageReport.DkgConfigsUpdated > 0 ||
+                        storageReport.TrimmedLogs > 0 ||
+                        storageReport.RemovedFiles > 0)
+                    {
+                        Report($"Storage hygiene: updated {storageReport.DkgConfigsUpdated} DKG WAL policy config(s), " +
+                               $"trimmed {storageReport.TrimmedLogs} log(s), removed {storageReport.RemovedFiles} rotated log(s) " +
+                               $"({storageReport.ReclaimedBytes / 1_048_576.0:F1} MB reclaimed).");
+                    }
+
+                    var blackboxProvidesDkg = false;
+                    if (options.EffectiveInstallDkg)
+                    {
+                        blackboxProvidesDkg = options.EffectiveInstallBlackbox &&
+                                              blackboxExit &&
+                                              await TryWaitForBlackboxDkgAsync(cancellationToken).ConfigureAwait(false);
+                        if (blackboxProvidesDkg)
+                        {
+                            Report("Blackbox reports its own DKG node reachable; skipping Ironshroud's standalone DKG " +
+                                   "to avoid a second unused node on this machine.");
+                            dkgInstalled = true;
+                            dkgStepSucceeded = true;
+                        }
+                        else
+                        {
+                            // If the Hermes config already names a DKG home, start that node instead of
+                            // initializing a second home the guard would never read (#307). Starting is
+                            // only enough when the home is initialized and the CLI is the pinned release;
+                            // otherwise the pinned installer upgrades and initializes the same home.
+                            // #69: a running `dkg` process is not proof that this home is usable. Only
+                            // skip the pinned installer when the home actually has a config.json, the
+                            // installed CLI is the pinned release and the node really starts; otherwise
+                            // InstallDkgAndWait() upgrades (10.1.0 -> 10.1.2) and initializes the same
+                            // home instead of pretending a stale or uninitialized node is healthy.
+                            var dkgInitialized = moduleInstaller.IsDkgInitialized();
+                            var pinnedDkgInstalled = moduleInstaller.IsPinnedDkgVersionInstalled();
+                            var startedNamedDkg = dkgInitialized &&
+                                                  pinnedDkgInstalled &&
+                                                  moduleInstaller.StartDkg();
+                            if (startedNamedDkg)
+                            {
+                                Report("Started the DKG node the Hermes config names; no second home was created.");
+                                dkgStepSucceeded = true;
+                            }
+                            else
+                            {
+                                var reportedInstallReason = false;
+                                if (!pinnedDkgInstalled)
+                                {
+                                    Report("Upgrading the installed DKG CLI to the pinned " +
+                                           DkgRelease.PinnedVersion + " before starting the node.");
+                                    reportedInstallReason = true;
+                                }
+
+                                if (!dkgInitialized)
+                                {
+                                    Report("The DKG home has no config.json; running the pinned installer to initialize it.");
+                                    reportedInstallReason = true;
+                                }
+
+                                if (!reportedInstallReason)
+                                {
+                                    Report("The DKG node named by the Hermes config did not start; running the pinned installer to repair it.");
+                                }
+
+                                Report("Configuring the official DKG node silently in the background...");
+                                dkgStepSucceeded = await Task.Run(
+                                    () => moduleInstaller.InstallDkgAndWait(Report),
+                                    cancellationToken).ConfigureAwait(false);
+                                Report($"DKG installer exit code: {(dkgStepSucceeded ? "0" : "non-zero")}.");
+                            }
+                        }
+                    }
+                    else
+                    {
+                        Report("Local DKG node: skipped (not included in selected installation profile).");
+                    }
+
+                    var hermesLocal = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "hermes");
+                    var expectedInstallerPaths = new[]
+                    {
+                        Path.Combine(hermesLocal, "config.yaml"),
+                        Path.Combine(hermesLocal, "plugins"),
+                        Path.Combine(hermesLocal, "blackbox"),
+                        Path.Combine(hermesLocal, "bin"),
+                        Path.Combine(hermesLocal, "installs"),
+                        Path.Combine(hermesLocal, "cache"),
+                        Path.Combine(hermesLocal, "logs"),
+                        Path.Combine(hermesLocal, "backups"),
+                        Path.Combine(hermesLocal, "audio_cache"),
+                        Path.Combine(hermesLocal, "image_cache"),
+                        Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                            ".hermes",
+                            "config.yaml"),
+                    };
+                    var setupChanges = await Task.Run(
+                        () => setupProtection.Verify(setupSnapshot, expectedInstallerPaths),
+                        cancellationToken).ConfigureAwait(false);
+                    if (setupChanges.Count > 0)
+                    {
+                        var restoreFailures = await Task.Run(
+                            () => setupProtection.Restore(setupSnapshot, setupChanges),
+                            cancellationToken).ConfigureAwait(false);
+                        Report($"Protected user-state check: {setupChanges.Count} out-of-scope MCP/model/favorite/session/Antigravity/Gemini change(s) detected; " +
+                               $"{restoreFailures.Count} restore failure(s).");
+                        if (restoreFailures.Count > 0)
+                        {
+                            Report("WARNING: some protected user-state files could not be restored while the " +
+                                   "desktop and DKG were running; the installation continues. Review the listed " +
+                                   "MCP/model/favorite/session files after the upgrade.");
+                        }
+                    }
+                    else
+                    {
+                        Report("Protected user-state check: MCP servers, models, favorites, sessions and Antigravity/Gemini history were unchanged.");
+                    }
+
+                    if (options.EffectiveInstallBlackbox)
+                    {
+                        blackboxInstalled = await WaitForEndpointAsync(
+                            "http://127.0.0.1:9700/api/graph-status", cancellationToken).ConfigureAwait(false);
+                        Report($"Blackbox endpoint: {(blackboxInstalled ? "connected" : "not verified")}.");
+                        if (!blackboxExit || !blackboxInstalled)
+                        {
+                            partialIssues.Add(
+                                "Blackbox runtime did not install cleanly or could not be reached; Blackbox-dependent agent protection remains unavailable until repaired.");
+                        }
+                    }
+
+                    if (options.EffectiveInstallDkg)
+                    {
+                        // #307: the node, the guard and the CLI must agree on one DKG home. Probe the
+                        // resolved home's own port and token and prove the identity endpoint accepts it.
+                        var dkgHome = DkgHomeResolver.ResolveEffective(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            ReadConfigOrNull,
+                            Directory.Exists);
+                        var dkgIdentity = await WaitForDkgIdentityAsync(dkgHome, Report, cancellationToken)
+                            .ConfigureAwait(false);
+                        dkgInstalled = dkgIdentity.Verified;
+
+                        Report($"DKG endpoint: {(dkgInstalled ? (blackboxProvidesDkg ? "provided by Blackbox" : "connected") : "not verified")}.");
+                        Report(dkgIdentity.Summary + ".");
+                        if (!dkgIdentity.Verified)
+                        {
+                            Report("WARNING: findings cannot be written to the local graph until the DKG " +
+                                   "identity check passes; check that hermes config.yaml, the guard and the " +
+                                   "node use this home.");
+                        }
+
+                        if (!dkgStepSucceeded || !dkgInstalled)
+                        {
+                            partialIssues.Add(
+                                "DKG node could not be initialized or verified (install Node.js LTS / npm if missing, then click Repair).");
+                        }
+                    }
+                }
+                else
+                {
+                    Report($"{modeLabel}: heavy external Blackbox/Node.js DKG installers skipped (using lightweight native stack).");
+                }
+
+                var mcpGuardBinary = LiteModuleRuntime.FindMcpGuardExecutable(options.InstallDir);
+                if (!string.IsNullOrWhiteSpace(mcpGuardBinary))
+                {
+                    LiteModuleRuntime.EnsureLocalGuardModeInitialized();
+                    Report($"Native Agent Guard & Ironshroud MCP Guard ready: {mcpGuardBinary}");
+                }
+
+                if (LiteModuleRuntime.TryEnsureMembridgedStarted(options.InstallDir))
+                {
+                    Report($"DKG Edge Lite (membridged) started on loopback port {LiteModuleRuntime.DefaultMembridgePort}.");
+                }
+
+                if (options.EffectiveInstallAgentHooks)
+                {
+                    Report("Installing AI coding agent hooks...");
+                    var enforcementPolicy = EnforcementPolicyProvisioner.EnsureDefault();
+                    Report(enforcementPolicy is null
+                        ? "OS enforcement policy: an existing policy was kept (the service provisions one when absent)."
+                        : "OS enforcement policy: default written so the service can enforce protected credential stores.");
+                    var protection = new UserStateProtection();
+                    var protectedBefore = await Task.Run(
+                        () => protection.Capture(includeDirectories: false),
+                        cancellationToken).ConfigureAwait(false);
+                    var openCodeProtection = new OpenCodeProtection();
+                    var codexProtection = new CodexProtection();
+                    var claudeProtection = new ClaudeProtection();
+                    var antigravityProtection = new AntigravityProtection();
+                    var cursorProtection = new CursorProtection();
+                    var copilotProtection = new CopilotProtection();
+                    var geminiProtection = new GeminiProtection();
+                    var windsurfProtection = new WindsurfProtection();
+                    var clineProtection = new ClineProtection();
+                    var zCodeProtection = new ZCodeProtection();
+                    var deepSeekProtection = new DeepSeekProtection();
+                    var openCode = openCodeProtection.EnsureInstalled();
+                    var codex = codexProtection.EnsureInstalled();
+                    var claude = claudeProtection.EnsureInstalled();
+                    var antigravity = antigravityProtection.EnsureInstalled();
+                    var cursor = cursorProtection.EnsureInstalled();
+                    var copilot = copilotProtection.EnsureInstalled();
+                    var gemini = geminiProtection.EnsureInstalled();
+                    var windsurf = windsurfProtection.EnsureInstalled();
+                    var cline = clineProtection.EnsureInstalled();
+                    var zCode = zCodeProtection.EnsureInstalled();
+                    var deepSeek = deepSeekProtection.EnsureInstalled();
+                    var unexpectedChanges = await Task.Run(
+                        () => protection.Verify(
+                            protectedBefore,
+                            [
+                                openCodeProtection.PluginPath,
+                                openCodeProtection.V1PluginPath,
+                                openCodeProtection.LegacyPluginPath,
+                                openCodeProtection.BridgePath,
+                                openCodeProtection.PreRenamePluginDirectory,
+                                openCodeProtection.PreRenameV1PluginPath,
+                                openCodeProtection.PreRenameSingularPluginPath,
+                                openCodeProtection.PreRenameBridgePath,
+                                codexProtection.HooksPath,
+                                codexProtection.HookScriptPath,
+                                claudeProtection.SettingsPath,
+                                claudeProtection.HookScriptPath,
+                                antigravityProtection.HooksPath,
+                                antigravityProtection.HookScriptPath,
+                                cursorProtection.HooksPath,
+                                cursorProtection.HookScriptPath,
+                                copilotProtection.HooksPath,
+                                copilotProtection.HookScriptPath,
+                                copilotProtection.PreRenameHooksPath,
+                                geminiProtection.SettingsPath,
+                                geminiProtection.HookScriptPath,
+                                windsurfProtection.HooksPath,
+                                windsurfProtection.HookScriptPath,
+                                clineProtection.HookPath,
+                                zCodeProtection.ConfigPath,
+                                zCodeProtection.HookScriptPath,
+                                deepSeekProtection.HooksPath,
+                                deepSeekProtection.PatchPath,
+                                deepSeekProtection.HookScriptPath,
+                            ]),
+                        cancellationToken).ConfigureAwait(false);
+                    if (unexpectedChanges.Count > 0)
+                    {
+                        var restoreFailures = await Task.Run(
+                            () => protection.Restore(protectedBefore, unexpectedChanges),
+                            cancellationToken).ConfigureAwait(false);
+                        Report($"Agent hooks: protected user-state check failed ({unexpectedChanges.Count} change(s)); " +
+                               $"{restoreFailures.Count} restore failure(s). MCP/model/favorite/session/Antigravity files must be reviewed.");
+                        if (restoreFailures.Count > 0)
+                        {
+                            Report("WARNING: some agent-hook protected files could not be restored; the " +
+                                   "installation continues. Review the MCP/model/favorite/session files.");
+                        }
+                    }
+                    else
+                    {
+                        Report("Agent hooks: MCP server definitions, selected models, favorites, sessions and Antigravity history were not changed.");
+                    }
+
+                    Report($"Agent hooks: OpenCode/OpenChamber {(openCode ? "installed" : "skipped")}, " +
+                           $"Codex {(codex ? "installed" : "skipped")}, Claude Code {(claude ? "installed" : "skipped")}, " +
+                           $"Antigravity {(antigravity ? "installed" : "skipped")}, " +
+                           $"Cursor {(cursor ? "installed" : "skipped")}, " +
+                           $"GitHub Copilot CLI {(copilot ? "installed" : "skipped")}, Gemini CLI {(gemini ? "installed" : "skipped")}, " +
+                           $"Windsurf Cascade {(windsurf ? "installed" : "skipped")}, Cline {(cline ? "installed" : "skipped")}, " +
+                           $"ZCode {(zCode ? "installed" : "skipped")}, DeepSeek Harness {(deepSeek ? "installed" : "skipped")}.");
+                }
+                else
+                {
+                    Report($"{modeLabel}: AI coding agent hooks were skipped.");
+                }
+
+                var defaults = await SetupDefaults
+                    .ApplyOptionsAsync(
+                        options,
+                        Report,
+                        cancellationToken,
+                        serviceRegisteredEarly,
+                        blackboxInstalled,
+                        dkgInstalled,
+                        options.EffectiveInstallAgentHooks)
+                    .ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(defaults.Warning))
+                {
+                    partialIssues.Add(defaults.Warning);
+                }
+
+                if (!string.IsNullOrWhiteSpace(upgradeWarning))
+                {
+                    partialIssues.Add(upgradeWarning);
+                }
+
+                string? warning = partialIssues.Count > 0
+                    ? string.Join("\n\n", partialIssues.Distinct(StringComparer.Ordinal))
+                    : null;
+
+                if (!OnboardingStore.IsCompleted)
+                {
+                    OnboardingStore.Save(new OnboardingSettings(
+                        Completed: true,
+                        Skipped: true,
+                        Dkg: dkgInstalled,
+                        Blackbox: blackboxInstalled));
+                    Report("First-run configuration completed; optional modules remain available on Security.");
+                }
+
+                if (options.CreateShortcut)
+                {
+                    if (CreateStartMenuShortcut(desktopTarget, options.InstallDir))
+                    {
+                        Report("Created Start Menu shortcut");
+                    }
+                    else
+                    {
+                        Report("Could not create the Start Menu shortcut; the application is still installed.");
+                    }
+                }
+
+                var partialSuccess = partialIssues.Count > 0;
+                SaveLastSetupWarning(warning);
+                RegisterUninstallEntry(options.InstallDir, version, options.RemoveData, Report);
+                if (options.StartAfterInstall)
+                {
+                    try
+                    {
+                        using var started = Process.Start(new ProcessStartInfo(desktopTarget)
+                        {
+                            UseShellExecute = true,
+                            WorkingDirectory = options.InstallDir,
+                        });
+                        Report("Started Ironshroud");
+                    }
+                    catch (Exception exception) when (exception is
+                                 System.ComponentModel.Win32Exception or InvalidOperationException)
+                    {
+                        Report("Ironshroud was installed, but could not start automatically: " + exception.Message);
+                    }
+                }
+
+                var resultMessage = partialSuccess
+                    ? "Ironshroud core application and local service were installed, with optional-module warnings (partial success). Use Open Ironshroud, Repair after installing prerequisites, or Uninstall."
+                    : "Ironshroud was installed successfully.";
+
+                return new SetupInstallResult(
+                    Success: true,
+                    Message: resultMessage,
+                    Log: log,
+                    Warning: warning,
+                    CoreInstalled: true,
+                    PartialSuccess: partialSuccess);
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return new SetupInstallResult(false, "Installation was cancelled.", log);
+        }
+        catch (Exception exception) when (exception is
+                     IOException or UnauthorizedAccessException or JsonException or
+                     InvalidDataException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return new SetupInstallResult(false, "Installation failed: " + exception.Message, log);
+        }
+    }
+
+    private static bool StopRunningDesktopProcesses(Action<string> report) =>
+        SetupProcessCloser.CloseDesktopProcesses(report);
+
+    public static async Task<SetupInstallResult> UninstallAsync(
+        SetupOptions options,
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
+    {
+        var log = new List<string>();
+        var clock = Stopwatch.StartNew();
+        void Report(string message)
+        {
+            var line = string.Create(CultureInfo.InvariantCulture, $"[{clock.Elapsed:mm\\:ss}] {message}");
+            log.Add(line);
+            progress?.Report(line);
+        }
+
+        try
+        {
+            if (!StopRunningDesktopProcesses(Report))
+            {
+                return new SetupInstallResult(false, "Ironshroud is running and could not be closed automatically.", log);
+            }
+
+            if (StorageSafety.IsReparsePointInPath(options.InstallDir))
+            {
+                return new SetupInstallResult(
+                    false,
+                    "Install location contains a junction or symbolic link. Refusing to uninstall from an unsafe path.",
+                    log);
+            }
+
+            Report($"Uninstalling Ironshroud from {options.InstallDir}...");
+            StopInstallDirServiceProcesses(options.InstallDir, Report);
+
+            var issues = new List<string>();
+            var serviceExe = Path.Combine(options.InstallDir, "Ironshroud.Service.exe");
+            var protectedServiceExe = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "Ironshroud",
+                "Service",
+                "Ironshroud.Service.exe");
+            var legacyProtectedServiceExe = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "Ironshroud",
+                "Ironshroud.Service.exe");
+            var uninstallHelper = File.Exists(serviceExe)
+                ? serviceExe
+                : File.Exists(protectedServiceExe)
+                    ? protectedServiceExe
+                    : File.Exists(legacyProtectedServiceExe)
+                        ? legacyProtectedServiceExe
+                        : null;
+
+            var serviceRegistered = await IsWindowsServiceRegisteredAsync(cancellationToken).ConfigureAwait(false);
+            if (uninstallHelper is not null)
+            {
+                Report("Removing Ironshroud Windows service, Ironshroud:: firewall rules, and restoring DNS (elevation prompt)...");
+                var helperArgs = options.RemoveData
+                    ? "--uninstall-service --remove-data"
+                    : "--uninstall-service";
+                try
+                {
+                    using var proc = Process.Start(new ProcessStartInfo
+                    {
+                        FileName = uninstallHelper,
+                        Arguments = helperArgs,
+                        UseShellExecute = true,
+                        Verb = "runas",
+                        CreateNoWindow = true,
+                        WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+                    });
+                    if (proc is not null)
+                    {
+                        await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                        Report(proc.ExitCode == 0
+                            ? "Ironshroud Windows service and Ironshroud:: firewall rules removed."
+                            : $"Ironshroud service uninstaller exited with code {proc.ExitCode}.");
+                        if (proc.ExitCode != 0)
+                        {
+                            issues.Add($"Elevated service/firewall cleanup exited with code {proc.ExitCode}.");
+                        }
+                    }
+                    else
+                    {
+                        issues.Add("Elevated service/firewall cleanup did not start.");
+                    }
+
+                    // K4: Remove the machine-wide protected service binary if still present after service deletion
+                    // (e.g. when uninstall is run from a different Administrator profile than the original installer).
+                    foreach (var leftover in new[] { protectedServiceExe, legacyProtectedServiceExe })
+                    {
+                        try
+                        {
+                            if (File.Exists(leftover))
+                            {
+                                File.Delete(leftover);
+                                Report($"Removed protected service binary '{leftover}'.");
+                            }
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            Report($"Could not remove '{leftover}': {ex.Message}");
+                        }
+                    }
+                }
+                catch (System.ComponentModel.Win32Exception exception) when (exception.NativeErrorCode == 1223)
+                {
+                    issues.Add("Administrator approval was cancelled; the Windows service or Ironshroud:: firewall rules may still exist.");
+                    Report(issues[^1]);
+                }
+                catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+                {
+                    issues.Add($"Could not run elevated service/firewall cleanup: {exception.Message}");
+                    Report(issues[^1]);
+                }
+            }
+            else if (serviceRegistered)
+            {
+                issues.Add("Ironshroud Windows service is still registered because the service helper binary was not found.");
+                Report(issues[^1]);
+            }
+
+            try
+            {
+                RemoveAgentHooks(Report);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                issues.Add("Could not remove some Ironshroud agent hooks: " + exception.Message);
+                Report(issues[^1]);
+            }
+
+            try
+            {
+                var moduleUninstaller = new OptionalModuleUninstaller();
+                if (moduleUninstaller.HasBlackboxFiles || moduleUninstaller.IsBlackboxRuntimeInstalled)
+                {
+                    Report("Removing Ironshroud-installed Blackbox & Hermes runtime modules...");
+                    if (moduleUninstaller.UninstallBlackboxAndWait())
+                    {
+                        Report("Removed Ironshroud-installed Blackbox & Hermes runtime.");
+                    }
+                    else
+                    {
+                        var detail = string.IsNullOrWhiteSpace(moduleUninstaller.LastError)
+                            ? "cleanup script did not finish cleanly"
+                            : moduleUninstaller.LastError;
+                        issues.Add("Could not fully remove Ironshroud Blackbox/Hermes runtime: " + detail);
+                        Report(issues[^1]);
+                    }
+                }
+
+                if (moduleUninstaller.HasDkgFiles || moduleUninstaller.IsDkgRuntimeInstalled)
+                {
+                    Report("Removing Ironshroud-installed local DKG node module...");
+                    if (moduleUninstaller.UninstallDkgAndWait())
+                    {
+                        Report("Removed Ironshroud-installed local DKG node.");
+                    }
+                    else
+                    {
+                        var detail = string.IsNullOrWhiteSpace(moduleUninstaller.LastError)
+                            ? "cleanup script did not finish cleanly"
+                            : moduleUninstaller.LastError;
+                        issues.Add("Could not fully remove Ironshroud local DKG node: " + detail);
+                        Report(issues[^1]);
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                issues.Add("Could not remove installed optional modules: " + exception.Message);
+                Report(issues[^1]);
+            }
+
+            try
+            {
+                using var run = Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Run",
+                    writable: true);
+                run?.DeleteValue("Ironshroud", throwOnMissingValue: false);
+                Report("Removed Ironshroud startup registry entry.");
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                issues.Add("Could not remove startup registry entry: " + exception.Message);
+                Report(issues[^1]);
+            }
+
+            UnregisterUninstallEntry(Report);
+
+            try
+            {
+                var shortcut = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    "Microsoft",
+                    "Windows",
+                    "Start Menu",
+                    "Programs",
+                    "Ironshroud.lnk");
+                if (File.Exists(shortcut))
+                {
+                    File.Delete(shortcut);
+                    Report("Removed Start Menu shortcut.");
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                issues.Add("Could not remove Start Menu shortcut: " + exception.Message);
+                Report(issues[^1]);
+            }
+
+            if (Directory.Exists(options.InstallDir))
+            {
+                StopInstallDirServiceProcesses(options.InstallDir, Report);
+                foreach (var fileName in new[]
+                         {
+                             "Ironshroud.Desktop.exe",
+                             "Ironshroud.Service.exe",
+                             "Ironshroud.McpGuard.exe",
+                             "membridged.exe",
+                             "membridge-mcp.exe",
+                             "install.json",
+                             "Ironshroud-Setup.exe",
+                         })
+                {
+                    var path = Path.Combine(options.InstallDir, fileName);
+                    if (!File.Exists(path))
+                    {
+                        continue;
+                    }
+
+                    if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(Environment.ProcessPath ?? string.Empty), StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Running directly from the installed copy; cannot delete self synchronously.
+                        continue;
+                    }
+
+                    try
+                    {
+                        DeleteFileWithRetry(path);
+                        Report($"Removed {fileName}.");
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        issues.Add($"Could not remove {fileName}: {exception.Message}");
+                    }
+                }
+
+                try
+                {
+                    BundledLegalFiles.Remove(options.InstallDir);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    issues.Add("Could not remove the license files: " + exception.Message);
+                    Report(issues[^1]);
+                }
+
+                var communityDir = Path.Combine(options.InstallDir, "community");
+                if (Directory.Exists(communityDir))
+                {
+                    Directory.Delete(communityDir, recursive: true);
+                    Report("Removed community feed folder.");
+                }
+
+                if (!Directory.EnumerateFileSystemEntries(options.InstallDir).Any())
+                {
+                    Directory.Delete(options.InstallDir);
+                    Report("Removed empty install directory.");
+                }
+            }
+
+            var userIronshroudDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Ironshroud");
+            if (options.RemoveData)
+            {
+                try
+                {
+                    if (Directory.Exists(userIronshroudDir) && !StorageSafety.IsReparsePointInPath(userIronshroudDir))
+                    {
+                        Directory.Delete(userIronshroudDir, recursive: true);
+                        Report("Removed per-user Ironshroud settings and history folder.");
+                    }
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    issues.Add("Could not remove per-user Ironshroud data: " + exception.Message);
+                    Report(issues[^1]);
+                }
+            }
+            else
+            {
+                foreach (var marker in new[] { SetupDefaults.ProfileFileName, "startup.json" })
+                {
+                    var path = Path.Combine(userIronshroudDir, marker);
+                    if (File.Exists(path))
+                    {
+                        File.Delete(path);
+                    }
+                }
+
+                Report("Kept user configuration and history data (re-run uninstall with --remove-data to purge).");
+            }
+
+            var warning = issues.Count > 0 ? string.Join(" ", issues) : null;
+            var partialSuccess = warning is not null;
+            Report(partialSuccess
+                ? "Ironshroud uninstall finished with warnings."
+                : "Ironshroud uninstall finished.");
+            return new SetupInstallResult(
+                Success: !partialSuccess,
+                Message: partialSuccess
+                    ? "Ironshroud uninstall completed with warnings — review the log (firewall rules or service cleanup may need attention)."
+                    : "Ironshroud was uninstalled cleanly.",
+                Log: log,
+                Warning: warning,
+                CoreInstalled: false,
+                PartialSuccess: partialSuccess);
+        }
+        catch (OperationCanceledException)
+        {
+            return new SetupInstallResult(false, "Uninstall was cancelled.", log);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return new SetupInstallResult(false, "Uninstall failed: " + exception.Message, log);
+        }
+    }
+
+    internal const string WindowsServiceQueryArguments = "query Ironshroud";
+
+    private static async Task<bool> IsWindowsServiceRegisteredAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var scPath = Path.Combine(Environment.SystemDirectory, "sc.exe");
+            using var proc = Process.Start(new ProcessStartInfo(scPath, WindowsServiceQueryArguments)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            if (proc is null)
+            {
+                return false;
+            }
+
+            await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            return proc.ExitCode == 0;
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<PayloadPaths> ExtractPayloadAsync(
+        string tempDir,
+        Action<string> report,
+        CancellationToken cancellationToken)
+    {
+        await TryExtractPayloadArchiveAsync(tempDir, cancellationToken).ConfigureAwait(false);
+
+        var desktop = ExistingOrNull(Path.Combine(tempDir, "Ironshroud.Desktop.exe"))
+            ?? await ExtractResourceAsync(
+                PayloadPrefix + "Ironshroud.Desktop.exe",
+                Path.Combine(tempDir, "Ironshroud.Desktop.exe"),
+                cancellationToken).ConfigureAwait(false);
+        var service = ExistingOrNull(Path.Combine(tempDir, "Ironshroud.Service.exe"))
+            ?? await ExtractResourceAsync(
+                PayloadPrefix + "Ironshroud.Service.exe",
+                Path.Combine(tempDir, "Ironshroud.Service.exe"),
+                cancellationToken).ConfigureAwait(false);
+        var community = ExistingOrNull(Path.Combine(tempDir, "community", "feed.json"))
+            ?? await ExtractResourceAsync(
+                PayloadPrefix + "community.feed.json",
+                Path.Combine(tempDir, "community", "feed.json"),
+                cancellationToken).ConfigureAwait(false);
+
+        if (desktop is null || service is null)
+        {
+            report("Embedded setup payload is missing or incomplete. Re-download the official Ironshroud-Setup.exe.");
+        }
+
+        return new PayloadPaths(desktop, service, community);
+    }
+
+    private static bool VerifyExtractedPayloadIntegrity(
+        string tempDir,
+        PayloadPaths payload,
+        Action<string> report,
+        out string error)
+    {
+        error = string.Empty;
+        try
+        {
+            // 1. Verify embedded payload-sha256.json manifest when present (H26).
+            var manifestPath = Path.Combine(tempDir, "payload-sha256.json");
+            Dictionary<string, string>? expectedHashes = null;
+            if (File.Exists(manifestPath))
+            {
+                expectedHashes = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(manifestPath));
+            }
+            else
+            {
+                using var resStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadPrefix + "payload-sha256.json");
+                if (resStream is not null)
+                {
+                    expectedHashes = JsonSerializer.Deserialize<Dictionary<string, string>>(resStream);
+                }
+            }
+
+            if (expectedHashes is not null && expectedHashes.Count > 0)
+            {
+                foreach (var (fileName, expectedHex) in expectedHashes)
+                {
+                    if (string.IsNullOrWhiteSpace(fileName) || string.IsNullOrWhiteSpace(expectedHex))
+                    {
+                        continue;
+                    }
+
+                    var targetPath = Path.Combine(tempDir, fileName);
+                    if (!File.Exists(targetPath))
+                    {
+                        error = $"Setup payload integrity check failed: missing expected file '{fileName}'.";
+                        report(error);
+                        return false;
+                    }
+
+                    byte[] actualHash;
+                    using (var fs = new FileStream(targetPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    {
+                        actualHash = SHA256.HashData(fs);
+                    }
+
+                    var expectedHash = Convert.FromHexString(expectedHex.Trim());
+                    if (actualHash.Length != expectedHash.Length ||
+                        !CryptographicOperations.FixedTimeEquals(actualHash, expectedHash))
+                    {
+                        error = $"Setup payload integrity check failed: SHA-256 mismatch for '{fileName}'. Re-download the official Ironshroud-Setup.exe.";
+                        report(error);
+                        return false;
+                    }
+                }
+
+                report($"Verified embedded SHA-256 integrity manifest ({expectedHashes.Count} file(s)).");
+            }
+
+            // 2. Verify extracted core Windows executables carry valid MZ/PE headers.
+            foreach (var exePath in new[] { payload.DesktopPath, payload.ServicePath })
+            {
+                if (string.IsNullOrWhiteSpace(exePath) || !HasValidPeHeader(exePath))
+                {
+                    error = $"Setup payload integrity check failed: '{Path.GetFileName(exePath)}' is corrupted or not a valid Windows executable.";
+                    report(error);
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException)
+        {
+            error = $"Setup payload integrity check failed: {ex.Message}";
+            report(error);
+            return false;
+        }
+    }
+
+    private static bool HasValidPeHeader(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (fs.Length < 0x100)
+        {
+            return false;
+        }
+
+        Span<byte> dos = stackalloc byte[64];
+        if (fs.Read(dos) < 64 || dos[0] != (byte)'M' || dos[1] != (byte)'Z')
+        {
+            return false;
+        }
+
+        var peOffset = BitConverter.ToInt32(dos.Slice(60, 4));
+        if (peOffset < 64 || peOffset + 4 > fs.Length)
+        {
+            return false;
+        }
+
+        fs.Seek(peOffset, SeekOrigin.Begin);
+        Span<byte> peSig = stackalloc byte[4];
+        return fs.Read(peSig) == 4 &&
+               peSig[0] == (byte)'P' &&
+               peSig[1] == (byte)'E' &&
+               peSig[2] == 0 &&
+               peSig[3] == 0;
+    }
+
+    private static async Task TryExtractPayloadArchiveAsync(string tempDir, CancellationToken cancellationToken)
+    {
+        await using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadPrefix + "zip");
+        if (stream is null)
+        {
+            return;
+        }
+
+        var root = Path.GetFullPath(tempDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        foreach (var entry in archive.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name))
+            {
+                continue;
+            }
+
+            var destination = Path.GetFullPath(Path.Combine(tempDir, entry.FullName));
+            if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Archive entry escapes temp directory: {entry.FullName}");
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            await using var entryStream = entry.Open();
+            await using var file = File.Create(destination);
+            await entryStream.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<string?> ExtractResourceAsync(
+        string resourceName,
+        string destination,
+        CancellationToken cancellationToken)
+    {
+        await using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName);
+        if (stream is null)
+        {
+            return null;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        await using var file = File.Create(destination);
+        await stream.CopyToAsync(file, cancellationToken).ConfigureAwait(false);
+        return destination;
+    }
+
+    private static string? ExistingOrNull(string path) => File.Exists(path) ? path : null;
+
+    /// <summary>
+    /// A registered Windows service runs from Program Files and is replaced by the elevated service
+    /// installer later, so it must not block a Setup upgrade. Only an interactive service process
+    /// that lives in the selected install directory can lock the files being copied.
+    /// </summary>
+    private static void StopInstallDirServiceProcesses(string installDir, Action<string> report)
+    {
+        var root = Path.GetFullPath(installDir).TrimEnd(Path.DirectorySeparatorChar) +
+                   Path.DirectorySeparatorChar;
+        foreach (var name in new[] { "Ironshroud.Service", "Netpetra.Service", "membridged", "membridge-mcp", "Ironshroud.McpGuard" })
+        {
+            foreach (var process in Process.GetProcessesByName(name))
+            {
+                try
+                {
+                    var path = process.MainModule?.FileName;
+                    if (path is null ||
+                        !Path.GetFullPath(path).StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    SetupProcessCloser.TerminateProcess(process);
+                    report($"Stopped {name} from the install directory before copying.");
+                }
+                catch (Exception exception) when (exception is
+                             System.ComponentModel.Win32Exception or InvalidOperationException or
+                             NotSupportedException or IOException or UnauthorizedAccessException)
+                {
+                    // The copy below reports a locked file; never kill an unreadable process.
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+        }
+    }
+
+    private static void CopyFile(string source, string destination, bool overwrite)
+    {
+        // The service may still be releasing its image after a stop request; retry briefly instead
+        // of failing the whole upgrade on a sharing violation.
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Copy(source, destination, overwrite);
+                return;
+            }
+            catch (IOException) when (attempt < 10)
+            {
+                Thread.Sleep(1000);
+            }
+        }
+    }
+
+    internal static void DeleteFileWithRetry(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Delete(path);
+                return;
+            }
+            catch (IOException) when (attempt < 10)
+            {
+                Thread.Sleep(1000);
+            }
+        }
+    }
+
+    private static string HashFile(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static async Task<bool> WaitForEndpointAsync(string url, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            try
+            {
+                using var response = await ProbeClient.GetAsync(url, cancellationToken).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode)
+                {
+                    return true;
+                }
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+            {
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Waits for the resolved DKG home to prove its own token. A 401 does not heal while the node
+    /// runs, so it is reported immediately instead of retrying for the full window.
+    /// </summary>
+    private static async Task<DkgIdentity> WaitForDkgIdentityAsync(
+        string home,
+        Action<string>? report,
+        CancellationToken cancellationToken)
+    {
+        DkgIdentity? last = null;
+        // The node's first start initialises its store before the identity endpoint answers; the lab
+        // took well over 30 s, so give it up to 90 s and say what is happening instead of failing
+        // with "could not be initialized" while the node is still coming up (issue #381).
+        const int attempts = 90;
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            last = await DkgIdentityProbe.CheckAsync(home, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            if (last.Verified || last.StatusCode is 401)
+            {
+                return last;
+            }
+
+            if (report is not null && attempt is 29 or 59)
+            {
+                report($"DKG identity not verified after {attempt + 1}s; the node may still be starting " +
+                       $"({last.Summary}).");
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+        }
+
+        return last!;
+    }
+
+    private static string? ReadConfigOrNull(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// True when Blackbox reports that its own DKG node is reachable and gives its loopback URL.
+    /// In that case the complete installation skips Ironshroud's standalone node.
+    /// </summary>
+    private static async Task<bool> TryWaitForBlackboxDkgAsync(CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            try
+            {
+                using var response = await ProbeClient
+                    .GetAsync("http://127.0.0.1:9700/api/graph-status", cancellationToken)
+                    .ConfigureAwait(false);
+                if (response.IsSuccessStatusCode)
+                {
+                    var body = await response.Content
+                        .ReadAsStringAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                    using var document = JsonDocument.Parse(body);
+                    var root = document.RootElement;
+                    if (root.ValueKind == JsonValueKind.Object &&
+                        root.TryGetProperty("node_reachable", out var reachable) &&
+                        reachable.ValueKind == JsonValueKind.True &&
+                        root.TryGetProperty("dkg_url", out var dkgUrl) &&
+                        dkgUrl.ValueKind == JsonValueKind.String &&
+                        !string.IsNullOrWhiteSpace(dkgUrl.GetString()))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is HttpRequestException or JsonException)
+            {
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+        }
+
+        return false;
+    }
+
+    private static void CleanupLegacyInstall()
+    {
+        try
+        {
+            var legacyDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs",
+                "Netpetra");
+            if (Directory.Exists(legacyDir))
+            {
+                foreach (var file in new[] { "Netpetra.Desktop.exe", "Netpetra.Service.exe", "install.json", "Ironshroud.Desktop.exe", "Ironshroud.Service.exe" })
+                {
+                    var path = Path.Combine(legacyDir, file);
+                    if (File.Exists(path))
+                    {
+                        File.Delete(path);
+                    }
+                }
+
+                var community = Path.Combine(legacyDir, "community");
+                if (Directory.Exists(community))
+                {
+                    var entries = Directory.EnumerateFileSystemEntries(community).ToArray();
+                    if (entries.Length == 0 ||
+                        (entries.Length == 1 && string.Equals(Path.GetFileName(entries[0]), "feed.json", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        Directory.Delete(community, recursive: true);
+                    }
+                }
+
+                if (!Directory.EnumerateFileSystemEntries(legacyDir).Any())
+                {
+                    Directory.Delete(legacyDir);
+                }
+            }
+
+            var shortcuts = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "Microsoft",
+                "Windows",
+                "Start Menu",
+                "Programs");
+            var legacyShortcut = Path.Combine(shortcuts, "Netpetra.lnk");
+            if (File.Exists(legacyShortcut))
+            {
+                File.Delete(legacyShortcut);
+            }
+
+            using var run = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Run",
+                writable: true);
+            run?.DeleteValue("Netpetra", throwOnMissingValue: false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+        }
+    }
+
+    private static bool CreateStartMenuShortcut(string target, string workingDirectory)
+    {
+        object? shell = null;
+        object? shortcut = null;
+        try
+        {
+            var shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType is null)
+            {
+                return false;
+            }
+
+            shell = Activator.CreateInstance(shellType);
+            if (shell is null)
+            {
+                return false;
+            }
+
+            var shortcutPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "Microsoft",
+                "Windows",
+                "Start Menu",
+                "Programs",
+                "Ironshroud.lnk");
+            Directory.CreateDirectory(Path.GetDirectoryName(shortcutPath)!);
+
+            shortcut = shellType.InvokeMember(
+                "CreateShortcut",
+                BindingFlags.InvokeMethod,
+                binder: null,
+                shell,
+                [shortcutPath],
+                CultureInfo.InvariantCulture);
+
+            if (shortcut is null)
+            {
+                return false;
+            }
+
+            var shortcutType = shortcut.GetType();
+            shortcutType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, [target],
+                CultureInfo.InvariantCulture);
+            shortcutType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, [workingDirectory],
+                CultureInfo.InvariantCulture);
+            shortcutType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut,
+                ["Ironshroud - Free Open-Source Network & AI Agent Security"], CultureInfo.InvariantCulture);
+            shortcutType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null,
+                CultureInfo.InvariantCulture);
+            return true;
+        }
+        catch (Exception exception) when (exception is COMException or TargetInvocationException or IOException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (shortcut is not null && Marshal.IsComObject(shortcut))
+            {
+                Marshal.FinalReleaseComObject(shortcut);
+            }
+
+            if (shell is not null && Marshal.IsComObject(shell))
+            {
+                Marshal.FinalReleaseComObject(shell);
+            }
+        }
+    }
+
+    private static void SaveLastSetupWarning(string? warning)
+    {
+        try
+        {
+            var logDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Ironshroud",
+                "logs");
+            var path = Path.Combine(logDir, "setup-last-warning.txt");
+            if (string.IsNullOrWhiteSpace(warning))
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+
+                return;
+            }
+
+            Directory.CreateDirectory(logDir);
+            File.WriteAllText(path, warning);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private sealed record PayloadPaths(string? DesktopPath, string? ServicePath, string? CommunityPath)
+    {
+        public bool HasDesktop => DesktopPath is not null;
+
+        public bool HasService => ServicePath is not null;
+    }
+
+    private const string UninstallRegistryKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Ironshroud";
+
+    internal static string? NormalizeVersionString(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim();
+        var plus = trimmed.IndexOf('+');
+        if (plus > 0)
+        {
+            trimmed = trimmed[..plus];
+        }
+
+        var dash = trimmed.IndexOf('-');
+        if (dash > 0)
+        {
+            trimmed = trimmed[..dash];
+        }
+
+        return Version.TryParse(trimmed, out var parsed) ? parsed.ToString() : null;
+    }
+
+    internal static int CompareVersions(string left, string right)
+    {
+        if (!Version.TryParse(NormalizeVersionString(left), out var lv) ||
+            !Version.TryParse(NormalizeVersionString(right), out var rv))
+        {
+            return string.Compare(left, right, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var l = new Version(Math.Max(0, lv.Major), Math.Max(0, lv.Minor), Math.Max(0, lv.Build), Math.Max(0, lv.Revision));
+        var r = new Version(Math.Max(0, rv.Major), Math.Max(0, rv.Minor), Math.Max(0, rv.Build), Math.Max(0, rv.Revision));
+        return l.CompareTo(r);
+    }
+
+    private static string? MaxVersion(string? left, string? right)
+    {
+        if (left is null) return right;
+        if (right is null) return left;
+        return CompareVersions(left, right) >= 0 ? left : right;
+    }
+
+    private static void RegisterUninstallEntry(
+        string installDir,
+        string version,
+        bool _,
+        Action<string> report)
+    {
+        try
+        {
+            var setupCopy = Path.Combine(installDir, "Ironshroud-Setup.exe");
+            var currentExe = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(currentExe) &&
+                File.Exists(currentExe) &&
+                !string.Equals(Path.GetFullPath(currentExe), Path.GetFullPath(setupCopy), StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    File.Copy(currentExe, setupCopy, overwrite: true);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            var uninstallerExe = File.Exists(setupCopy) ? setupCopy : currentExe;
+            if (string.IsNullOrWhiteSpace(uninstallerExe))
+            {
+                return;
+            }
+
+            using var key = Registry.CurrentUser.CreateSubKey(UninstallRegistryKey, writable: true);
+            if (key is null)
+            {
+                return;
+            }
+
+            var uninstallDir = Path.EndsInDirectorySeparator(installDir) && installDir.Length > 3
+                ? Path.TrimEndingDirectorySeparator(installDir)
+                : installDir;
+            key.SetValue("DisplayName", "Ironshroud", RegistryValueKind.String);
+            key.SetValue("DisplayVersion", NormalizeVersionString(version) ?? version, RegistryValueKind.String);
+            key.SetValue("Publisher", "OpenDKG", RegistryValueKind.String);
+            key.SetValue("InstallLocation", uninstallDir, RegistryValueKind.String);
+            key.SetValue("DisplayIcon", Path.Combine(uninstallDir, "Ironshroud.Desktop.exe"), RegistryValueKind.String);
+            key.SetValue("UninstallString", $"\"{uninstallerExe}\" --uninstall --install-dir \"{uninstallDir}\"", RegistryValueKind.String);
+            key.SetValue("QuietUninstallString", $"\"{uninstallerExe}\" --uninstall --silent --install-dir \"{uninstallDir}\"", RegistryValueKind.String);
+            key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            report("Registered Ironshroud in Windows Apps & Features.");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            report("Could not register Windows Apps & Features entry: " + exception.Message);
+        }
+    }
+
+    private static void UnregisterUninstallEntry(Action<string> report)
+    {
+        try
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(UninstallRegistryKey, throwOnMissingSubKey: false);
+            report("Removed Windows Apps & Features entry.");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            report("Could not remove Windows Apps & Features entry: " + exception.Message);
+        }
+    }
+
+    private static void RemoveAgentHooks(Action<string> report)
+    {
+        new CodexProtection().Remove();
+        new ClaudeProtection().Remove();
+        new AntigravityProtection().Remove();
+        new CursorProtection().Remove();
+        new CopilotProtection().Remove();
+        new GeminiProtection().Remove();
+        new WindsurfProtection().Remove();
+        new ClineProtection().Remove();
+        new ZCodeProtection().Remove();
+        new DeepSeekProtection().Remove();
+        _ = new OptionalModuleUninstaller().RemoveManagedOpenCodePlugin();
+        report("Removed Ironshroud-managed AI agent guard hooks (existing user hooks preserved).");
+    }
+}

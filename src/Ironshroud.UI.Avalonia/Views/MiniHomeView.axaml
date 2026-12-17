@@ -1,0 +1,315 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.MiniHomeView">
+  <UserControl.Styles>
+    <Style Selector="Ellipse.tone-ok">
+      <Setter Property="Fill" Value="{DynamicResource Ironshroud.Success}" />
+    </Style>
+    <Style Selector="Ellipse.tone-warn">
+      <Setter Property="Fill" Value="{DynamicResource Ironshroud.Warning}" />
+    </Style>
+    <Style Selector="Ellipse.tone-fail">
+      <Setter Property="Fill" Value="{DynamicResource Ironshroud.Critical}" />
+    </Style>
+    <Style Selector="Ellipse.tone-idle">
+      <Setter Property="Fill" Value="{DynamicResource Ironshroud.TextMuted}" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" Margin="12,10,12,10" RowSpacing="8">
+
+    <!-- Quick protection toggles (all 4 shields + Expand) -->
+    <StackPanel Grid.Row="0" Spacing="4">
+      <Grid ColumnDefinitions="*,6,*,6,*,6,*,6,Auto">
+        <Button Grid.Column="0" Content="{Binding ShieldButtonText}" Command="{Binding ToggleShieldCommand}"
+                Classes.primary="{Binding Firewall.ShieldEnabled}"
+                Padding="8,7" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                ToolTip.Tip="Toggle Ironshroud OS Firewall Shield (Ask / Enforce)" />
+        <Button Grid.Column="2" Content="{Binding PrivacyButtonText}" Command="{Binding TogglePrivacyCommand}"
+                IsEnabled="{Binding CanTogglePrivacy}"
+                Classes.primary="{Binding PrivacyShield.Enabled}"
+                Padding="8,7" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                ToolTip.Tip="Toggle local Privacy DNS &amp; DoH Blocker" />
+        <Button Grid.Column="4" Content="{Binding ThreatShieldButtonText}" Command="{Binding ToggleThreatShieldModeCommand}"
+                IsEnabled="{Binding HasThreatShield}"
+                Classes.primary="{Binding IsThreatShieldBlock}"
+                Padding="8,7" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                ToolTip.Tip="Switch ThreatShield (267k+ Bloom, DLP, Anti-Ransomware) between BLOCK and AUDIT" />
+        <Button Grid.Column="6" Content="{Binding AgentGuardButtonText}" Command="{Binding ToggleAgentGuardModeCommand}"
+                Classes.primary="{Binding IsAgentGuardBlock}"
+                Padding="8,7" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                ToolTip.Tip="Switch AI Agent &amp; MCP Guard between BLOCK and AUDIT" />
+        <Button Grid.Column="8" Content="Expand" Command="{Binding ExpandCommand}"
+                Padding="10,7" FontSize="11" ToolTip.Tip="Open full dashboard" />
+      </Grid>
+      <TextBlock Text="{Binding ActionErrorText}" IsVisible="{Binding HasActionError}"
+                 Foreground="{DynamicResource Ironshroud.Critical}" FontSize="10.5" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- Compact 4-column dashboard row: Agent, ThreatShield, Network, and Privacy -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,8,*,8,*,8,*">
+
+      <Border Grid.Column="0" Classes="card" Padding="10">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="AGENT DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Open" Command="{Binding OpenAgentsCommand}" Padding="7,2" FontSize="10" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+            <TextBlock Text="Mode" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="1">
+                <Button Content="Block" Classes="segment" Classes.primary="{Binding Agents.Security.BlackboxModeIsBlock}"
+                        Command="{Binding Agents.Security.SetBlackboxModeCommand}" CommandParameter="block" Padding="5,1" FontSize="9.5" />
+                <Button Content="Audit" Classes="segment" Classes.primary="{Binding Agents.Security.BlackboxModeIsAudit}"
+                        Command="{Binding Agents.Security.SetBlackboxModeCommand}" CommandParameter="audit" Padding="5,1" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Row="1" Text="Sessions" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Agents.SessionCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <TextBlock Grid.Row="2" Text="Tool calls" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Agents.ToolCallCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <TextBlock Grid.Row="3" Text="Blocked" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Agents.BlockSummary.Blocked}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.Critical}" />
+            <TextBlock Grid.Row="4" Text="Flagged" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Agents.FlaggedFindingCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.Warning}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="2" Classes="card" Padding="10" IsVisible="{Binding HasThreatShield}">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="THREATSHIELD DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="1" Content="Open" Command="{Binding OpenThreatShieldCommand}" Padding="7,2" FontSize="10" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+            <TextBlock Text="Mode" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="1">
+                <Button Content="Block" Classes="segment" Classes.primary="{Binding ThreatShield.IsBlockMode}"
+                        Command="{Binding ThreatShield.SetBlockModeCommand}" Padding="5,1" FontSize="9.5" />
+                <Button Content="Audit" Classes="segment" Classes.primary="{Binding ThreatShield.IsAuditMode}"
+                        Command="{Binding ThreatShield.SetAuditModeCommand}" Padding="5,1" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Row="1" Text="Active rules" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ThreatShield.SyncedIndicatorsText}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <TextBlock Grid.Row="2" Text="Checked" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ThreatShield.TotalCheckedCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <TextBlock Grid.Row="3" Text="Blocked" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ThreatShield.BlockedHitCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.Critical}" />
+            <TextBlock Grid.Row="4" Text="Audited" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ThreatShield.AuditedFlaggedCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.Warning}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="4" Classes="card" Padding="10">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="NETWORK OVERVIEW" Classes="kpi-label" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Open" Command="{Binding OpenNetworkOverviewCommand}" Padding="7,2" FontSize="10" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+            <TextBlock Text="Firewall" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="1">
+                <Button Content="On" Classes="segment" Classes.primary="{Binding Firewall.ShieldEnabled}"
+                        Command="{Binding Firewall.SetShieldOnCommand}" Padding="6,1" FontSize="9.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding !Firewall.ShieldEnabled}"
+                        Command="{Binding Firewall.SetShieldOffCommand}" Padding="6,1" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Row="1" Text="Active sockets" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Overview.ConnectionsText}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <TextBlock Grid.Row="2" Text="Processes" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Overview.ProcessesText}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <TextBlock Grid.Row="3" Text="Loopback" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Overview.LoopbackText}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <TextBlock Grid.Row="4" Text="Throughput" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Overview.DownloadText}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.Download}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="6" Classes="card" Padding="10">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="PRIVACY DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Open" Command="{Binding OpenPrivacyCommand}" Padding="7,2" FontSize="10" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+            <TextBlock Text="DNS" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="1">
+                <Button Content="Block" Classes="segment" Classes.primary="{Binding PrivacyShield.IsProtectionOn}"
+                        IsEnabled="{Binding !PrivacyShield.IsBusy}"
+                        Command="{Binding PrivacyShield.SetProtectionOnCommand}" Padding="5,1" FontSize="9.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding !PrivacyShield.IsProtectionOn}"
+                        IsEnabled="{Binding !PrivacyShield.IsBusy}"
+                        Command="{Binding PrivacyShield.SetProtectionOffCommand}" Padding="6,1" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Row="1" Text="Active rules" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PrivacyShield.RuleCountText}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <TextBlock Grid.Row="2" Text="Queries" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PrivacyShield.QueriesCountText}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <TextBlock Grid.Row="3" Text="Blocked" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PrivacyShield.BlockedCountText}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.Critical}" />
+            <TextBlock Grid.Row="4" Text="Errors" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding PrivacyShield.ErrorsCountText}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.Warning}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Module health: guard, Blackbox and DKG at a glance -->
+    <Border Grid.Row="2" Classes="card" Padding="10,6">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock Text="MODULE HEALTH" Classes="kpi-label" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Firewall.ShieldStatusText}">
+            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                     Classes.tone-ok="{Binding IsShieldToneOk}"
+                     Classes.tone-warn="{Binding IsShieldToneWarn}"
+                     Classes.tone-fail="{Binding IsShieldToneFail}"
+                     Classes.tone-idle="{Binding IsShieldToneIdle}" />
+            <TextBlock Text="Shield" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+            <TextBlock Text="{Binding ShieldLevelText}" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Agents.Enforcement.Summary}">
+            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                     Classes.tone-ok="{Binding Agents.Enforcement.IsProtected}"
+                     Classes.tone-warn="{Binding Agents.Enforcement.IsDegraded}"
+                     Classes.tone-fail="{Binding Agents.Enforcement.IsUnprotected}" />
+            <TextBlock Text="Guard" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+            <TextBlock Text="{Binding Agents.Enforcement.LevelText}" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Agents.Security.BlackboxHealthLabel}">
+            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                     Classes.tone-ok="{Binding Agents.Security.BlackboxConnected}"
+                     Classes.tone-fail="{Binding !Agents.Security.BlackboxConnected}" />
+            <TextBlock Text="Blackbox" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Agents.Security.DkgHealthLabel}">
+            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                     Classes.tone-ok="{Binding Agents.Security.DkgConnected}"
+                     Classes.tone-fail="{Binding !Agents.Security.DkgConnected}" />
+            <TextBlock Text="DKG" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasThreatShield}" ToolTip.Tip="{Binding ThreatShield.CompactSummaryText}">
+            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                     Classes.tone-ok="{Binding ThreatShield.IsConnected}"
+                     Classes.tone-fail="{Binding ThreatShield.IsDisconnected}"
+                     Classes.tone-idle="{Binding ThreatShield.IsChecking}" />
+            <TextBlock Text="ThreatShield" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+            <Button Content="Open" Command="{Binding OpenThreatShieldCommand}" Padding="6,1" FontSize="9.5" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- System-wide throughput with current rates -->
+    <Border Grid.Row="3" Classes="card" Padding="10">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="SYSTEM-WIDE THROUGHPUT" Classes="kpi-label" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
+            <TextBlock Text="{Binding Overview.DownloadText, StringFormat=Down: {0}}" FontSize="11" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.Download}" />
+            <TextBlock Text="{Binding Overview.UploadText, StringFormat=Up: {0}}" FontSize="11" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.Upload}" />
+          </StackPanel>
+        </Grid>
+        <controls:TrafficChartControl Height="72"
+                                      UploadSeries="{Binding Overview.UploadSeries}"
+                                      DownloadSeries="{Binding Overview.DownloadSeries}"
+                                      GridLineBrush="{DynamicResource Ironshroud.GridLine}"
+                                      UploadBrush="{DynamicResource Ironshroud.Upload}"
+                                      DownloadBrush="{DynamicResource Ironshroud.Download}"
+                                      MutedBrush="{DynamicResource Ironshroud.TextMuted}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Latest agent actions -->
+    <Border Grid.Row="4" Classes="card" Padding="10">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="AGENT ACTIVITY" Classes="kpi-label" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="Open" Command="{Binding OpenAgentsCommand}" Padding="8,2" FontSize="10" />
+        </Grid>
+        <ItemsControl ItemsSource="{Binding RecentAgentActivity}" IsVisible="{Binding HasAgentActivity}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="134,90,*,Auto" ColumnSpacing="8" Margin="0,1">
+                <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" FontSize="10.5"
+                                                   Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding ActionSummary}" FontSize="10.5"
+                                                   Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="{Binding SecurityOutcome}" FontSize="9.5"
+                                                   FontWeight="Bold" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="No agent actions recorded yet." IsVisible="{Binding !HasAgentActivity}"
+                   FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Bottom bar: Ironshroud logo, Support, GitHub, Settings -->
+    <Border Grid.Row="5" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <Button Grid.Column="0" Command="{Binding OpenWebsiteCommand}" Classes="website-logo"
+                Cursor="Hand" ToolTip.Tip="Open opendkg.org/ironshroud"
+                AutomationProperties.Name="Open the Ironshroud website">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Grid Width="26" Height="26">
+              <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon.png" Stretch="Uniform"
+                     RenderOptions.BitmapInterpolationMode="HighQuality" />
+              <Border Classes="website-logo-highlight" OpacityMask="{StaticResource Ironshroud.WebsiteLogoMask}"
+                      RenderOptions.BitmapInterpolationMode="HighQuality" />
+            </Grid>
+            <StackPanel VerticalAlignment="Center" Spacing="0">
+              <TextBlock Text="Ironshroud" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <TextBlock Text="{Binding VersionText}" FontSize="9.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            </StackPanel>
+          </StackPanel>
+        </Button>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Command="{Binding OpenSupportCommand}" Padding="8,4" FontSize="11"
+                  AutomationProperties.Name="Support"
+                  ToolTip.Tip="Back free, open-source development">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <PathIcon Width="11" Height="11" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.Heart}" />
+              <TextBlock Text="Support" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Content="GitHub" Command="{Binding OpenGitHubCommand}" Padding="8,4" FontSize="11" />
+          <Button Content="Settings" Command="{Binding OpenSettingsCommand}" Padding="8,4" FontSize="11" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</ScrollViewer>
+</UserControl>

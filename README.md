@@ -1,0 +1,494 @@
+# Ironshroud Agent Shield
+
+**Local-first AI coding-agent shield, zero-privilege CLI scanner, OS firewall, DNS privacy shield, and anti-ransomware guard — by [OpenDKG](https://github.com/OpenDKG).**
+
+> *Note: **Ironshroud Agent Shield** (`a-51-50/Ironshroud`) is an independent endpoint & AI-agent security project — not affiliated with `pry0cc/ironshroud` or `ironshroud.co`.*
+
+[Download Latest Release + SHA256SUMS](https://github.com/a-51-50/Ironshroud/releases/latest)
+· [CLI & AI Gateway Guide](docs/CLI_AND_GATEWAY.md)
+· [Pentest Results](docs/PENTESTING.md)
+· [Optional Integrations (DKG / Blackbox)](docs/INTEGRATIONS.md)
+· [Project Website](https://opendkg.org/ironshroud/)
+· [Privacy Policy](PRIVACY.md)
+· [GPL-3.0-or-later](LICENSE)
+
+---
+
+## Quick Start (Zero-Privilege CLI Scanner & Desktop App)
+
+### 1. Zero-Privilege CLI Scanner & AI Security Gateway (`Windows`, `Linux`, `macOS`)
+
+Download the single-file `ironshroud` binary for your platform from [GitHub Releases](https://github.com/a-51-50/Ironshroud/releases/latest) and verify its checksum against `SHA256SUMS.txt`. No admin/root privileges, no background daemon, and no account required:
+
+```bash
+# Audit local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity)
+# for hidden Unicode prompt smuggling, tool poisoning, and malicious packages
+ironshroud scan-mcp
+
+# Audit installed Browser (12 browsers) & IDE (VS Code, Cursor, Windsurf) extensions
+ironshroud scan-extensions
+
+# Audit any local repo/folder for leaked API keys, private keys, or .env tokens (CI exit code 2)
+ironshroud scan-secrets .
+
+# Anonymous HIBP k-anonymity password/token breach check (sends ONLY 5-char SHA-1 prefix)
+ironshroud breach-check
+
+# Run Ironshroud as a local AI Security Gateway reverse proxy in front of Azure OpenAI / OpenAI / Anthropic
+ironshroud gateway --upstream https://<your-resource>.openai.azure.com --listen http://127.0.0.1:8787/ --mode block --redact
+```
+
+### 2. Windows-First Desktop App (also macOS & Linux)
+
+Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/a-51-50/Ironshroud/releases/latest)** and verify with `SHA256SUMS.txt`:
+
+- **Windows x64 (Primary):** `Ironshroud-Setup.exe` (Ironshroud Glass Dark installer) or portable `.zip` — native Windows Filtering Platform (WFP) firewall, local DNS/DoH, 267k+ TUF ECDSA-signed ThreatBridge Bloom & Collective Defense v2, OWASP MCP 10/10 + Shadow MCP guard, 12-browser manifest risk audit, Local DLP, Anti-Ransomware, and 4-shield Mini Mode.
+- **Ubuntu 24.04 amd64:** `ironshroud-firewall_<version>_amd64.deb` (`nftables`/eBPF firewall + desktop UI).
+- **macOS (Apple Silicon & Intel):** `Ironshroud-macOS-*.zip` (ad hoc-signed app archive; Network Extension has separate activation requirements).
+
+<details>
+<summary>Optional SHA-256 verified install scripts (PowerShell / Bash)</summary>
+
+If you prefer an automated script installer (inspect the script source before running; both verify `SHA256SUMS.txt`):
+
+**Desktop App — Windows x64 (PowerShell):**
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-from-github.ps1'))) -PublicRelease
+```
+
+**Desktop App — Ubuntu 24.04 & macOS (Bash):**
+```bash
+installer="$(curl -fsSL https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-from-github.sh)" && bash -c "$installer"
+```
+
+**Headless CLI — Windows x64 (PowerShell):**
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-cli.ps1')))
+```
+
+**Headless CLI — Linux x64 & macOS (Bash):**
+```bash
+curl -fsSL https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-cli.sh | bash
+```
+
+</details>
+
+Ironshroud works **100% standalone** without an account, cloud backend, or third-party integrations. Optional OriginTrail DKG, Umanitek Agent Blackbox, and ThreatBridge Observatory integrations are documented separately in **[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)**.
+
+> **Development build - use at your own risk.** Ironshroud is under active development and may contain
+> defects, incomplete features or regressions. Firewall changes can interrupt connectivity, DNS
+> changes can break name resolution, and agent hooks can block tools or files. Do not rely on it as
+> your only security control. Where possible, test firewall and DNS changes in a VM, keep backups
+> and keep a recovery path.
+
+## Project Leadership & Founding Team
+
+**Ironshroud** is an independent, open-source network and AI-agent security project developed by its
+founding team.
+
+**Founder & Original Creator**
+
+[@a-51-50](https://github.com/a-51-50)
+
+Original project creator, initiator and developer of the initial Windows implementation.
+
+**Co-Founders & Core Maintainers**
+
+[@dreddster](https://github.com/dreddster)
+
+[@brxtrac](https://github.com/brxtrac)
+
+Members of Ironshroud's founding development team, contributing to its long-term technical direction,
+cross-platform development and maintenance. The team is expanding Ironshroud across Windows, Linux and
+macOS; platform-specific responsibilities and actual implementations are documented separately as
+development progresses.
+
+**Special Thanks**
+
+- [@hottogo](https://github.com/hottogo) — Community contributor & issue reporting
+
+**Public source, contributions and downloads:** [a-51-50/Ironshroud](https://github.com/a-51-50/Ironshroud)
+
+**Affiliation:** [OpenDKG](https://github.com/OpenDKG)
+
+Project leadership titles do not automatically transfer repository or intellectual-property
+ownership.
+
+See [AUTHORS.md](AUTHORS.md) and [Repository Stewardship](docs/REPOSITORY_STEWARDSHIP.md) for
+additional information.
+
+> These public credits do not replace any applicable signed founder or contributor agreements.
+![Ironshroud Dashboard in Ironshroud Glass Dark: live sockets, system-wide throughput and local-only counters](docs/assets/screenshots/ironshroud-glass-dark-full.png)
+
+Ironshroud is a local-first Windows network monitor, firewall policy manager and optional AI-agent
+protection console. It shows which applications use the network, which endpoints they talk to, and what
+happened over time. It manages only its own rules in the built-in Windows Firewall; Windows remains
+the enforcement authority. Core functions need no account or cloud connection; Ironshroud has no advertising or its own analytics
+telemetry. Optional AI and reputation features can contact external services when you enable them.
+Blackbox and DKG can contact external services and network peers once installed, and the default
+Windows Setup (Complete) installs and starts both.
+
+Ironshroud brings together **nine integrated protection layers** across **Windows, macOS (Apple Silicon & Intel), and Linux** (Desktop App + Headless CLI & AI Security Gateway) — working cleanly alongside built-in OS security (such as Windows Defender) with zero telemetry and zero heavy local servers required in **Simple / Light Mode**:
+
+- **OS-Level Outbound Firewall Shield** — real-time visibility for TCP/UDP IPv4/IPv6 sockets and applications, enforcing Ironshroud-owned firewall rules (`WFP`, `nftables`/`eBPF`, `pf`) with automatic outbound blocking for verified critical threats in **Block** mode.
+- **Privacy Shield (Local DNS Blocker + DoH)** — blocks ads, trackers, telemetry, and malicious domains locally before connections open, encrypts DNS via DNS-over-HTTPS (`1.1.1.1` / `9.9.9.9` or system DNS), and **automatically defers to active VPN tunnels** (Proton VPN, Mullvad, WireGuard, OpenVPN, Tailscale) so your VPN's DNS routing is never hijacked.
+- **ThreatShield Cloud Intelligence (ThreatBridge Thin Relay)** — read-only sync of a compact `~320 KB` SHA-256 & ECDSA-verified Bloom filter (`267,000+` open-license indicators) plus **14 embedded ECDSA P-256 signed Runtime Shields** so 99.9% of clean lookups resolve locally in `~0.01 ms` — with **zero persistent device/node ID**, **zero auto-uploads by default** (community sharing is strictly opt-in), and full **Strict Offline Mode** (`IRONSHROUD_OFFLINE=1` or `"offlineMode": true`).
+- **Local Data Protection (DLP & Secret Guard)** — detects leaked API keys, PEM private keys, and cloud/AI tokens in local MCP configs, command-line exfiltration attempts (`curl`/`wget`/`powershell` targeting `.env`, `id_rsa`, `.aws/credentials`, browser/wallet stores), and one-click local folder/repo audits — plus anonymous HIBP `k-anonymity` password breach checks (sends only the first 5 SHA-1 hex chars).
+- **Headless CLI & AI Security Gateway (`ironshroud gateway`)** — single-file cross-platform CLI (`Windows`, `Linux`, `macOS`) that can sit directly as an HTTP reverse proxy between your application server and cloud AI endpoints (Microsoft Azure OpenAI / Foundry, OpenAI, Anthropic) to block or redact leaked secrets (`--redact`), stop prompt injections, and inspect AI responses in real time.
+- **Anti-Ransomware Shield & Command-Line Guard** — watches `Documents` & `Desktop` for 48+ known ransomware extensions, ransom note drops, and rapid mass-rename bursts; monitors high-risk binaries (`vssadmin`, `wbadmin`, `wmic`, `bcdedit`, `powershell`, `mshta`, `certutil`, `curl`, `wget`) for shadow-copy deletion, ClickFix, and credential exfiltration.
+- **Real-Time Downloads Watcher & Safe Quarantine Vault** — checks newly downloaded executables/scripts and Temp/Downloads outbound binaries via SHA-256; isolates confirmed threats into `.quar` (never auto-deleted) with one-click **Restore & Trust** (`SHA-256` local allowlist) and **Revoke**.
+- **Standalone Offline AI Agent, MCP & Browser/IDE Extension Guard** — scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for Hidden Unicode prompt smuggling (`U+E0000–E007F`, BiDi overrides), tool poisoning, silent `SHA-256` rug-pull tampering, and malicious `npx`/`uvx`/`pip` packages, plus scans installed browser extensions (**Chrome, Edge, Brave, Vivaldi, Opera / Opera GX, Chromium, Arc, Firefox, LibreWolf, Waterfox, Zen**) and IDE extensions (**VS Code, Cursor, Windsurf**) — with optional **OriginTrail DKG v10 (WM/SWM)** and **Umanitek Blackbox** integration.
+- **Persistence, `hosts` File & Self-Defense (Tamper Protection)** — monitors startup persistence entries, system `hosts` file `SHA-256` baselines, and OS service auto-recovery (`1s/2s/5s`) with unclean-termination alerts.
+
+Blackbox and OriginTrail DKG are optional. Ironshroud works without either; when present, they add
+agent-level guardrails and signed threat-intelligence context respectively.
+
+## Downloads
+
+| Platform | Published build |
+| --- | --- |
+| Windows x64 | [Latest release](https://github.com/a-51-50/Ironshroud/releases/latest), installer and portable ZIP. |
+| Linux amd64 | [Linux release](https://github.com/a-51-50/Ironshroud/releases/latest), Ubuntu 24.04 Debian package (`ironshroud-firewall_<version>_amd64.deb`). |
+| macOS Intel | [macOS release](https://github.com/a-51-50/Ironshroud/releases/latest), ad hoc-signed app archive. The system extension has separate activation and signing requirements. |
+
+For Windows, choose **Ironshroud-Setup.exe** for installation or the ZIP for the portable build.
+Verify the package against its published SHA-256. Check the release notes for platform-specific
+signing or network extension activation details.
+
+### Quick links
+
+- [CLI & AI Security Gateway Guide](docs/CLI_AND_GATEWAY.md) — cross-platform headless CLI and server-to-cloud reverse proxy for Azure AI / OpenAI / Anthropic.
+- [Install and first-run modes](docs/INSTALL.md) — core vs Complete setup and required privileges.
+- [Architecture](docs/ARCHITECTURE.md) — Avalonia UI, local service, Windows Firewall and optional components.
+- [Security model](docs/SECURITY_MODEL.md) — what stays on-device, what can leave and where protection can fail open.
+- [Threat intelligence lifecycle](docs/THREAT_INTELLIGENCE.md) - Ironshroud sightings, Blackbox reports, community sharing, verified graph and SWM/VM provenance.
+- [Appearance and Ironshroud Glass](docs/APPEARANCE.md) - themes, current glass styling and what is not yet implemented.
+- [Support](https://opendkg.org/support) — free and open-source software; back ongoing Ironshroud and OpenDKG development.
+- [Full historical changelog](docs/CHANGELOG.md) — release-by-release detail from earlier README versions.
+
+> **Do not equate a locally connected module with fresh DKG synchronization, or a signed community report with a verified threat.** Agent hooks can fail open when their local guard is unavailable. A DNS fallback can preserve connectivity while bypassing Privacy Shield filtering.
+
+## Pentest results
+
+In a controlled Windows VM, the November 2026 lab snapshot recorded **3,189 blocks**
+and **810 allows** from **3,999 explicit hook decisions** across 11 harness categories.
+A separate targeted sweep expected **13 blocks and 2 allowed controls** per harness.
+These are project-reported lab observations. The [results and limits](docs/PENTESTING.md)
+explain what the tests measured, and the [evidence gallery](https://opendkg.org/ironshroud/pentesting)
+shows the charts and captures.
+
+## What it covers
+
+### Mini, Simple & Advanced interface modes
+
+- **Mini Mode** shrinks the window into a compact `460×700` monitor (`Min 420×520`) without the sidebar, showing quick Shield / Privacy toggles, pending outbound approvals, and blocked items across **Network**, **AI Agents**, and **Privacy**, plus **♥ Donate**, **GitHub**, **Settings**, and **Expand**.
+- **Simple Mode** (default for everyday users) presents a single streamlined Home dashboard with
+  four status cards (**Firewall Shield**, **Ad & Tracker Blocker**, **Internet Activity**, and
+  **AI Agent Guard**), one-click outbound Allow/Block approvals, currently online apps, and live
+  AI agent activity without technical jargon.
+- **Advanced Mode** exposes all 12 engineering pages (Traffic, Connections, Apps, Events,
+  Firewall, Privacy Shield, Agents, Agents Live, Threat Graph, Guard Health, AI Analyst, and
+  Settings). Switch instantly from the `Simple | Advanced` pill in the top bar.
+
+### Per-application network visibility
+
+- TCP and UDP sockets for IPv4 and IPv6, read from the Windows IP Helper owner tables.
+- Process attribution by PID, executable name and resolved path; unresolved or protected processes
+  are marked as partial instead of being guessed.
+- Local and remote endpoints, connection state, direction, loopback detection and the first time a
+  flow was observed.
+- **Group by app** with cumulative TCP megabytes sent and received per application, the realtime
+  rate from the latest poll, and sorting by total, sent or received traffic in either direction.
+  TCP totals come from Windows extended TCP statistics; UDP and flows shorter than one poll are
+  marked as not measured instead of guessed.
+- A sortable, filterable, virtualized table that stays responsive with hundreds of processes and
+  thousands of rows.
+
+### Agent protection
+
+- Detects supported coding-agent workspaces and installs only Ironshroud-managed hook files. Existing
+  user-authored hooks are preserved and backed up.
+- Supported harnesses: **OpenCode/OpenChamber, Codex, Claude Code, Cursor, GitHub Copilot CLI,
+  Gemini CLI, Windsurf Cascade, Cline, ZCode and DeepSeek Harness**.
+- **Agent sessions** include Claude Code, Codex and OpenCode/OpenChamber metadata. The OpenCode
+  database is read-only; a session is **live** when its host process runs or its data changed in the
+  last five minutes, and raw session ids stay hashed.
+- Uses five lifecycle points where the host supports them: session start, user prompt, pre-tool,
+  post-tool and stop. ZCode uses its user-level `hooks.events`; DeepSeek Harness uses its Claude
+  Code-compatible bridge.
+- The **Agents** page separates `HOOKED`, `CONNECTED`, `VERIFIED`, `TRUST REQUIRED`, `AUDIT ONLY`
+  and `DEGRADED` states. An installed hook is never presented as proof of runtime blocking.
+- Agent activity is loaded from the local Blackbox audit store, with a separate bounded Ironshroud hook
+  evidence feed. Sessions, API steps, tool calls, package installs, file access and threats can be
+  filtered and copied from the UI.
+- The **Verified graph sync** card mirrors the local dashboard's state machine: downloaded versus
+  compiled assets, triples, verified rules and verified-answer lookup health. It draws the verified
+  threat graph natively from the same local `/api/graph` data, grouped by the dashboard's categories
+  and coloured by severity. **Sync now** triggers the dashboard's own `POST /api/sync`; Ironshroud does
+  not run a second DKG sync loop. **Auto-sync**, off by default, requests incremental catch-up approximately once an hour when enabled, so existing local assets stay in place and new graph entries are fetched without
+  repeating the full download. Missing values stay unknown and an offline node is never shown as a
+  clean graph.
+- Agent configuration, sessions and databases are fingerprinted during install, hook repair and
+  uninstall. Unexpected deletions or edits are reported and, where possible, restored.
+- **Codex still requires its own `/hooks` trust approval.** Ironshroud installs the definitions but does
+  not bypass, forge or pre-approve Codex trust. DeepSeek Harness also requires the official
+  `@deepseek-ai/dsh-hooks-claude-code` bridge package in a DSH profile.
+
+### Local history
+
+- A local SQLite database stores connection metadata with UTC timestamps.
+- Search by application, path, remote endpoint or PID, with time ranges from minutes to days.
+- Paging, retention limits and CSV export to a path the user chooses.
+- Database corruption is detected and the damaged file is preserved before a clean database is
+  created.
+
+### Firewall policy management
+
+- Rules are path-scoped and bound to a direction and Windows network profile.
+- Every rule owned by the application has a deterministic name,
+  `Ironshroud::{rule-id}::{OUT|IN}`, so it can be found and removed without touching anyone
+  else's rules.
+- A rule is reported as applied only after an OS read-back of the created rule; an external block or
+  Group Policy remains authoritative.
+- The application never performs wildcard deletes, never resets the Windows Firewall and never
+  disables Defender, BFE or another product's filters.
+- Write operations stay off until consent. A **Complete** or **Light / Partial** installation enables
+  **Ironshroud Shield** during setup: it registers and starts the Ironshroud Windows service (one
+  administrator approval) and then may create or remove `Ironshroud::{id}::{OUT|IN}` rules. Only a Windows
+  **Optional** installation lets you leave Shield off. Every change is confirmed, read back and
+  audited; disabling the shield removes every Ironshroud-owned rule and the saved Allow and Block decisions.
+
+### Privacy by default
+
+- Monitoring data is processed locally. Some network features are **on by default**: the release
+  update check and the verified-graph snapshot fetch; and, after a Complete or Light install,
+  Privacy Shield (adapter DNS pointed at `127.0.0.1`, with allowed queries sent over
+  DNS-over-HTTPS to Cloudflare and Quad9, and daily blocklist updates) and the Community Feed
+  download. The AI Analyst and automatic threat sharing are off until you set them up. See
+  [PRIVACY.md](PRIVACY.md).
+- No mandatory Ironshroud account, Ironshroud-hosted analytics, advertising or data sales. Optional DKG/Blackbox synchronization involves external peers, and optional cloud AI/reputation integrations may make network requests.
+- Local storage includes connection metadata, locally blocked DNS history, firewall audit records, AI findings and optional Blackbox-related state. Allowed DNS browsing history is not stored as blocked-event history; packet payloads and TLS contents are not captured. The optional AI evidence package includes process metadata, process command lines (passed through a pattern-based sanitiser), this computer's IP addresses, gateway addresses and DNS suffix, and a local flow baseline. See the detailed [data and egress inventory](docs/SECURITY_MODEL.md).
+- Optional intelligence modules (file reputation, threat feeds, DKG/Blackbox) are separate and never
+  sit on the per-connection enforcement path. A Complete or Light install turns the Community Feed
+  on, and a Complete install also installs Blackbox and DKG.
+
+## Optional modules
+
+The Standard build is the local monitor and firewall policy manager. Everything in this section is
+an optional, separately enabled module: none of it is required, none of it starts a background
+process while disabled, and none of it sits on the per-connection firewall path.
+
+The Security page probes a running Blackbox dashboard or DKG node on loopback and reports
+`CONNECTED`, `NOT RUNNING` or `UNAVAILABLE`. The Install buttons launch the official third-party
+installer only after an explicit confirmation; nothing runs silently. Setup steps are in
+[Optional integrations](docs/INTEGRATIONS.md).
+
+### Privacy Shield
+
+A local DNS filter with Basic/Balanced/Strict profiles, custom allow and block lists and a loopback
+resolver. A **Complete** or **Light / Partial** installation turns it on with the Strict profile and
+all eight catalogued sources, and points the network adapters' DNS at the local resolver
+(`127.0.0.1`). In a Windows **Optional** installation you choose whether to turn it on. Adapter
+configuration and rollback are documented in [Privacy Shield](docs/PRIVACY_SHIELD.md).
+Eight HTTPS sources are catalogued with their licenses: HaGeZi Multi PRO, HaGeZi Threat
+Intelligence Feeds (Mini) and OISD Big (GPL-3.0); WindowsSpyBlocker (MIT); The Block List Project Ads
+and Tracking (Unlicense); the URLhaus domain list compiled by malware-filter (CC0-1.0 / MIT); and the
+phishing domain list compiled by malware-filter (CC-BY-SA-4.0). They are downloaded at
+runtime, not bundled. These licenses cover the lists as published; the original feeds can set their
+own terms ([third-party notices](THIRD_PARTY_NOTICES.md)).
+Counters are in memory; a bounded local history of blocked domains/categories/timestamps and the
+requesting application (when Windows exposes it) is kept and can be cleared. Recent blocks refresh
+every 2 seconds and offer Allow/Block actions. Allowed queries are never stored. DoH/DoT/DoQ,
+hardcoded IPs and VPN traffic are not covered. Optional catalogued HTTPS sources are bounded and
+atomically updated; VM test coverage is tracked in
+[the VM test plan](docs/PRIVACY_SHIELD_VM_TEST_PLAN.md).
+
+### AI Security Analyst
+
+An optional, default-disabled read-only analyst for the current bounded connection snapshot. The
+primary seamless provider uses the **OpenChamber/OpenCode CLI already signed in on the PC**
+(`opencode://local`), so no separate local inference server is needed; OpenAI-compatible, OpenAI,
+Anthropic, DeepSeek and Z.ai providers remain available. API keys are protected with Windows DPAPI,
+local paths are redacted by default and only bounded structured findings are stored. The analyst
+cannot change firewall rules, execute commands or read arbitrary files. See
+[AI Security Analyst](docs/AI_ANALYST.md).
+
+### File tracker and local reputation
+
+- Watches only the folders the user selects (for example Downloads, optionally Desktop), never the
+  whole disk. The Security page also has an on-demand **Scan** action that hashes a chosen folder
+  locally with SHA-256.
+- Debounces file events, computes SHA-256 in the background with size and I/O limits, and reads
+  Authenticode signer metadata for PE files.
+- Shows local provenance, first/last seen and an explicit `unknown` result. It never uploads,
+  deletes or quarantines a file automatically, and never turns an unknown hash into "malware".
+
+### External reputation (VirusTotal gate)
+
+- The default build sends no file, URL, hash or IP to VirusTotal.
+- The Security page has a **Setup** action for an opt-in, hash-only provider. The API key is stored
+  with Windows DPAPI for the current user; only a SHA-256 is sent when you press **Check**.
+- The safe fallback is manual: copy the SHA-256 or open the VirusTotal website in the browser.
+- A provider-neutral adapter may be added only after the concrete use is confirmed to be allowed by
+  the provider. Such an adapter would be opt-in, use the user's own key, perform hash-only lookups,
+  respect the published rate limits, cache results and never auto-upload files.
+- A VirusTotal result is one source with a timestamp, not a verdict.
+
+### Blackbox (Umanitek Guardian Agent Blackbox)
+
+Blackbox is an optional local agent-safety layer. Ironshroud does not reimplement it: Ironshroud installs thin
+adapters and calls the guard that Blackbox exposes from its Hermes plugin environment.
+
+- The Blackbox dashboard and guard stay on loopback (`127.0.0.1:9700`); Ironshroud never opens it to the
+  network. Ironshroud does not run Hermes, OpenClaw, Node or Docker in the background. A short-lived
+  Python adapter runs only when a supported agent hook fires; if Blackbox is absent, it fails open.
+- Ironshroud's OpenCode/Codex/Claude/ZCode/DeepSeek and other adapters send **tool and lifecycle events**
+  to the local Blackbox guard. Blackbox evaluates the policy and records locally redacted audit
+  events; Ironshroud shows those events on the Agents and Overview pages.
+- In **Audit** mode Blackbox records findings without blocking. In **Block** mode it rejects
+  confirmed threats according to its configured severity and policy. Ironshroud can switch the mode in
+  `~/.hermes/config.yaml` without reinstalling.
+- Agent hooks are **fail-open**: if the guard, Python runtime or hook process fails, the agent is not
+  made unusable. That is a deliberate availability trade-off and is shown as `DEGRADED`, not
+  "protected".
+- Blackbox is third-party software. No official partnership or endorsement is implied. Codex trust
+  remains a Codex-owned decision.
+- When the dashboard's Python packages go missing, Ironshroud reinstalls them from a hash-locked list.
+  **It does not do this on Intel Macs**: the pinned `cryptography` release has no Intel macOS build, and
+  the older releases that have one have published security advisories.
+
+### OriginTrail DKG V10
+
+OriginTrail's Decentralized Knowledge Graph (DKG) is an optional knowledge and provenance layer. It
+is not a firewall engine and is not required for local monitoring or enforcement.
+
+- Core Windows Firewall policy and locally stored DNS lists do not require a wallet, TRAC, token, live DKG node or VM publication to work.
+- The local DKG node and Blackbox dashboard are optional: the default Windows Setup (Complete) installs and starts them, and otherwise you can install/start them explicitly. The dashboard exposes a locally synchronized verified graph and can request incremental sync; offline cached data is last-known evidence, not a fresh consensus check.
+- Ironshroud does not yet perform general verified/community graph lookups on every connection or automatically turn graph sightings into Windows Firewall rules.
+- The user may explicitly submit normalized threat reports through Blackbox, but Ironshroud does not directly publish paid VM assets or assume TRAC/gas costs. See [Threat intelligence](docs/THREAT_INTELLIGENCE.md).
+- For agent memory continuity across Claude Code, Codex, Cursor, OpenClaw, and Hermes, Ironshroud includes an opt-in loopback DKG v10 HTTP client (`DkgMemoryClient`) and 4 cross-platform stdio MCP tools in `Ironshroud.McpServer` (`ironshroud_dkg_status`, `ironshroud_record_threat_memory_wm`, `ironshroud_share_threat_memory_swm`, `ironshroud_query_threat_memory`).
+- All Working Memory (WM) writes and Shared Working Memory (SWM) shares scrub home paths, tokens, and private keys before generating PROV-O/RDF quads, perform zero on-chain Verifiable Memory writes, and remain strictly advisory (`EnforcesBlock = false`). See [DESIGN.md](DESIGN.md) and [DKG v10 Demo Guide](docs/DKG_V10_DEMO.md).
+- DKG is never on the per-flow Windows Firewall enforcement path.
+- Signed data is evidence, not automatic truth. Publishing to a test network is a separate,
+  explicit action with its own budget and approval.
+
+**How they fit together:** Blackbox is the local **agent guard and audit trail**; DKG is the
+optional **verified knowledge layer** that can supply signed rules and threat context. They are
+independent: Ironshroud works with neither installed, a DKG outage does not disable the firewall, and an
+offline Blackbox does not stop local monitoring.
+
+### Threat sharing and community intelligence
+
+Ironshroud can offer suspicious public indicators for optional sharing through Blackbox. Candidates are stored locally and **are not sent until you choose Share or Send now**. Community reports do not automatically create firewall rules. Ironshroud can display the synchronized verified threat graph when Blackbox is available.
+
+Shared Memory is intended for time-limited reports; Verifiable Memory is designed for independently verifiable, longer-lived publications. Ironshroud does not publish directly to paid VM or require users to pay TRAC/gas fees. Learn how reports, identity and offline caching work in [Threat intelligence](docs/THREAT_INTELLIGENCE.md).
+
+The optional community feed can display reputation evidence from a chosen HTTPS source. The bundled starter feed includes a test indicator only; it is not live threat intelligence.
+
+### Privacy and safety of optional features
+
+- Optional network integrations require configuration and, where applicable, explicit consent.
+- Local Windows Firewall and DNS protection use their own stored policies rather than querying a remote service for each connection.
+- A reputation result has a source and age; unknown does not mean safe.
+- Review the privacy terms of each third-party provider before enabling it.
+
+## How it works
+
+```text
+Unprivileged Avalonia UI (WPF fallback retained in source)
+   │  local Named Pipe (explicit ACL, client SID check)
+   ▼
+Windows Service
+   ├─ IP Helper inventory and process attribution
+   ├─ bounded aggregation and local SQLite history
+   └─ owned-rule coordinator → Windows Firewall
+```
+
+- The UI never runs as administrator and never receives a generic shell or "execute" command.
+- The service is the privileged boundary. It validates every request, enforces message limits and
+  keeps monitoring running when the UI is closed.
+- The local pipe is not reachable over SMB: network, anonymous and guest logons are denied.
+- Byte accounting uses platform counters where they exist; values carry a source and a quality flag,
+  and partial data is shown as partial rather than as an exact measurement.
+
+## Security and privacy
+
+- **Least privilege:** the UI is `asInvoker`; only the service can eventually change firewall state.
+- **IPC:** explicit pipe DACL, client SID verification, typed commands, request size limit, rate
+  limit, idle timeout and no generic execution endpoint.
+- **Firewall safety:** only owned rules, deterministic names, read-back verification, targeted
+  removal and a documented recovery path.
+- **Data at rest:** bounded local SQLite network metadata plus separate blocked-DNS history, audit, findings and opt-in module state; no packet payload capture; credential storage and optional egress are detailed in the security model.
+- **Honest status:** the interface distinguishes observed data, estimates, partial attribution,
+  unavailable adapters and external policy conflicts. On the Simple Home screen, the Home headline
+  says protected only with a verified OS result, and so does the Shield label in Mini mode. Windows
+  Firewall reports no such result, so there they say "Protection settings on" and "Settings on"; shield
+  colours show the configured state.
+- **Supply chain:** pinned NuGet versions, committed lock files, warnings-as-errors and a generated
+  third-party license inventory.
+
+## Platform and requirements
+
+- Windows 11 x64, or Windows 10 x64 with best-effort support.
+- The published Windows installer is self-contained; installing the core app does not require a separate .NET runtime.
+- Core monitoring runs locally. Turning on Ironshroud Shield or changing an adapter's DNS settings can require Windows administrator approval.
+
+### Installation (core per-user setup; optional modules require additional consent)
+
+The recommended release asset is **`Ironshroud-Setup.exe`** (published alongside **`Ironshroud-<version>-win-x64.zip`** and **`SHA256SUMS.txt`**). Double-click it, choose the profile (**Complete** or **Light / Partial**) in the installer UI, and click **Install Ironshroud** (or **Update Ironshroud**). The setup executable embeds the desktop and local service payload; it installs per-user desktop binaries under `%LOCALAPPDATA%\Programs\Ironshroud`, creates a Start Menu shortcut, registers Add/Remove Programs uninstall support, and blocks accidental downgrades unless `--allow-downgrade` is specified. Core monitoring needs no external runtime; enabling machine-wide Windows Firewall enforcement or Privacy Shield adapter DNS triggers Windows administrator elevation for the local service.
+
+The desktop connects to the bundled local service, which provisions the machine-scope default enforcement policy (`%ProgramData%\Ironshroud\enforcement-policy.json`) if no operator policy exists yet. VirusTotal remains optional; its API key is configured later on the Security page.
+
+**Linux package:** a `.deb` built by `scripts/linux/package.sh` installs
+the desktop app under `/usr/lib/ironshroud-firewall` (launched through `/usr/bin/ironshroud-firewall`),
+the app-grid entry and icon, the polkit action and registers
+the `ironshroudd` systemd service (nftables + optional eBPF enforcement) in its postinst; no terminal
+or password prompt at first launch. `.rpm` is built with nfpm but untested. Details:
+[docs/LINUX_PACKAGING.md](docs/LINUX_PACKAGING.md).
+
+**Complete installation** also installs the optional Blackbox and DKG integrations, configures Privacy Shield / Community Feed defaults, and sets up AI agent hooks (automatic community threat sharing remains **opt-in / off by default** unless explicitly enabled). Those third-party installers may download
+large packages, require network access and show their own prompts/terms. **Light / Partial installation**
+installs core Ironshroud monitoring and leaves Blackbox, DKG, OpenCode, OpenChamber, Codex, ZCode and DeepSeek
+Harness files untouched unless you enable them later. Codex still requires its own one-time `/hooks`
+trust review when agent protection is enabled.
+
+For installation and recovery details, see [Installing Ironshroud](docs/INSTALL.md). A core-only Microsoft Store package, where offered, excludes Blackbox/DKG installation and third-party agent hooks.
+
+## Documentation
+
+- [Install and first run](docs/INSTALL.md)
+- [Privacy Shield and DNS filtering](docs/PRIVACY_SHIELD.md)
+- [Blackbox, DKG and optional integrations](docs/INTEGRATIONS.md)
+- [Threat sharing, SWM and VM](docs/THREAT_INTELLIGENCE.md)
+- [DKG v10 design brief](DESIGN.md) and [live WM/SWM demo guide](docs/DKG_V10_DEMO.md)
+- [Security and privacy](docs/SECURITY_MODEL.md)
+- [Firewall recovery](docs/FIREWALL_RECOVERY.md)
+- [AI Analyst](docs/AI_ANALYST.md)
+- [Release readiness & security validation](docs/validation/RELEASE_READINESS_MATRIX.md)
+- [Pentesting and guard evidence](docs/PENTESTING.md)
+- [Historical changelog](docs/CHANGELOG.md)
+- [Licensing](docs/LICENSING.md)
+
+## License and copyright
+
+Copyright (C) 2026 The Ironshroud contributors.
+
+Ironshroud is an independent open-source project affiliated with the [OpenDKG initiative](https://opendkg.org).
+
+The desktop application, the Windows service and the core libraries are licensed under
+**GNU GPL v3.0 or later**. See [`LICENSE`](LICENSE) for the full text and [`NOTICE`](NOTICE) for the
+copyright and grant. Third-party components and their licenses are listed in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); names and logos are covered by
+[`TRADEMARKS.md`](TRADEMARKS.md). The roles of creators, copyright holders, maintainers and
+contributors are described in [`AUTHORS.md`](AUTHORS.md).
+
+The installed application shows the same information under **Settings → About Ironshroud**, including the
+full GPL text, the notice, the third-party list and the source repository. Those documents are
+embedded in the application, so they remain readable offline.
+
+Contributions are accepted under the same license with a Developer Certificate of Origin
+(`git commit -s`); see [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports go through the private
+advisory process described in [`SECURITY.md`](SECURITY.md). Licensing decisions, dependency
+compatibility and the rules for optional integration modules are documented in
+[`docs/LICENSING.md`](docs/LICENSING.md) and
+[`docs/ADR/0005-license-gpl-3.0-or-later.md`](docs/ADR/0005-license-gpl-3.0-or-later.md).

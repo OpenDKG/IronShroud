@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Ironshroud.Desktop.Avalonia.Windows</RootNamespace>
+    <AssemblyName>Ironshroud.Desktop</AssemblyName>
+    <AssemblyTitle>Ironshroud</AssemblyTitle>
+    <ApplicationIcon>..\Ironshroud.UI.Avalonia\Assets\ironshroud.ico</ApplicationIcon>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="System.Management" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ironshroud.UI.Avalonia\Ironshroud.UI.Avalonia.csproj" />
+    <ProjectReference Include="..\Ironshroud.Presentation\Ironshroud.Presentation.csproj" />
+    <ProjectReference Include="..\Ironshroud.Persistence\Ironshroud.Persistence.csproj" />
+    <ProjectReference Include="..\Ironshroud.Infrastructure.Windows\Ironshroud.Infrastructure.Windows.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\community\feed.json"
+             Link="community\feed.json"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      PublishSingleFile adds the ILLink task package during publish restore. Referencing it here
+      keeps packages.lock.json identical for normal restore and standalone publish.
+    -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

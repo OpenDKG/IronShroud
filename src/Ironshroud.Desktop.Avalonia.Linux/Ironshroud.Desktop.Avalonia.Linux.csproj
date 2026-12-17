@@ -1,0 +1,93 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Linux desktop host (docs/LINUX_ARCHITECTURE.md §11). It references only the portable projects:
+    the ironshroudd systemd daemon owns monitoring, firewall (nftables) and DNS (systemd-resolved); this
+    process talks to it over /run/ironshroud/ironshroud.sock and installs it once through pkexec/polkit.
+    Published with dotnet publish -r linux-x64 (self-contained); the daemon image lives in the
+    ironshroudd/ subdirectory of the publish tree.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ironshroud.Desktop.Avalonia.Linux</RootNamespace>
+    <AssemblyName>Ironshroud</AssemblyName>
+    <AssemblyTitle>Ironshroud</AssemblyTitle>
+    <UseAppHost>true</UseAppHost>
+    <ApplicationId>com.ironshroud.firewall</ApplicationId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ironshroud.Contracts\Ironshroud.Contracts.csproj" />
+    <ProjectReference Include="..\Ironshroud.UI.Avalonia\Ironshroud.UI.Avalonia.csproj" />
+    <ProjectReference Include="..\Ironshroud.Presentation\Ironshroud.Presentation.csproj" />
+    <ProjectReference Include="..\Ironshroud.Persistence\Ironshroud.Persistence.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ironshroud.Desktop.Avalonia.Linux.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\community\feed.json"
+             Link="community\feed.json"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\packaging\linux\com.ironshroud.firewall.policy"
+             Link="packaging\com.ironshroud.firewall.policy"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\packaging\linux\com.ironshroud.firewall.desktop"
+             Link="packaging\com.ironshroud.firewall.desktop"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Keeps packages.lock.json identical for normal restore and self-contained publish. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    Bundled daemon (docs/LINUX_PACKAGING.md §2). A Linux publish of the desktop always carries the
+    ironshroudd publish tree at <PublishDir>/ironshroudd/, which is what LinuxDaemonLayout.BundledDaemonPath
+    and the daemon's install-service command expect. Source: $(IronshroudDaemonPublishDir) (default
+    build/linux/ironshroudd, where scripts/linux/package.sh publishes the daemon first); when that
+    directory has no ironshroudd yet, Ironshroud.Service is restored and published there for the same RID
+    and configuration. -p:IronshroudBundleDaemon=false skips the step (CI jobs that only need the window).
+  -->
+  <PropertyGroup>
+    <IronshroudBundleDaemon Condition="'$(IronshroudBundleDaemon)' == ''">true</IronshroudBundleDaemon>
+    <IronshroudDaemonProject>$(MSBuildThisFileDirectory)..\Ironshroud.Service\Ironshroud.Service.csproj</IronshroudDaemonProject>
+    <IronshroudDaemonPublishDir Condition="'$(IronshroudDaemonPublishDir)' == ''">$(MSBuildThisFileDirectory)..\..\build\linux\ironshroudd\</IronshroudDaemonPublishDir>
+  </PropertyGroup>
+
+  <Target Name="PublishBundledDaemon"
+          AfterTargets="Publish"
+          Condition="'$(IronshroudBundleDaemon)' == 'true' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux'))">
+    <PropertyGroup>
+      <_IronshroudDaemonPublishDir>$([MSBuild]::EnsureTrailingSlash('$([System.IO.Path]::GetFullPath('$(IronshroudDaemonPublishDir)'))'))</_IronshroudDaemonPublishDir>
+      <_IronshroudDaemonProperties>Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=true;TargetFramework=net10.0;PublishDir=$(_IronshroudDaemonPublishDir);_IsPublishing=true</_IronshroudDaemonProperties>
+    </PropertyGroup>
+
+    <Message Importance="high" Condition="!Exists('$(_IronshroudDaemonPublishDir)ironshroudd')" Text="Publishing ironshroudd ($(RuntimeIdentifier)) into $(_IronshroudDaemonPublishDir)" />
+    <MSBuild Condition="!Exists('$(_IronshroudDaemonPublishDir)ironshroudd')"
+             Projects="$(IronshroudDaemonProject)" Targets="Restore"
+             Properties="$(_IronshroudDaemonProperties);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Condition="!Exists('$(_IronshroudDaemonPublishDir)ironshroudd')"
+             Projects="$(IronshroudDaemonProject)" Targets="Publish"
+             Properties="$(_IronshroudDaemonProperties)" />
+
+    <ItemGroup>
+      <_IronshroudDaemonFile Include="$(_IronshroudDaemonPublishDir)**" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(_IronshroudDaemonPublishDir)ironshroudd')"
+           Text="The daemon publish tree $(_IronshroudDaemonPublishDir) has no ironshroudd; publish Ironshroud.Service first or pass -p:IronshroudBundleDaemon=false." />
+    <Copy SourceFiles="@(_IronshroudDaemonFile)"
+          DestinationFiles="@(_IronshroudDaemonFile->'$(PublishDir)ironshroudd/%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="Bundled ironshroudd: @(_IronshroudDaemonFile->Count()) files copied into $(PublishDir)ironshroudd/" />
+  </Target>
+
+</Project>

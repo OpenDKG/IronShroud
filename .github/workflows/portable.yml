@@ -1,0 +1,64 @@
+name: Portable CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build
+        required: false
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portable-ci-${{ github.event.inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable-build-and-test:
+    name: Portable Build & Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.inputs.ref || github.ref }}
+
+      - name: Set up .NET SDK from global.json
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+
+      - name: Set up Python 3.12 for agent hook runtime tests
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Use a short temp directory for macOS Unix sockets
+        if: runner.os == 'macOS'
+        run: |
+          # macOS Unix domain socket paths are limited to 104 characters; the runner
+          # temp path is longer, which breaks the IPC tests (same fix as macos-port.yml).
+          mkdir -p /private/tmp/ironshroud-ci
+          echo "TMPDIR=/private/tmp/ironshroud-ci" >> "$GITHUB_ENV"
+
+      - name: Restore portable solution (locked mode)
+        run: dotnet restore Ironshroud.Portable.slnx --locked-mode
+
+      - name: Build portable solution (Release)
+        run: dotnet build Ironshroud.Portable.slnx -c Release --no-restore
+
+      - name: Test portable solution
+        run: dotnet test Ironshroud.Portable.slnx -c Release --no-build --no-restore -m:1

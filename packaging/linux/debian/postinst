@@ -1,0 +1,67 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ironshroud postinst (docs/LINUX_PACKAGING.md §5). Runs `ironshroudd --install-service` from the shipped
+# bundle on every configure (first install and upgrade): the daemon stages a root-owned copy of
+# /usr/lib/ironshroud-firewall/ironshroudd into /usr/libexec/ironshroud, audits owner and modes, writes
+# /etc/systemd/system/ironshroudd.service, `systemctl daemon-reload` and `enable --now`. A running
+# daemon (previous package version or a dev install) is stopped and replaced in place; its stop
+# restores Privacy Shield DNS before the new image starts. Idempotent: re-running against the same
+# image is a no-op apart from a restart.
+set -e
+
+IRONSHROUD_ROOT=${IRONSHROUD_MAINTAINER_TEST_ROOT:-}
+IRONSHROUD_BUNDLED_DAEMON=$IRONSHROUD_ROOT/usr/lib/ironshroud-firewall/ironshroudd/ironshroudd
+IRONSHROUD_SYSTEMD_RUN_DIR=$IRONSHROUD_ROOT/run/systemd/system
+
+# dpkg sets DPKG_ADMINDIR for every maintainer script; when the script is run by hand, dpkg-query
+# uses its own default. Querying is deliberate: the script never spells out dpkg's private
+# directory (lintian's uses-dpkg-database-directly), and --control-list/--control-show cannot
+# hand back the path that the migration below has to rewrite.
+query_control() {
+    if [ -n "${DPKG_ADMINDIR:-}" ]; then
+        dpkg-query --admindir="$DPKG_ADMINDIR" "$@"
+    else
+        dpkg-query "$@"
+    fi
+}
+
+# Builds up to 0.17 were packaged as `ironshroud`. Replacing one leaves it in dpkg's "config-files"
+# state with its postrm, whose purge branch deletes /var/lib/ironshroud and /var/log/ironshroud: the data
+# this package now owns. Disarm that script so `dpkg --purge ironshroud` only drops the record. The
+# marker lines only exist in our old postrm, never in the archive's unrelated `ironshroud` package.
+disarm_old_package_purge() {
+    old_postrm=$(query_control --control-path ironshroud postrm 2>/dev/null) || return 0
+    [ -f "$old_postrm" ] || return 0
+    # Our 0.53-era postrm prefixes every path with IRONSHROUD_ROOT (packaging-test seam); the older
+    # builds spell the paths out. Accept both, and nothing else.
+    grep -Eq '^IRONSHROUD_DATA_DIR=(\$IRONSHROUD_ROOT)?/var/lib/ironshroud$' "$old_postrm" || return 0
+    grep -Eq '^IRONSHROUD_UNIT=(\$IRONSHROUD_ROOT)?/etc/systemd/system/ironshroudd\.service$' "$old_postrm" || return 0
+    printf '#!/bin/sh\n# Replaced by ironshroud-firewall: /var/lib/ironshroud belongs to that package now.\nexit 0\n' >"$old_postrm"
+    chmod 0755 "$old_postrm"
+    echo "ironshroud-firewall: the replaced 'ironshroud' package can no longer delete /var/lib/ironshroud on purge."
+}
+
+case "$1" in
+    configure)
+        disarm_old_package_purge
+        if [ ! -x "$IRONSHROUD_BUNDLED_DAEMON" ]; then
+            echo "ironshroud: $IRONSHROUD_BUNDLED_DAEMON is missing; the package is damaged." >&2
+            exit 1
+        fi
+        if [ ! -d "$IRONSHROUD_SYSTEMD_RUN_DIR" ]; then
+            # Container or chroot without a running systemd (image builds): leave the unit for the
+            # first real boot, when `ironshroudd --install-service` can be run by hand or by the desktop.
+            echo "ironshroud: systemd is not running; skipping the service install (run '$IRONSHROUD_BUNDLED_DAEMON --install-service' later)." >&2
+            exit 0
+        fi
+        "$IRONSHROUD_BUNDLED_DAEMON" --install-service
+        ;;
+    abort-upgrade|abort-remove|abort-deconfigure)
+        ;;
+    *)
+        echo "ironshroud postinst: unknown argument '$1'" >&2
+        exit 1
+        ;;
+esac
+
+exit 0

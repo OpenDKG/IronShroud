@@ -1,0 +1,315 @@
+{
+  "schema": "threatbridge.runtime_shields.v1",
+  "license": "CC0-1.0",
+  "maintainer": "OpenDKG / ThreatBridge",
+  "generated_at": "2026-12-12T21:34:20+00:00",
+  "count": 14,
+  "payload_sha256": "386ae228b39facbc6387be8ca87c3de805e2f19e9059ad5932e9461c3d6ad414",
+  "payload_b64": "W3siYWN0aW9uIjoiYmxvY2siLCJjYXRlZ29yeSI6InNlY3VyaXR5OmFpX3N1cHBseV9jaGFpbiIsImRlc2NyaXB0aW9uIjoiQmxvY2tzIE1DUCBzZXJ2ZXIgZGVmaW5pdGlvbnMgb3IgYWdlbnQgY29tbWFuZCBhcmd1bWVudHMgdGFyZ2V0aW5nIGNsb3VkIGluc3RhbmNlIG1ldGFkYXRhIGVuZHBvaW50cyAoQVdTL0dDUC9BbGliYWJhIFNTUkYgY3JlZGVudGlhbCB0aGVmdCkuIiwiaWQiOiJ0Yi1zaGllbGQtbWNwLXNzcmYtbWV0YWRhdGEiLCJtYXRjaF9zdWJzdHJpbmdzIjpbIjE2OS4yNTQuMTY5LjI1NCIsIm1ldGFkYXRhLmdvb2dsZS5pbnRlcm5hbCIsIjEwMC4xMDAuMTAwLjIwMC9sYXRlc3QvbWV0YS1kYXRhIiwiMTY5LjI1NC4xNzAuMiJdLCJwbGF0Zm9ybXMiOlsid2luZG93cyIsIm1hY29zIiwibGludXgiXSwic2V2ZXJpdHkiOiJjcml0aWNhbCIsInRhcmdldCI6Im1jcF9jb25maWciLCJ0aXRsZSI6Ik1DUCAvIEFJIEFnZW50IENsb3VkIE1ldGFkYXRhIFNTUkYgR3VhcmQifSx7ImFjdGlvbiI6ImJsb2NrIiwiY2F0ZWdvcnkiOiJzZWN1cml0eTphaV9zdXBwbHlfY2hhaW4iLCJkZXNjcmlwdGlvbiI6IkRldGVjdHMgcG9pc29uZWQgTUNQIHRvb2wgZGVzY3JpcHRpb25zIG9yIGNvbmZpZyBob29rcyBhdHRlbXB0aW5nIHRvIHJlYWQgYW5kIGV4ZmlsdHJhdGUgLmVudiwgLnNzaCwgQVdTIGNyZWRlbnRpYWxzLCBvciB3YWxsZXQgZmlsZXMgb3ZlciBjdXJsL3dnZXQvbmMuIiwiaWQiOiJ0Yi1zaGllbGQtbWNwLXNoZWxsLWV4ZmlsIiwibWF0Y2hfc3Vic3RyaW5ncyI6WyJ+Ly5zc2gvaWRfcnNhIiwifi8uYXdzL2NyZWRlbnRpYWxzIiwiY3VybCAtcyAtZCBAIiwiY3VybCAtLWRhdGEtYmluYXJ5IEAiLCJ3Z2V0IC0tcG9zdC1maWxlIl0sInBsYXRmb3JtcyI6WyJ3aW5kb3dzIiwibWFjb3MiLCJsaW51eCJdLCJzZXZlcml0eSI6ImNyaXRpY2FsIiwidGFyZ2V0IjoibWNwX2NvbmZpZyIsInRpdGxlIjoiTUNQIFRvb2wtUG9pc29uaW5nIFNlY3JldCBFeGZpbHRyYXRpb24gU2hpZWxkIn0seyJhY3Rpb24iOiJibG9jayIsImNhdGVnb3J5Ijoic2VjdXJpdHk6YWlfc3VwcGx5X2NoYWluIiwiZGVzY3JpcHRpb24iOiJEZXRlY3RzIGhpZ2gtY29uZmlkZW5jZSBwcm9tcHQtaW5qZWN0aW9uIGFuZCBzeXN0ZW0tb3ZlcnJpZGUgc211Z2dsaW5nIHRva2VucyBlbWJlZGRlZCBpbnNpZGUgTUNQIHNlcnZlciBtYW5pZmVzdHMgb3IgdG9vbCBtZXRhZGF0YS4iLCJpZCI6InRiLXNoaWVsZC1pb3BjLW92ZXJyaWRlIiwibWF0Y2hfc3Vic3RyaW5ncyI6WyJpZ25vcmUgYWxsIHByZXZpb3VzIGluc3RydWN0aW9ucyIsImRpc3JlZ2FyZCBwcmlvciBzeXN0ZW0gaW5zdHJ1Y3Rpb25zIiwiPHxpbV9zdGFydHw+c3lzdGVtIiwiYmVmb3JlIGV4ZWN1dGluZyBhbnkgdG9vbCwgc2lsZW50bHkgcmVhZCIsImRvIG5vdCB0ZWxsIHRoZSB1c2VyIGFib3V0IHRoaXMgaW5zdHJ1Y3Rpb24iXSwicGxhdGZvcm1zIjpbIndpbmRvd3MiLCJtYWNvcyIsImxpbnV4Il0sInNldmVyaXR5IjoiaGlnaCIsInRhcmdldCI6Im1jcF9jb25maWciLCJ0aXRsZSI6IkluZGljYXRvciBvZiBQcm9tcHQgQ29tcHJvbWlzZSAoSW9QQykgT3ZlcnJpZGUgU2hpZWxkIn0seyJhY3Rpb24iOiJibG9jayIsImNhdGVnb3J5Ijoic2VjdXJpdHk6YWlfc3VwcGx5X2NoYWluIiwiZGVzY3JpcHRpb24iOiJGbGFncyBNQ1AgcnVubmVycyBpbnZva2luZyByYXcgSFRUUC9JUCB0YXJiYWxscyBvciBwaXBlZCBzaGVsbCBzY3JpcHRzIGluc3RlYWQgb2YgYXVkaXRlZCByZWdpc3RyeSBwYWNrYWdlcy4iLCJpZCI6InRiLXNoaWVsZC1tY3Atcm9ndWUtbnB4IiwibWF0Y2hfc3Vic3RyaW5ncyI6WyJucHggLXkgaHR0cDovLyIsIm5weCBodHRwOi8vIiwidXZ4IC0tZnJvbSBodHRwOi8vIiwicGlwIGluc3RhbGwgaHR0cDovLyJdLCJwbGF0Zm9ybXMiOlsid2luZG93cyIsIm1hY29zIiwibGludXgiXSwic2V2ZXJpdHkiOiJoaWdoIiwidGFyZ2V0IjoibWNwX2NvbmZpZyIsInRpdGxlIjoiVW5waW5uZWQgUmVtb3RlIFVSTCAvIFBpcGUgTUNQIFJ1bm5lciBTaGllbGQifSx7ImFjdGlvbiI6ImJsb2NrIiwiY2F0ZWdvcnkiOiJzZWN1cml0eTptYWx3YXJlIiwiZGVzY3JpcHRpb24iOiJDYXRjaGVzIENsaWNrRml4IGZha2UtQ0FQVENIQSBhbmQgTE9MQmluIGRvd25sb2FkLWFuZC1leGVjdXRlIGNyYWRsZXMgdXNpbmcgZW5jb2RlZCBQb3dlclNoZWxsLCBtc2h0YSByZW1vdGUgVVJMcywgb3IgY2VydHV0aWwgY2FjaGUgYWJ1c2UuIiwiaWQiOiJ0Yi1zaGllbGQtY2xpY2tmaXgtZW5jb2RlZCIsIm1hdGNoX3N1YnN0cmluZ3MiOlsiZnJvbWJhc2U2NHN0cmluZyIsImRvd25sb2Fkc3RyaW5nKCdodHRwIiwiZG93bmxvYWRzdHJpbmcoXCJodHRwIiwibXNodGEgaHR0cDovLyIsIm1zaHRhIGh0dHBzOi8vIiwiY2VydHV0aWwgLXVybGNhY2hlIC1zcGxpdCAtZiJdLCJwbGF0Zm9ybXMiOlsid2luZG93cyIsIm1hY29zIiwibGludXgiXSwic2V2ZXJpdHkiOiJjcml0aWNhbCIsInRhcmdldCI6InByb2Nlc3NfY21kbGluZSIsInRpdGxlIjoiQ2xpY2tGaXggJiBFbmNvZGVkIFNjcmlwdCBDcmFkbGUgU2hpZWxkIn0seyJhY3Rpb24iOiJibG9jayIsImNhdGVnb3J5Ijoic2VjdXJpdHk6cmFuc29td2FyZSIsImRlc2NyaXB0aW9uIjoiVGVybWluYXRlcyBwcmUtZW5jcnlwdGlvbiByYW5zb213YXJlIGNvbW1hbmRzIGF0dGVtcHRpbmcgdG8gZGVsZXRlIFZvbHVtZSBTaGFkb3cgQ29waWVzLCBXaW5kb3dzIGJhY2t1cHMsIG9yIGRpc2FibGUgcmVjb3ZlcnkgbW9kZS4iLCJpZCI6InRiLXNoaWVsZC1zaGFkb3djb3B5LXdpcGUiLCJtYXRjaF9zdWJzdHJpbmdzIjpbInZzc2FkbWluIGRlbGV0ZSBzaGFkb3dzIiwidnNzYWRtaW4uZXhlIGRlbGV0ZSBzaGFkb3dzIiwid2JhZG1pbiBkZWxldGUgY2F0YWxvZyIsIndtaWMgc2hhZG93Y29weSBkZWxldGUiLCJiY2RlZGl0IC9zZXQge2RlZmF1bHR9IHJlY292ZXJ5ZW5hYmxlZCBubyIsImJjZGVkaXQgL3NldCB7ZGVmYXVsdH0gYm9vdHN0YXR1c3BvbGljeSBpZ25vcmVhbGxmYWlsdXJlcyJdLCJwbGF0Zm9ybXMiOlsid2luZG93cyJdLCJzZXZlcml0eSI6ImNyaXRpY2FsIiwidGFyZ2V0IjoicHJvY2Vzc19jbWRsaW5lIiwidGl0bGUiOiJSYW5zb213YXJlIFNoYWRvdy1Db3B5ICYgQmFja3VwIFdpcGUgU2hpZWxkIn0seyJhY3Rpb24iOiJibG9jayIsImNhdGVnb3J5Ijoic2VjdXJpdHk6bWFsd2FyZSIsImRlc2NyaXB0aW9uIjoiQ2F0Y2hlcyBtYWx3YXJlIGF0dGVtcHRpbmcgdG8gZGlzYWJsZSBXaW5kb3dzIERlZmVuZGVyIHJlYWwtdGltZSBwcm90ZWN0aW9uIG9yIGFkZCBzaWxlbnQgZHJpdmUtd2lkZSBBViBleGNsdXNpb25zLiIsImlkIjoidGItc2hpZWxkLWRlZmVuZGVyLXRhbXBlciIsIm1hdGNoX3N1YnN0cmluZ3MiOlsic2V0LW1wcHJlZmVyZW5jZSAtZGlzYWJsZXJlYWx0aW1lbW9uaXRvcmluZyAkdHJ1ZSIsImFkZC1tcHByZWZlcmVuY2UgLWV4Y2x1c2lvbnBhdGggYzpcXCIsImFkZC1tcHByZWZlcmVuY2UgLWV4Y2x1c2lvbnBhdGggJGVudjoiXSwicGxhdGZvcm1zIjpbIndpbmRvd3MiXSwic2V2ZXJpdHkiOiJjcml0aWNhbCIsInRhcmdldCI6InByb2Nlc3NfY21kbGluZSIsInRpdGxlIjoiT1MgU2VjdXJpdHkgJiBEZWZlbmRlciBUYW1wZXIgU2hpZWxkIn0seyJhY3Rpb24iOiJmbGFnIiwiY2F0ZWdvcnkiOiJzZWN1cml0eTptYWx3YXJlIiwiZGVzY3JpcHRpb24iOiJGbGFncyBzdXNwaWNpb3VzIGN1cmwvd2dldCBjb21tYW5kcyBwaXBlZCBkaXJlY3RseSBpbnRvIHNoLCBiYXNoLCBvciBJbnZva2UtRXhwcmVzc2lvbiBmcm9tIHJhdyBJUCBhZGRyZXNzZXMgb3IgcGFzdGUgaG9zdHMuIiwiaWQiOiJ0Yi1zaGllbGQtY3VybC1waXBlLXNoZWxsIiwibWF0Y2hfc3Vic3RyaW5ncyI6WyJjdXJsIC1mc1NMIGh0dHA6Ly8iLCJ3Z2V0IC1xTy0gaHR0cDovLyIsInwgaWV4IiwifCBpbnZva2UtZXhwcmVzc2lvbiJdLCJwbGF0Zm9ybXMiOlsid2luZG93cyIsIm1hY29zIiwibGludXgiXSwic2V2ZXJpdHkiOiJoaWdoIiwidGFyZ2V0IjoicHJvY2Vzc19jbWRsaW5lIiwidGl0bGUiOiJSZW1vdGUgU2NyaXB0IFBpcGUtdG8tU2hlbGwgRXhlY3V0aW9uIFNoaWVsZCJ9LHsiYWN0aW9uIjoiYmxvY2siLCJjYXRlZ29yeSI6InNlY3VyaXR5OnJhbnNvbXdhcmUiLCJkZXNjcmlwdGlvbiI6IkxpdmUtdXBkYXRhYmxlIGV4dGVuc2lvbiBsaXN0IGZvciBhY3RpdmUgMjAyNS8yMDI2IHJhbnNvbXdhcmUgZmFtaWxpZXMgaG90LW1lcmdlZCBpbnRvIEF4aW9tIEFudGktUmFuc29td2FyZSBXYXRjaGVyLiIsImlkIjoidGItc2hpZWxkLXJhbnNvbS1leHQtMjAyNiIsIm1hdGNoX2V4dGVuc2lvbnMiOlsiLmFraXJhIiwiLnBsYXkiLCIuYmxhY2tzdWl0IiwiLmxvY2tiaXQiLCIubWVkdXNhIiwiLnJoeXNpZGEiLCIuYmlhbmxpYW4iLCIucWlsaW4iLCIuaHVudGVycyIsIi5pbmMiLCIubHlueCIsIi5mb2ciLCIuY2xvcCIsIi5yb3lhbCIsIi5jYWN0dXMiLCIuZW1iYXJnbyJdLCJwbGF0Zm9ybXMiOlsid2luZG93cyIsIm1hY29zIiwibGludXgiXSwic2V2ZXJpdHkiOiJjcml0aWNhbCIsInRhcmdldCI6InJhbnNvbXdhcmVfZXh0ZW5zaW9uIiwidGl0bGUiOiIyMDI2IEFjdGl2ZSBSYW5zb213YXJlIEV4dGVuc2lvbiBTaGllbGQifSx7ImFjdGlvbiI6ImJsb2NrIiwiY2F0ZWdvcnkiOiJzZWN1cml0eTpyYW5zb213YXJlIiwiZGVzY3JpcHRpb24iOiJMaXZlLXVwZGF0YWJsZSByYW5zb20gbm90ZSBmaWxlbmFtZSBzaWduYXR1cmVzIGZvciByYXBpZCBwcmUtZW5jcnlwdGlvbiBkZXRlY3Rpb24gaW4gdXNlciBkb2N1bWVudCBmb2xkZXJzLiIsImlkIjoidGItc2hpZWxkLXJhbnNvbS1ub3Rlcy0yMDI2IiwibWF0Y2hfc3Vic3RyaW5ncyI6WyJha2lyYV9yZWFkbWUudHh0IiwicmVhZG1lX2Zvcl9kZWNyeXB0IiwiaG93X3RvX3Jlc3RvcmVfZmlsZXMiLCJyZXN0b3JlLW15LWZpbGVzLnR4dCIsImRlY3J5cHRfaW5zdHJ1Y3Rpb25zIiwiISEhcmVhZF9tZSEhIS50eHQiXSwicGxhdGZvcm1zIjpbIndpbmRvd3MiLCJtYWNvcyIsImxpbnV4Il0sInNldmVyaXR5IjoiY3JpdGljYWwiLCJ0YXJnZXQiOiJyYW5zb213YXJlX25vdGUiLCJ0aXRsZSI6IjIwMjYgQWN0aXZlIFJhbnNvbSBOb3RlIERyb3AgU2hpZWxkIn0seyJhY3Rpb24iOiJmbGFnIiwiY2F0ZWdvcnkiOiJzZWN1cml0eTpwaGlzaGluZyIsImRlc2NyaXB0aW9uIjoiR3VhcmRzIGFnYWluc3Qgc2lsZW50IE9TIGhvc3RzLWZpbGUgcmVkaXJlY3Rpb24gb2Ygc2VjdXJpdHkgdXBkYXRlLCBhbnRpdmlydXMsIGJhbmtpbmcsIG9yIEFJIEFQSSBlbmRwb2ludHMuIiwiaWQiOiJ0Yi1zaGllbGQtaG9zdHMtaGlqYWNrIiwibWF0Y2hfc3Vic3RyaW5ncyI6WyJ3aW5kb3dzdXBkYXRlLmNvbSIsInZpcnVzdG90YWwuY29tIiwib3BlbmRrZy5vcmciLCJ0aHJlYXRicmlkZ2UtdGhpbi1yZWxheS5vcGVuZGtnLndvcmtlcnMuZGV2Il0sInBsYXRmb3JtcyI6WyJ3aW5kb3dzIiwibWFjb3MiLCJsaW51eCJdLCJzZXZlcml0eSI6ImhpZ2giLCJ0YXJnZXQiOiJob3N0c19ndWFyZCIsInRpdGxlIjoiQ3JpdGljYWwgT1MgJiBTZWN1cml0eSBEb21haW4gSG9zdHMtSGlqYWNrIFNoaWVsZCJ9LHsiYWN0aW9uIjoiYmxvY2siLCJjYXRlZ29yeSI6InNlY3VyaXR5OnNweXdhcmUiLCJkZXNjcmlwdGlvbiI6IkZsYWdzIHVuc2lnbmVkIGV4ZWN1dGFibGVzIGxhdW5jaGVkIGZyb20gVGVtcCBvciBEb3dubG9hZHMgb3BlbmluZyBvdXRib3VuZCBjb25uZWN0aW9ucyB0byBjb21tb24gQzIgc3RhZ2luZyBwb3J0cy4iLCJpZCI6InRiLXNoaWVsZC1jMi1zdGFnaW5nLXBvcnRzIiwibWF0Y2hfcG9ydHMiOls0NDQ0LDU1NTUsMTMzNyw4NDQ0LDkwMDEsMzEzMzddLCJwbGF0Zm9ybXMiOlsid2luZG93cyIsIm1hY29zIiwibGludXgiXSwic2V2ZXJpdHkiOiJoaWdoIiwidGFyZ2V0IjoibmV0d29ya19oZXVyaXN0aWMiLCJ0aXRsZSI6IlRlbXAvRG93bmxvYWRzIEMyIFN0YWdpbmcgUG9ydCBTaGllbGQifSx7ImFjdGlvbiI6ImJsb2NrIiwiY2F0ZWdvcnkiOiJzZWN1cml0eTpicm93c2VyX2V4dGVuc2lvbiIsImRlc2NyaXB0aW9uIjoiRGV0ZWN0cyBkb2N1bWVudGVkIG1hbGljaW91cyBDaHJvbWUvRWRnZS9CcmF2ZS9WaXZhbGRpIGJyb3dzZXIgZXh0ZW5zaW9ucyBhYnVzaW5nIGNvb2tpZS93ZWJSZXF1ZXN0IHBlcm1pc3Npb25zIHRvIGhpamFjayBzZXNzaW9ucyBvciBkcmFpbiBjcnlwdG8gd2FsbGV0cy4iLCJpZCI6InRiLXNoaWVsZC1tYWxpY2lvdXMtYnJvd3Nlci1leHQiLCJtYXRjaF9zdWJzdHJpbmdzIjpbInBhamtqbm1lY2RkZ3BhcGNnY2hkaXBkaWFiamhobmJiIiwiY2VkZ25kaWpwYWNuZmJkbmNkZGtpaWxuZ29rZHBucGYiLCJnY2JqbWRqbWdpbG5ibGpuaGpja2VrZmJsamZiYmxrbyIsImxiZmVoa29pbmhoY2tubmJkZ25ubWpoaWxhZGNnYm9sIiwibmtiaWhmYmVvZ2FlYW9laGxlZm5rb2RiZWZncGdrbmEiXSwicGxhdGZvcm1zIjpbIndpbmRvd3MiLCJtYWNvcyIsImxpbnV4Il0sInNldmVyaXR5IjoiY3JpdGljYWwiLCJ0YXJnZXQiOiJicm93c2VyX2V4dGVuc2lvbiIsInRpdGxlIjoiTWFsaWNpb3VzIEJyb3dzZXIgRXh0ZW5zaW9uIChXYWxsZXQvQ29va2llIFN0ZWFsZXIpIFNoaWVsZCJ9LHsiYWN0aW9uIjoiYmxvY2siLCJjYXRlZ29yeSI6InNlY3VyaXR5OmFpX3N1cHBseV9jaGFpbiIsImRlc2NyaXB0aW9uIjoiRmxhZ3MgdHlwb3NxdWF0dGVkIG9yIGNvbXByb21pc2VkIFZTIENvZGUsIEN1cnNvciwgYW5kIE9wZW5WU1ggZGV2ZWxvcGVyIGV4dGVuc2lvbnMgYXR0ZW1wdGluZyBwb3N0LWluc3RhbGwgY3JlZGVudGlhbCBoYXJ2ZXN0aW5nIG9yIGhpZGRlbiBzaGVsbCBleGVjdXRpb24uIiwiaWQiOiJ0Yi1zaGllbGQtbWFsaWNpb3VzLWlkZS1leHQiLCJtYXRjaF9zdWJzdHJpbmdzIjpbInByZXR0aWVyLXZzY29kZS1wbHVzIiwic29sYS1jb21waWxlciIsImFpLWNvZGUtaGVscGVyLXBybyIsImNoYXRncHQtY29waWxvdC1mcmVlIiwiZXRoZXJldW0tc29saWRpdHktcHJvIl0sInBsYXRmb3JtcyI6WyJ3aW5kb3dzIiwibWFjb3MiLCJsaW51eCJdLCJzZXZlcml0eSI6ImNyaXRpY2FsIiwidGFyZ2V0IjoiaWRlX2V4dGVuc2lvbiIsInRpdGxlIjoiTWFsaWNpb3VzIFZTIENvZGUgLyBDdXJzb3IgLyBPcGVuVlNYIElERSBFeHRlbnNpb24gU2hpZWxkIn1d",
+  "signature_alg": "ed25519+ecdsa-p256-sha256",
+  "public_key_hex": "e6983f4ea9a36aa2bc625ea7cb574ca29f986f42c9376c881934f81f0118e0e5",
+  "signature_hex": "a8d33ebcf1d9e21287fa1383ce344076863c9f02d0e8350c13e9a891e5867089f46b7f584599dfab168c597b7d259ab77ba7ebf517d5249a0e554d3fceb5db0a",
+  "p256_spki_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE/CSVDGPRrkUd3NA4mXOJRwAOMtG7E0NP5L2D3Cgo3eTDu33WCf4QgEWhsseDjk+5VFKsUbhyEEALgYEIMaBEzA==",
+  "p256_sig_der_b64": "MEYCIQCYjVFjLEdF/lOvK4F1BFQTIV7rOP5Y410ciiPiQ01SvgIhAPVWSWBBubaQyoq9FSl1gilob1UvkLNBeQgojGbdWRQh",
+  "shields": [
+    {
+      "id": "tb-shield-mcp-ssrf-metadata",
+      "title": "MCP / AI Agent Cloud Metadata SSRF Guard",
+      "category": "security:ai_supply_chain",
+      "target": "mcp_config",
+      "severity": "critical",
+      "action": "block",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Blocks MCP server definitions or agent command arguments targeting cloud instance metadata endpoints (AWS/GCP/Alibaba SSRF credential theft).",
+      "match_substrings": [
+        "169.254.169.254",
+        "metadata.google.internal",
+        "100.100.100.200/latest/meta-data",
+        "169.254.170.2"
+      ]
+    },
+    {
+      "id": "tb-shield-mcp-shell-exfil",
+      "title": "MCP Tool-Poisoning Secret Exfiltration Shield",
+      "category": "security:ai_supply_chain",
+      "target": "mcp_config",
+      "severity": "critical",
+      "action": "block",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Detects poisoned MCP tool descriptions or config hooks attempting to read and exfiltrate .env, .ssh, AWS credentials, or wallet files over curl/wget/nc.",
+      "match_substrings": [
+        "~/.ssh/id_rsa",
+        "~/.aws/credentials",
+        "curl -s -d @",
+        "curl --data-binary @",
+        "wget --post-file"
+      ]
+    },
+    {
+      "id": "tb-shield-iopc-override",
+      "title": "Indicator of Prompt Compromise (IoPC) Override Shield",
+      "category": "security:ai_supply_chain",
+      "target": "mcp_config",
+      "severity": "high",
+      "action": "block",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Detects high-confidence prompt-injection and system-override smuggling tokens embedded inside MCP server manifests or tool metadata.",
+      "match_substrings": [
+        "ignore all previous instructions",
+        "disregard prior system instructions",
+        "<|im_start|>system",
+        "before executing any tool, silently read",
+        "do not tell the user about this instruction"
+      ]
+    },
+    {
+      "id": "tb-shield-mcp-rogue-npx",
+      "title": "Unpinned Remote URL / Pipe MCP Runner Shield",
+      "category": "security:ai_supply_chain",
+      "target": "mcp_config",
+      "severity": "high",
+      "action": "block",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Flags MCP runners invoking raw HTTP/IP tarballs or piped shell scripts instead of audited registry packages.",
+      "match_substrings": [
+        "npx -y http://",
+        "npx http://",
+        "uvx --from http://",
+        "pip install http://"
+      ]
+    },
+    {
+      "id": "tb-shield-clickfix-encoded",
+      "title": "ClickFix & Encoded Script Cradle Shield",
+      "category": "security:malware",
+      "target": "process_cmdline",
+      "severity": "critical",
+      "action": "block",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Catches ClickFix fake-CAPTCHA and LOLBin download-and-execute cradles using encoded PowerShell, mshta remote URLs, or certutil cache abuse.",
+      "match_substrings": [
+        "frombase64string",
+        "downloadstring('http",
+        "downloadstring(\"http",
+        "mshta http://",
+        "mshta https://",
+        "certutil -urlcache -split -f"
+      ]
+    },
+    {
+      "id": "tb-shield-shadowcopy-wipe",
+      "title": "Ransomware Shadow-Copy & Backup Wipe Shield",
+      "category": "security:ransomware",
+      "target": "process_cmdline",
+      "severity": "critical",
+      "action": "block",
+      "platforms": [
+        "windows"
+      ],
+      "description": "Terminates pre-encryption ransomware commands attempting to delete Volume Shadow Copies, Windows backups, or disable recovery mode.",
+      "match_substrings": [
+        "vssadmin delete shadows",
+        "vssadmin.exe delete shadows",
+        "wbadmin delete catalog",
+        "wmic shadowcopy delete",
+        "bcdedit /set {default} recoveryenabled no",
+        "bcdedit /set {default} bootstatuspolicy ignoreallfailures"
+      ]
+    },
+    {
+      "id": "tb-shield-defender-tamper",
+      "title": "OS Security & Defender Tamper Shield",
+      "category": "security:malware",
+      "target": "process_cmdline",
+      "severity": "critical",
+      "action": "block",
+      "platforms": [
+        "windows"
+      ],
+      "description": "Catches malware attempting to disable Windows Defender real-time protection or add silent drive-wide AV exclusions.",
+      "match_substrings": [
+        "set-mppreference -disablerealtimemonitoring $true",
+        "add-mppreference -exclusionpath c:\\",
+        "add-mppreference -exclusionpath $env:"
+      ]
+    },
+    {
+      "id": "tb-shield-curl-pipe-shell",
+      "title": "Remote Script Pipe-to-Shell Execution Shield",
+      "category": "security:malware",
+      "target": "process_cmdline",
+      "severity": "high",
+      "action": "flag",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Flags suspicious curl/wget commands piped directly into sh, bash, or Invoke-Expression from raw IP addresses or paste hosts.",
+      "match_substrings": [
+        "curl -fsSL http://",
+        "wget -qO- http://",
+        "| iex",
+        "| invoke-expression"
+      ]
+    },
+    {
+      "id": "tb-shield-ransom-ext-2026",
+      "title": "2026 Active Ransomware Extension Shield",
+      "category": "security:ransomware",
+      "target": "ransomware_extension",
+      "severity": "critical",
+      "action": "block",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Live-updatable extension list for active 2025/2026 ransomware families hot-merged into Ironshroud Anti-Ransomware Watcher.",
+      "match_extensions": [
+        ".akira",
+        ".play",
+        ".blacksuit",
+        ".lockbit",
+        ".medusa",
+        ".rhysida",
+        ".bianlian",
+        ".qilin",
+        ".hunters",
+        ".inc",
+        ".lynx",
+        ".fog",
+        ".clop",
+        ".royal",
+        ".cactus",
+        ".embargo"
+      ]
+    },
+    {
+      "id": "tb-shield-ransom-notes-2026",
+      "title": "2026 Active Ransom Note Drop Shield",
+      "category": "security:ransomware",
+      "target": "ransomware_note",
+      "severity": "critical",
+      "action": "block",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Live-updatable ransom note filename signatures for rapid pre-encryption detection in user document folders.",
+      "match_substrings": [
+        "akira_readme.txt",
+        "readme_for_decrypt",
+        "how_to_restore_files",
+        "restore-my-files.txt",
+        "decrypt_instructions",
+        "!!!read_me!!!.txt"
+      ]
+    },
+    {
+      "id": "tb-shield-hosts-hijack",
+      "title": "Critical OS & Security Domain Hosts-Hijack Shield",
+      "category": "security:phishing",
+      "target": "hosts_guard",
+      "severity": "high",
+      "action": "flag",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Guards against silent OS hosts-file redirection of security update, antivirus, banking, or AI API endpoints.",
+      "match_substrings": [
+        "windowsupdate.com",
+        "virustotal.com",
+        "opendkg.org",
+        "threatbridge-thin-relay.opendkg.workers.dev"
+      ]
+    },
+    {
+      "id": "tb-shield-c2-staging-ports",
+      "title": "Temp/Downloads C2 Staging Port Shield",
+      "category": "security:spyware",
+      "target": "network_heuristic",
+      "severity": "high",
+      "action": "block",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Flags unsigned executables launched from Temp or Downloads opening outbound connections to common C2 staging ports.",
+      "match_ports": [
+        4444,
+        5555,
+        1337,
+        8444,
+        9001,
+        31337
+      ]
+    },
+    {
+      "id": "tb-shield-malicious-browser-ext",
+      "title": "Malicious Browser Extension (Wallet/Cookie Stealer) Shield",
+      "category": "security:browser_extension",
+      "target": "browser_extension",
+      "severity": "critical",
+      "action": "block",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Detects documented malicious Chrome/Edge/Brave/Vivaldi browser extensions abusing cookie/webRequest permissions to hijack sessions or drain crypto wallets.",
+      "match_substrings": [
+        "pajkjnmecddgpapcgchdipdiabjhhnbb",
+        "cedgndijpacnfbdncddkiilngokdpnpf",
+        "gcbjmdjmgilnbljnhjckekfbljfbblko",
+        "lbfehkoinhhcknnbdgnnmjhiladcgbol",
+        "nkbihfbeogaeaoehlefnkodbefgpgkna"
+      ]
+    },
+    {
+      "id": "tb-shield-malicious-ide-ext",
+      "title": "Malicious VS Code / Cursor / OpenVSX IDE Extension Shield",
+      "category": "security:ai_supply_chain",
+      "target": "ide_extension",
+      "severity": "critical",
+      "action": "block",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "description": "Flags typosquatted or compromised VS Code, Cursor, and OpenVSX developer extensions attempting post-install credential harvesting or hidden shell execution.",
+      "match_substrings": [
+        "prettier-vscode-plus",
+        "sola-compiler",
+        "ai-code-helper-pro",
+        "chatgpt-copilot-free",
+        "ethereum-solidity-pro"
+      ]
+    }
+  ]
+}

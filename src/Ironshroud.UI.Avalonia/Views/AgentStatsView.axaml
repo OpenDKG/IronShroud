@@ -1,0 +1,285 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.AgentStatsView"
+             DataContext="{Binding Agents}">
+  <UserControl.Styles>
+    <Style Selector=":is(TextBlock).tone-ok">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Success}" />
+    </Style>
+    <Style Selector=":is(TextBlock).tone-fail">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.Critical}" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer x:Name="PageScroll" BringIntoViewOnFocusChange="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24,16,24,22" Spacing="12">
+
+      <!-- Unified Compact KPI Strip -->
+      <Grid ColumnDefinitions="*,10,*,10,*,10,*,10,*,10,*">
+        <Border Grid.Column="0" Classes="card" Padding="12,10">
+          <StackPanel Spacing="2">
+            <controls:IronshroudSelectableTextBlock Text="SESSIONS" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding SessionCount}" Classes="kpi-value" FontSize="22" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Classes="card" Padding="12,10">
+          <StackPanel Spacing="2">
+            <controls:IronshroudSelectableTextBlock Text="TOOL CALLS" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding ToolCallCount}" Classes="kpi-value" FontSize="22" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="4" Classes="card" Padding="12,10">
+          <StackPanel Spacing="2">
+            <controls:IronshroudSelectableTextBlock Text="API CALLS" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding ApiCallCount}" Classes="kpi-value" FontSize="22" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="6" Classes="card" Padding="12,10">
+          <StackPanel Spacing="2">
+            <controls:IronshroudSelectableTextBlock Text="BLOCKED" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding BlockedFindingCount}" Classes="kpi-value" FontSize="22" Foreground="{DynamicResource Ironshroud.Success}" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="8" Classes="card" Padding="12,10">
+          <StackPanel Spacing="2">
+            <controls:IronshroudSelectableTextBlock Text="FLAGGED" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding FlaggedFindingCount}" Classes="kpi-value" FontSize="22" Foreground="{DynamicResource Ironshroud.Warning}" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="10" Classes="card" Padding="12,10">
+          <StackPanel Spacing="2">
+            <controls:IronshroudSelectableTextBlock Text="THREATS" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding ThreatCount}" Classes="kpi-value" FontSize="22" Foreground="{DynamicResource Ironshroud.Critical}" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Organized Apple Tabbed Explorer (eliminates vertical wall of 4 stacked tables) -->
+      <Border Classes="card" Padding="14,12">
+        <TabControl>
+          <!-- TAB 1: Live Activity -->
+          <TabItem Header="Live Activity">
+            <StackPanel Spacing="10" Margin="0,12,0,0">
+              <Grid ColumnDefinitions="*,Auto">
+                <WrapPanel Grid.Column="0" Orientation="Horizontal">
+                  <ComboBox ItemsSource="{Binding ActivityFilters}" SelectedItem="{Binding SelectedActivityFilter}" Width="136" Margin="0,0,8,0" />
+                  <ComboBox ItemsSource="{Binding AgentFilters}" SelectedItem="{Binding SelectedAgentFilter}" Width="136" Margin="0,0,8,0" />
+                  <ComboBox ItemsSource="{Binding SeverityFilters}" SelectedItem="{Binding SelectedSeverityFilter}" Width="136" Margin="0,0,8,0" />
+                  <Button Content="Load more" Command="{Binding LoadMoreActivityCommand}" IsEnabled="{Binding CanLoadMoreActivity}" Padding="10,4" />
+                </WrapPanel>
+                <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding ActivityBreakdownText}" FontSize="10.5"
+                           Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+              </Grid>
+              <controls:IronshroudSelectableTextBlock Text="{Binding ActivityStatusText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="1.35*,12,*" MinHeight="420">
+                <ListBox x:Name="ActivityList" Grid.Column="0" Classes="data-list" ItemsSource="{Binding Activity}"
+                         SelectedItem="{Binding SelectedActivity, Mode=TwoWay}"
+                         MaxHeight="480" Background="Transparent" BorderThickness="0"
+                         AutoScrollToSelectedItem="False"
+                         ScrollViewer.BringIntoViewOnFocusChange="False"
+                         controls:DataListSelection.SelectOnPointerPress="True"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                  <ListBox.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Copy event" Command="{Binding CopyActivityEventCommand}" />
+                      <MenuItem Header="Copy details" Command="{Binding CopyActivityDetailsCommand}" />
+                      <MenuItem Header="Copy raw event JSON" Command="{Binding CopyActivityJsonCommand}" />
+                    </ContextMenu>
+                  </ListBox.ContextMenu>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Grid ColumnDefinitions="130,96,*,76" Margin="0,2" Background="Transparent">
+                        <TextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding ActionSummary}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="3" Text="{Binding Severity}" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextAlignment="Right" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Border Grid.Column="2" Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="10" Padding="14">
+                  <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid>
+                      <StackPanel Spacing="8" IsVisible="{Binding HasSelectedActivity}">
+                        <controls:IronshroudSelectableTextBlock Text="{Binding SelectedActivityTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding SelectedActivityDetails}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Grid ColumnDefinitions="120,*" Margin="0,2">
+                                <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                                <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                          <Button Content="Copy event" Command="{Binding CopyActivityEventCommand}" Padding="9,4" Margin="0,0,6,0" FontSize="11" />
+                          <Button Content="Copy details" Command="{Binding CopyActivityDetailsCommand}" Padding="9,4" Margin="0,0,6,0" FontSize="11" />
+                          <Button Content="Copy JSON" Command="{Binding CopyActivityJsonCommand}" Padding="9,4" FontSize="11" />
+                        </WrapPanel>
+                      </StackPanel>
+                      <controls:IronshroudSelectableTextBlock IsVisible="{Binding !HasSelectedActivity}"
+                                 Text="Select a recorded event on the left to inspect its details."
+                                 FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}"
+                                 TextWrapping="Wrap" TextAlignment="Center"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16" />
+                    </Grid>
+                  </ScrollViewer>
+                </Border>
+              </Grid>
+            </StackPanel>
+          </TabItem>
+
+          <!-- TAB 2: Security Findings -->
+          <TabItem Header="Security Findings">
+            <StackPanel Spacing="10" Margin="0,12,0,0">
+              <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                <StackPanel Spacing="3">
+                  <controls:IronshroudSelectableTextBlock Text="{Binding SummaryText}" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+                  <controls:IronshroudSelectableTextBlock Text="{Binding ProtectedPathViolationsText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                  <controls:IronshroudSelectableTextBlock Text="{Binding LastBlockedText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <ListBox Classes="data-list" ItemsSource="{Binding Findings}"
+                       SelectedItem="{Binding SelectedFinding, Mode=TwoWay}"
+                       MaxHeight="420" Background="Transparent" BorderThickness="0"
+                       AutoScrollToSelectedItem="False"
+                       ScrollViewer.BringIntoViewOnFocusChange="False"
+                       controls:DataListSelection.SelectOnPointerPress="True"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Copy finding" Command="{Binding CopyFindingCommand}" />
+                  </ContextMenu>
+                </ListBox.ContextMenu>
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="144,96,*,90" Margin="0,2" Background="Transparent">
+                      <TextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                      <TextBlock Grid.Column="2" Text="{Binding Title}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="3" Text="{Binding Severity}" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextAlignment="Right" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <Button Content="Copy selected finding" Command="{Binding CopyFindingCommand}" HorizontalAlignment="Left" Padding="11,5" FontSize="11" />
+            </StackPanel>
+          </TabItem>
+
+          <!-- TAB 3: Agent Sessions -->
+          <TabItem Header="Sessions">
+            <StackPanel Spacing="8" Margin="0,12,0,0">
+              <controls:IronshroudSelectableTextBlock Text="{Binding SessionStatusText}" FontSize="11"
+                         Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,1.4*,130,86" Margin="0,4,0,2">
+                <controls:IronshroudSelectableTextBlock Text="SESSION" Classes="table-header" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="WORKSPACE" Classes="table-header" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="LAST SEEN" Classes="table-header" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="STATE" Classes="table-header" />
+              </Grid>
+              <ItemsControl ItemsSource="{Binding SessionGroups}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Spacing="4" Margin="0,6,0,0">
+                      <controls:IronshroudSelectableTextBlock Text="{Binding Provider}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                      <ItemsControl ItemsSource="{Binding Sessions}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Grid ColumnDefinitions="*,1.4*,130,86" Margin="0,2"
+                                  Tag="{Binding $parent[UserControl].DataContext}">
+                              <Grid.ContextMenu>
+                                <ContextMenu>
+                                  <MenuItem Header="Copy session details"
+                                            Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopySessionDetailsCommand}"
+                                            CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                                </ContextMenu>
+                              </Grid.ContextMenu>
+                              <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding Title}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding Workspace}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding LastSeen}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="live" FontSize="10.5" FontWeight="SemiBold"
+                                         Foreground="{DynamicResource Ironshroud.Success}"
+                                         IsVisible="{Binding Live}"
+                                         ToolTip.Tip="{Binding LiveTooltip}" />
+                              <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="idle" FontSize="10.5"
+                                         Foreground="{DynamicResource Ironshroud.TextMuted}"
+                                         IsVisible="{Binding !Live}"
+                                         ToolTip.Tip="{Binding LiveTooltip}" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </TabItem>
+
+          <!-- TAB 4: Hook Evidence -->
+          <TabItem Header="Hook Evidence">
+            <StackPanel Spacing="10" Margin="0,12,0,0">
+              <controls:IronshroudSelectableTextBlock Text="Runtime evidence evaluated by Ironshroud's local agent hooks. Select any row to inspect what was allowed, audited, or blocked."
+                         FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="1.35*,12,*" MinHeight="400">
+                <ListBox Grid.Column="0" Classes="data-list" ItemsSource="{Binding HookEvidence}"
+                         SelectedItem="{Binding SelectedHookEvidence, Mode=TwoWay}"
+                         MaxHeight="460" Background="Transparent" BorderThickness="0"
+                         AutoScrollToSelectedItem="False"
+                         ScrollViewer.BringIntoViewOnFocusChange="False"
+                         controls:DataListSelection.SelectOnPointerPress="True"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                  <ListBox.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Copy hook evidence" Command="{Binding CopyHookEvidenceCommand}" />
+                    </ContextMenu>
+                  </ListBox.ContextMenu>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Grid ColumnDefinitions="138,88,*,88" Margin="0,2" Background="Transparent">
+                        <TextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Framework}" FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                        <TextBlock Grid.Column="2" Text="{Binding EventType}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="3" Text="{Binding GuardStatus}" FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextAlignment="Right" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <Border Grid.Column="2" Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="10" Padding="14">
+                  <ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid>
+                      <StackPanel Spacing="8" IsVisible="{Binding HasSelectedHookEvidence}">
+                        <controls:IronshroudSelectableTextBlock Text="{Binding SelectedHookEvidenceTitle}" FontSize="13" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Ironshroud.TextPrimary}"
+                                                           Classes.tone-fail="{Binding IsSelectedHookEvidenceBlocked}"
+                                                           Classes.tone-ok="{Binding IsSelectedHookEvidenceAllowed}"
+                                                           TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding SelectedHookEvidenceDetails}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Grid ColumnDefinitions="116,*" Margin="0,2">
+                                <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                                <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Content="Copy hook evidence" Command="{Binding CopyHookEvidenceCommand}" Padding="10,4" FontSize="11" HorizontalAlignment="Left" />
+                      </StackPanel>
+                      <controls:IronshroudSelectableTextBlock IsVisible="{Binding !HasSelectedHookEvidence}"
+                                 Text="Select a hook evidence row on the left to inspect its details."
+                                 FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextMuted}"
+                                 TextWrapping="Wrap" TextAlignment="Center"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16" />
+                    </Grid>
+                  </ScrollViewer>
+                </Border>
+              </Grid>
+            </StackPanel>
+          </TabItem>
+        </TabControl>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,1417 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Ironshroud.Contracts.Threat;
+using Ironshroud.Core;
+
+namespace Ironshroud.Presentation;
+
+public sealed record GatewayInspectionResult(
+    bool Blocked,
+    string Action,
+    string ProcessedBody,
+    int SecretsRedacted,
+    IReadOnlyList<string> Findings);
+
+public sealed record GatewayStatsSnapshot(
+    long RequestsInspected,
+    long RequestsBlocked,
+    long RequestsAudited,
+    long SecretsRedacted,
+    int ActiveRuntimeShields,
+    ulong BloomIndicatorCount);
+
+/// <summary>
+/// Headless AI Security Gateway engine that sits as an HTTP reverse proxy between an
+/// application server and cloud AI endpoints (e.g. Microsoft Azure OpenAI / Foundry,
+/// OpenAI, Anthropic, or custom LLM APIs).
+/// Inspects outbound prompts for leaked secrets (DLP) and prompt-injection/tool-poisoning
+/// payloads, and inspects AI responses against ThreatBridge Bloom + signed Runtime Shields.
+/// </summary>
+public sealed class IronshroudGatewayEngine : IDisposable
+{
+    private const int MaxInspectedBodyBytes = 4 * 1024 * 1024; // 4 MiB safety cap to keep gateway RAM bounded
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
+
+    private static readonly Regex UrlHostRegex = new(
+        @"https?://([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?::\d+)?(?:/[^\s""'<>)]*)?",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly (string Name, Regex Pattern)[] RedactablePatterns =
+    [
+        ("PEM-PRIVATE-KEY", new Regex(@"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]{0,8192}?-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----", RegexOptions.Compiled, RegexTimeout)),
+        ("PGP-PRIVATE-KEY", new Regex(@"-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]{0,16384}?-----END PGP PRIVATE KEY BLOCK-----", RegexOptions.Compiled, RegexTimeout)),
+        ("PUTTY-PRIVATE-KEY", new Regex(@"PuTTY-User-Key-File-\d+:[^\r\n]*", RegexOptions.Compiled, RegexTimeout)),
+        ("AI-API-KEY", new Regex(@"\bsk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{24,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("STRIPE-SECRET", new Regex(@"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("GITHUB-TOKEN", new Regex(@"\b(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b", RegexOptions.Compiled, RegexTimeout)),
+        ("GITLAB-TOKEN", new Regex(@"\bglpat-[A-Za-z0-9_-]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("AWS-ACCESS-KEY", new Regex(@"\bAKIA[0-9A-Z]{16}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("AWS-SECRET-KEY", new Regex(@"(?i)\baws_secret_access_key\s*[:=]\s*['""]?[A-Za-z0-9/+=]{40}['""]?", RegexOptions.Compiled, RegexTimeout)),
+        ("SLACK-TOKEN", new Regex(@"\bxox[baprs]-[0-9A-Za-z-]{12,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("GOOGLE-API-KEY", new Regex(@"\bAIza[0-9A-Za-z_-]{35}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("OPENDKG-TOKEN", new Regex(@"\bopd_[A-Za-z0-9_-]{16,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("TELEGRAM-BOT-TOKEN", new Regex(@"\b\d{8,11}:AA[A-Za-z0-9_-]{33}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("JWT-TOKEN", new Regex(@"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("DB-CONNECTION-STRING", new Regex(@"(?i)\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|amqp|mssql)://[^:\s/'""]+:[^@\s'""]{4,}@[^\s'""]+", RegexOptions.Compiled, RegexTimeout)),
+        ("BEARER-TOKEN", new Regex(@"(?i)\bAuthorization\s*:\s*Bearer\s+[A-Za-z0-9._-]{20,}", RegexOptions.Compiled, RegexTimeout)),
+        ("HARDCODED-SECRET", new Regex(@"(?i)\b(?:DB_PASSWORD|DATABASE_PASSWORD|API_SECRET|CLIENT_SECRET|JWT_SECRET|APP_SECRET)\s*[:=]\s*['""]?[^\s'""#]{8,}['""]?", RegexOptions.Compiled, RegexTimeout)),
+    ];
+
+    private static readonly HashSet<string> HopByHopHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization",
+        "TE", "Trailers", "Transfer-Encoding", "Upgrade", "Host", "Content-Length",
+        "Accept-Encoding", "Content-Encoding",
+    };
+
+    private static readonly HashSet<string> BlockedProxyMethods = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "TRACE", "CONNECT", "TRACK",
+    };
+
+    private static readonly HashSet<string> UpstreamAuthHeaderNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Authorization", "X-Api-Key", "api-key",
+    };
+
+    private static readonly HashSet<string> AllowedUpstreamAuthSecretTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "OpenAI / AI API Key", "AI-API-KEY", "Bearer Token", "BEARER-TOKEN", "JWT Token", "JWT-TOKEN",
+    };
+
+    private static readonly Regex Base64CandidateRegex = new(
+        @"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{24,2048}={0,2}(?![A-Za-z0-9+/=_-])",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
+    private static readonly Regex HexCandidateRegex = new(
+        @"(?<![0-9a-fA-F])(?:0x)?(?:[0-9a-fA-F]{2}[\s:-]?){16,512}(?![0-9a-fA-F])",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
+    private readonly Uri _upstreamBaseUri;
+    private readonly string _mode;
+    private readonly bool _redactSecrets;
+    private readonly RuntimeShieldsCatalog _runtimeShields;
+    private readonly ThreatBridgeBloomFilter? _bloom;
+    private readonly IronshroudLicenseInfo _license;
+    private readonly bool _enablePiiDlp;
+    private readonly IReadOnlyList<CustomDlpRule> _customDlpRules;
+    private readonly Uri? _siemWebhookUri;
+    private readonly string? _gatewayAuthToken;
+    private readonly HttpClient _upstreamHttp;
+    private readonly bool _ownsHttp;
+    private long _requestsInspected;
+    private long _requestsBlocked;
+    private long _requestsAudited;
+    private long _secretsRedacted;
+    private bool _disposed;
+
+    public IronshroudGatewayEngine(
+        Uri upstreamBaseUri,
+        string mode = "block",
+        bool redactSecrets = false,
+        RuntimeShieldsCatalog? runtimeShields = null,
+        ThreatBridgeBloomFilter? bloom = null,
+        HttpClient? upstreamHttp = null,
+        IronshroudLicenseInfo? license = null,
+        bool enablePiiDlp = false,
+        IReadOnlyList<CustomDlpRule>? customDlpRules = null,
+        Uri? siemWebhookUri = null,
+        string? gatewayAuthToken = null)
+    {
+        _upstreamBaseUri = upstreamBaseUri ?? throw new ArgumentNullException(nameof(upstreamBaseUri));
+        _mode = string.Equals(mode, "audit", StringComparison.OrdinalIgnoreCase) ? "audit" : "block";
+        _redactSecrets = redactSecrets;
+        _runtimeShields = runtimeShields ?? new RuntimeShieldsCatalog();
+        _bloom = bloom;
+        _license = license ?? IronshroudLicenseInfo.Community();
+        _enablePiiDlp = enablePiiDlp && _license.HasFeature("pii-dlp");
+        _customDlpRules = _license.HasFeature("custom-rules") && customDlpRules is not null
+            ? customDlpRules
+            : Array.Empty<CustomDlpRule>();
+        _siemWebhookUri = _license.HasFeature("siem-export") ? siemWebhookUri : null;
+        _gatewayAuthToken = string.IsNullOrWhiteSpace(gatewayAuthToken) ? null : gatewayAuthToken.Trim();
+        _ownsHttp = upstreamHttp is null;
+        _upstreamHttp = upstreamHttp ?? new HttpClient(new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+        })
+        {
+            Timeout = TimeSpan.FromMinutes(5),
+        };
+    }
+
+    public string Mode => _mode;
+
+    public bool RedactSecrets => _redactSecrets;
+
+    public Uri UpstreamBaseUri => _upstreamBaseUri;
+
+    public IronshroudLicenseInfo License => _license;
+
+    public bool IsPiiDlpActive => _enablePiiDlp;
+
+    public int ActiveCustomRuleCount => _customDlpRules.Count;
+
+    public bool IsSiemExportActive => _siemWebhookUri is not null;
+
+    public static Uri BuildUpstreamUri(Uri upstreamBaseUri, string rawPathAndQuery)
+    {
+        var basePath = upstreamBaseUri.AbsolutePath.TrimEnd('/');
+        var incoming = string.IsNullOrEmpty(rawPathAndQuery) ? "/" : rawPathAndQuery;
+        if (!incoming.StartsWith('/'))
+        {
+            incoming = "/" + incoming;
+        }
+
+        // Preserve any base path prefix (e.g. Azure OpenAI /openai/deployments/<name>)
+        var combined = string.IsNullOrEmpty(basePath) || incoming.StartsWith(basePath + "/", StringComparison.OrdinalIgnoreCase)
+            ? incoming
+            : basePath + incoming;
+
+        var authority = upstreamBaseUri.GetLeftPart(UriPartial.Authority);
+        return new Uri(authority + combined, UriKind.Absolute);
+    }
+
+    public GatewayStatsSnapshot GetStats() => new(
+        Interlocked.Read(ref _requestsInspected),
+        Interlocked.Read(ref _requestsBlocked),
+        Interlocked.Read(ref _requestsAudited),
+        Interlocked.Read(ref _secretsRedacted),
+        _runtimeShields.ActiveCount,
+        _bloom?.Count ?? 0UL);
+
+    private static readonly Regex JsonUnicodeEscapeRegex = new(
+        @"\\u([0-9a-fA-F]{4})",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
+    private static string DecodeJsonUnicodeEscapes(string input)
+    {
+        if (string.IsNullOrEmpty(input) || !input.Contains(@"\u", StringComparison.Ordinal))
+        {
+            return input;
+        }
+
+        return JsonUnicodeEscapeRegex.Replace(input, m =>
+        {
+            var code = Convert.ToInt32(m.Groups[1].Value, 16);
+            return ((char)code).ToString();
+        });
+    }
+
+    /// <summary>
+    /// Produces an augmented scan text containing the raw text plus bounded decoded views
+    /// (JSON \uXXXX, HTML entities, URL %XX, Base64/Base64URL up to 2 passes, and Hex) so
+    /// encoded secrets cannot trivially bypass outbound or inbound DLP (H3).
+    /// </summary>
+    private static string BuildNormalizedDlpView(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder(input.Length + 256);
+        var unicodeDecoded = DecodeJsonUnicodeEscapes(input);
+        sb.Append(unicodeDecoded);
+
+        if (unicodeDecoded.Contains('&', StringComparison.Ordinal))
+        {
+            var htmlDecoded = WebUtility.HtmlDecode(unicodeDecoded);
+            if (!string.Equals(htmlDecoded, unicodeDecoded, StringComparison.Ordinal))
+            {
+                sb.Append('\n').Append(htmlDecoded);
+            }
+        }
+
+        if (unicodeDecoded.Contains('%', StringComparison.Ordinal))
+        {
+            try
+            {
+                var urlDecoded = Uri.UnescapeDataString(unicodeDecoded);
+                if (!string.Equals(urlDecoded, unicodeDecoded, StringComparison.Ordinal))
+                {
+                    sb.Append('\n').Append(urlDecoded);
+                }
+            }
+            catch
+            {
+                // Ignore malformed percent-escape sequences
+            }
+        }
+
+        var decodedCount = 0;
+        foreach (Match match in Base64CandidateRegex.Matches(unicodeDecoded))
+        {
+            if (decodedCount >= 32) break;
+            if (TryDecodeBase64Text(match.Value, out var pass1))
+            {
+                decodedCount++;
+                sb.Append('\n').Append(pass1);
+                if (TryDecodeBase64Text(pass1.Trim(), out var pass2))
+                {
+                    sb.Append('\n').Append(pass2);
+                }
+            }
+        }
+
+        var hexCount = 0;
+        foreach (Match match in HexCandidateRegex.Matches(unicodeDecoded))
+        {
+            if (hexCount >= 16) break;
+            if (TryDecodeHexText(match.Value, out var decodedHex))
+            {
+                hexCount++;
+                sb.Append('\n').Append(decodedHex);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static bool TryDecodeBase64Text(string candidate, out string decoded)
+    {
+        decoded = string.Empty;
+        if (candidate.Length < 24 || candidate.Length > 2048)
+        {
+            return false;
+        }
+
+        var normalized = candidate.Replace('-', '+').Replace('_', '/');
+        var mod = normalized.Length % 4;
+        if (mod == 1)
+        {
+            return false;
+        }
+
+        if (mod > 0)
+        {
+            normalized = normalized.PadRight(normalized.Length + (4 - mod), '=');
+        }
+
+        try
+        {
+            var bytes = Convert.FromBase64String(normalized);
+            if (bytes.Length < 12)
+            {
+                return false;
+            }
+
+            var printable = 0;
+            foreach (var b in bytes)
+            {
+                if ((b >= 0x20 && b <= 0x7E) || b is 0x09 or 0x0A or 0x0D)
+                {
+                    printable++;
+                }
+            }
+
+            if ((double)printable / bytes.Length < 0.85)
+            {
+                return false;
+            }
+
+            decoded = Encoding.UTF8.GetString(bytes);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool TryDecodeHexText(string candidate, out string decoded)
+    {
+        decoded = string.Empty;
+        var cleaned = new StringBuilder(candidate.Length);
+        var i = 0;
+        while (i < candidate.Length)
+        {
+            if (i + 1 < candidate.Length && candidate[i] == '0' && (candidate[i + 1] == 'x' || candidate[i + 1] == 'X'))
+            {
+                i += 2;
+                continue;
+            }
+
+            var ch = candidate[i];
+            if (Uri.IsHexDigit(ch))
+            {
+                cleaned.Append(ch);
+            }
+
+            i++;
+        }
+
+        if (cleaned.Length < 32 || cleaned.Length % 2 != 0 || cleaned.Length > 2048)
+        {
+            return false;
+        }
+
+        try
+        {
+            var bytes = Convert.FromHexString(cleaned.ToString());
+            var printable = 0;
+            foreach (var b in bytes)
+            {
+                if ((b >= 0x20 && b <= 0x7E) || b is 0x09 or 0x0A or 0x0D)
+                {
+                    printable++;
+                }
+            }
+
+            if ((double)printable / bytes.Length < 0.85)
+            {
+                return false;
+            }
+
+            decoded = Encoding.UTF8.GetString(bytes);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public GatewayInspectionResult InspectOutboundPayload(string body, string pathLabel = "/ai")
+    {
+        var findings = new List<string>();
+        var processed = body ?? string.Empty;
+        var redactedCount = 0;
+
+        if (string.IsNullOrEmpty(processed))
+        {
+            return new GatewayInspectionResult(false, "allowed", processed, 0, findings);
+        }
+
+        // 1. Local DLP & Secret Guard (inspect raw text plus decoded Unicode/HTML/URL/Base64/Hex views)
+        var decodedForScan = BuildNormalizedDlpView(processed);
+        var dlpHits = LocalDataProtectionGuard.ScanText(decodedForScan, $"gateway:{pathLabel}");
+        if (dlpHits.Count > 0)
+        {
+            foreach (var hit in dlpHits)
+            {
+                findings.Add($"DLP: {hit.SecretType} ({hit.MaskedPreview})");
+            }
+
+            if (_redactSecrets)
+            {
+                // K84: Never replace the outbound body with a globally Unicode-decoded string
+                // (decoding \u0022 into literal '"' would allow JSON structure/role injection).
+                // Redact strictly in-place on raw 'processed'; if a secret was obfuscated via
+                // \uXXXX/Base64/Hex so raw regexes cannot safely redact it, redactedCount stays 0
+                // and block mode blocks the obfuscated exfiltration attempt cleanly.
+                var target = processed;
+                foreach (var (name, regex) in RedactablePatterns)
+                {
+                    target = regex.Replace(target, _ =>
+                    {
+                        redactedCount++;
+                        return $"[IRONSHROUD-REDACTED:{name}]";
+                    });
+                }
+
+                processed = target;
+            }
+        }
+
+        // 1b. Enterprise PII / GDPR / HIPAA DLP & Custom Organization Rules (requires valid signed license)
+        if (_enablePiiDlp || _customDlpRules.Count > 0)
+        {
+            var ent = EnterpriseDlpEngine.Inspect(processed, _enablePiiDlp, _customDlpRules, _redactSecrets);
+            if (ent.Findings.Count > 0)
+            {
+                findings.AddRange(ent.Findings);
+                processed = ent.ProcessedText;
+                redactedCount += ent.RedactedCount;
+            }
+        }
+
+        // 2. Cryptographically signed Runtime Shields (K85: evaluate decodedForScan so \uXXXX/HTML/URL escapes cannot bypass shields)
+        var shieldHit = _runtimeShields.EvaluateMcpContent(decodedForScan, pathLabel);
+        if (shieldHit is not null)
+        {
+            findings.Add($"Shield: {shieldHit.Reason}");
+        }
+
+        if (findings.Count == 0)
+        {
+            return new GatewayInspectionResult(false, "allowed", processed, 0, findings);
+        }
+
+        // If secrets were redacted and no Runtime Shield fired, allow the sanitized request through
+        if (redactedCount > 0 && shieldHit is null)
+        {
+            return new GatewayInspectionResult(false, "redacted", processed, redactedCount, findings);
+        }
+
+        if (string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase))
+        {
+            return new GatewayInspectionResult(true, "blocked", processed, redactedCount, findings);
+        }
+
+        return new GatewayInspectionResult(false, "audited", processed, redactedCount, findings);
+    }
+
+    public GatewayInspectionResult InspectInboundResponse(string body, string pathLabel = "/ai")
+    {
+        var findings = new List<string>();
+        var processed = body ?? string.Empty;
+        var redactedCount = 0;
+        if (string.IsNullOrWhiteSpace(processed))
+        {
+            return new GatewayInspectionResult(false, "allowed", processed, 0, findings);
+        }
+
+        // 0. Local DLP & Secret Guard on AI response (prevent secret leaks returning from upstream)
+        var decodedResponseForScan = BuildNormalizedDlpView(processed);
+        var dlpHits = LocalDataProtectionGuard.ScanText(decodedResponseForScan, $"response:{pathLabel}");
+        if (dlpHits.Count > 0)
+        {
+            foreach (var hit in dlpHits)
+            {
+                findings.Add($"Response DLP: {hit.SecretType} ({hit.MaskedPreview})");
+            }
+
+            if (_redactSecrets)
+            {
+                foreach (var (name, regex) in RedactablePatterns)
+                {
+                    processed = regex.Replace(processed, _ =>
+                    {
+                        redactedCount++;
+                        return $"[IRONSHROUD-REDACTED:{name}]";
+                    });
+                }
+            }
+        }
+
+        // 0b. Enterprise PII DLP & Custom Org Rules on inbound AI responses (K34)
+        var enterpriseHitsCount = 0;
+        if (_enablePiiDlp || _customDlpRules.Count > 0)
+        {
+            var ent = EnterpriseDlpEngine.Inspect(processed, _enablePiiDlp, _customDlpRules, _redactSecrets);
+            if (ent.Findings.Count > 0)
+            {
+                processed = ent.ProcessedText;
+                redactedCount += ent.RedactedCount;
+                enterpriseHitsCount = ent.Findings.Count;
+                foreach (var ef in ent.Findings)
+                {
+                    findings.Add($"Response {ef}");
+                }
+            }
+        }
+
+        // 1. Runtime Shields on AI response / tool calls (K85: evaluate decoded view so \uXXXX escapes cannot bypass shields)
+        var shieldHit = _runtimeShields.EvaluateMcpContent(decodedResponseForScan, $"response:{pathLabel}");
+        if (shieldHit is not null)
+        {
+            findings.Add($"Response Shield: {shieldHit.Reason}");
+        }
+
+        // 2. Check URLs returned by the AI model against ThreatBridge Bloom + local phishing heuristics
+        var checkedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match match in UrlHostRegex.Matches(processed))
+        {
+            if (checkedHosts.Count >= 25) break;
+            var host = match.Groups[1].Value.Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(host) || !checkedHosts.Add(host)) continue;
+
+            var indicator = $"ioc:domain:{host}";
+            if (!LocalThreatHeuristics.IsProtectedInfrastructureIndicator(indicator) &&
+                _bloom is not null &&
+                _bloom.MightContain(indicator))
+            {
+                findings.Add($"ThreatBridge Bloom Match: {host}");
+                continue;
+            }
+
+            var heuristic = LocalThreatHeuristics.EvaluateIndicator(host);
+            if (heuristic is not null)
+            {
+                findings.Add($"Heuristic ({host}): {heuristic.Reason}");
+            }
+        }
+
+        if (findings.Count == 0)
+        {
+            return new GatewayInspectionResult(false, "allowed", processed, 0, findings);
+        }
+
+        if (redactedCount > 0 && shieldHit is null && findings.Count == dlpHits.Count + enterpriseHitsCount)
+        {
+            return new GatewayInspectionResult(false, "redacted", processed, redactedCount, findings);
+        }
+
+        var blocked = string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase);
+        return new GatewayInspectionResult(blocked, blocked ? "blocked" : "audited", processed, redactedCount, findings);
+    }
+
+    public async Task RunHttpListenerAsync(string listenPrefix, TextWriter logOutput, CancellationToken ct)
+    {
+        if (!listenPrefix.EndsWith('/'))
+        {
+            listenPrefix += "/";
+        }
+
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(listenPrefix);
+        // H25: Enforce bounded header/body/idle timeouts on Windows http.sys to mitigate Slowloris & connection exhaustion.
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                listener.TimeoutManager.HeaderWait = TimeSpan.FromSeconds(10);
+                listener.TimeoutManager.EntityBody = TimeSpan.FromSeconds(10);
+                listener.TimeoutManager.DrainEntityBody = TimeSpan.FromSeconds(10);
+                listener.TimeoutManager.IdleConnection = TimeSpan.FromSeconds(20);
+            }
+            catch (PlatformNotSupportedException)
+            {
+            }
+        }
+        listener.Start();
+
+        await logOutput.WriteLineAsync(
+            $"[Ironshroud Gateway] Listening on {listenPrefix} -> {_upstreamBaseUri} (mode={_mode}, redact={_redactSecrets}, tier={_license.Tier}, pii_dlp={_enablePiiDlp}, custom_rules={_customDlpRules.Count}, siem={_siemWebhookUri is not null}, shields={_runtimeShields.ActiveCount}, bloom={_bloom?.Count ?? 0UL})")
+            .ConfigureAwait(false);
+
+        using var reg = ct.Register(() =>
+        {
+            try { listener.Stop(); } catch { }
+        });
+
+        while (!ct.IsCancellationRequested)
+        {
+            HttpListenerContext ctx;
+            try
+            {
+                ctx = await listener.GetContextAsync().ConfigureAwait(false);
+            }
+            catch (HttpListenerException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+
+            _ = Task.Run(() => HandleContextAsync(ctx, logOutput, ct), ct);
+        }
+    }
+
+    private async Task HandleContextAsync(HttpListenerContext ctx, TextWriter logOutput, CancellationToken ct)
+    {
+        var req = ctx.Request;
+        var resp = ctx.Response;
+        try
+        {
+            var rawPath = req.RawUrl ?? "/";
+            var safeLogPath = SanitizePathForLog(rawPath);
+            if (string.Equals(rawPath, "/_ironshroud/health", StringComparison.OrdinalIgnoreCase))
+            {
+                var stats = GetStats();
+                // K35: Keep unauthenticated /_ironshroud/health minimal — do not disclose upstream URL,
+                // license organization/tier, or SIEM webhook configuration.
+                var healthJson = JsonSerializer.Serialize(new
+                {
+                    status = "ok",
+                    service = "ironshroud-ai-gateway",
+                    mode = _mode,
+                    stats,
+                });
+                await WriteJsonResponseAsync(
+                    resp,
+                    200,
+                    healthJson,
+                    "allowed",
+                    0,
+                    ct,
+                    suppressBody: string.Equals(req.HttpMethod, "HEAD", StringComparison.OrdinalIgnoreCase)).ConfigureAwait(false);
+                return;
+            }
+
+            // K53: Guard against header-bomb DoS and browser drive-by CSRF/DNS-rebinding against loopback gateway.
+            if (req.Headers.Count > 100)
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_too_many_headers",
+                        message = "Request exceeded maximum allowed header count (100).",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 431, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                return;
+            }
+
+            if (_gatewayAuthToken is null && !IsLoopbackHostHeader(req.UserHostName))
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_invalid_host",
+                        message = "Host header must reference localhost/loopback when gateway auth token is not configured.",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 403, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                return;
+            }
+
+            var originHeader = req.Headers["Origin"];
+            if (!string.IsNullOrWhiteSpace(originHeader) && !IsLoopbackOrigin(originHeader))
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_cross_origin_blocked",
+                        message = "Cross-origin browser requests to Ironshroud AI Security Gateway are blocked.",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 403, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                return;
+            }
+
+            // H9: Enforce optional gateway bearer/header authentication when configured (required for remote binds).
+            if (_gatewayAuthToken is not null && !IsAuthorizedGatewayRequest(req))
+            {
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_unauthorized",
+                        message = "Valid gateway authentication token is required (Authorization: Bearer <token> or X-Ironshroud-Gateway-Token).",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 401, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                return;
+            }
+
+            // H22: Reject diagnostic/tunnel proxy methods (TRACE, CONNECT, TRACK).
+            if (BlockedProxyMethods.Contains(req.HttpMethod))
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_method_not_allowed",
+                        message = $"HTTP method '{req.HttpMethod}' is not permitted by Ironshroud AI Security Gateway.",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 405, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                return;
+            }
+
+            // K5: Explicitly reject WebSocket upgrade requests (501) instead of silently proxying as plain GET.
+            var upgradeHeader = req.Headers["Upgrade"];
+            if (!string.IsNullOrWhiteSpace(upgradeHeader) &&
+                upgradeHeader.Contains("websocket", StringComparison.OrdinalIgnoreCase))
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_websocket_unsupported",
+                        message = "WebSocket upgrades are not supported by Ironshroud AI Security Gateway HTTP proxy.",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 501, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                return;
+            }
+
+            // H22: Reject HTTP request smuggling attempts combining Content-Length and Transfer-Encoding.
+            if (!string.IsNullOrEmpty(req.Headers["Content-Length"]) &&
+                !string.IsNullOrEmpty(req.Headers["Transfer-Encoding"]))
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                await logOutput.WriteLineAsync($"[BLOCKED SMUGGLING] {req.HttpMethod} {safeLogPath} :: Conflicting Content-Length and Transfer-Encoding headers").ConfigureAwait(false);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_smuggling_rejected",
+                        message = "Request rejected: conflicting Content-Length and Transfer-Encoding headers are forbidden (RFC 9112).",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 400, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                return;
+            }
+
+            Interlocked.Increment(ref _requestsInspected);
+
+            // 0a. H3/H22: Inspect outbound request headers BEFORE forwarding (never forward-then-block).
+            var sanitizedHeaders = new List<(string Name, string Value)>();
+            var headerFindings = new List<string>();
+            var headerRedactedCount = 0;
+            foreach (string? headerName in req.Headers.AllKeys)
+            {
+                if (string.IsNullOrWhiteSpace(headerName) ||
+                    HopByHopHeaders.Contains(headerName) ||
+                    string.Equals(headerName, "X-Ironshroud-Gateway-Token", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var val = req.Headers[headerName];
+                if (val is null) continue;
+
+                var isUpstreamAuth = UpstreamAuthHeaderNames.Contains(headerName);
+                var hdrHits = LocalDataProtectionGuard.ScanText(BuildNormalizedDlpView(val), $"header:{headerName}");
+                var actionableHits = isUpstreamAuth
+                    ? hdrHits.Where(h => !AllowedUpstreamAuthSecretTypes.Contains(h.SecretType)).ToList()
+                    : hdrHits.ToList();
+
+                if (actionableHits.Count > 0)
+                {
+                    foreach (var hit in actionableHits)
+                    {
+                        headerFindings.Add($"Header DLP ({headerName}): {hit.SecretType} ({hit.MaskedPreview})");
+                    }
+
+                    if (_redactSecrets)
+                    {
+                        var redactedVal = RedactSecretText(val, out var rCount);
+                        if (rCount > 0)
+                        {
+                            headerRedactedCount += rCount;
+                            val = redactedVal;
+                        }
+                    }
+                }
+
+                sanitizedHeaders.Add((headerName, val));
+            }
+
+            if (headerRedactedCount > 0)
+            {
+                Interlocked.Add(ref _secretsRedacted, headerRedactedCount);
+            }
+
+            if (headerFindings.Count > 0 && headerRedactedCount == 0 && string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase))
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                await logOutput.WriteLineAsync($"[BLOCKED OUTBOUND HEADER] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", headerFindings)}").ConfigureAwait(false);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_blocked",
+                        message = "Request header blocked by Ironshroud AI Security Gateway (DLP policy).",
+                        findings = headerFindings,
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 403, errJson, "blocked", headerFindings.Count, ct).ConfigureAwait(false);
+                return;
+            }
+
+            // 0b. Inspect URL path & query string for leaked secrets (e.g. ?api_key=sk_live_...)
+            var unescapedUrl = Uri.UnescapeDataString(rawPath);
+            var urlCheck = InspectOutboundPayload(unescapedUrl, "url");
+            if (urlCheck.SecretsRedacted > 0)
+            {
+                Interlocked.Add(ref _secretsRedacted, urlCheck.SecretsRedacted);
+                rawPath = urlCheck.ProcessedBody;
+            }
+            if (urlCheck.Blocked)
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                await logOutput.WriteLineAsync($"[BLOCKED OUTBOUND URL] {req.HttpMethod} :: {string.Join(" | ", urlCheck.Findings)}").ConfigureAwait(false);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_blocked",
+                        message = "Request URL/query blocked by Ironshroud AI Security Gateway (DLP policy).",
+                        findings = urlCheck.Findings,
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 403, errJson, "blocked", urlCheck.Findings.Count, ct).ConfigureAwait(false);
+                return;
+            }
+
+            string? reqBody = null;
+            var contentType = req.ContentType ?? string.Empty;
+            var reqContentEncoding = (req.Headers["Content-Encoding"] ?? string.Empty).Trim().ToLowerInvariant();
+            var isCompressedRequest = reqContentEncoding is "gzip" or "deflate" or "br";
+            // K81: Enforce the 4 MiB body cap and DLP/Shield inspection on ALL request bodies
+            // (including multipart/form-data, application/x-yaml, and application/octet-stream)
+            // so non-text Content-Type headers can never bypass DLP or stream unbounded payloads.
+            if (req.HasEntityBody)
+            {
+                if (req.ContentLength64 > MaxInspectedBodyBytes)
+                {
+                    var errJson = JsonSerializer.Serialize(new
+                    {
+                        error = new
+                        {
+                            code = "ironshroud_gateway_payload_too_large",
+                            message = $"Request body exceeds Ironshroud Gateway inspection cap ({MaxInspectedBodyBytes / (1024 * 1024)} MiB).",
+                        },
+                    });
+                    await WriteJsonResponseAsync(resp, 413, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                    return;
+                }
+
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                readCts.CancelAfter(TimeSpan.FromSeconds(10));
+
+                (bool readOk, string boundedBody) readResult;
+                if (isCompressedRequest)
+                {
+                    readResult = await TryReadBoundedCompressedTextAsync(
+                        req.InputStream,
+                        reqContentEncoding,
+                        req.ContentEncoding ?? Encoding.UTF8,
+                        MaxInspectedBodyBytes,
+                        readCts.Token).ConfigureAwait(false);
+                }
+                else
+                {
+                    readResult = await TryReadBoundedTextAsync(
+                        req.InputStream,
+                        req.ContentEncoding ?? Encoding.UTF8,
+                        MaxInspectedBodyBytes,
+                        readCts.Token).ConfigureAwait(false);
+                }
+
+                var (readOk, boundedBody) = readResult;
+                if (!readOk)
+                {
+                    var errJson = JsonSerializer.Serialize(new
+                    {
+                        error = new
+                        {
+                            code = "ironshroud_gateway_payload_too_large",
+                            message = $"Request body exceeds Ironshroud Gateway inspection cap ({MaxInspectedBodyBytes / (1024 * 1024)} MiB).",
+                        },
+                    });
+                    await WriteJsonResponseAsync(resp, 413, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                    return;
+                }
+
+                reqBody = boundedBody;
+
+                var outbound = InspectOutboundPayload(reqBody, rawPath);
+                if (outbound.SecretsRedacted > 0)
+                {
+                    Interlocked.Add(ref _secretsRedacted, outbound.SecretsRedacted);
+                }
+
+                if (outbound.Blocked)
+                {
+                    Interlocked.Increment(ref _requestsBlocked);
+                    await logOutput.WriteLineAsync($"[BLOCKED OUTBOUND] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", outbound.Findings)}").ConfigureAwait(false);
+                    if (_siemWebhookUri is not null)
+                    {
+                        _ = EnterpriseDlpEngine.TryEmitSiemEventAsync(_upstreamHttp, _siemWebhookUri, _license, "outbound", "blocked", safeLogPath, outbound.SecretsRedacted, outbound.Findings);
+                    }
+                    var errJson = JsonSerializer.Serialize(new
+                    {
+                        error = new
+                        {
+                            code = "ironshroud_gateway_blocked",
+                            message = "Request blocked by Ironshroud AI Security Gateway (DLP / Runtime Shield policy).",
+                            findings = outbound.Findings,
+                        },
+                    });
+                    await WriteJsonResponseAsync(resp, 403, errJson, "blocked", outbound.Findings.Count, ct).ConfigureAwait(false);
+                    return;
+                }
+
+                if (outbound.Findings.Count > 0)
+                {
+                    Interlocked.Increment(ref _requestsAudited);
+                    await logOutput.WriteLineAsync($"[{outbound.Action.ToUpperInvariant()} OUTBOUND] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", outbound.Findings)}").ConfigureAwait(false);
+                    if (_siemWebhookUri is not null)
+                    {
+                        _ = EnterpriseDlpEngine.TryEmitSiemEventAsync(_upstreamHttp, _siemWebhookUri, _license, "outbound", outbound.Action, safeLogPath, outbound.SecretsRedacted, outbound.Findings);
+                    }
+                }
+
+                reqBody = outbound.ProcessedBody;
+            }
+
+            var targetUri = BuildUpstreamUri(_upstreamBaseUri, rawPath);
+            using var upstreamReq = new HttpRequestMessage(new HttpMethod(req.HttpMethod), targetUri);
+
+            foreach (var (headerName, val) in sanitizedHeaders)
+            {
+                if (isCompressedRequest && string.Equals(headerName, "Content-Encoding", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                upstreamReq.Headers.TryAddWithoutValidation(headerName, val);
+            }
+
+            if (reqBody is not null)
+            {
+                var mediaType = string.IsNullOrWhiteSpace(contentType)
+                    ? "application/json"
+                    : contentType.Split(';')[0].Trim();
+                upstreamReq.Content = new StringContent(reqBody, Encoding.UTF8, mediaType);
+            }
+            else if (req.HasEntityBody)
+            {
+                upstreamReq.Content = new StreamContent(req.InputStream);
+                if (!string.IsNullOrWhiteSpace(contentType))
+                {
+                    upstreamReq.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+                }
+            }
+
+            using var upstreamResp = await _upstreamHttp.SendAsync(upstreamReq, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+
+            // H3: Inspect upstream response headers BEFORE returning them to the client.
+            var respHeaderFindings = InspectResponseHeaders(upstreamResp, out var redactedRespHeaders);
+            if (respHeaderFindings.Count > 0 && !_redactSecrets && string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase))
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                await logOutput.WriteLineAsync($"[BLOCKED INBOUND HEADER] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", respHeaderFindings)}").ConfigureAwait(false);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_response_blocked",
+                        message = "AI response header blocked by Ironshroud AI Security Gateway (DLP policy).",
+                        findings = respHeaderFindings,
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 502, errJson, "blocked", respHeaderFindings.Count, ct).ConfigureAwait(false);
+                return;
+            }
+
+            var upstreamCt = upstreamResp.Content.Headers.ContentType?.MediaType ?? string.Empty;
+            var isStreaming = upstreamCt.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase);
+
+            var respLen = upstreamResp.Content.Headers.ContentLength;
+            if (!isStreaming && IsTextLikeContentType(upstreamCt) && (!respLen.HasValue || respLen.Value <= MaxInspectedBodyBytes))
+            {
+                var respText = await upstreamResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                var inbound = InspectInboundResponse(respText, rawPath);
+                if (inbound.Blocked)
+                {
+                    Interlocked.Increment(ref _requestsBlocked);
+                    await logOutput.WriteLineAsync($"[BLOCKED INBOUND] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", inbound.Findings)}").ConfigureAwait(false);
+                    var errJson = JsonSerializer.Serialize(new
+                    {
+                        error = new
+                        {
+                            code = "ironshroud_gateway_response_blocked",
+                            message = "AI response blocked by Ironshroud AI Security Gateway (malicious URL or injection detected).",
+                            findings = inbound.Findings,
+                        },
+                    });
+                    await WriteJsonResponseAsync(resp, 502, errJson, "blocked", inbound.Findings.Count, ct).ConfigureAwait(false);
+                    return;
+                }
+
+                if (inbound.Findings.Count > 0)
+                {
+                    Interlocked.Increment(ref _requestsAudited);
+                    await logOutput.WriteLineAsync($"[AUDITED INBOUND] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", inbound.Findings)}").ConfigureAwait(false);
+                }
+
+                resp.StatusCode = (int)upstreamResp.StatusCode;
+                CopyResponseHeaders(upstreamResp, resp, redactedRespHeaders);
+                resp.Headers["X-Ironshroud-Gateway"] = "2.2.2";
+                resp.Headers["X-Ironshroud-Action"] = inbound.Action;
+                resp.Headers["X-Ironshroud-Findings"] = (inbound.Findings.Count + respHeaderFindings.Count).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+                var bytes = Encoding.UTF8.GetBytes(inbound.ProcessedBody);
+                resp.ContentLength64 = bytes.Length;
+                await resp.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false);
+                resp.Close();
+                return;
+            }
+
+            // H3: Streaming SSE inspection with cross-chunk sliding overlap window so secrets split across
+            // two SSE chunks are still caught in block or redact mode.
+            if (isStreaming)
+            {
+                resp.StatusCode = (int)upstreamResp.StatusCode;
+                CopyResponseHeaders(upstreamResp, resp, redactedRespHeaders);
+                resp.Headers["X-Ironshroud-Gateway"] = "2.2.2";
+                resp.Headers["X-Ironshroud-Action"] = "streamed-inspected";
+                await using var sseStream = await upstreamResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                using var sseReader = new StreamReader(sseStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
+                var slidingTail = string.Empty;
+                while (!ct.IsCancellationRequested)
+                {
+                    var line = await sseReader.ReadLineAsync(ct).ConfigureAwait(false);
+                    if (line is null) break;
+
+                    var window = slidingTail + "\n" + line;
+                    var chunkCheck = InspectInboundResponse(window, $"sse:{rawPath}");
+                    if (chunkCheck.Blocked)
+                    {
+                        Interlocked.Increment(ref _requestsBlocked);
+                        await logOutput.WriteLineAsync($"[BLOCKED SSE] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", chunkCheck.Findings)}").ConfigureAwait(false);
+                        var errEvent = Encoding.UTF8.GetBytes("event: error\ndata: {\"error\":{\"code\":\"ironshroud_gateway_response_blocked\",\"message\":\"SSE stream terminated by Ironshroud AI Security Gateway (DLP policy).\"}}\n\n");
+                        await resp.OutputStream.WriteAsync(errEvent, ct).ConfigureAwait(false);
+                        await resp.OutputStream.FlushAsync(ct).ConfigureAwait(false);
+                        resp.Close();
+                        return;
+                    }
+
+                    var outLine = line;
+                    if (_redactSecrets && chunkCheck.SecretsRedacted > 0)
+                    {
+                        outLine = RedactSecretText(line, out _);
+                    }
+
+                    var lineBytes = Encoding.UTF8.GetBytes(outLine + "\n");
+                    await resp.OutputStream.WriteAsync(lineBytes, ct).ConfigureAwait(false);
+                    await resp.OutputStream.FlushAsync(ct).ConfigureAwait(false);
+
+                    // Keep a 512-char overlap tail (stripped of "data: " prefixes so split secrets reassemble).
+                    var stripped = line.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+                        ? line[5..].TrimStart()
+                        : line;
+                    slidingTail = (slidingTail + stripped);
+                    if (slidingTail.Length > 512)
+                    {
+                        slidingTail = slidingTail[^512..];
+                    }
+                }
+
+                resp.Close();
+                return;
+            }
+
+            // Binary pass-through after outbound & header inspection succeeded
+            resp.StatusCode = (int)upstreamResp.StatusCode;
+            CopyResponseHeaders(upstreamResp, resp, redactedRespHeaders);
+            resp.Headers["X-Ironshroud-Gateway"] = "2.2.2";
+            resp.Headers["X-Ironshroud-Action"] = "streamed";
+            await using var stream = await upstreamResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            await stream.CopyToAsync(resp.OutputStream, ct).ConfigureAwait(false);
+            resp.Close();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await logOutput.WriteLineAsync($"[GATEWAY ERROR] {ex.Message}").ConfigureAwait(false);
+            try
+            {
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_upstream_error",
+                        message = "Upstream AI endpoint error.",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 502, errJson, "error", 0, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Client disconnected
+            }
+        }
+    }
+
+    private static async Task<(bool WithinLimit, string Text)> TryReadBoundedTextAsync(
+        Stream stream,
+        Encoding encoding,
+        int maxBytes,
+        CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        var buffer = new byte[16384];
+        var total = 0;
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false);
+            if (read <= 0) break;
+            total += read;
+            if (total > maxBytes)
+            {
+                return (false, string.Empty);
+            }
+            ms.Write(buffer, 0, read);
+        }
+
+        return (true, encoding.GetString(ms.GetBuffer(), 0, (int)ms.Length));
+    }
+
+    private static bool IsTextLikeContentType(string? contentType)
+    {
+        if (string.IsNullOrWhiteSpace(contentType)) return true;
+        return contentType.Contains("json", StringComparison.OrdinalIgnoreCase)
+            || contentType.Contains("text/", StringComparison.OrdinalIgnoreCase)
+            || contentType.Contains("xml", StringComparison.OrdinalIgnoreCase)
+            || contentType.Contains("yaml", StringComparison.OrdinalIgnoreCase)
+            || contentType.Contains("multipart/form-data", StringComparison.OrdinalIgnoreCase)
+            || contentType.Contains("x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool IsAuthorizedGatewayRequest(HttpListenerRequest req)
+    {
+        if (string.IsNullOrEmpty(_gatewayAuthToken))
+        {
+            return true;
+        }
+
+        var supplied = req.Headers["X-Ironshroud-Gateway-Token"];
+        if (string.IsNullOrWhiteSpace(supplied))
+        {
+            var auth = req.Headers["Authorization"];
+            if (!string.IsNullOrWhiteSpace(auth) &&
+                auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                supplied = auth[7..].Trim();
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(supplied))
+        {
+            return false;
+        }
+
+        var expectedBytes = Encoding.UTF8.GetBytes(_gatewayAuthToken);
+        var actualBytes = Encoding.UTF8.GetBytes(supplied.Trim());
+        return expectedBytes.Length == actualBytes.Length &&
+               CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
+    }
+
+    private static string RedactSecretText(string input, out int count)
+    {
+        var redacted = 0;
+        var current = input;
+        foreach (var (name, regex) in RedactablePatterns)
+        {
+            current = regex.Replace(current, _ =>
+            {
+                redacted++;
+                return $"[IRONSHROUD-REDACTED:{name}]";
+            });
+        }
+
+        count = redacted;
+        return current;
+    }
+
+    private List<string> InspectResponseHeaders(
+        HttpResponseMessage upstreamResp,
+        out Dictionary<string, string> redactedOverrides)
+    {
+        var findings = new List<string>();
+        redactedOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var h in upstreamResp.Headers)
+        {
+            if (HopByHopHeaders.Contains(h.Key)) continue;
+            var value = string.Join(", ", h.Value);
+            var hits = LocalDataProtectionGuard.ScanText(BuildNormalizedDlpView(value), $"response-header:{h.Key}");
+            if (hits.Count > 0)
+            {
+                foreach (var hit in hits)
+                {
+                    findings.Add($"Response Header DLP ({h.Key}): {hit.SecretType} ({hit.MaskedPreview})");
+                }
+
+                if (_redactSecrets)
+                {
+                    var cleaned = RedactSecretText(value, out var count);
+                    if (count > 0)
+                    {
+                        Interlocked.Add(ref _secretsRedacted, count);
+                        redactedOverrides[h.Key] = cleaned;
+                    }
+                }
+            }
+        }
+
+        return findings;
+    }
+
+    private static async Task<(bool WithinLimit, string Text)> TryReadBoundedCompressedTextAsync(
+        Stream inputStream,
+        string contentEncoding,
+        Encoding textEncoding,
+        int maxBytes,
+        CancellationToken ct)
+    {
+        // Read bounded raw compressed bytes first so we can safely support both zlib-wrapped and raw deflate.
+        using var compressed = new MemoryStream();
+        var buffer = new byte[16384];
+        var rawTotal = 0;
+        while (true)
+        {
+            var read = await inputStream.ReadAsync(buffer, ct).ConfigureAwait(false);
+            if (read <= 0) break;
+            rawTotal += read;
+            if (rawTotal > maxBytes)
+            {
+                return (false, string.Empty);
+            }
+            compressed.Write(buffer, 0, read);
+        }
+
+        var rawBytes = compressed.ToArray();
+        if (contentEncoding == "gzip")
+        {
+            using var ms = new MemoryStream(rawBytes);
+            await using var gz = new GZipStream(ms, CompressionMode.Decompress);
+            return await TryReadBoundedTextAsync(gz, textEncoding, maxBytes, ct).ConfigureAwait(false);
+        }
+
+        if (contentEncoding == "br")
+        {
+            using var ms = new MemoryStream(rawBytes);
+            await using var br = new BrotliStream(ms, CompressionMode.Decompress);
+            return await TryReadBoundedTextAsync(br, textEncoding, maxBytes, ct).ConfigureAwait(false);
+        }
+
+        // "deflate": try RFC 1950 zlib stream first, then fall back to RFC 1951 raw deflate.
+        try
+        {
+            using var ms = new MemoryStream(rawBytes);
+            await using var zlib = new ZLibStream(ms, CompressionMode.Decompress);
+            return await TryReadBoundedTextAsync(zlib, textEncoding, maxBytes, ct).ConfigureAwait(false);
+        }
+        catch (InvalidDataException)
+        {
+            using var ms = new MemoryStream(rawBytes);
+            await using var rawDeflate = new DeflateStream(ms, CompressionMode.Decompress);
+            return await TryReadBoundedTextAsync(rawDeflate, textEncoding, maxBytes, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static void CopyResponseHeaders(
+        HttpResponseMessage upstreamResp,
+        HttpListenerResponse resp,
+        Dictionary<string, string>? redactedOverrides = null)
+    {
+        foreach (var h in upstreamResp.Headers)
+        {
+            if (HopByHopHeaders.Contains(h.Key)) continue;
+            var val = redactedOverrides is not null && redactedOverrides.TryGetValue(h.Key, out var clean)
+                ? clean
+                : string.Join(", ", h.Value);
+            try { resp.Headers[h.Key] = val; } catch { }
+        }
+
+        foreach (var h in upstreamResp.Content.Headers)
+        {
+            if (HopByHopHeaders.Contains(h.Key)) continue;
+            if (string.Equals(h.Key, "Content-Type", StringComparison.OrdinalIgnoreCase))
+            {
+                resp.ContentType = string.Join(", ", h.Value);
+                continue;
+            }
+            try { resp.Headers[h.Key] = string.Join(", ", h.Value); } catch { }
+        }
+    }
+
+    private static async Task WriteJsonResponseAsync(
+        HttpListenerResponse resp,
+        int statusCode,
+        string json,
+        string action,
+        int findingsCount,
+        CancellationToken ct,
+        bool suppressBody = false)
+    {
+        resp.StatusCode = statusCode;
+        resp.ContentType = "application/json; charset=utf-8";
+        resp.Headers["X-Ironshroud-Gateway"] = "2.0.0";
+        resp.Headers["X-Ironshroud-Action"] = action;
+        resp.Headers["X-Ironshroud-Findings"] = findingsCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (suppressBody)
+        {
+            resp.ContentLength64 = 0;
+            resp.Close();
+            return;
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(json);
+        resp.ContentLength64 = bytes.Length;
+        await resp.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false);
+        resp.Close();
+    }
+
+    /// <summary>K54: Strip query string before logging so API keys or tokens in URLs never leak to logs.</summary>
+    public static string SanitizePathForLog(string? rawPath)
+    {
+        if (string.IsNullOrEmpty(rawPath))
+        {
+            return "/";
+        }
+
+        var queryIdx = rawPath.IndexOf('?');
+        return queryIdx >= 0 ? rawPath[..queryIdx] : rawPath;
+    }
+
+    /// <summary>K53: Verify Host header targets localhost/loopback to prevent DNS rebinding.</summary>
+    public static bool IsLoopbackHostHeader(string? userHostName)
+    {
+        if (string.IsNullOrWhiteSpace(userHostName))
+        {
+            return true;
+        }
+
+        var host = userHostName.Trim();
+        if (host.StartsWith('['))
+        {
+            var end = host.IndexOf(']');
+            host = end > 1 ? host[1..end] : host;
+        }
+        else
+        {
+            var colon = host.LastIndexOf(':');
+            if (colon > 0)
+            {
+                host = host[..colon];
+            }
+        }
+
+        return string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(host, "127.0.0.1", StringComparison.Ordinal) ||
+               string.Equals(host, "::1", StringComparison.Ordinal);
+    }
+
+    /// <summary>K53: Reject cross-origin browser requests from non-loopback sites.</summary>
+    public static bool IsLoopbackOrigin(string origin)
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        return uri.IsLoopback;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (_ownsHttp)
+        {
+            _upstreamHttp.Dispose();
+        }
+    }
+}

@@ -1,0 +1,72 @@
+{
+  "$schema": "../schema/integration.schema.json",
+  "schemaVersion": "0.1.0",
+  "slug": "ironshroud",
+  "name": "Ironshroud",
+  "description": "Cross-platform host firewall and AI-agent security console storing redacted threat findings as PROV-O Knowledge Assets in DKG v10 Working Memory and Shared Working Memory over loopback HTTP and stdio MCP.",
+  "category": [
+    "security",
+    "agent-memory",
+    "firewall",
+    "mcp"
+  ],
+  "maintainer": {
+    "github": "@a-51-50",
+    "name": "51-50 (@a-51-50), brx (@brxtrac), dreddster (@dreddster)",
+    "contact": "Telegram: @a_51_50 | Co-maintainers: @brxtrac, @dreddster"
+  },
+  "repo": "https://github.com/a-51-50/Ironshroud",
+  "commit": "ff17d94914536d1d8a0335c913fadc377969d4d9",
+  "license": "GPL-3.0-or-later",
+  "requiresDkgNodeVersion": ">=10.1.2",
+  "memoryLayers": [
+    "WM",
+    "SWM"
+  ],
+  "v10PrimitivesUsed": [
+    "ContextGraph",
+    "KnowledgeAsset",
+    "Assertion",
+    "Entity",
+    "Curator"
+  ],
+  "publicInterfacesUsed": [
+    "http-api"
+  ],
+  "targetAgents": [
+    "OpenClaw",
+    "Hermes",
+    "Claude Code",
+    "Claude Desktop",
+    "Cursor",
+    "generic-MCP",
+    "generic-HTTP"
+  ],
+  "install": {
+    "kind": "manual",
+    "docsUrl": "https://github.com/a-51-50/Ironshroud/blob/main/DESIGN.md",
+    "oneLiner": "Install Ironshroud for Windows, Linux, or macOS from https://github.com/a-51-50/Ironshroud/releases and connect it to a local DKG v10.1.2+ Edge Node."
+  },
+  "security": {
+    "networkEgress": [
+      "api.github.com and github.com (optional release checks and signed package installs)",
+      "Operator-configured AI analyst provider endpoints (opt-in only; zero telemetry)"
+    ],
+    "writeAuthority": [
+      "POST /api/context-graph/create",
+      "POST /api/knowledge-assets",
+      "POST /api/knowledge-assets/{name}/wm/write",
+      "POST /api/knowledge-assets/{name}/wm/finalize",
+      "POST /api/knowledge-assets/{name}/swm/share"
+    ],
+    "credentialsHandled": [
+      "Optional operator AI provider API key (OS credential store)"
+    ],
+    "notes": "Loopback-only HTTP client rejects non-loopback URIs. User home paths, Bearer/API tokens, and PEM keys are redacted before RDF quad generation. All WM writes and SWM shares are explicitly opt-in, execute zero on-chain Verifiable Memory writes, and never trigger automatic firewall blocking (EnforcesBlock=false)."
+  },
+  "trustTier": "community",
+  "designBrief": "https://github.com/a-51-50/Ironshroud/blob/main/DESIGN.md",
+  "demo": "https://github.com/a-51-50/Ironshroud/releases/download/v1.5.6/Ironshroud-DKG-V10-Demo.mp4",
+  "promotionPath": "Round 1 writes sanitized threat sightings to private Working Memory and shares explicitly selected findings to Shared Working Memory within bound Context Graphs. Round 2 will promote multi-agent corroborated, curator-reviewed SWM findings to Verifiable Memory context oracles while preserving advisory firewall boundaries.",
+  "fitNotes": "Bridges host network observability and agent command-guard alerts into an agent-first shared security memory across OpenClaw, Hermes, Claude Code, Claude Desktop, and Cursor on Windows, Linux, and macOS."
+}

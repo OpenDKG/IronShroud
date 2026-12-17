@@ -1,0 +1,410 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             xmlns:presentation="using:Ironshroud.Presentation"
+             x:Class="Ironshroud.UI.Avalonia.Views.FirewallView">
+  <UserControl.Styles>
+    <Style Selector="Border.pending-row.focused">
+      <Setter Property="Background" Value="{DynamicResource Ironshroud.AccentSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.Accent}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto" Margin="24,18,24,24">
+    <Border Grid.Row="0" Classes="card" Padding="16" Margin="0,0,0,12">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Grid.Column="0" Spacing="3">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <controls:IronshroudSelectableTextBlock Text="Ironshroud Shield" Classes="section-title" />
+              <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="5" Padding="8,3" VerticalAlignment="Center">
+                <controls:IronshroudSelectableTextBlock Text="{Binding ShieldBadgeText}" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="10" FontWeight="Bold" />
+              </Border>
+              <controls:IronshroudSelectableTextBlock Text="{Binding ServiceAccountText}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+            </StackPanel>
+            <controls:IronshroudSelectableTextBlock Text="{Binding ShieldStatusText}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11.5" TextWrapping="Wrap" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding ShieldHintText}" Foreground="{DynamicResource Ironshroud.TextMuted}" FontSize="11" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1" Content="{Binding ShieldActionText}" Command="{Binding ToggleShieldCommand}"
+                  Classes="primary" Padding="14,6" VerticalAlignment="Top" />
+        </Grid>
+
+        <Border IsVisible="{Binding HasAlertFocus}"
+                Background="{DynamicResource Ironshroud.AccentSoft}"
+                BorderBrush="{DynamicResource Ironshroud.Accent}"
+                BorderThickness="1" CornerRadius="8" Padding="12">
+          <StackPanel Spacing="8">
+            <controls:IronshroudSelectableTextBlock Text="{Binding AlertFocusText}" FontSize="11.5"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+            <WrapPanel Orientation="Horizontal">
+              <Button Content="Allow" Command="{Binding AllowFocusedCommand}"
+                      IsVisible="{Binding HasSingleFocusedPending}" Padding="10,4" Margin="0,0,6,0" />
+              <Button Content="Block" Classes="danger" Command="{Binding BlockFocusedCommand}"
+                      IsVisible="{Binding HasSingleFocusedPending}" Padding="10,4" Margin="0,0,6,0" />
+              <Button Content="Dismiss" Command="{Binding DismissFocusedCommand}"
+                      IsVisible="{Binding HasSingleFocusedPending}" Padding="10,4" Margin="0,0,6,0" />
+              <Button Content="Clear alert" Command="{Binding DismissAlertFocusCommand}"
+                      Padding="10,4" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <controls:IronshroudSelectableTextBlock Text="{Binding IgnoredMicrosoftText}" IsVisible="{Binding HasIgnoredMicrosoft}"
+                   FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+
+        <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="8" Padding="12" IsVisible="{Binding HasPending}">
+          <StackPanel Spacing="6">
+            <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="6" Padding="10">
+              <StackPanel Spacing="3">
+                <controls:IronshroudSelectableTextBlock Text="Why Ironshroud Shield is asking" FontSize="11" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Ironshroud.Accent}" />
+                <controls:IronshroudSelectableTextBlock
+                           Text="{x:Static presentation:PlatformText.AskQueueExplanation}"
+                           FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <Grid ColumnDefinitions="*,Auto">
+              <controls:IronshroudSelectableTextBlock Text="New outbound applications" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding PendingCount, StringFormat={}{0} pending}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            </Grid>
+
+            <ListBox Classes="flat-list" MaxHeight="170" ItemsSource="{Binding Pending}">
+              <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="pending-row" Classes.focused="{Binding IsFocused}"
+                            Margin="0,2" Padding="6,4" CornerRadius="6" Background="Transparent"
+                            Tag="{Binding $parent[ItemsControl].DataContext}">
+                      <Border.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Allow application"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.AllowPendingCommand}"
+                                    CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                          <MenuItem Header="Block application"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockPendingCommand}"
+                                    CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                          <MenuItem Header="Dismiss prompt"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.DismissPendingCommand}"
+                                    CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                          <Separator />
+                          <MenuItem Header="Copy executable path"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyPendingPathCommand}"
+                                    CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                          <MenuItem Header="Copy remote endpoint"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyPendingRemoteCommand}"
+                                    CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        </ContextMenu>
+                      </Border.ContextMenu>
+                      <Grid ColumnDefinitions="2*,90,72,Auto,Auto,Auto">
+                        <StackPanel Grid.Column="0" Spacing="1" ToolTip.Tip="{Binding Tooltip}">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <controls:IronshroudSelectableTextBlock Text="{Binding AppName}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                            <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="4" Padding="5,1"
+                                    IsVisible="{Binding IsAgent}">
+                              <controls:IronshroudSelectableTextBlock Text="{Binding AgentText}" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Ironshroud.Accent}" />
+                            </Border>
+                          </StackPanel>
+                          <controls:IronshroudSelectableTextBlock Text="{Binding AppPath}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis" />
+                          <controls:IronshroudSelectableTextBlock Text="{Binding RemoteText}" Classes="mono" FontSize="10.5"
+                                     Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis"
+                                     ToolTip.Tip="{Binding TriggerText}" />
+                          <controls:IronshroudSelectableTextBlock Text="{Binding ConnectionText}" FontSize="10"
+                                     Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis"
+                                     IsVisible="{Binding !IsConnected}" />
+                        </StackPanel>
+                        <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding SocketText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" VerticalAlignment="Center" />
+                        <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding FirstSeenText}" Classes="mono" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                        <Button Grid.Column="3" Content="Block" Classes="danger" Padding="10,4" Margin="6,0,0,0"
+                                Command="{Binding $parent[ItemsControl].DataContext.BlockPendingCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Grid.Column="4" Content="Allow" Padding="10,4" Margin="6,0,0,0"
+                                Command="{Binding $parent[ItemsControl].DataContext.AllowPendingCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Grid.Column="5" Content="Dismiss" Padding="10,4" Margin="6,0,0,0"
+                                ToolTip.Tip="Hide this pending decision until the application opens a new connection."
+                                Command="{Binding $parent[ItemsControl].DataContext.DismissPendingCommand}"
+                                CommandParameter="{Binding}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShieldEnabled}">
+          <StackPanel Grid.Column="0" Spacing="2">
+            <controls:IronshroudSelectableTextBlock Text="Agent network lockdown" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding AgentLockdownHintText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1" Content="{Binding AgentLockdownActionText}" Command="{Binding ToggleAgentLockdownCommand}"
+                  Padding="12,5" VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="8" Padding="12" IsVisible="{Binding HasDecisions}">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+              <controls:IronshroudSelectableTextBlock Text="Remembered Shield decisions" FontSize="12" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding DecisionCount, StringFormat={}{0} decision(s)}"
+                         FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            </Grid>
+            <controls:IronshroudSelectableTextBlock
+                       Text="Use Block or Unblock on any remembered decision. Block creates an Ironshroud outbound rule; Unblock removes that rule and records an allow decision. Only Ironshroud-owned rules are changed. Agent-lockdown decisions are managed by the lockdown button."
+                       FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            <ListBox Classes="flat-list" MaxHeight="170" ItemsSource="{Binding Decisions}">
+              <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="2*,80,96,Auto" Margin="0,3"
+                          Tag="{Binding $parent[ItemsControl].DataContext}">
+                      <Grid.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="{Binding $parent[ContextMenu].PlacementTarget.DataContext.ActionMenuText}"
+                                    IsEnabled="{Binding $parent[ContextMenu].PlacementTarget.DataContext.CanToggle}"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.ToggleDecisionCommand}"
+                                    CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                          <MenuItem Header="Copy executable path"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyDecisionPathCommand}"
+                                    CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                        </ContextMenu>
+                      </Grid.ContextMenu>
+                      <StackPanel Grid.Column="0" Spacing="1" ToolTip.Tip="{Binding Tooltip}">
+                        <controls:IronshroudSelectableTextBlock Text="{Binding AppName}" FontSize="12" FontWeight="Medium"
+                                   Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                        <controls:IronshroudSelectableTextBlock Text="{Binding AppPath}" Classes="mono" FontSize="10.5"
+                                   Foreground="{DynamicResource Ironshroud.TextMuted}" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding ActionText}" FontSize="11"
+                                 Foreground="{DynamicResource Ironshroud.TextSecondary}" VerticalAlignment="Center" />
+                      <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding DecidedText}" Classes="mono" FontSize="11"
+                                 Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+                        <Button Content="{Binding ActionMenuText}" Padding="10,3"
+                                IsVisible="{Binding CanToggle}"
+                                ToolTip.Tip="{Binding ActionHint}"
+                                Command="{Binding $parent[ItemsControl].DataContext.ToggleDecisionCommand}"
+                                CommandParameter="{Binding}" />
+                        <controls:IronshroudSelectableTextBlock Text="{Binding RuleText}" FontSize="10.5"
+                                   Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center"
+                                   IsVisible="{Binding !CanToggle}" />
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Row="1" Classes="card" Padding="16">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="0" Spacing="4">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <controls:IronshroudSelectableTextBlock Text="{x:Static presentation:PlatformText.FirewallRulesTitle}" Classes="section-title" />
+            <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="5" Padding="8,3" VerticalAlignment="Center">
+              <controls:IronshroudSelectableTextBlock Text="{Binding NoticeBadgeText}" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="10" FontWeight="Bold" />
+            </Border>
+          </StackPanel>
+          <controls:IronshroudSelectableTextBlock Text="{Binding NoticeText}" Foreground="{DynamicResource Ironshroud.TextMuted}" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="4" HorizontalAlignment="Right">
+          <controls:IronshroudSelectableTextBlock Text="{Binding CapabilityStatusText}" Foreground="{DynamicResource Ironshroud.TextPrimary}" FontSize="12" FontWeight="Medium" HorizontalAlignment="Right" />
+          <!-- macOS only: live filter connection and acknowledged generation (empty on Windows). -->
+          <controls:IronshroudSelectableTextBlock IsVisible="{Binding HasFilterConnectionText}" Text="{Binding FilterConnectionText}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="10.5" HorizontalAlignment="Right" />
+          <controls:IronshroudSelectableTextBlock Text="{Binding WritePathText}" Foreground="{DynamicResource Ironshroud.TextMuted}" FontSize="10.5" HorizontalAlignment="Right" />
+          <Button Content="Recheck" Command="{Binding RefreshCommand}" HorizontalAlignment="Right" Padding="12,5" Margin="0,4,0,0" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="2" Spacing="8" Margin="0,10,0,0">
+      <controls:IronshroudSelectableTextBlock Text="{Binding StatusText}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11.5"
+                 TextWrapping="Wrap" Margin="2,0,0,0" />
+
+      <!-- macOS only: the whole rules file was rejected by the filter, or the filter dropped events. -->
+      <Border IsVisible="{Binding HasFilterBanner}" Background="{DynamicResource Ironshroud.DangerBackground}"
+              BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="8" Padding="12">
+        <StackPanel Spacing="3">
+          <controls:IronshroudSelectableTextBlock Text="Network filter problem" FontSize="12" FontWeight="SemiBold"
+                     Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          <controls:IronshroudSelectableTextBlock Text="{Binding FilterBannerText}" FontSize="11.5"
+                     Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <!-- macOS only: rules published to the filter that it refused to enforce (filter.rules event). -->
+      <Border IsVisible="{Binding HasRejectedRules}" Background="{DynamicResource Ironshroud.SurfaceAlt}"
+              BorderBrush="{DynamicResource Ironshroud.Accent}" BorderThickness="1" CornerRadius="8" Padding="12">
+        <StackPanel Spacing="6">
+          <controls:IronshroudSelectableTextBlock Text="{Binding RejectedRulesHeadline}" FontSize="12" FontWeight="SemiBold"
+                     Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          <controls:IronshroudSelectableTextBlock Text="{Binding FilterEnforcedText}" FontSize="11"
+                     Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding RejectedRules}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="Auto,*" Margin="0,2,0,0">
+                  <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding RuleId}" Classes="mono" FontSize="11"
+                             Foreground="{DynamicResource Ironshroud.TextSecondary}" Margin="0,0,10,0" />
+                  <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding Reason}" FontSize="11"
+                             Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <Grid Grid.Row="3" ColumnDefinitions="1.35*,8,1*" Margin="0,10,0,0">
+      <Border Grid.Column="0" Classes="card" Padding="0">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="16,12,16,8">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <controls:IronshroudSelectableTextBlock Text="Owned rules" Classes="section-title" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding CapabilityDetail}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <Button Content="Apply imported" Command="{Binding ApplyImportedRulesCommand}" Padding="10,4"
+                      IsVisible="{Binding CanApplyImportedRules}"
+                      ToolTip.Tip="Create the validated imported rules through the write gate, after one confirmation." />
+              <Button Content="Import preview" Command="{Binding PreviewImportRulesCommand}" Padding="10,4"
+                      ToolTip.Tip="Check an exported rule file with the same validator. Nothing is applied or changed." />
+              <Button Content="Export rules" Command="{Binding ExportRulesCommand}" Padding="10,4"
+                      ToolTip.Tip="Write the Ironshroud-owned rules to a JSON file. Read-only; nothing is changed or imported." />
+              <controls:IronshroudSelectableTextBlock Text="{Binding OwnedRuleCountText}" FontSize="18" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Ironshroud.Accent}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+
+          <Grid Grid.Row="1" ColumnDefinitions="1.3*,62,58,1.2*,58,72,72,Auto" Margin="16,4,16,6">
+            <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="APPLICATION" Classes="table-header" />
+            <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="DIR" Classes="table-header" />
+            <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="ACTION" Classes="table-header" />
+            <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="PROFILES" Classes="table-header" />
+            <controls:IronshroudSelectableTextBlock Grid.Column="4" Text="PROTO" Classes="table-header" />
+            <controls:IronshroudSelectableTextBlock Grid.Column="5" Text="PORTS" Classes="table-header" />
+            <controls:IronshroudSelectableTextBlock Grid.Column="6" Text="STATE" Classes="table-header" />
+          </Grid>
+
+          <ListBox Grid.Row="2" Classes="data-list" ItemsSource="{Binding Rules}" Background="Transparent" MaxHeight="520"
+                   BorderThickness="0" Padding="8,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="1.3*,62,58,1.2*,58,72,72,Auto" Margin="0,2"
+                      Background="Transparent"
+                      ToolTip.Tip="{Binding Tooltip}"
+                      Tag="{Binding $parent[ListBox].DataContext}">
+                  <Grid.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Unblock application"
+                                IsVisible="{Binding $parent[ContextMenu].PlacementTarget.DataContext.CanUnblock}"
+                                Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.UnblockRuleCommand}"
+                                CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                      <MenuItem Header="Remove rule"
+                                IsVisible="{Binding !$parent[ContextMenu].PlacementTarget.DataContext.CanUnblock}"
+                                Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.RemoveRuleCommand}"
+                                CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                      <Separator />
+                      <MenuItem Header="Copy executable path"
+                                Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyRulePathCommand}"
+                                CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                      <MenuItem Header="Copy rule details"
+                                Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyRuleDetailsCommand}"
+                                CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
+                    </ContextMenu>
+                  </Grid.ContextMenu>
+                  <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="{Binding Application}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding DirectionText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" VerticalAlignment="Center" />
+                  <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding ActionText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" VerticalAlignment="Center" />
+                  <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="{Binding ProfilesText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <controls:IronshroudSelectableTextBlock Grid.Column="4" Text="{Binding ProtocolText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" VerticalAlignment="Center" />
+                  <controls:IronshroudSelectableTextBlock Grid.Column="5" Text="{Binding PortsText}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" VerticalAlignment="Center" />
+                  <controls:IronshroudSelectableTextBlock Grid.Column="6" Text="{Binding StateText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" VerticalAlignment="Center" />
+                  <Panel Grid.Column="7">
+                    <Button Content="Unblock" Padding="10,3" Margin="6,0,0,0"
+                            IsVisible="{Binding CanUnblock}"
+                            ToolTip.Tip="Remove the Ironshroud block and record an allow decision."
+                            Command="{Binding $parent[ListBox].DataContext.UnblockRuleCommand}"
+                            CommandParameter="{Binding}" />
+                    <Button Content="Remove" Padding="10,3" Margin="6,0,0,0"
+                            IsVisible="{Binding !CanUnblock}"
+                            ToolTip.Tip="Remove this rule only. For a Shield block, use Unblock in Remembered Shield decisions."
+                            Command="{Binding $parent[ListBox].DataContext.RemoveRuleCommand}"
+                            CommandParameter="{Binding}" />
+                  </Panel>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <controls:IronshroudSelectableTextBlock Grid.Row="2" Text="{Binding EmptyRulesText}" TextWrapping="Wrap" Foreground="{DynamicResource Ironshroud.TextMuted}"
+                     FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     IsVisible="{Binding IsEmpty}" />
+        </Grid>
+      </Border>
+
+      <GridSplitter Grid.Column="1" Width="8" Background="Transparent" ResizeDirection="Columns"
+                    ResizeBehavior="PreviousAndNext" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+
+      <Border Grid.Column="2" Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+            <controls:IronshroudSelectableTextBlock Text="Rule defaults" Classes="section-title" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding DefaultsStatusText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+            <WrapPanel>
+              <CheckBox Content="Domain" Margin="0,0,12,0" IsVisible="{Binding ShowProfiles}" IsChecked="{Binding DefaultDomain}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <CheckBox Content="Private" Margin="0,0,12,0" IsVisible="{Binding ShowProfiles}" IsChecked="{Binding DefaultPrivate}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <CheckBox Content="Public" IsVisible="{Binding ShowProfiles}" IsChecked="{Binding DefaultPublic}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            </WrapPanel>
+            <ComboBox ItemsSource="{Binding ProtocolOptions}" SelectedItem="{Binding DefaultProtocolText}" Width="120" HorizontalAlignment="Left" />
+            <TextBox Text="{Binding DefaultPortsText}" PlaceholderText="Remote ports, e.g. 443,8000-8100" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+            <TextBox Text="{Binding DefaultAddressesText}" PlaceholderText="Remote addresses or CIDR" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Save defaults" Command="{Binding SaveDefaultsCommand}" Padding="12,6" />
+              <Button Content="Reset" Command="{Binding ResetDefaultsCommand}" Padding="12,6" />
+            </StackPanel>
+
+            <Border Height="1" Background="{DynamicResource Ironshroud.Border}" Margin="0,6" />
+            <controls:IronshroudSelectableTextBlock Text="New owned rule" Classes="section-title" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding NewRuleWriteHint}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Grid.Column="0" Text="{Binding NewRulePath}" PlaceholderText="Absolute executable path" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+              <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseNewRuleExecutableCommand}" Margin="8,0,0,0" Padding="12,6" />
+            </Grid>
+            <Grid ColumnDefinitions="*,10,*">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <controls:IronshroudSelectableTextBlock Text="Direction" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <ComboBox ItemsSource="{Binding DirectionOptions}" SelectedItem="{Binding NewRuleDirectionText}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4">
+                <controls:IronshroudSelectableTextBlock Text="Action" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <ComboBox ItemsSource="{Binding ActionOptions}" SelectedItem="{Binding NewRuleActionText}" />
+              </StackPanel>
+            </Grid>
+            <WrapPanel>
+              <CheckBox Content="Domain" Margin="0,0,12,0" IsVisible="{Binding ShowProfiles}" IsChecked="{Binding NewRuleDomain}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <CheckBox Content="Private" Margin="0,0,12,0" IsVisible="{Binding ShowProfiles}" IsChecked="{Binding NewRulePrivate}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <CheckBox Content="Public" Margin="0,0,12,0" IsVisible="{Binding ShowProfiles}" IsChecked="{Binding NewRulePublic}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <CheckBox Content="Enabled" IsChecked="{Binding NewRuleEnabled}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            </WrapPanel>
+            <Grid ColumnDefinitions="*,10,*">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <controls:IronshroudSelectableTextBlock Text="Protocol" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <ComboBox ItemsSource="{Binding ProtocolOptions}" SelectedItem="{Binding NewRuleProtocolText}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4">
+                <controls:IronshroudSelectableTextBlock Text="Remote ports" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <TextBox Text="{Binding NewRulePortsText}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+              </StackPanel>
+            </Grid>
+            <TextBox Text="{Binding NewRuleAddressesText}" PlaceholderText="Remote addresses or CIDR" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+            <Button Content="Apply rule" Classes="danger" Command="{Binding ApplyNewRuleCommand}" Padding="14,6"
+                    HorizontalAlignment="Left" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding NewRuleStatusText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+          </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</ScrollViewer>
+</UserControl>

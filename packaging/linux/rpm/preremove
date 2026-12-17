@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# RPM %preun: $1 = 0 on erase, 1 on upgrade. Erase = the Debian prerm remove branch
+# (`ironshroudd --uninstall-service` + stale BPF pins); upgrades do nothing, the new %post replaces
+# the image in place.
+set -e
+[ "$1" = 0 ] || exit 0
+IRONSHROUD_IMAGE_DAEMON=/usr/libexec/ironshroud/ironshroudd
+IRONSHROUD_BUNDLED_DAEMON=/usr/lib/ironshroud-firewall/ironshroudd/ironshroudd
+IRONSHROUD_PIN_DIR=/sys/fs/bpf/ironshroud
+IRONSHROUD_BPF_PINS_SCRIPT=/usr/lib/ironshroud-firewall/bpf-pins.sh
+if [ ! -r "$IRONSHROUD_BPF_PINS_SCRIPT" ]; then
+    echo "ironshroud %preun: $IRONSHROUD_BPF_PINS_SCRIPT is missing; cannot verify the BPF layer, keeping $IRONSHROUD_PIN_DIR." >&2
+    exit 1
+fi
+. "$IRONSHROUD_BPF_PINS_SCRIPT"
+if [ -d /run/systemd/system ]; then
+    if [ -x "$IRONSHROUD_IMAGE_DAEMON" ]; then
+        "$IRONSHROUD_IMAGE_DAEMON" --uninstall-service
+    elif [ -x "$IRONSHROUD_BUNDLED_DAEMON" ]; then
+        "$IRONSHROUD_BUNDLED_DAEMON" --uninstall-service
+    fi
+fi
+if ! ironshroud_bpf_pins_remove "$IRONSHROUD_PIN_DIR" /sys/fs/cgroup; then
+    echo "ironshroud %preun: the BPF layer is in an unknown state; keeping $IRONSHROUD_PIN_DIR for recovery." >&2
+    exit 1
+fi
+exit 0

@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# RPM %post: $1 = 1 on install, 2 on upgrade. Same action as the Debian postinst configure branch:
+# `ironshroudd --install-service` stages /usr/lib/ironshroud-firewall/ironshroudd into /usr/libexec/ironshroud, writes the unit,
+# `daemon-reload` and `enable --now`, replacing a running daemon in place. Tested on Fedora 45
+# with SELinux Enforcing: no restorecon needed, files inherit bin_t / systemd_unit_file_t from
+# their parent directories (docs/LINUX_PACKAGING.md §7.3).
+set -e
+IRONSHROUD_BUNDLED_DAEMON=/usr/lib/ironshroud-firewall/ironshroudd/ironshroudd
+[ -x "$IRONSHROUD_BUNDLED_DAEMON" ] || { echo "ironshroud: $IRONSHROUD_BUNDLED_DAEMON is missing; the package is damaged." >&2; exit 1; }
+if [ ! -d /run/systemd/system ]; then
+    echo "ironshroud: systemd is not running; skipping the service install (run '$IRONSHROUD_BUNDLED_DAEMON --install-service' later)." >&2
+    exit 0
+fi
+"$IRONSHROUD_BUNDLED_DAEMON" --install-service
+exit 0

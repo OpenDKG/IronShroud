@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# ironshroud prerm (docs/LINUX_PACKAGING.md §4). On remove: `ironshroudd --uninstall-service` stops and
+# disables the unit (the daemon's own shutdown detaches its BPF programs and restores DNS), deletes
+# the unit file, tears down `table inet ironshroud` and ironshroud.slice, restores the DNS backup if the
+# daemon could not, and removes the protected image /usr/libexec/ironshroud. /var/lib/ironshroud (rules,
+# settings, history) is kept for a reinstall; postrm purge deletes it.
+# On upgrade nothing happens here: the new version's postinst replaces the image in place.
+set -e
+
+IRONSHROUD_IMAGE_DAEMON=/usr/libexec/ironshroud/ironshroudd
+IRONSHROUD_BUNDLED_DAEMON=/usr/lib/ironshroud-firewall/ironshroudd/ironshroudd
+IRONSHROUD_PIN_DIR=/sys/fs/bpf/ironshroud
+IRONSHROUD_BPF_PINS_SCRIPT=/usr/lib/ironshroud-firewall/bpf-pins.sh
+
+uninstall_service() {
+    if [ -x "$IRONSHROUD_IMAGE_DAEMON" ]; then
+        "$IRONSHROUD_IMAGE_DAEMON" --uninstall-service || return 1
+    elif [ -x "$IRONSHROUD_BUNDLED_DAEMON" ]; then
+        "$IRONSHROUD_BUNDLED_DAEMON" --uninstall-service || return 1
+    fi
+    return 0
+}
+
+case "$1" in
+    remove|deconfigure)
+        # Belt and braces for a daemon that was killed before it could detach. Only Ironshroud's own
+        # pins are touched, and only after the kernel confirms nothing is attached: an unavailable
+        # or unreadable bpftool, or a remaining attachment, keeps the pins and fails the removal.
+        if [ ! -r "$IRONSHROUD_BPF_PINS_SCRIPT" ]; then
+            echo "ironshroud prerm: $IRONSHROUD_BPF_PINS_SCRIPT is missing; cannot verify the BPF layer, keeping $IRONSHROUD_PIN_DIR." >&2
+            exit 1
+        fi
+        . "$IRONSHROUD_BPF_PINS_SCRIPT"
+        if [ -d /run/systemd/system ]; then
+            uninstall_service
+        fi
+        if ! ironshroud_bpf_pins_remove "$IRONSHROUD_PIN_DIR" /sys/fs/cgroup; then
+            echo "ironshroud prerm: the BPF layer is in an unknown state; keeping $IRONSHROUD_PIN_DIR for recovery." >&2
+            exit 1
+        fi
+        ;;
+    upgrade|failed-upgrade)
+        ;;
+    *)
+        echo "ironshroud prerm: unknown argument '$1'" >&2
+        exit 1
+        ;;
+esac
+
+exit 0

@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    One service, two hosts (docs/MACOS_ARCHITECTURE.md):
+      net10.0-windows  Windows service "Ironshroud" (unchanged): named pipe, Windows Firewall, IP Helper.
+      net10.0          macOS launchd daemon "ironshroudd": Unix socket, IronshroudFilter, libproc, networksetup.
+    Shared workers live here; transport/adapters come from the platform infrastructure projects.
+    Publish macOS with: dotnet publish -f net10.0 -r osx-x64|osx-arm64 -c Release
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-windows;net10.0</TargetFrameworks>
+    <RootNamespace>Ironshroud.Service</RootNamespace>
+    <AssemblyTitle>Ironshroud Service</AssemblyTitle>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Ironshroud.Service</AssemblyName>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ironshroudd</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ironshroud.Contracts\Ironshroud.Contracts.csproj" />
+    <ProjectReference Include="..\Ironshroud.Core\Ironshroud.Core.csproj" />
+    <ProjectReference Include="..\Ironshroud.Persistence\Ironshroud.Persistence.csproj" />
+    <ProjectReference Include="..\Ironshroud.Service.Hosting\Ironshroud.Service.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <ProjectReference Include="..\Ironshroud.Infrastructure.Windows\Ironshroud.Infrastructure.Windows.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <Compile Remove="Platform\ServicePlatform.Unix.cs;Platform\ServicePlatform.Linux.cs;Platform\SystemdReadyNotifier.cs;Platform\MachineStateSecurity.Unix.cs;Platform\FilterEventWorker.cs;Platform\NftEnforcementWorker.cs;Platform\UnixAssemblyInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <ProjectReference Include="..\Ironshroud.Infrastructure.Unix\Ironshroud.Infrastructure.Unix.csproj" />
+    <ProjectReference Include="..\Ironshroud.Infrastructure.MacOS\Ironshroud.Infrastructure.MacOS.csproj" />
+    <ProjectReference Include="..\Ironshroud.Infrastructure.Linux\Ironshroud.Infrastructure.Linux.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <Compile Remove="Platform\ServicePlatform.Windows.cs;Platform\ServiceInfo.Windows.cs;Platform\AccountSid.Windows.cs;ServiceInstaller.cs;ServiceImageProtection.cs;MachineStateSecurity.cs;PrivacyDnsFailSafe.cs;AgentFirewallEnforcer.cs;ProcessSpawnAuditWorker.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Required for self-contained single-file publish under central package management. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

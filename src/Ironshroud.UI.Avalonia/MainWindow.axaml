@@ -1,0 +1,563 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Ironshroud.UI.Avalonia"
+        xmlns:views="using:Ironshroud.UI.Avalonia.Views"
+        xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
+        x:Class="Ironshroud.UI.Avalonia.MainWindow"
+        Title="Ironshroud — Free Open-Source Network &amp; AI Agent Security"
+        Width="1460" Height="900" MinWidth="900" MinHeight="600"
+        Background="Transparent" TransparencyBackgroundFallback="Transparent"
+        Foreground="{DynamicResource Ironshroud.TextPrimary}"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Inter, Noto Sans"
+        UseLayoutRounding="True"
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector="Button.caption">
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="2,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextSecondary}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.caption /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.10" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.caption:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource Ironshroud.TextPrimary}" />
+    </Style>
+    <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Ironshroud.NavHover}" />
+    </Style>
+    <Style Selector="Button.caption:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Ironshroud.Border}" />
+    </Style>
+    <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#E5484D" />
+      <Setter Property="TextElement.Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.caption.close:pointerover">
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.caption.close:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#C93B40" />
+      <Setter Property="TextElement.Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Button.caption.close:pressed">
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+  </Window.Styles>
+  <Window.DataTemplates>
+    <DataTemplate DataType="local:MiniHomePageViewModel">
+      <views:MiniHomeView />
+    </DataTemplate>
+    <DataTemplate DataType="local:SimpleHomePageViewModel">
+      <views:SimpleHomeView />
+    </DataTemplate>
+    <DataTemplate DataType="local:AgentDashboardPageViewModel">
+      <views:AgentDashboardView />
+    </DataTemplate>
+    <DataTemplate DataType="local:AgentHealthPageViewModel">
+      <views:AgentHealthView />
+    </DataTemplate>
+    <DataTemplate DataType="local:OverviewPageViewModel">
+      <views:OverviewView />
+    </DataTemplate>
+    <DataTemplate DataType="local:PrivacyOverviewPageViewModel">
+      <views:PrivacyOverviewView />
+    </DataTemplate>
+    <DataTemplate DataType="local:ConnectionsPageViewModel">
+      <views:ConnectionsView />
+    </DataTemplate>
+    <DataTemplate DataType="local:AppsPageViewModel">
+      <views:AppsView />
+    </DataTemplate>
+    <DataTemplate DataType="local:EventsPageViewModel">
+      <views:EventsView />
+    </DataTemplate>
+    <DataTemplate DataType="local:FirewallPageViewModel">
+      <views:FirewallView />
+    </DataTemplate>
+    <DataTemplate DataType="local:PrivacyShieldPageViewModel">
+      <views:PrivacyShieldView />
+    </DataTemplate>
+    <DataTemplate DataType="local:ThreatShieldPageViewModel">
+      <views:ThreatShieldView />
+    </DataTemplate>
+    <DataTemplate DataType="local:SecurityPageViewModel">
+      <views:SecurityView />
+    </DataTemplate>
+    <DataTemplate DataType="local:AgentsPageViewModel">
+      <views:AgentsView />
+    </DataTemplate>
+    <DataTemplate DataType="local:AgentStatsPageViewModel">
+      <views:AgentStatsView />
+    </DataTemplate>
+    <DataTemplate DataType="local:AiAnalystPageViewModel">
+      <views:AiAnalystView />
+    </DataTemplate>
+    <DataTemplate DataType="local:SupportPageViewModel">
+      <views:SupportView />
+    </DataTemplate>
+    <DataTemplate DataType="local:AboutIronshroudPageViewModel">
+      <views:AboutIronshroudView />
+    </DataTemplate>
+    <DataTemplate DataType="local:SettingsPageViewModel">
+      <views:SettingsView />
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <LayoutTransformControl x:Name="ScaleHost">
+  <Grid x:Name="RootLayout" ColumnDefinitions="244,*" RowDefinitions="44,*"
+        Classes.dark="{Binding IsDarkTheme}"
+        Classes.light="{Binding IsLightTheme}"
+        Classes.midnight="{Binding IsMidnightTheme}"
+        Classes.warm="{Binding IsWarmTheme}"
+        Classes.glass="{Binding IsGlassTheme}"
+        Classes.glassdark="{Binding IsGlassDarkTheme}"
+        Classes.glasslight="{Binding IsGlassLight}"
+        Classes.matte="{Binding IsMatteCarbonTheme}"
+        Classes.platinum="{Binding IsBrushedPlatinumTheme}">
+    <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Ironshroud.Window}" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Ironshroud.UI.Avalonia/Assets/theme-dark-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
+           IsVisible="{Binding IsDarkTheme}"
+           RenderOptions.BitmapInterpolationMode="MediumQuality" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Ironshroud.UI.Avalonia/Assets/theme-midnight-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
+           IsVisible="{Binding IsMidnightTheme}"
+           RenderOptions.BitmapInterpolationMode="MediumQuality" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Ironshroud.UI.Avalonia/Assets/theme-warm-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="1.0" IsHitTestVisible="False"
+           IsVisible="{Binding IsWarmTheme}"
+           RenderOptions.BitmapInterpolationMode="MediumQuality" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Ironshroud.UI.Avalonia/Assets/theme-glass-dark-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
+           IsVisible="{Binding IsGlassDarkTheme}"
+           RenderOptions.BitmapInterpolationMode="MediumQuality" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Ironshroud.UI.Avalonia/Assets/theme-glass-light-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="0.68" IsHitTestVisible="False"
+           IsVisible="{Binding IsGlassLight}"
+           RenderOptions.BitmapInterpolationMode="MediumQuality" />
+    <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Ironshroud.AmbientGlow}" IsHitTestVisible="False" />
+    <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Ironshroud.AmbientWash}" IsHitTestVisible="False" />
+    <Border Classes="glass-chrome" Grid.Row="0" Grid.ColumnSpan="2" Background="{DynamicResource Ironshroud.Nav}" BorderBrush="{DynamicResource Ironshroud.Border}"
+            BorderThickness="0,0,0,1" chrome:WindowDecorationProperties.ElementRole="TitleBar">
+      <Grid ColumnDefinitions="*,Auto" Margin="18,0,4,0">
+        <StackPanel x:Name="TitleContent" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-active.png"
+                 IsVisible="{Binding IsAllDefensesActive}"
+                 Width="22" Height="22" Stretch="Uniform"
+                 RenderOptions.BitmapInterpolationMode="HighQuality" />
+          <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-inactive.png"
+                 IsVisible="{Binding !IsAllDefensesActive}"
+                 Width="22" Height="22" Stretch="Uniform"
+                 RenderOptions.BitmapInterpolationMode="HighQuality" />
+          <TextBlock Text="IRONSHROUD" FontSize="12" FontWeight="Bold" LetterSpacing="0.8" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          <TextBlock Text="Free Open-Source Network &amp; AI Agent Security" FontSize="10.5"
+                     IsVisible="{Binding !IsMiniMode}"
+                     Foreground="{DynamicResource Ironshroud.TextMuted}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="0" VerticalAlignment="Stretch">
+          <Button x:Name="MasterDefenseToggleButton"
+                  Command="{Binding ToggleMasterDefenseCommand}"
+                  IsEnabled="{Binding !IsTogglingMasterDefense}"
+                  ToolTip.Tip="{Binding MasterDefenseTooltip}"
+                  AutomationProperties.Name="Toggle all Ironshroud defenses"
+                  Margin="0,0,10,0" Padding="0" Background="Transparent" BorderThickness="0"
+                  VerticalAlignment="Center" Cursor="Hand"
+                  chrome:WindowDecorationProperties.ElementRole="User">
+            <Grid>
+              <Border IsVisible="{Binding IsAllDefensesActive}"
+                      Background="#1F10B981" BorderBrush="#10B981" BorderThickness="1"
+                      CornerRadius="13" Height="26" Padding="8,0,6,0">
+                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                  <Ellipse Width="7" Height="7" Fill="#10B981" VerticalAlignment="Center" />
+                  <TextBlock Text="DEFENSE ON" FontSize="10" FontWeight="Bold" LetterSpacing="0.5"
+                             Foreground="#34D399" VerticalAlignment="Center" />
+                  <Border Width="26" Height="14" CornerRadius="7" Background="#10B981" Padding="2" VerticalAlignment="Center">
+                    <Ellipse Width="10" Height="10" Fill="#FFFFFF" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Border>
+                </StackPanel>
+              </Border>
+              <Border IsVisible="{Binding !IsAllDefensesActive}"
+                      Background="#24EF4444" BorderBrush="#EF4444" BorderThickness="1"
+                      CornerRadius="13" Height="26" Padding="8,0,6,0">
+                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                  <Ellipse Width="7" Height="7" Fill="#EF4444" VerticalAlignment="Center" />
+                  <TextBlock Text="DEFENSE OFF" FontSize="10" FontWeight="Bold" LetterSpacing="0.5"
+                             Foreground="#F87171" VerticalAlignment="Center" />
+                  <Border Width="26" Height="14" CornerRadius="7" Background="#7F1D1D" Padding="2" VerticalAlignment="Center">
+                    <Ellipse Width="10" Height="10" Fill="#FCA5A5" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                  </Border>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Button>
+          <Border Classes="segmented-control"
+                  Margin="0,0,10,0" VerticalAlignment="Center"
+                  chrome:WindowDecorationProperties.ElementRole="User"
+                  ToolTip.Tip="Switch between Mini (compact), Simple (everyday), and Advanced (full technical) views">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button x:Name="MiniModeButton" Content="Mini" Classes="segment"
+                      Command="{Binding SwitchToMiniModeCommand}"
+                      Classes.primary="{Binding IsMiniMode}" />
+              <Button x:Name="SimpleModeButton" Content="Simple" Classes="segment"
+                      Command="{Binding SwitchToSimpleModeCommand}"
+                      Classes.primary="{Binding IsSimpleMode}" />
+              <Button x:Name="AdvancedModeButton" Content="Advanced" Classes="segment"
+                      Command="{Binding SwitchToAdvancedModeCommand}"
+                      Classes.primary="{Binding IsAdvancedMode}" />
+            </StackPanel>
+          </Border>
+          <Button x:Name="AlertsButton" Classes="caption" Click="OnAlertsClicked" ToolTip.Tip="Notifications"
+                  chrome:WindowDecorationProperties.ElementRole="User">
+            <Grid Width="34" Height="28">
+              <TextBlock x:Name="BellGlyph" IsVisible="False" Text="&#xE7E7;" FontFamily="Segoe MDL2 Assets" FontSize="12.5"
+                         Foreground="{DynamicResource Ironshroud.TextPrimary}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <PathIcon x:Name="BellIcon" IsVisible="True" Width="13.5" Height="13.5"
+                        Foreground="{DynamicResource Ironshroud.TextPrimary}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Data="{DynamicResource Ironshroud.Icon.Bell}" />
+              <Border IsVisible="{Binding HasUnreadAlerts}" Background="#E5484D" CornerRadius="7"
+                      MinWidth="13" Height="13" Padding="3,0" Margin="0,1,2,0"
+                      HorizontalAlignment="Right" VerticalAlignment="Top">
+                <TextBlock Text="{Binding UnreadAlertCount}" FontSize="8" FontWeight="Bold"
+                           Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+            </Grid>
+          </Button>
+          <Button x:Name="UpdateButton" Classes="caption" Click="OnUpdateClicked"
+                  IsVisible="{Binding UpdateAvailable}"
+                  ToolTip.Tip="{Binding UpdateTooltip}"
+                  AutomationProperties.Name="Available update"
+                  chrome:WindowDecorationProperties.ElementRole="User">
+            <Grid Width="34" Height="28">
+              <TextBlock x:Name="UpdateGlyph" IsVisible="False" Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="12.5"
+                         Foreground="{DynamicResource Ironshroud.Accent}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <PathIcon x:Name="UpdateIcon" IsVisible="True" Width="13.5" Height="13.5"
+                        Foreground="{DynamicResource Ironshroud.Accent}"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Data="{DynamicResource Ironshroud.Icon.Update}" />
+              <Border Background="{DynamicResource Ironshroud.Accent}" CornerRadius="4"
+                      Width="7" Height="7" Margin="0,2,3,0"
+                      HorizontalAlignment="Right" VerticalAlignment="Top" />
+            </Grid>
+          </Button>
+          <Border Width="1" Height="14" Background="{DynamicResource Ironshroud.Border}" Margin="4,0,4,0" VerticalAlignment="Center" />
+          <Button x:Name="MinimizeButton" Classes="caption" ToolTip.Tip="Minimize"
+                  chrome:WindowDecorationProperties.ElementRole="MinimizeButton"
+                  Click="OnMinimizeClicked">
+            <Path Data="M 1,5.5 L 9,5.5" Width="10" Height="10" Stretch="None"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="1.35" StrokeLineCap="Round"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Button>
+          <Button x:Name="MaximizeButton" Classes="caption" ToolTip.Tip="Maximize"
+                  chrome:WindowDecorationProperties.ElementRole="MaximizeButton"
+                  Click="OnMaximizeClicked">
+            <Grid Width="10" Height="10">
+              <Border x:Name="MaximizeIcon" Width="9" Height="9" CornerRadius="1.5"
+                      BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      BorderThickness="1.3" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <Path x:Name="RestoreIcon" IsVisible="False" Width="10" Height="10" Stretch="Uniform"
+                    Data="M 2.5,3.5 H 7.5 V 8.5 H 2.5 Z M 4,2 H 9 V 7"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="1.25" StrokeLineCap="Round" StrokeJoin="Round"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+          </Button>
+          <Button x:Name="CloseButton" Classes="caption close" Margin="2,0,4,0" ToolTip.Tip="Close"
+                  chrome:WindowDecorationProperties.ElementRole="CloseButton"
+                  Click="OnCloseClicked">
+            <Path Data="M 1.5,1.5 L 8.5,8.5 M 8.5,1.5 L 1.5,8.5" Width="10" Height="10" Stretch="None"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="1.4" StrokeLineCap="Round"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Popup x:Name="UpdatePopup"
+           PlacementTarget="{Binding #UpdateButton}"
+           Placement="BottomEdgeAlignedRight"
+           IsLightDismissEnabled="True"
+           HorizontalOffset="0" VerticalOffset="4">
+      <Border Classes="floating-card" Width="440" Padding="18,16">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Text="New version available" FontSize="14" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="6" Padding="8,3">
+              <TextBlock Text="{Binding LatestVersion, StringFormat=v{0}}" FontSize="11" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Ironshroud.Accent}" />
+            </Border>
+          </Grid>
+          <StackPanel Spacing="3">
+            <TextBlock Text="A newer version of Ironshroud is ready to install. Your firewall rules, settings, and history are preserved."
+                       FontSize="11.5" LineHeight="17" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding UpdateReleaseDateText, StringFormat=Published {0}}"
+                       IsVisible="{Binding HasUpdateReleaseDate}"
+                       FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+          </StackPanel>
+          <Border IsVisible="{Binding HasUpdateReleaseNotes}"
+                  Background="{DynamicResource Ironshroud.SurfaceAlt}"
+                  BorderBrush="{DynamicResource Ironshroud.Border}"
+                  BorderThickness="1" CornerRadius="8" Padding="12,10">
+            <StackPanel Spacing="6">
+              <TextBlock Text="HIGHLIGHTS" FontSize="10" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto">
+                <controls:IronshroudSelectableTextBlock Text="{Binding UpdateReleaseNotesText}"
+                                                   FontSize="11.5" LineHeight="18"
+                                                   Foreground="{DynamicResource Ironshroud.TextSecondary}"
+                                                   TextWrapping="Wrap" />
+              </ScrollViewer>
+            </StackPanel>
+          </Border>
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2,0,0">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+              <Button Content="Release notes" Command="{Binding OpenReleasePageCommand}"
+                      Padding="10,6" FontSize="11" />
+              <Button Content="Later" Command="{Binding DismissUpdateCommand}"
+                      Click="OnUpdateDismissClicked" Padding="10,6" FontSize="11" />
+            </StackPanel>
+            <Button Grid.Column="2" Content="{Binding UpdateActionText}" Classes="primary"
+                    Command="{Binding OpenUpdateCommand}"
+                    IsEnabled="{Binding !IsDownloadingUpdate}"
+                    Padding="16,6" FontSize="11.5" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding IsDownloadingUpdate}">
+            <ProgressBar Minimum="0" Maximum="100" Height="5" VerticalAlignment="Center"
+                         Value="{Binding UpdateDownloadProgress}" IsIndeterminate="{Binding IsUpdateDownloadIndeterminate}"
+                         AutomationProperties.Name="Installer download progress" />
+            <TextBlock Grid.Column="1" Text="{Binding UpdateDownloadProgress, StringFormat={}{0}%}"
+                       FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" VerticalAlignment="Center" />
+          </Grid>
+          <TextBlock Text="{Binding UpdateDownloadStatus}" IsVisible="{Binding HasUpdateDownloadStatus}"
+                     FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </Popup>
+
+    <Popup x:Name="AlertsPopup"
+           PlacementTarget="{Binding #AlertsButton}"
+           Placement="BottomEdgeAlignedRight"
+           IsLightDismissEnabled="True"
+           HorizontalOffset="0" VerticalOffset="4">
+      <Border Classes="floating-card" Width="430" MaxHeight="470" Padding="12">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock Text="Notifications" FontSize="13" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="4" Padding="6,1"
+                      IsVisible="{Binding HasUnreadAlerts}">
+                <TextBlock Text="{Binding UnreadAlertCount}" FontSize="9"
+                           Foreground="{DynamicResource Ironshroud.Accent}" />
+              </Border>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <Button Content="Mark all read" Command="{Binding MarkAllAlertsReadCommand}" Padding="8,3" FontSize="10" />
+              <Button Content="Clear" Command="{Binding ClearAlertsCommand}" Padding="8,3" FontSize="10" />
+            </StackPanel>
+          </Grid>
+
+          <ScrollViewer Grid.Row="1" Margin="0,8,0,0" MaxHeight="350" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Alerts}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Padding="8" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="0,0,0,1">
+                    <StackPanel Spacing="3">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding Title}" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding TimeText}" FontSize="9"
+                                   Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="8,0,0,0" />
+                      </Grid>
+                      <TextBlock Text="{Binding Message}" FontSize="10"
+                                 Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+                      <Button Content="{Binding ActionText}" Click="OnAlertItemClicked"
+                              Padding="8,3" FontSize="10" HorizontalAlignment="Left" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBlock Grid.Row="1" Text="No alerts yet." IsVisible="{Binding !HasAlerts}" Margin="0,10,0,0"
+                     FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" HorizontalAlignment="Center" />
+          <TextBlock Grid.Row="2" Text="Kept locally for this run. Clicking an alert opens its page and highlights the event."
+                     FontSize="9" Foreground="{DynamicResource Ironshroud.TextMuted}" Margin="0,8,0,0" TextWrapping="Wrap" />
+        </Grid>
+      </Border>
+    </Popup>
+
+    <Border Classes="glass-chrome" Grid.Row="1" Grid.Column="0" IsVisible="{Binding !IsMiniMode}" Background="{DynamicResource Ironshroud.Nav}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Grid.Row="0" Margin="16,14,16,10" Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Ironshroud.AccentSoft}" Padding="4">
+              <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon.png" Stretch="Uniform"
+                     RenderOptions.BitmapInterpolationMode="HighQuality" />
+            </Border>
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+              <TextBlock Text="Ironshroud" FontSize="14.5" FontWeight="SemiBold" LetterSpacing="-0.2"
+                         Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <TextBlock Text="LOCAL-FIRST · NO TELEMETRY" Foreground="{DynamicResource Ironshroud.Accent}"
+                         FontSize="8.5" FontWeight="SemiBold" LetterSpacing="0.6" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+
+        <ListBox Grid.Row="1" Classes="nav-list" ItemsSource="{Binding NavigationPages}" SelectedItem="{Binding SelectedNavigationPage, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="0" Margin="10,2">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel>
+                <TextBlock Text="{Binding GroupLabel}" IsVisible="{Binding HasGroupLabel}"
+                           FontSize="9.5" FontWeight="SemiBold" LetterSpacing="0.9"
+                           Foreground="{DynamicResource Ironshroud.TextMuted}"
+                           Margin="10,10,0,4" />
+                <Border Classes="nav-item">
+                  <Grid ColumnDefinitions="20,10,*">
+                    <PathIcon Grid.Column="0" Classes="nav-icon" Width="15" Height="15"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Data="{Binding ., Converter={x:Static controls:PageIconConverter.Instance}}" />
+                    <TextBlock Grid.Column="2" Classes="nav-label" Text="{Binding Title}" FontSize="12.5"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <StackPanel Grid.Row="2" Margin="14,6,14,12" Spacing="8">
+          <Border Height="1" Background="{DynamicResource Ironshroud.Border}" />
+          <Button Command="{Binding OpenWebsiteCommand}" Classes="website-logo"
+                  HorizontalAlignment="Stretch" Cursor="Hand"
+                  ToolTip.Tip="Open opendkg.org/ironshroud"
+                  AutomationProperties.Name="Open the Ironshroud website">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <Grid Grid.Column="0" Width="28" Height="28">
+                <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon.png" Stretch="Uniform"
+                       RenderOptions.BitmapInterpolationMode="HighQuality" />
+                <Border Classes="website-logo-highlight" OpacityMask="{StaticResource Ironshroud.WebsiteLogoMask}"
+                        RenderOptions.BitmapInterpolationMode="HighQuality" />
+              </Grid>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="Ironshroud Security" FontWeight="SemiBold" FontSize="11.5"
+                           Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <TextBlock Text="{Binding VersionText}" FontSize="9.5"
+                           Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+              <Border Grid.Column="2" Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="5" Padding="6,2" VerticalAlignment="Center">
+                <TextBlock Text="OSS" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource Ironshroud.Accent}" />
+              </Border>
+            </Grid>
+          </Button>
+          <UniformGrid Columns="3" HorizontalAlignment="Stretch">
+            <Button Content="GitHub" Command="{Binding OpenGitHubCommand}" Padding="6,4" FontSize="10.5" Margin="0,0,4,0" HorizontalAlignment="Stretch" />
+            <Button Command="{Binding OpenSupportCommand}" Padding="6,4" FontSize="10.5" Margin="2,0,2,0" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Support"
+                    ToolTip.Tip="Back free, open-source development">
+              <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
+                <PathIcon Width="11" Height="11" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.Heart}" />
+                <TextBlock Text="Support" FontSize="10.5" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Content="Contact" Command="{Binding OpenContactCommand}" Padding="6,4" FontSize="10.5" Margin="4,0,0,0" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Contact Ironshroud"
+                    ToolTip.Tip="Email contact@opendkg.org" />
+          </UniformGrid>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*,Auto">
+      <Border Classes="glass-chrome" Grid.Row="0" IsVisible="{Binding !IsMiniMode}" Height="66" Background="{DynamicResource Ironshroud.Header}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="0,0,0,1">
+        <Grid Margin="24,8,20,8" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+          <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+            <controls:IronshroudSelectableTextBlock x:Name="HeaderPageTitle" Text="{Binding SelectedPage.Title}" Classes="page-title" TextTrimming="CharacterEllipsis" />
+            <controls:IronshroudSelectableTextBlock x:Name="HeaderPageSubtitle" Text="{Binding SelectedPage.Subtitle}" Classes="page-subtitle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedPage.Subtitle}" />
+          </StackPanel>
+          <Border Grid.Column="1" IsVisible="{Binding IsAdvancedMode}"
+                  Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}"
+                  BorderThickness="1" CornerRadius="16" Padding="11,5" VerticalAlignment="Center" MaxWidth="340"
+                  ToolTip.Tip="{Binding Overview.StatusText}">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+              <PathIcon Width="13" Height="13" Foreground="{DynamicResource Ironshroud.Success}"
+                        Data="{DynamicResource Ironshroud.Icon.ShieldCheck}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding HeaderProtectionStatusText}" FontSize="11" FontWeight="Medium"
+                         Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis"
+                         MaxWidth="280" VerticalAlignment="Center" />
+            </StackPanel>
+          </Border>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <ComboBox Width="168" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
+                      ToolTip.Tip="Switch Ironshroud surface theme" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Grid Grid.Row="1" RowDefinitions="Auto,*">
+        <Button Grid.Row="0" Content="{Binding ContextualReturnText}" Command="{Binding GoBackCommand}"
+                IsVisible="{Binding HasContextualReturn}" HorizontalAlignment="Left" Margin="24,8,0,0"
+                Padding="12,5" FontSize="11" />
+        <ContentControl x:Name="PageHost" Grid.Row="1" Content="{Binding SelectedPage}" />
+      </Grid>
+
+      <Border Classes="glass-chrome" Grid.Row="2" IsVisible="{Binding !IsMiniMode}" MinHeight="32" Background="{DynamicResource Ironshroud.StatusBar}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="0,1,0,0">
+        <Grid Margin="24,0,20,0" ColumnDefinitions="*,Auto">
+          <WrapPanel VerticalAlignment="Center" ItemHeight="13"
+                     ClipToBounds="False">
+            <controls:IronshroudSelectableTextBlock Text="{Binding StatusMonitoringText}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="10" Margin="0,0,16,0" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding StatusStorageText}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="10" Margin="0,0,16,0" IsVisible="{Binding IsAdvancedMode}" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding StatusFirewallText}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="10" Margin="0,0,16,0" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding StatusSourceText}" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="10" IsVisible="{Binding IsAdvancedMode}" />
+          </WrapPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Background="{DynamicResource Ironshroud.Surface}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="10" Padding="8,2" IsVisible="{Binding IsAdvancedMode}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Ellipse Width="6" Height="6" Fill="{DynamicResource Ironshroud.Accent}" VerticalAlignment="Center" />
+                <controls:IronshroudSelectableTextBlock Text="{Binding StatusModeText}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <Border Background="{DynamicResource Ironshroud.Surface}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="10" Padding="8,2">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <Ellipse Width="6" Height="6" Fill="{Binding StatusFirewallBadgeBrush}" VerticalAlignment="Center" />
+                <controls:IronshroudSelectableTextBlock Text="{Binding StatusFirewallBadgeText}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <controls:IronshroudSelectableTextBlock Text="{Binding StatusIpcText}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsAdvancedMode}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+  </LayoutTransformControl>
+</Window>

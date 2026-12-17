@@ -1,0 +1,640 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using Ironshroud.Contracts.Blackbox;
+using Ironshroud.Contracts.Community;
+using Ironshroud.Contracts.Ipc;
+using Ironshroud.Contracts.Privacy;
+using Ironshroud.Contracts.Protection;
+using Ironshroud.Presentation;
+using Microsoft.Win32;
+
+namespace Ironshroud.Setup;
+
+internal sealed record CompleteDefaultsResult(bool Applied, string? Warning);
+
+/// <summary>
+/// Applies the selected installation protection profile: registers the elevated service when
+/// firewall or Privacy Shield DNS is selected, turns on Ironshroud Shield and the Privacy Shield
+/// resolver, enables notifications/tray/background-window hiding and per-user autostart, and records
+/// the active component profile in <c>install-profile.json</c>.
+/// </summary>
+internal static class SetupDefaults
+{
+    public const string ProfileFileName = "install-profile.json";
+
+    private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    private const string AutostartValueName = "Ironshroud";
+
+    private static readonly JsonSerializerOptions ProfileJsonOptions = new()
+    {
+        WriteIndented = true,
+    };
+
+    private static readonly JsonSerializerOptions WebJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+    };
+
+    public static bool EnsureServiceRegistered(
+        string installDir,
+        Action<string> report,
+        string modeLabel = "Complete protection",
+        bool enableShield = true,
+        bool enablePrivacy = true)
+    {
+        report($"{modeLabel}: registering the Ironshroud Windows service (one elevation prompt).");
+        return InstallService(installDir, report, enableShield, enablePrivacy);
+    }
+
+    public static Task<CompleteDefaultsResult> ApplyCompleteAsync(
+        string installDir,
+        Action<string> report,
+        CancellationToken cancellationToken,
+        bool serviceAlreadyRegistered = false,
+        bool allowManualThreatSharing = false,
+        bool enableAutomaticThreatSharing = false) =>
+        ApplyOptionsAsync(
+            new SetupOptions(
+                installDir,
+                CreateShortcut: true,
+                StartAfterInstall: true,
+                CompleteInstallation: true,
+                AllowManualThreatSharing: allowManualThreatSharing,
+                EnableAutomaticThreatSharing: enableAutomaticThreatSharing),
+            report,
+            cancellationToken,
+            serviceAlreadyRegistered);
+
+    public static async Task<CompleteDefaultsResult> ApplyOptionsAsync(
+        SetupOptions options,
+        Action<string> report,
+        CancellationToken cancellationToken,
+        bool serviceAlreadyRegistered = false,
+        bool blackboxInstalled = false,
+        bool dkgInstalled = false,
+        bool hooksInstalled = false)
+    {
+        var mode = options.EffectiveMode;
+        var profileName = mode switch
+        {
+            SetupInstallMode.Complete => "complete",
+            SetupInstallMode.Light => "light",
+            _ => "optional",
+        };
+        var modeLabel = mode switch
+        {
+            SetupInstallMode.Complete => "Complete protection",
+            SetupInstallMode.Light => "Light protection",
+            _ => "Optional custom setup",
+        };
+
+        // H5/H27: Only claim localMcpGuardEnabled when Ironshroud.McpGuard.exe is actually installed
+        // in the target install directory (Light installs may omit companion binaries).
+        var mcpGuardPresent = File.Exists(Path.Combine(options.InstallDir, "Ironshroud.McpGuard.exe"));
+
+        var marker = new Dictionary<string, object?>
+        {
+            ["profile"] = profileName,
+            ["startedUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+            ["serviceInstalled"] = false,
+            ["shieldEnabled"] = false,
+            ["privacyEnabled"] = false,
+            ["threatShieldEnabled"] = true,
+            ["antiRansomwareEnabled"] = true,
+            ["localMcpGuardEnabled"] = mcpGuardPresent,
+            ["autostartEnabled"] = false,
+            ["blackboxInstalled"] = blackboxInstalled,
+            ["dkgInstalled"] = dkgInstalled,
+            ["agentHooksInstalled"] = hooksInstalled,
+        };
+
+        // Ensure fresh installs open directly in Ironshroud Glass Dark.
+        if (!ThemeSettingsStore.HasSavedTheme)
+        {
+            ThemeSettingsStore.Save(UiTheme.GlassDark);
+        }
+
+        // Enable core ThreatShield (Block mode: Malware, Ransomware, Phishing, Spyware, AI Supply Chain + Quarantine)
+        // for both Complete and Light/Simple installs without requiring DKG or Blackbox.
+        try
+        {
+            var tbStore = new ThreatBridgeModeStore();
+            if (!File.Exists(tbStore.ConfigPath))
+            {
+                tbStore.SetMode(ThreatBridgeModeStore.BlockMode);
+            }
+
+            report("ThreatShield & Anti-Ransomware: enabled in Block mode (Malware, Ransomware, Phishing, Spyware, AI Supply Chain, Safe Quarantine).");
+        }
+        catch
+        {
+            // Non-fatal: ThreatShield falls back to default mode inside the app.
+        }
+
+        if (options.EffectiveInstallBlackbox &&
+            options.AllowManualThreatSharing &&
+            !ThreatSharingConsent.TrySetPermission(true))
+        {
+            report("The manual threat-reporting preference could not be saved. Review it in Agent Protection.");
+        }
+
+        if (options.EffectiveInstallBlackbox && options.EnableAutomaticThreatSharing)
+        {
+            BlackboxAutomaticSharingProvisioner.TryMarkPending();
+            using var blackboxClient = new BlackboxDashboardClient();
+            var enabled = await BlackboxAutomaticSharingProvisioner
+                .TryApplyToDashboardAsync(blackboxClient, cancellationToken)
+                .ConfigureAwait(false);
+            report(enabled
+                ? "Blackbox automatic community threat sharing: enabled (consented during setup)."
+                : "Blackbox automatic community threat sharing: consented during setup; will activate when Blackbox starts.");
+        }
+
+        PrivacyShieldSettings? privacySettings = options.EffectivePrivacyShield
+            ? new PrivacyShieldSettings
+            {
+                Enabled = true,
+                Profile = PrivacyShieldProfile.Strict,
+                Categories = PrivacyShieldCategories.ForProfile(PrivacyShieldProfile.Strict)
+                             | PrivacyCategory.Custom,
+                Port = 53,
+                UpstreamDns = PrivacyShieldPolicy.DefaultDohUpstream,
+                EncryptDnsViaDoh = true,
+                EnabledSourceIds = PrivacyShieldSourceCatalog.All.Select(source => source.Id).ToArray(),
+                LogQueries = false,
+                AutoPointAdapterDns = true,
+                AutoUpdateSources = true,
+                AutoUpdateIntervalHours = 24,
+            }
+            : null;
+
+        try
+        {
+            if (options.RequiresWindowsService)
+            {
+                var serviceInstalled = serviceAlreadyRegistered;
+                if (!serviceInstalled)
+                {
+                    report($"{modeLabel}: registering the Ironshroud Windows service (one elevation prompt).");
+                    serviceInstalled = InstallService(
+                        options.InstallDir,
+                        report,
+                        options.EffectiveFirewallShield,
+                        options.EffectivePrivacyShield);
+                }
+
+                if (!serviceInstalled)
+                {
+                    WriteUserDefaults(
+                        options.InstallDir,
+                        privacySettings: null,
+                        enableAutostartAndFeed: options.EffectiveAutostartAndFeed,
+                        marker,
+                        report);
+                    marker["appliedUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+                    WriteProfile(marker);
+                    return new CompleteDefaultsResult(
+                        false,
+                        "Ironshroud was installed, but Windows service protection defaults were not applied.\n\n" +
+                        "The Windows service was not registered (elevation was cancelled or failed). " +
+                        "You can enable Ironshroud Shield and Privacy Shield later inside Ironshroud; it will ask once.");
+                }
+
+                marker["serviceInstalled"] = true;
+                StopInteractiveServiceProcesses(report);
+
+                var client = new IpcPipeClient(
+                    connectTimeout: TimeSpan.FromSeconds(2),
+                    requestTimeout: TimeSpan.FromSeconds(45));
+
+                if (!await WaitForServiceAsync(client, report, cancellationToken).ConfigureAwait(false))
+                {
+                    WriteUserDefaults(
+                        options.InstallDir,
+                        privacySettings,
+                        enableAutostartAndFeed: options.EffectiveAutostartAndFeed,
+                        marker,
+                        report);
+                    marker["appliedUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+                    WriteProfile(marker);
+                    return new CompleteDefaultsResult(
+                        false,
+                        "Ironshroud was installed and the service registered, but the local service did not " +
+                        "answer in time. Open Ironshroud and check the Firewall page.");
+                }
+
+                if (options.EffectiveFirewallShield)
+                {
+                    try
+                    {
+                        var shield = await client
+                            .SendAsync<ProtectionStatus>(
+                                IpcCommandTypes.ProtectionStatus,
+                                null,
+                                cancellationToken)
+                            .ConfigureAwait(false);
+                        if (!shield.Enabled)
+                        {
+                            shield = await client
+                                .SendAsync<ProtectionStatus>(
+                                    IpcCommandTypes.ProtectionEnable,
+                                    new ProtectionEnableRequest(),
+                                    cancellationToken)
+                                .ConfigureAwait(false);
+                        }
+
+                        marker["shieldEnabled"] = shield.Enabled;
+                        report(shield.Enabled
+                            ? "Ironshroud Shield: enabled (default policy: ask)."
+                            : "Ironshroud Shield: the service kept it disabled; check the Firewall page.");
+                    }
+                    catch (Exception exception) when (exception is IpcClientException or IOException)
+                    {
+                        report("Ironshroud Shield could not be enabled: " + exception.Message);
+                    }
+                }
+                else
+                {
+                    report("Ironshroud Shield: skipped by Optional installation settings.");
+                }
+
+                if (privacySettings is not null)
+                {
+                    try
+                    {
+                        PrivacyShieldStatus? privacy = null;
+                        for (var attempt = 0; attempt < 6; attempt++)
+                        {
+                            privacy = await client
+                                .SendAsync<PrivacyShieldStatus>(
+                                    IpcCommandTypes.PrivacyStatus,
+                                    null,
+                                    cancellationToken)
+                                .ConfigureAwait(false);
+                            if (privacy.Enabled && privacy.Running && string.IsNullOrWhiteSpace(privacy.LastError))
+                            {
+                                break;
+                            }
+
+                            if (!privacy.Enabled)
+                            {
+                                privacy = await client
+                                    .SendAsync<PrivacyShieldStatus>(
+                                        IpcCommandTypes.PrivacyConfigure,
+                                        privacySettings,
+                                        cancellationToken)
+                                    .ConfigureAwait(false);
+                                if (privacy.Running && string.IsNullOrWhiteSpace(privacy.LastError))
+                                {
+                                    break;
+                                }
+                            }
+
+                            if (attempt < 5)
+                            {
+                                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+                            }
+                        }
+
+                        marker["privacyEnabled"] = privacy!.Enabled && privacy.Running;
+                        report(privacy.Running
+                            ? $"Privacy Shield: resolver enabled on port 53 (Strict, all {privacySettings.EnabledSourceIds.Count} sources selected)."
+                            : "Privacy Shield: enabled, but the resolver is not running yet: " + privacy.Detail);
+                        if (!string.IsNullOrWhiteSpace(privacy.LastError))
+                        {
+                            report("Privacy Shield adapter DNS: " + privacy.LastError);
+                        }
+                        else if (privacy.Running && privacy.Settings.AutoPointAdapterDns)
+                        {
+                            report("Privacy Shield: active adapter DNS points at 127.0.0.1 with fallback DNS preserved.");
+                        }
+
+                        if (privacy.Running)
+                        {
+                            report($"Privacy Shield blocklists: all {privacySettings.EnabledSourceIds.Count} sources queued for automatic background download by Ironshroud Service.");
+                        }
+                    }
+                    catch (Exception exception) when (exception is IpcClientException or IOException)
+                    {
+                        report("Privacy Shield could not be enabled: " + exception.Message);
+                    }
+                }
+                else
+                {
+                    report("Privacy Shield DNS: skipped by Optional installation settings.");
+                }
+            }
+            else
+            {
+                report($"{modeLabel}: Ironshroud Windows service, Firewall Shield and Privacy Shield were not selected.");
+            }
+
+            WriteUserDefaults(
+                options.InstallDir,
+                privacySettings,
+                enableAutostartAndFeed: options.EffectiveAutostartAndFeed,
+                marker,
+                report);
+            marker["appliedUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            WriteProfile(marker);
+
+            var firewallOk = !options.EffectiveFirewallShield || marker["shieldEnabled"] is true;
+            var privacyOk = !options.EffectivePrivacyShield || marker["privacyEnabled"] is true;
+            var applied = firewallOk && privacyOk;
+
+            report(applied
+                ? $"{modeLabel} defaults applied cleanly."
+                : $"{modeLabel} defaults were partially applied. Review Shield and Privacy Shield in Ironshroud.");
+
+            return new CompleteDefaultsResult(
+                applied,
+                applied
+                    ? null
+                    : "Ironshroud was installed, but one or more selected protection defaults could not be enabled. " +
+                      "Open Ironshroud and check the Firewall and Privacy Shield pages.");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                              System.Security.SecurityException or InvalidOperationException)
+        {
+            report($"{modeLabel} defaults failed: " + exception.Message);
+            marker["appliedUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            WriteProfile(marker);
+            return new CompleteDefaultsResult(
+                false,
+                $"Ironshroud was installed, but {modeLabel.ToLowerInvariant()} defaults failed: " + exception.Message);
+        }
+    }
+
+    public static void WritePartialProfile()
+    {
+        WriteProfile(new Dictionary<string, object?>
+        {
+            ["profile"] = "partial",
+            ["appliedUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+            ["serviceInstalled"] = false,
+            ["shieldEnabled"] = false,
+            ["privacyEnabled"] = false,
+        });
+    }
+
+    private static bool InstallService(
+        string installDir,
+        Action<string> report,
+        bool enableShield = false,
+        bool enablePrivacy = false)
+    {
+        var executable = Path.Combine(installDir, "Ironshroud.Service.exe");
+        if (!File.Exists(executable))
+        {
+            report("Ironshroud.Service.exe is missing from the install directory.");
+            return false;
+        }
+
+        try
+        {
+            var installArgs = ProtectionServiceInstall.WindowsInstallArguments(
+                ProtectionServiceInstall.CurrentUserSid());
+            if (enableShield)
+            {
+                installArgs += " --enable-shield";
+            }
+
+            if (enablePrivacy)
+            {
+                installArgs += " --enable-privacy";
+            }
+
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = executable,
+                Arguments = installArgs,
+                UseShellExecute = true,
+                Verb = "runas",
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
+            });
+
+            if (process is null)
+            {
+                report("The elevated service installer did not start.");
+                return false;
+            }
+
+            if (!process.WaitForExit(180_000))
+            {
+                report("The elevated service installer did not finish within three minutes.");
+                return false;
+            }
+
+            if (process.ExitCode == 0)
+            {
+                report("Ironshroud service registered and started.");
+                return true;
+            }
+
+            report($"The elevated service installer exited with code {process.ExitCode}.");
+            // The elevated process runs with runas, so its stderr is not ours to read; it writes its
+            // own step log instead, and the reason belongs in the setup log (issue #367).
+            foreach (var line in ServiceInstallLog.Tail(8))
+            {
+                report("  service: " + line);
+            }
+
+            return false;
+        }
+        catch (Win32Exception exception) when (exception.NativeErrorCode == 1223)
+        {
+            report("Administrator approval was cancelled; protection defaults were not applied.");
+            return false;
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+        {
+            report("The service installer could not start: " + exception.Message);
+            return false;
+        }
+    }
+
+    private static async Task<bool> WaitForServiceAsync(
+        IpcPipeClient client,
+        Action<string> report,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            try
+            {
+                _ = await client
+                    .SendAsync<ServiceHealth>(IpcCommandTypes.ServiceHealth, null, cancellationToken)
+                    .ConfigureAwait(false);
+                report("Ironshroud service pipe is reachable.");
+                return true;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (exception is IpcClientException or IOException or TimeoutException)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return false;
+    }
+
+    private static void StopInteractiveServiceProcesses(Action<string> report)
+    {
+        int sessionId;
+        using (var currentProcess = Process.GetCurrentProcess())
+        {
+            sessionId = currentProcess.SessionId;
+        }
+
+        var serviceRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "Ironshroud")
+            .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+        foreach (var process in Process.GetProcessesByName("Ironshroud.Service"))
+        {
+            try
+            {
+                if (process.SessionId != sessionId)
+                {
+                    continue;
+                }
+
+                string? exePath = null;
+                try
+                {
+                    exePath = process.MainModule?.FileName;
+                }
+                catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or NotSupportedException)
+                {
+                    // System/protected service process cannot be opened by medium-integrity Setup; leave it alone.
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(exePath) &&
+                    Path.GetFullPath(exePath).StartsWith(serviceRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(3000);
+                report("Stopped the interactive service copy so the Windows service owns the pipe.");
+            }
+#pragma warning disable CA1031 // Best effort; the pipe reconnect handles the rest.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+    }
+
+    private static void WriteUserDefaults(
+        string installDir,
+        PrivacyShieldSettings? privacySettings,
+        bool enableAutostartAndFeed,
+        Dictionary<string, object?> marker,
+        Action<string> report)
+    {
+        if (privacySettings is null && !enableAutostartAndFeed)
+        {
+            return;
+        }
+
+        try
+        {
+            var directory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Ironshroud");
+            Directory.CreateDirectory(directory);
+
+            var enabledParts = new List<string>();
+            if (privacySettings is not null)
+            {
+                File.WriteAllText(
+                    Path.Combine(directory, "privacy-shield.json"),
+                    JsonSerializer.Serialize(privacySettings, WebJsonOptions));
+                enabledParts.Add("Privacy Shield Strict preset");
+            }
+
+            if (enableAutostartAndFeed)
+            {
+                File.WriteAllText(Path.Combine(directory, "notifications.txt"), "enabled");
+                File.WriteAllText(Path.Combine(directory, "tray-notifications.txt"), "enabled");
+                File.WriteAllText(Path.Combine(directory, "hide-background-windows.txt"), "enabled");
+                File.WriteAllText(
+                    Path.Combine(directory, "community-feed.json"),
+                    JsonSerializer.Serialize(
+                        new
+                        {
+                            enabled = true,
+                            url = CommunityFeedCatalog.RecommendedBundleUrl,
+                            autoSync = true,
+                            tokenProtected = string.Empty,
+                        },
+                        WebJsonOptions));
+
+                var desktop = Path.Combine(installDir, "Ironshroud.Desktop.exe");
+                File.WriteAllText(
+                    Path.Combine(directory, "startup.json"),
+                    JsonSerializer.Serialize(new
+                    {
+                        startWithWindows = true,
+                        startMinimized = true,
+                        lastKnownExecutablePath = desktop,
+                        updatedUtc = DateTimeOffset.UtcNow,
+                    }));
+
+                using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true);
+                key?.SetValue(AutostartValueName, $"\"{desktop}\" --autostart", RegistryValueKind.String);
+                marker["autostartEnabled"] = true;
+                enabledParts.Add("Community Feed bundle, notifications, tray, background-window hiding and start with Windows");
+            }
+
+            if (enabledParts.Count > 0)
+            {
+                report($"{string.Join(", ", enabledParts)}: enabled.");
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                              System.Security.SecurityException)
+        {
+            report("Per-user preferences could not be written: " + exception.Message);
+        }
+    }
+
+    private static void WriteProfile(Dictionary<string, object?> marker)
+    {
+        try
+        {
+            var directory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Ironshroud");
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(
+                Path.Combine(directory, ProfileFileName),
+                JsonSerializer.Serialize(marker, ProfileJsonOptions));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The install itself succeeded; the marker is diagnostic only.
+        }
+    }
+}

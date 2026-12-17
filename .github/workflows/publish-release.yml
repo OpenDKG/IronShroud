@@ -1,0 +1,65 @@
+name: Publish GitHub Release from CI Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Completed Release packages workflow run ID'
+        required: true
+        type: string
+      tag:
+        description: 'Release tag name (e.g. v1.9.3)'
+        required: true
+        type: string
+      title:
+        description: 'Release title'
+        required: false
+        type: string
+        default: ''
+      notes:
+        description: 'Release notes markdown'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download verified release artifacts and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.run_id }}
+          TAG: ${{ inputs.tag }}
+          TITLE: ${{ inputs.title }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/raw /tmp/stage
+          for art in ironshroud-windows-x64 ironshroud-linux-amd64 ironshroud-macos-apple-silicon ironshroud-macos-intel; do
+            gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -n "$art" -D "/tmp/raw/$art"
+          done
+
+          find /tmp/raw -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.deb' -o -name '*.tar.gz' -o -name 'SOURCE-COMMIT.txt' \) -exec cp -f {} /tmp/stage/ \;
+          rm -f /tmp/stage/SHA256SUMS.txt
+          (
+            cd /tmp/stage
+            sha256sum $(ls -1 | grep -v '^SHA256SUMS.txt$' | grep -v '^SOURCE-COMMIT.txt$' | sort) > SHA256SUMS.txt
+          )
+          ls -lh /tmp/stage
+
+          REL_TITLE="${TITLE:-Ironshroud $TAG}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" /tmp/stage/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            if [ -n "$NOTES" ]; then
+              gh release create "$TAG" /tmp/stage/* --repo "$GITHUB_REPOSITORY" --title "$REL_TITLE" --notes "$NOTES" --latest
+            else
+              gh release create "$TAG" /tmp/stage/* --repo "$GITHUB_REPOSITORY" --title "$REL_TITLE" --generate-notes --latest
+            fi
+          fi
