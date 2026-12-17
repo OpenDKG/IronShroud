@@ -5,7 +5,7 @@
         xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
         xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="Ironshroud.UI.Avalonia.MainWindow"
-        Title="Ironshroud — Free Open-Source Network &amp; AI Agent Security"
+        Title="IronShroud — Free Open-Source Network &amp; AI Agent Security"
         Width="1460" Height="900" MinWidth="900" MinHeight="600"
         Background="Transparent" TransparencyBackgroundFallback="Transparent"
         Foreground="{DynamicResource Ironshroud.TextPrimary}"
@@ -172,7 +172,7 @@
                  IsVisible="{Binding !IsAllDefensesActive}"
                  Width="22" Height="22" Stretch="Uniform"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
-          <TextBlock Text="IRONSHROUD" FontSize="12" FontWeight="Bold" LetterSpacing="0.8" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          <TextBlock Text="IronShroud" FontSize="12" FontWeight="Bold" LetterSpacing="0.8" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
           <TextBlock Text="Free Open-Source Network &amp; AI Agent Security" FontSize="10.5"
                      IsVisible="{Binding !IsMiniMode}"
                      Foreground="{DynamicResource Ironshroud.TextMuted}" />
@@ -182,7 +182,7 @@
                   Command="{Binding ToggleMasterDefenseCommand}"
                   IsEnabled="{Binding !IsTogglingMasterDefense}"
                   ToolTip.Tip="{Binding MasterDefenseTooltip}"
-                  AutomationProperties.Name="Toggle all Ironshroud defenses"
+                  AutomationProperties.Name="Toggle all IronShroud defenses"
                   Margin="0,0,10,0" Padding="0" Background="Transparent" BorderThickness="0"
                   VerticalAlignment="Center" Cursor="Hand"
                   chrome:WindowDecorationProperties.ElementRole="User">
@@ -316,7 +316,7 @@
             </Border>
           </Grid>
           <StackPanel Spacing="3">
-            <TextBlock Text="A newer version of Ironshroud is ready to install. Your firewall rules, settings, and history are preserved."
+            <TextBlock Text="A newer version of IronShroud is ready to install. Your firewall rules, settings, and history are preserved."
                        FontSize="11.5" LineHeight="17" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding UpdateReleaseDateText, StringFormat=Published {0}}"
                        IsVisible="{Binding HasUpdateReleaseDate}"
@@ -424,7 +424,7 @@
                      RenderOptions.BitmapInterpolationMode="HighQuality" />
             </Border>
             <StackPanel VerticalAlignment="Center" Spacing="1">
-              <TextBlock Text="Ironshroud" FontSize="14.5" FontWeight="SemiBold" LetterSpacing="-0.2"
+              <TextBlock Text="IronShroud" FontSize="14.5" FontWeight="SemiBold" LetterSpacing="-0.2"
                          Foreground="{DynamicResource Ironshroud.TextPrimary}" />
               <TextBlock Text="LOCAL-FIRST · NO TELEMETRY" Foreground="{DynamicResource Ironshroud.Accent}"
                          FontSize="8.5" FontWeight="SemiBold" LetterSpacing="0.6" />
@@ -461,7 +461,7 @@
           <Button Command="{Binding OpenWebsiteCommand}" Classes="website-logo"
                   HorizontalAlignment="Stretch" Cursor="Hand"
                   ToolTip.Tip="Open opendkg.org/ironshroud"
-                  AutomationProperties.Name="Open the Ironshroud website">
+                  AutomationProperties.Name="Open the IronShroud website">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <Grid Grid.Column="0" Width="28" Height="28">
                 <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon.png" Stretch="Uniform"
@@ -470,7 +470,7 @@
                         RenderOptions.BitmapInterpolationMode="HighQuality" />
               </Grid>
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                <TextBlock Text="Ironshroud Security" FontWeight="SemiBold" FontSize="11.5"
+                <TextBlock Text="IronShroud Security" FontWeight="SemiBold" FontSize="11.5"
                            Foreground="{DynamicResource Ironshroud.TextPrimary}" />
                 <TextBlock Text="{Binding VersionText}" FontSize="9.5"
                            Foreground="{DynamicResource Ironshroud.TextMuted}" />
@@ -491,7 +491,7 @@
               </StackPanel>
             </Button>
             <Button Content="Contact" Command="{Binding OpenContactCommand}" Padding="6,4" FontSize="10.5" Margin="4,0,0,0" HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="Contact Ironshroud"
+                    AutomationProperties.Name="Contact IronShroud"
                     ToolTip.Tip="Email contact@opendkg.org" />
           </UniformGrid>
         </StackPanel>
@@ -519,7 +519,7 @@
           </Border>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <ComboBox Width="168" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
-                      ToolTip.Tip="Switch Ironshroud surface theme" />
+                      ToolTip.Tip="Switch IronShroud surface theme" />
           </StackPanel>
         </Grid>
       </Border>

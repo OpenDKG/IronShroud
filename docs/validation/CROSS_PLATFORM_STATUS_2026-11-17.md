@@ -1,6 +1,6 @@
 # Cross-platform status — 17 November 2026
 
-This is a status note, not a merge decision. Ironshroud's Windows work does not imply macOS or Linux
+This is a status note, not a merge decision. IronShroud's Windows work does not imply macOS or Linux
 parity. Both ports are open and blocked on review and platform CI, not on Windows defects.
 
 ## macOS

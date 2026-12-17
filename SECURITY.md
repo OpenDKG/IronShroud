@@ -39,7 +39,7 @@ by the maintainers.
 - Attacks that require a local administrator (documented boundary).
 - Vulnerabilities in Windows, Microsoft Defender or third-party firewalls.
 - Vulnerabilities in upstream third-party products themselves are reported to their own maintainers.
-  **Ironshroud's adapters, installers, credential handling and integration boundaries remain in scope** when those optional components are enabled.
+  **IronShroud's adapters, installers, credential handling and integration boundaries remain in scope** when those optional components are enabled.
 - Proposed/unimplemented features, including direct paid VM publishing or a future wallet extension.
 - Social engineering and physical access.
 

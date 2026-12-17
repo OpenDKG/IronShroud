@@ -1,4 +1,4 @@
-﻿# Ironshroud — Avalonia Migration Baseline
+﻿# IronShroud — Avalonia Migration Baseline
 
 Status: baseline captured; first Avalonia shell and service boundary implemented
 Branch: `feature/avalonia-windows-first`
@@ -29,9 +29,9 @@ Commands were run from the migration worktree.
 
 | Command | Result |
 |---|---|
-| `dotnet restore Ironshroud.sln --locked-mode` | **passed after normalizing the committed lock files** |
-| `dotnet build Ironshroud.sln -c Release --no-restore` | **0 warnings, 0 errors** |
-| `dotnet test Ironshroud.sln -c Release --no-build --no-restore` | **375/375 passed** |
+| `dotnet restore IronShroud.sln --locked-mode` | **passed after normalizing the committed lock files** |
+| `dotnet build IronShroud.sln -c Release --no-restore` | **0 warnings, 0 errors** |
+| `dotnet test IronShroud.sln -c Release --no-build --no-restore` | **375/375 passed** |
 
 The initial baseline exposed a pre-existing lock/RID mismatch: source projects carried `win-x64`
 lock sections while test projects had none. The normalization removed those stale RID sections and
@@ -42,15 +42,15 @@ Test breakdown:
 
 | Test project | Passed |
 |---|---:|
-| Ironshroud.Contracts.Tests | 55 |
-| Ironshroud.Core.Tests | 66 |
-| Ironshroud.Infrastructure.Windows.Tests | 40 |
-| Ironshroud.McpServer.Tests | 33 |
-| Ironshroud.Persistence.Tests | 14 |
-| Ironshroud.Service.Tests | 16 |
-| Ironshroud.UI.Tests | 140 |
-| Ironshroud.Presentation.Tests | 6 |
-| Ironshroud.UI.Avalonia.Tests | 5 |
+| IronShroud.Contracts.Tests | 55 |
+| IronShroud.Core.Tests | 66 |
+| IronShroud.Infrastructure.Windows.Tests | 40 |
+| IronShroud.McpServer.Tests | 33 |
+| IronShroud.Persistence.Tests | 14 |
+| IronShroud.Service.Tests | 16 |
+| IronShroud.UI.Tests | 140 |
+| IronShroud.Presentation.Tests | 6 |
+| IronShroud.UI.Avalonia.Tests | 5 |
 | **Total** | **375** |
 
 ## 3. Screenshot baseline
@@ -69,7 +69,7 @@ sanitizing them.
 Captured pages: Overview, Connections, Applications, Events, Agents, Firewall, Security, Privacy
 Shield, AI Analyst, Support, Settings.
 
-The service-mode set was captured by running `Ironshroud.Service.exe` and launching the worktree desktop
+The service-mode set was captured by running `IronShroud.Service.exe` and launching the worktree desktop
 with `--service`. The in-process set was captured without that flag. The worktree desktop build does
 not contain the installed bundled service payload, so the flag was required; the installed package
 starts the bundled service automatically.
@@ -100,8 +100,8 @@ Not captured yet:
 - `App` performs legacy data migration, agent-hook maintenance, first-run onboarding, theme
   application, bundled service startup and monitor composition.
 
-`Ironshroud.Desktop` is `net10.0-windows`, `UseWPF` + `UseWindowsForms`, and currently the only executable
-composition root. `Ironshroud.Setup` is WPF and embeds `Ironshroud.Desktop.exe`, `Ironshroud.Service.exe` and the
+`IronShroud.Desktop` is `net10.0-windows`, `UseWPF` + `UseWindowsForms`, and currently the only executable
+composition root. `IronShroud.Setup` is WPF and embeds `IronShroud.Desktop.exe`, `IronShroud.Service.exe` and the
 starter community feed. `scripts/publish-standalone.ps1` still publishes the WPF desktop.
 
 ## 5. Page inventory
@@ -113,7 +113,7 @@ starter community feed. `scripts/publish-standalone.ps1` still publishes the WPF
 | Applications | `AppsView` / `AppsViewModel` | Grouped executables, socket counts, paths, context menu | Block inbound/outbound, end task, copy path | firewall writes disabled, service unavailable, owned-rule capability, confirmation |
 | Events | `EventsView` / `EventsViewModel` | Persisted history, range/category/search, grouped rows, paging | Refresh, export CSV | loading, empty, no service, query error, export success/failure, retention |
 | Agents | `AgentsView` / `AgentsViewModel` | DKG/Blackbox cards with health squares, harness status, protected workspaces, module health history, verified graph, auto-sync | Configure, test protection, refresh, open dashboard, sync, auto-sync, install hooks, module actions, mode, uninstall | connected/hooked/trust required/audit only/degraded/offline, graph synced/syncing, missing DKG, no Blackbox |
-| Firewall | `FirewallRulesView` / `FirewallRulesViewModel` + Ironshroud Shield | Shield consent, ask queue, agent lockdown, owned rules, editor, defaults, capability and read-back status | Enable/disable shield, block/allow pending, agent lockdown, refresh, apply rule, browse, remove, save/reset defaults, recheck policy | service required, UAC cancelled, shield off, no pending, applying, read-back mismatch, empty, error |
+| Firewall | `FirewallRulesView` / `FirewallRulesViewModel` + IronShroud Shield | Shield consent, ask queue, agent lockdown, owned rules, editor, defaults, capability and read-back status | Enable/disable shield, block/allow pending, agent lockdown, refresh, apply rule, browse, remove, save/reset defaults, recheck policy | service required, UAC cancelled, shield off, no pending, applying, read-back mismatch, empty, error |
 | Security | `SecurityView` / `SecurityViewModel` | Module probes, file scan, reputation, community feed, protected agents | Refresh, scan, check hash, module actions, test/refresh feed, mode, uninstall | installed/missing/action required/verified/degraded, permission required, no network |
 | Privacy Shield | `PrivacyShieldView` / `PrivacyShieldViewModel` | Resolver profile/categories/port/upstream, custom lists, source catalog, live stats/blocked history, adapter DNS | Apply, enable/disable, refresh, import, clear form/history, update sources, set/restore adapter DNS | service required, disabled, active, unavailable, source failure, resolver limit, UAC cancelled |
 | AI Analyst | `AiAnalystView` / `AiAnalystViewModel` | Provider/model/key, redaction, analysis history, findings | Save settings, analyze current activity, clear history | disabled, missing key, loading, request error, redacted output, no data |
@@ -129,7 +129,7 @@ starter community feed. `scripts/publish-standalone.ps1` still publishes the WPF
 | `AgentHookInstallWindow` | Complete versus partial installation boundaries | Partial must not change agent files |
 | `CommunitySetupWindow` | HTTPS community feed and optional token | Token handling must remain local/protected |
 | `DkgLogWindow` | Bounded DKG log tail | Read-only, sanitized, no arbitrary file access |
-| `DonationWindow` / `DonationView` | Donation destinations and copy actions | No payment processing inside Ironshroud |
+| `DonationWindow` / `DonationView` | Donation destinations and copy actions | No payment processing inside IronShroud |
 | `ReputationSetupWindow` | VirusTotal hash-only lookup key | DPAPI storage, no file upload |
 
 ## 6. Observed baseline findings
@@ -138,7 +138,7 @@ starter community feed. `scripts/publish-standalone.ps1` still publishes the WPF
    past the right edge; Connections/Events tables also clip columns. A responsive layout is required,
    not just a resized screenshot.
 2. **Service mode needs an explicit host path in an unpackaged worktree build.** The desktop stays
-   in-process read-only unless `--service` is passed and `Ironshroud.Service.exe` is running; the installed
+   in-process read-only unless `--service` is passed and `IronShroud.Service.exe` is running; the installed
    package supplies the bundled service. The Avalonia host must preserve the installed-service
    behavior and clearly label disconnected/stale states.
 3. **Screenshots contain local activity.** They are useful for parity review but are private and
@@ -157,7 +157,7 @@ After 35 seconds of idle live monitoring with the service running:
 | Process | Working set | Private |
 |---|---:|---:|
 | Avalonia desktop | 177.2 MB | 127.9 MB |
-| Ironshroud.Service | 315.4 MB | 370.0 MB |
+| IronShroud.Service | 315.4 MB | 370.0 MB |
 
 This is a single uncontrolled sample, not a regression gate. Re-measure with a fixed workload,
 resolution, mode and idle period before drawing conclusions.
@@ -188,7 +188,7 @@ The portability matrix is tracked separately in `docs/AVALONIA_PORTABILITY_MATRI
 
 ## 9. Current Avalonia slice (2026-11-07)
 
-Implemented in `Ironshroud.UI.Avalonia` with real data, real service calls and explicit offline states:
+Implemented in `IronShroud.UI.Avalonia` with real data, real service calls and explicit offline states:
 
 | Page | Data source | State covered |
 |---|---|---|
@@ -205,7 +205,7 @@ Implemented in `Ironshroud.UI.Avalonia` with real data, real service calls and e
 | Support | bundled destinations | external links, clipboard, no configured destination |
 | Settings | per-user stores + Windows host | four palettes (Dark, Light, Dark Midnight, Light Warm), startup, tray notification preference, build/runtime |
 
-Host infrastructure implemented in `Ironshroud.Desktop.Avalonia.Windows`:
+Host infrastructure implemented in `IronShroud.Desktop.Avalonia.Windows`:
 
 - bundled service startup and `--service` mode;
 - service capabilities/health probe with explicit `service offline` text;
@@ -219,7 +219,7 @@ All eleven parity pages are now listed in the Avalonia navigation. Native setup 
 implemented in Avalonia: reputation provider, community feed, agent hook installation (complete vs
 partial), Blackbox settings, DKG log and first-run onboarding.
 
-The Avalonia window now uses the Ironshroud custom title bar (no native caption) with drag, double-click
+The Avalonia window now uses the IronShroud custom title bar (no native caption) with drag, double-click
 maximize, minimize, maximize and close, on top of a native resizable border.
 
 At 1080×720 the Avalonia shell fits all eleven navigation destinations and the Overview KPI row;
@@ -233,13 +233,13 @@ Still outstanding:
 - Hosted Linux/macOS CI verification for `.github/workflows/portable.yml`; the workflow exists but
   has not run on a hosted runner from this workstation.
 - ~~Installer/MSIX packaging and the separately approved release cutover.~~ Completed in 0.6.0:
-  the installer embeds `Ironshroud.Desktop.exe` from the Avalonia host, and an upgrade from the 0.5.3
+  the installer embeds `IronShroud.Desktop.exe` from the Avalonia host, and an upgrade from the 0.5.3
   WPF install was tested on this workstation. The release zip/MSIX scripts now publish Avalonia.
 
 A parity test package can be produced without touching the WPF release:
 
 ```powershell
-dotnet publish src\Ironshroud.Desktop.Avalonia.Windows\Ironshroud.Desktop.Avalonia.Windows.csproj -p:PublishProfile=win-x64-selfcontained
+dotnet publish src\IronShroud.Desktop.Avalonia.Windows\IronShroud.Desktop.Avalonia.Windows.csproj -p:PublishProfile=win-x64-selfcontained
 ```
 
 The verified test artifact is a 52.4 MB self-contained single EXE in

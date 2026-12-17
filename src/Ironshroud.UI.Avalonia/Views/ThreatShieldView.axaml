@@ -382,7 +382,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                       <Button Content="Restore &amp; Trust" Padding="9,4" FontSize="11"
-                              ToolTip.Tip="Restore this file and permanently trust its SHA-256 hash locally so Ironshroud won't re-quarantine it."
+                              ToolTip.Tip="Restore this file and permanently trust its SHA-256 hash locally so IronShroud won't re-quarantine it."
                               Command="{Binding $parent[ListBox].DataContext.RestoreQuarantinedCommand}"
                               CommandParameter="{Binding}" />
                       <Button Content="Delete" Classes="danger" Padding="9,4" FontSize="11"
@@ -422,7 +422,7 @@
       <Border Classes="card" Padding="16">
         <StackPanel Spacing="10">
           <controls:IronshroudSelectableTextBlock Text="Quick Threat &amp; Heuristic Lookup" Classes="section-title" />
-          <controls:IronshroudSelectableTextBlock Text="Check any npm/PyPI package, domain, URL, or SHA-256 hash against ThreatBridge + local Ironshroud heuristics."
+          <controls:IronshroudSelectableTextBlock Text="Check any npm/PyPI package, domain, URL, or SHA-256 hash against ThreatBridge + local IronShroud heuristics."
                                              FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBox Grid.Column="0" Text="{Binding LookupInput}" PlaceholderText="dep:npm:--hiljson@1.0.0 or metamask-verify-wallet.xyz" />

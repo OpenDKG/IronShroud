@@ -357,12 +357,12 @@ public partial class App : Application
             var tray = new TrayIcon
             {
                 Icon = icon,
-                ToolTipText = "Ironshroud - Free Open-Source Network & AI Agent Security",
+                ToolTipText = "IronShroud - Free Open-Source Network & AI Agent Security",
                 IsVisible = true,
             };
 
             var menu = new NativeMenu();
-            var openItem = new NativeMenuItem("Open Ironshroud");
+            var openItem = new NativeMenuItem("Open IronShroud");
             openItem.Click += (_, _) => ShowWindow();
 
             var notificationsItem = new NativeMenuItem("Show problem notifications")
@@ -373,7 +373,7 @@ public partial class App : Application
             notificationsItem.Click += (_, _) =>
                 TraySettingsStore.SetEnabled(notificationsItem.IsChecked);
 
-            var exitItem = new NativeMenuItem("Exit Ironshroud");
+            var exitItem = new NativeMenuItem("Exit IronShroud");
             exitItem.Click += (_, _) =>
             {
                 _allowExit = true;

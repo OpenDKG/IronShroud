@@ -101,11 +101,11 @@ public sealed class LinuxProtectionSetup(
         try
         {
             var approved = await ui.ConfirmAsync(
-                "Install the Ironshroud background service",
-                "Ironshroud monitors connections, keeps history and enforces firewall and Privacy Shield rules " +
+                "Install the IronShroud background service",
+                "IronShroud monitors connections, keeps history and enforces firewall and Privacy Shield rules " +
                 "through a small background service (ironshroudd) that runs as a systemd unit.\n\n" +
-                "polkit will ask for an administrator password once. The Ironshroud window itself stays unprivileged. " +
-                "Without the service Ironshroud can only show this window.",
+                "polkit will ask for an administrator password once. The IronShroud window itself stays unprivileged. " +
+                "Without the service IronShroud can only show this window.",
                 "Install",
                 destructive: false,
                 cancellationToken).ConfigureAwait(true);

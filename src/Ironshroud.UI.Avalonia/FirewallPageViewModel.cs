@@ -109,14 +109,14 @@ public sealed class ShieldDecisionRow(ProtectionDecision decision)
     public string ActionMenuText => IsBlock ? "Unblock" : "Block";
 
     public string ActionHint => IsBlock
-        ? "Remove the Ironshroud block and record an allow decision."
-        : "Create an Ironshroud outbound block rule for this application.";
+        ? "Remove the IronShroud block and record an allow decision."
+        : "Create an IronShroud outbound block rule for this application.";
 
     public string RuleText => decision.IsAgentLockdown
         ? "Agent lockdown"
         : decision.ManagedRuleId is null
-            ? "No Ironshroud rule"
-            : "Ironshroud rule";
+            ? "No IronShroud rule"
+            : "IronShroud rule";
 
     public string Tooltip =>
         $"{decision.AppPath}\nAction: {ActionText}\nDecided: {DecidedText}\n{RuleText}";
@@ -160,7 +160,7 @@ public sealed partial class PendingAppRow(ProtectionPendingApp app) : Observable
             : "connection ended";
 
     public string TriggerText =>
-        "Trigger: Ironshroud Shield ask policy. This executable opened a new outbound connection and has no Block/Allow decision yet. " +
+        "Trigger: IronShroud Shield ask policy. This executable opened a new outbound connection and has no Block/Allow decision yet. " +
         "It stays listed after the connection ends until you choose Block, Allow or Dismiss. " +
         "It is not a malware, VirusTotal or community-feed verdict. Block creates an outbound firewall rule; Allow records a decision.";
 
@@ -181,7 +181,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
     private readonly FirewallDefaultsStore _defaultsStore = FirewallDefaultsStore.Shared;
 
     public FirewallPageViewModel(IServiceRequestClient? serviceClient, IUserInteraction ui, ConnectionMonitor? monitor = null)
-        : base("Network Control", "Ironshroud-owned firewall rules, defaults and rule editor", "F")
+        : base("Network Control", "IronShroud-owned firewall rules, defaults and rule editor", "F")
     {
         ArgumentNullException.ThrowIfNull(ui);
         _client = serviceClient;
@@ -240,8 +240,8 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
     public string IgnoredMicrosoftText => IgnoredMicrosoftCount == 0
         ? string.Empty
         : OperatingSystem.IsWindows()
-            ? $"{IgnoredMicrosoftCount} trusted process(es) are not prompted (Windows, Microsoft-signed or Ironshroud's own)."
-            : $"{IgnoredMicrosoftCount} trusted process(es) are not prompted ({PlatformText.OsName} system or Ironshroud's own).";
+            ? $"{IgnoredMicrosoftCount} trusted process(es) are not prompted (Windows, Microsoft-signed or IronShroud's own)."
+            : $"{IgnoredMicrosoftCount} trusted process(es) are not prompted ({PlatformText.OsName} system or IronShroud's own).";
 
     public bool HasIgnoredMicrosoft => IgnoredMicrosoftCount > 0;
 
@@ -377,22 +377,22 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
 
     public string NoticeText => WritesEnabled
         ? OperatingSystem.IsWindows()
-            ? "Ironshroud Shield is on. Rules are read and written through the elevated local service with the documented INetFwPolicy2 COM objects. Every change is confirmed and audited."
-            : $"Ironshroud Shield is on. Rules are written by the root ironshroudd service; they are {Enforcement.EnforcementClause(PlatformText.Firewall)}. Every change is confirmed and audited."
+            ? "IronShroud Shield is on. Rules are read and written through the elevated local service with the documented INetFwPolicy2 COM objects. Every change is confirmed and audited."
+            : $"IronShroud Shield is on. Rules are written by the root ironshroudd service; they are {Enforcement.EnforcementClause(PlatformText.Firewall)}. Every change is confirmed and audited."
         : !WriteGateKnown
             ? $"The last {PlatformText.Firewall} write-gate read did not complete, so this session stays read-only. Recheck or restart the service."
             : ShieldEnabled
-                ? $"Ironshroud Shield is on, but the local service did not open the {PlatformText.Firewall} write gate. This session stays read-only until it does."
-                : $"This session is read-only for {PlatformText.Firewall} changes. Turn on Ironshroud Shield to let the elevated service create Ironshroud-owned rules. Until then only inventory, defaults and the rule editor are available.";
+                ? $"IronShroud Shield is on, but the local service did not open the {PlatformText.Firewall} write gate. This session stays read-only until it does."
+                : $"This session is read-only for {PlatformText.Firewall} changes. Turn on IronShroud Shield to let the elevated service create IronShroud-owned rules. Until then only inventory, defaults and the rule editor are available.";
 
     public string NoticeBadgeText => WritesEnabled ? "SHIELD ON" : "READ-ONLY";
 
     public string NewRuleWriteHint => WritesEnabled
-        ? "Ironshroud Shield is on. Each change is confirmed and audited; only Ironshroud-owned rules are touched."
+        ? "IronShroud Shield is on. Each change is confirmed and audited; only IronShroud-owned rules are touched."
         : WriteGateKnown
             ? ShieldEnabled
                 ? "The local service has not opened the write gate, so the rule editor stays read-only. Recheck or restart the service."
-                : "Turn on Ironshroud Shield to enable writes. Without it the rule editor stays read-only."
+                : "Turn on IronShroud Shield to enable writes. Without it the rule editor stays read-only."
             : "The service write gate could not be read, so this session stays read-only. Recheck the service.";
 
     [ObservableProperty]
@@ -405,10 +405,10 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
     [ObservableProperty]
     private string _emptyRulesText = NoRulesFoundText;
 
-    internal const string NoRulesFoundText = "No Ironshroud-owned rules were found on this host.";
+    internal const string NoRulesFoundText = "No IronShroud-owned rules were found on this host.";
 
     internal const string RulesUnreadableText =
-        "Ironshroud-owned rules could not be read: the local service did not answer. Whether any exist is unknown until it answers.";
+        "IronShroud-owned rules could not be read: the local service did not answer. Whether any exist is unknown until it answers.";
 
     [ObservableProperty]
     private bool _hasError;
@@ -576,7 +576,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
     private async Task BrowseNewRuleExecutableAsync()
     {
         var path = await _ui
-            .PickOpenFileAsync("Select an executable for the Ironshroud firewall rule", ".exe", "Executables", CancellationToken.None)
+            .PickOpenFileAsync("Select an executable for the IronShroud firewall rule", ".exe", "Executables", CancellationToken.None)
             .ConfigureAwait(true);
         if (path is not null)
         {
@@ -631,7 +631,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
                 Protocol = ParseProtocol("Any"),
                 RemoteAddresses = hasRemoteIp ? [remoteIp!] : Array.Empty<string>(),
                 Enabled = true,
-                CreatedBy = "Ironshroud ThreatShield",
+                CreatedBy = "IronShroud ThreatShield",
                 Description = $"ThreatShield auto-block: {reason}",
             };
 
@@ -691,11 +691,11 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
             RemotePorts = string.IsNullOrWhiteSpace(NewRulePortsText) ? null : NewRulePortsText.Trim(),
             Enabled = NewRuleEnabled,
             CreatedBy = Environment.UserName,
-            Description = $"Ironshroud {action.ToString().ToLowerInvariant()} for {Path.GetFileName(path)}",
+            Description = $"IronShroud {action.ToString().ToLowerInvariant()} for {Path.GetFileName(path)}",
         };
 
         var confirmed = await _ui.ConfirmAsync(
-            "Ironshroud firewall write",
+            "IronShroud firewall write",
             $"Create or update the Ironshroud-owned {action.ToString().ToLowerInvariant()} rule for:\n{path}\n\n" +
             $"Only this rule is changed. Other {PlatformText.Firewall} rules are not touched.",
             "Apply rule",
@@ -751,9 +751,9 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
         }
 
         var confirmed = await _ui.ConfirmAsync(
-            "Ironshroud firewall write",
+            "IronShroud firewall write",
             $"Remove the owned {PlatformText.Firewall} rule for {row.Application}?\n\n" +
-            $"Only this Ironshroud rule is removed; other {PlatformText.Firewall} rules are not touched.",
+            $"Only this IronShroud rule is removed; other {PlatformText.Firewall} rules are not touched.",
             "Remove rule",
             destructive: true,
             CancellationToken.None).ConfigureAwait(true);
@@ -827,7 +827,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
         ShieldActionError = null;
         if (_client is null)
         {
-            ShieldStatusText = "Ironshroud Shield needs the local service.";
+            ShieldStatusText = "IronShroud Shield needs the local service.";
             return;
         }
 
@@ -859,7 +859,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
         if (ShieldEnabled)
         {
             var confirmed = await _ui.ConfirmAsync(
-                "Disable Ironshroud Shield",
+                "Disable IronShroud Shield",
                 $"Turn protection off and remove every Ironshroud-owned {PlatformText.Firewall} rule?\n\n" +
                 DisableShieldEffect,
                 "Disable protection",
@@ -903,7 +903,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
         if (!ServiceElevated)
         {
             var approved = await _ui.ConfirmAsync(
-                "Enable Ironshroud Shield",
+                "Enable IronShroud Shield",
                 OperatingSystem.IsMacOS()
                     ? "Ironshroud installs and starts its background daemon (ironshroudd) so it can enforce firewall rules through the Ironshroud network filter.\n\n" +
                       "macOS will ask for an administrator password once. The desktop app itself stays unprivileged."
@@ -1085,7 +1085,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
         var confirmed = await _ui.ConfirmAsync(
             "Block this application",
             $"Create an Ironshroud outbound {PlatformText.Firewall} block rule for:\n{appPath}\n\n" +
-            "Only the Ironshroud-owned rule is changed. You can unblock it from Remembered Shield decisions at any time.",
+            "Only the IronShroud-owned rule is changed. You can unblock it from Remembered Shield decisions at any time.",
             "Block",
             destructive: true,
             CancellationToken.None).ConfigureAwait(true);
@@ -1103,7 +1103,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
         var confirmed = await _ui.ConfirmAsync(
             "Unblock this application",
             $"Remove the Ironshroud outbound block rule for:\n{appPath}\n\n" +
-            $"This restores network access and records an allow decision. Only the Ironshroud-owned rule is changed; other {PlatformText.Firewall} rules are not touched.",
+            $"This restores network access and records an allow decision. Only the IronShroud-owned rule is changed; other {PlatformText.Firewall} rules are not touched.",
             "Unblock",
             destructive: false,
             CancellationToken.None).ConfigureAwait(true);
@@ -1219,7 +1219,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
         IsShieldBusy = true;
         StatusText = action == ProtectionDecisionAction.Block
             ? $"{appName}: applying block..."
-            : $"{appName}: removing the Ironshroud block...";
+            : $"{appName}: removing the IronShroud block...";
         try
         {
             var status = await _client
@@ -1237,7 +1237,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
             ApplyStatus(status);
             StatusText = status.LastError
                 ?? (action == ProtectionDecisionAction.Block
-                    ? $"{appName}: blocked (Ironshroud firewall rule applied)."
+                    ? $"{appName}: blocked (IronShroud firewall rule applied)."
                     : $"{appName}: unblocked (allow decision recorded).");
             DismissAlertFocus();
             await RefreshAsync().ConfigureAwait(true);
@@ -1401,7 +1401,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
             var app = matched[0];
             AlertFocusText =
                 $"From the alert: {app.AppName} opened an outbound connection to {app.RemoteSummary}. " +
-                $"{app.ConnectionText}. Ironshroud Shield is still waiting for a Block/Allow decision; " +
+                $"{app.ConnectionText}. IronShroud Shield is still waiting for a Block/Allow decision; " +
                 "use Allow, Block or Dismiss below. Nothing is blocked automatically, and this is not a malware verdict.";
         }
         else
@@ -1485,7 +1485,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
             var confirmed = await _ui.ConfirmAsync(
                 "Block this application",
                 $"Create a {PlatformText.Firewall} block rule for:\n{row.AppPath}\n\n" +
-                "Only the Ironshroud-owned rule is changed. You can remove it from the rules list at any time.",
+                "Only the IronShroud-owned rule is changed. You can remove it from the rules list at any time.",
                 "Block",
                 destructive: true,
                 CancellationToken.None).ConfigureAwait(true);
@@ -1550,7 +1550,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
             var confirmed = await _ui.ConfirmAsync(
                 "Lock agents to localhost",
                 "Block internet access for every detected agent executable (OpenCode, Codex, Claude and similar).\n\n" +
-                "Loopback traffic stays reachable, so the local Blackbox guard keeps working. Each agent gets its own Ironshroud block rule with a non-loopback address scope.",
+                "Loopback traffic stays reachable, so the local Blackbox guard keeps working. Each agent gets its own IronShroud block rule with a non-loopback address scope.",
                 "Lock agents",
                 destructive: true,
                 CancellationToken.None).ConfigureAwait(true);
@@ -1618,7 +1618,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
 #pragma warning restore CA1031
         {
             ShieldAvailable = false;
-            ShieldStatusText = "This service build does not expose Ironshroud Shield.";
+            ShieldStatusText = "This service build does not expose IronShroud Shield.";
         }
     }
 
@@ -1647,7 +1647,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
 
         ShieldStatusText = OperatingSystem.IsMacOS()
             ? "The Ironshroud daemon did not come up. Check 'sudo launchctl print system/com.ironshroud.service' and /Library/Logs/Ironshroud."
-            : $"The Ironshroud service did not come up. {PlatformText.ServiceCheckHint}";
+            : $"The IronShroud service did not come up. {PlatformText.ServiceCheckHint}";
     }
 
     /// <summary>Raised after a protection answer from the service was applied to this page.</summary>
@@ -1663,7 +1663,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
         ServiceAccountText = status.AccountName;
         WritesEnabled = status.WriteGateOpen;
         WriteGateKnown = true;
-        WritePathText = status.WriteGateOpen ? "enabled (Ironshroud Shield)" : "read-only";
+        WritePathText = status.WriteGateOpen ? "enabled (IronShroud Shield)" : "read-only";
 
         Pending.Clear();
         var focusSet = new HashSet<string>(_alertFocusPaths, StringComparer.OrdinalIgnoreCase);
@@ -1701,15 +1701,15 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
         ShieldStatusText = !string.IsNullOrWhiteSpace(status.LastError)
             ? status.LastError!
             : status.Enabled
-                ? $"Protection is on{(ShieldRuleCount(status.OwnedRuleCount) is { } rules ? $" · {rules} Ironshroud rule(s)" : string.Empty)} · {PendingCount} new outbound application(s) with no Block/Allow decision."
-                : "Protection is off. Ironshroud only observes.";
+                ? $"Protection is on{(ShieldRuleCount(status.OwnedRuleCount) is { } rules ? $" · {rules} IronShroud rule(s)" : string.Empty)} · {PendingCount} new outbound application(s) with no Block/Allow decision."
+                : "Protection is off. IronShroud only observes.";
 
         ShieldHintText = !status.ServiceElevated
             ? (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()
-                ? "Enable installs the Ironshroud daemon (one administrator password). Until then Ironshroud can read rules but cannot enforce them."
-                : $"Enable installs the Ironshroud {PlatformText.ServiceKind} (one administrator approval). Until then Ironshroud can read rules but cannot enforce them.")
+                ? "Enable installs the IronShroud daemon (one administrator password). Until then IronShroud can read rules but cannot enforce them."
+                : $"Enable installs the IronShroud {PlatformText.ServiceKind} (one administrator approval). Until then IronShroud can read rules but cannot enforce them.")
             : status.Enabled
-                ? $"Ask policy: a new outbound application waits above until you choose Block or Allow. Every block is a {PlatformText.Firewall} rule named Ironshroud::…."
+                ? $"Ask policy: a new outbound application waits above until you choose Block or Allow. Every block is a {PlatformText.Firewall} rule named IronShroud::…."
                 : "The service runs elevated and can enforce. Turn protection on to start the ask policy.";
 
         // Off Windows the shell's header and footer take this same answer (see ShellViewModel).
@@ -1850,7 +1850,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
 
         if (_client is null || !WritesEnabled)
         {
-            StatusText = "Firewall writes are disabled. Turn on Ironshroud Shield to apply imported rules.";
+            StatusText = "Firewall writes are disabled. Turn on IronShroud Shield to apply imported rules.";
             return;
         }
 
@@ -1883,10 +1883,10 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
         try
         {
             var confirmed = await _ui.ConfirmAsync(
-                "Apply imported Ironshroud rules",
+                "Apply imported IronShroud rules",
                 $"Create or update {plan.Rules.Count} Ironshroud-owned firewall rule(s) from {_importedFileName}?\n\n" +
                 $"{preview}{more}\n\n" +
-                $"Only these Ironshroud-owned rules are changed. Other {PlatformText.Firewall} rules are not touched. " +
+                $"Only these IronShroud-owned rules are changed. Other {PlatformText.Firewall} rules are not touched. " +
                 "Continue only on a machine you control.",
                 "Apply imported rules",
                 destructive: true,
@@ -1947,7 +1947,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
     {
         if (_ownedRules.Count == 0)
         {
-            StatusText = "No Ironshroud-owned rules to export.";
+            StatusText = "No IronShroud-owned rules to export.";
             return;
         }
 
@@ -1964,7 +1964,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
             await File
                 .WriteAllTextAsync(path, FirewallRuleExport.ToJson(_ownedRules, DateTimeOffset.UtcNow))
                 .ConfigureAwait(true);
-            StatusText = $"Exported {_ownedRules.Count} Ironshroud-owned rule(s) to {Path.GetFileName(path)}.";
+            StatusText = $"Exported {_ownedRules.Count} IronShroud-owned rule(s) to {Path.GetFileName(path)}.";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -2023,7 +2023,7 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
             HasError = snapshot.Capability.Status == FirewallCapabilityStatus.Unavailable;
             Enforcement = FilterEnforcementSummary.From(snapshot.Capability.FilterEnforcement, snapshot.Capability.ConnectTimeLayer);
             StatusText = snapshot.Rules.Count == 0
-                ? $"0 owned rules. Ironshroud has not created any {PlatformText.Firewall} rule on this host."
+                ? $"0 owned rules. IronShroud has not created any {PlatformText.Firewall} rule on this host."
                 : $"{snapshot.Rules.Count} owned rules read at {DateTimeOffset.Now:HH:mm:ss}.";
 
             await RefreshShieldAsync().ConfigureAwait(true);

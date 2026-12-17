@@ -40,7 +40,7 @@ internal static class Program
             if (!instance.TryAcquire())
             {
                 var delivered = instance.SignalExistingAsync(MacSingleInstance.SignalRetryDelay).GetAwaiter().GetResult();
-                StartupLog.Write("startup", $"Another Ironshroud instance is running; show signal delivered={delivered}.");
+                StartupLog.Write("startup", $"Another IronShroud instance is running; show signal delivered={delivered}.");
                 instance.Dispose();
                 return 0;
             }

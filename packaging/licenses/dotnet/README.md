@@ -1,7 +1,7 @@
 # .NET Library License text
 
-`DOTNET-LIBRARY-LICENSE.txt` is Microsoft's .NET Library License. It is not an Ironshroud license and is
-not covered by Ironshroud's GPL-3.0-or-later license.
+`DOTNET-LIBRARY-LICENSE.txt` is Microsoft's .NET Library License. It is not an IronShroud license and is
+not covered by IronShroud's GPL-3.0-or-later license.
 
 - Source: <https://dotnet.microsoft.com/dotnet_library_license.htm> (redirects to
   `/en-us/dotnet_library_license.htm`)

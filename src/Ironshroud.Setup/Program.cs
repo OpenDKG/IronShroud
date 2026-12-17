@@ -34,7 +34,7 @@ internal static class Program
         catch (UnauthorizedAccessException)
         {
             Console.Error.WriteLine(
-                "Ironshroud Setup: the global single-instance guard is not accessible from this account; " +
+                "IronShroud Setup: the global single-instance guard is not accessible from this account; " +
                 "continuing with a session-local guard.");
             try
             {
@@ -46,7 +46,7 @@ internal static class Program
                 // cannot open (seen when the CI runner starts two setup checks at once). Losing the
                 // guard is better than aborting the check with an unhandled exception.
                 Console.Error.WriteLine(
-                    "Ironshroud Setup: the session guard is not accessible either; continuing without a " +
+                    "IronShroud Setup: the session guard is not accessible either; continuing without a " +
                     "single-instance guard.");
                 created = true;
                 return new Mutex();
@@ -62,11 +62,11 @@ internal static class Program
         {
             if (options.Silent)
             {
-                Console.Error.WriteLine("Ironshroud Setup argument error: " + options.ParseError);
+                Console.Error.WriteLine("IronShroud Setup argument error: " + options.ParseError);
             }
             else
             {
-                _ = MessageBox(nint.Zero, options.ParseError, "Ironshroud Setup — Invalid Arguments", 0x00000010);
+                _ = MessageBox(nint.Zero, options.ParseError, "IronShroud Setup — Invalid Arguments", 0x00000010);
             }
 
             Environment.ExitCode = 2;
@@ -80,7 +80,7 @@ internal static class Program
         using var single = CreateSingleInstanceMutex(out var created);
         if (!created)
         {
-            const string busy = "Ironshroud Setup is already running. Wait for the current installation to finish; "
+            const string busy = "IronShroud Setup is already running. Wait for the current installation to finish; "
                                 + "running a second copy duplicates the upgrade backup and can freeze the machine.";
             if (options.Silent)
             {
@@ -95,7 +95,7 @@ internal static class Program
                     _ = SetForegroundWindow(existingHwnd);
                 }
 
-                _ = MessageBox(nint.Zero, busy, "Ironshroud Setup", 0x00000040);
+                _ = MessageBox(nint.Zero, busy, "IronShroud Setup", 0x00000040);
             }
 
             Environment.ExitCode = 3;
@@ -130,7 +130,7 @@ internal static class Program
             if (!options.AcceptRisk)
             {
                 Console.Error.WriteLine(
-                    "Ironshroud is a development build. Pass --accept-risk with --silent to confirm that you use it at your own risk. "
+                    "IronShroud is a development build. Pass --accept-risk with --silent to confirm that you use it at your own risk. "
                     + "Modes: --complete (default), --light (core without AI agents), --optional (pick with --with-*/--no-*). "
                     + "Blackbox threat sharing is opt-in (--enable-automatic-threat-sharing, --allow-manual-threat-sharing).");
                 Environment.ExitCode = 2;
@@ -144,7 +144,7 @@ internal static class Program
             if (!result.Success || result.PartialSuccess)
             {
                 // Write the reason / partial-success warnings and the tail of the log so automated callers see what stopped optional steps.
-                Console.Error.WriteLine((result.Success ? "Ironshroud setup partial success: " : "Ironshroud setup failed: ") + result.Message);
+                Console.Error.WriteLine((result.Success ? "IronShroud setup partial success: " : "IronShroud setup failed: ") + result.Message);
                 if (!string.IsNullOrWhiteSpace(result.Warning))
                 {
                     Console.Error.WriteLine(result.Warning);

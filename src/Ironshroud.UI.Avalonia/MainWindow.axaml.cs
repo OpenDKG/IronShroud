@@ -594,8 +594,8 @@ public partial class MainWindow : Window
                     : new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-inactive.png");
                 var trayIcon = new WindowIcon(AssetLoader.Open(trayUri));
                 var tooltip = allDefensesActive
-                    ? "Ironshroud — All Defenses Active"
-                    : "Ironshroud — Defense Off / Incomplete";
+                    ? "IronShroud — All Defenses Active"
+                    : "IronShroud — Defense Off / Incomplete";
 
                 foreach (var item in trayIcons)
                 {

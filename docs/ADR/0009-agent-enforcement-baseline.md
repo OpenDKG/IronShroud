@@ -2,14 +2,14 @@
 
 - **Status:** proposed (Draft PR, no behavior change)
 - **Date:** 2026-11-11
-- **Baseline:** `main` at `4414474`, Ironshroud `0.3.0`
+- **Baseline:** `main` at `4414474`, IronShroud `0.3.0`
 - **Related:** handoff "Independent Agent Enforcement Layer v2"; issues #221-#231
 
 ## Context
 
 The v2 handoff asks for a separate, opt-in agent enforcement layer on top of the existing
 Blackbox-assisted hooks, while first remediating the external-review issues and making DKG
-lookups advisory-only. Its review snapshot is `c8e71c9` / Ironshroud `0.10.15` (2026-11-10), where
+lookups advisory-only. Its review snapshot is `c8e71c9` / IronShroud `0.10.15` (2026-11-10), where
 issues #221-#231 were open.
 
 That snapshot is stale. This ADR records what is actually in `main` before any enforcement code is
@@ -42,7 +42,7 @@ block a truthful enforcement layer. It changes no runtime behavior.
 | Threat-share publication | Individually approved Share or Send now; no timer; cap leaves items pending | `AgentsPageViewModel`, 0.10.17 |
 | AI indicators | Structured `indicators`; evidence-bound; prose never scanned | `ThreatShareIocExtractor`, 0.10.18 |
 | AI provenance failure | Fails closed: no queue when local block-history lookup is unavailable | `AiAnalystPageViewModel`, 0.3.0 |
-| List-only matches | Never published; stored locally with source/version/Ironshroud version/reason/timestamp | `PrivacyShieldController`, `PrivacyShieldBlockedEvent`, 0.2.0 |
+| List-only matches | Never published; stored locally with source/version/IronShroud version/reason/timestamp | `PrivacyShieldController`, `PrivacyShieldBlockedEvent`, 0.2.0 |
 | URL normalisation | Userinfo, query and fragment removed; private/special hosts rejected | `ThreatShareVocabulary`, 0.10.19 |
 | Reporter failures | Deferred with attempts/backoff; explicit refusal Rejected; cap preserved | 0.10.20 |
 | Module status | DKG requires documented identity and known network id; Blackbox requires graph-status fields | `OptionalModuleProbe`, 0.10.22 |
@@ -52,8 +52,8 @@ block a truthful enforcement layer. It changes no runtime behavior.
 | Check graph | User-triggered, local-only, 5 s/10 min/256 cache, Unknown not clean, no badges | `BlackboxGraphLookup`, 0.3.0 |
 | Enforcement layer | Not implemented. Hooks remain cooperative and fail open; no deterministic policy engine or managed broker | `AgentHookScript`, `docs/SECURITY_MODEL.md` |
 
-Build and tests at baseline: `dotnet build Ironshroud.sln -c Release` 0 warnings/0 errors;
-`dotnet test Ironshroud.sln -c Release` 574 passed. These are unit/integration tests; no live host
+Build and tests at baseline: `dotnet build IronShroud.sln -c Release` 0 warnings/0 errors;
+`dotnet test IronShroud.sln -c Release` 574 passed. These are unit/integration tests; no live host
 deny test or OS-boundary proof is included.
 
 ## Gap register (handoff acceptance is stricter than the closed issues)
@@ -130,7 +130,7 @@ issues; they need separate, scoped work.
 | E1 | Typed contracts + deterministic policy engine with mocked inputs | Offline unit tests, no default behavior change |
 | E2 | OpenCode/OpenChamber and Claude wiring; preserve Blackbox deny shapes | Live host deny evidence before any verified label |
 | E3 | Managed runner/broker feasibility and only then implementation | OS boundary demonstrated, or deferred |
-| E4 | Network policy reusing Ironshroud-owned firewall rules | Read-back verified, reversible |
+| E4 | Network policy reusing IronShroud-owned firewall rules | Read-back verified, reversible |
 | E5 | Enforcement UI/audit and truthful state model | No detection/enforcement conflation |
 
 B2/B3 are the next G0 work. E0/E1 can proceed in parallel with mocked inputs. #231 remains a

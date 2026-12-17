@@ -1,6 +1,6 @@
-# Ironshroud DKG v10 Integration Design Brief
+# IronShroud DKG v10 Integration Design Brief
 
-**Integration:** Ironshroud (`a-51-50/Ironshroud`)  
+**Integration:** IronShroud (`a-51-50/Ironshroud`)  
 **Maintainer:** [@a-51-50](https://github.com/a-51-50) (`51-50`) — committed to at least 6 months of active maintenance and cross-platform support across Windows, Linux, and macOS  
 **License:** `GPL-3.0-or-later` ([`LICENSE`](LICENSE))  
 **Requires DKG Node:** OriginTrail DKG Edge Node `>= 10.1.2` (`--role edge --store oxigraph`)  
@@ -13,21 +13,21 @@
 
 Developers and security operators running local AI coding and automation agents (**OpenClaw**, **Hermes**, **Claude Code**, **Claude Desktop**, **Cursor**, **Codex**, and generic MCP clients) face three recurring operational gaps:
 
-1. **Fragmented local security memory:** When Ironshroud's firewall, Agent Command Guard, or AI Analyst observes a suspicious outbound domain, malicious package, prompt-injection skill, or blocked command on one agent session, that knowledge stays trapped inside host-local SQLite/JSONL logs. Peer agents or secondary sessions repeat the same mistakes instead of querying shared, structured memory.
+1. **Fragmented local security memory:** When IronShroud's firewall, Agent Command Guard, or AI Analyst observes a suspicious outbound domain, malicious package, prompt-injection skill, or blocked command on one agent session, that knowledge stays trapped inside host-local SQLite/JSONL logs. Peer agents or secondary sessions repeat the same mistakes instead of querying shared, structured memory.
 2. **Unsanitized telemetry risk:** Blindly forwarding raw workstation logs, command lines, or API credentials into shared graphs leaks sensitive user paths and tokens.
 3. **Unsafe auto-enforcement:** Treating unverified community or peer claims as binding firewall rules creates availability and self-DoS risks.
 
-Ironshroud solves this with an **agent-first, local-first security memory layer**: security findings stay private in local **Working Memory (WM)** by default, get scrubbed of user paths and credentials before RDF quad generation, and can be explicitly promoted into **Shared Working Memory (SWM)** within bound Context Graphs so collaborating agents can query them — while keeping firewall enforcement strictly operator-controlled and advisory (`EnforcesBlock = false`).
+IronShroud solves this with an **agent-first, local-first security memory layer**: security findings stay private in local **Working Memory (WM)** by default, get scrubbed of user paths and credentials before RDF quad generation, and can be explicitly promoted into **Shared Working Memory (SWM)** within bound Context Graphs so collaborating agents can query them — while keeping firewall enforcement strictly operator-controlled and advisory (`EnforcesBlock = false`).
 
 ---
 
 ## 2. Architecture & DKG v10 Interface Discipline
 
-Ironshroud interacts with a local OriginTrail DKG v10 Edge Node **exclusively through public interfaces** (`DkgMemoryClient` in `src/Ironshroud.Contracts/Dkg/DkgMemoryClient.cs` and `DkgMemoryTools` in `src/Ironshroud.McpServer/DkgMemoryTools.cs`):
+IronShroud interacts with a local OriginTrail DKG v10 Edge Node **exclusively through public interfaces** (`DkgMemoryClient` in `src/IronShroud.Contracts/Dkg/DkgMemoryClient.cs` and `DkgMemoryTools` in `src/IronShroud.McpServer/DkgMemoryTools.cs`):
 
-- **Zero internal coupling:** Ironshroud does not import `@origintrail-official/dkg-*` Node internals and does not modify DKG node source code.
+- **Zero internal coupling:** IronShroud does not import `@origintrail-official/dkg-*` Node internals and does not modify DKG node source code.
 - **Loopback + Bearer auth binding:** `DkgMemoryClient` rejects non-loopback URIs (`ArgumentException`), reads the active port (`api.port`, defaulting to `9200` or `9320` for bundled installs) and `auth.token` from the resolved DKG home via `DkgHomeResolver`, and sends `Authorization: Bearer <token>` on authenticated HTTP requests.
-- **Cross-platform IPC & runtime parity:** Runs on **Windows**, **Linux**, and **macOS** (`Ironshroud.Contracts`, `Ironshroud.Presentation`, `Ironshroud.McpServer`, `Ironshroud.Desktop.Avalonia.*`). On Unix, `Ironshroud.McpServer` communicates with `Ironshroud.Service` over `/var/run/ironshroud/ironshroud.sock` (or `IRONSHROUD_IPC_SOCKET`) and locates `~/.dkg` / `~/.local/share/hermes/blackbox/dkg` / `DKG_HOME`; on Windows, it uses named pipe `Ironshroud.Service.v1` and `%LOCALAPPDATA%\Ironshroud\modules\dkg-home` / `hermes\blackbox\dkg`.
+- **Cross-platform IPC & runtime parity:** Runs on **Windows**, **Linux**, and **macOS** (`IronShroud.Contracts`, `IronShroud.Presentation`, `IronShroud.McpServer`, `IronShroud.Desktop.Avalonia.*`). On Unix, `IronShroud.McpServer` communicates with `IronShroud.Service` over `/var/run/ironshroud/ironshroud.sock` (or `IRONSHROUD_IPC_SOCKET`) and locates `~/.dkg` / `~/.local/share/hermes/blackbox/dkg` / `DKG_HOME`; on Windows, it uses named pipe `IronShroud.Service.v1` and `%LOCALAPPDATA%\IronShroud\modules\dkg-home` / `hermes\blackbox\dkg`.
 
 ```text
 +-------------------------------------------------------------------+
@@ -36,7 +36,7 @@ Ironshroud interacts with a local OriginTrail DKG v10 Edge Node **exclusively th
                       | stdio MCP                     | guarded cmds
                       v                               v
 +----------------------------------+    +---------------------------+
-| Ironshroud.McpServer (net10.0 stdio)  |    | Ironshroud Service & Guard     |
+| IronShroud.McpServer (net10.0 stdio)  |    | IronShroud Service & Guard     |
 |  - ironshroud_dkg_status              |    |  - Sockets / DNS / Rules  |
 |  - ironshroud_query_threat_memory     |    |  - AI Analyst triage      |
 |  - ironshroud_record_threat_memory_wm |    +-------------+-------------+
@@ -61,9 +61,9 @@ Ironshroud interacts with a local OriginTrail DKG v10 Edge Node **exclusively th
 
 ## 3. Memory Layers & DKG v10 Primitives Used
 
-Ironshroud maps its threat-intelligence lifecycle directly onto DKG v10 primitives:
+IronShroud maps its threat-intelligence lifecycle directly onto DKG v10 primitives:
 
-| DKG v10 Primitive / Layer | How Ironshroud Uses It | Endpoints / Operations |
+| DKG v10 Primitive / Layer | How IronShroud Uses It | Endpoints / Operations |
 | --- | --- | --- |
 | `ContextGraph` | Scoped workspace container (`ironshroud-security-memory` or operator-chosen graph id, defaulting to `accessPolicy: 1` private) | `GET /api/context-graph/list`, `GET /api/context-graph/exists`, `POST /api/context-graph/create` |
 | `KnowledgeAsset` & `Assertion` | One sanitized threat finding per named Knowledge Asset using PROV-O + `https://ironshroud.opendkg.org/ns/threat#` triples | `POST /api/knowledge-assets`, `POST .../wm/write`, `POST .../wm/finalize`, `GET .../wm/quads` |
@@ -73,7 +73,7 @@ Ironshroud maps its threat-intelligence lifecycle directly onto DKG v10 primitiv
 
 ### Privacy-by-Default & Redaction Pipeline
 
-Before any quad leaves the local process (`DkgThreatQuadBuilder.Sanitize`), Ironshroud automatically strips:
+Before any quad leaves the local process (`DkgThreatQuadBuilder.Sanitize`), IronShroud automatically strips:
 - Windows (`C:\Users\<name>\...`) and Unix (`/Users/<name>/...`, `/home/<name>/...`) home directory usernames -> `<USER_HOME>`
 - `Bearer <token>` headers, `sk-*`, `ghp_*`, `AIza*` API keys, and `-----BEGIN ...-----` PEM private key blocks -> `<REDACTED_TOKEN>` / `<REDACTED_PEM>`
 - All `POST /api/query` filter strings pass through `EscapeSparqlLiteral` to prevent SPARQL injection.
@@ -83,11 +83,11 @@ Before any quad leaves the local process (`DkgThreatQuadBuilder.Sanitize`), Iron
 
 ## 4. Promotion Path to Verifiable Memory & Context Oracles (Round 2)
 
-In Round 1, Ironshroud operates strictly within **WM** and **SWM** (zero on-chain writes). For Round 2, the natural graduation path connects Ironshroud's threat observations to **Verifiable Memory (`VM`)** and **Curator-backed Context Oracles**:
+In Round 1, IronShroud operates strictly within **WM** and **SWM** (zero on-chain writes). For Round 2, the natural graduation path connects IronShroud's threat observations to **Verifiable Memory (`VM`)** and **Curator-backed Context Oracles**:
 
 1. **Multi-Agent Corroboration Threshold in SWM:** Multiple distinct agent identities (verified via `/api/agent/identity`) record independent sightings of the same normalized indicator (domain, IP, npm/PyPI package, skill hash, or command signature) within a shared Context Graph.
-2. **Curator Attestation & False-Positive Filtering:** A designated human/service curator reviews corroborated SWM assertions alongside Ironshroud's local false-positive ledger before signing an endorsement.
-3. **Verifiable Memory Anchoring & Context Oracles:** Approved high-confidence threat collections graduate to on-chain Verifiable Memory via DKG VM endpoints (`vm/publish` / UAL anchoring), allowing downstream agents and network Context Oracles to query cryptographically anchored provenance (`kaUal`, `merkleRoot`, `authorAddress`) while Ironshroud still keeps automated firewall blocking strictly opt-in under explicit operator policy.
+2. **Curator Attestation & False-Positive Filtering:** A designated human/service curator reviews corroborated SWM assertions alongside IronShroud's local false-positive ledger before signing an endorsement.
+3. **Verifiable Memory Anchoring & Context Oracles:** Approved high-confidence threat collections graduate to on-chain Verifiable Memory via DKG VM endpoints (`vm/publish` / UAL anchoring), allowing downstream agents and network Context Oracles to query cryptographically anchored provenance (`kaUal`, `merkleRoot`, `authorAddress`) while IronShroud still keeps automated firewall blocking strictly opt-in under explicit operator policy.
 
 ---
 
@@ -96,4 +96,4 @@ In Round 1, Ironshroud operates strictly within **WM** and **SWM** (zero on-chai
 - **No automatic remote writes:** Both GUI actions (`SaveSelectedFindingToDkgWmCommand`, `ShareLastFindingToDkgSwmCommand`) and MCP tools (`ironshroud_record_threat_memory_wm`, `ironshroud_share_threat_memory_swm`) run only on explicit invocation.
 - **No silent firewall mutation:** Live DKG queries populate `DkgContextAnnotation` with `EnforcesBlock => false`; local false-positive marks always take precedence.
 - **Test coverage:** Unit tests (`DkgMemoryClientTests`, `IronshroudDkgToolsTests`, `DkgContextAnnotatorTests`) mock every DKG v10 HTTP route, error path, and redaction rule; gated live integration tests (`DkgMemoryLiveIntegrationTests` via `scripts/test-dkg-live.ps1` / `scripts/test-dkg-live.sh` with `IRONSHROUD_DKG_LIVE_TEST=1`) exercise end-to-end WM write, quad readback, SWM share, and scoped SPARQL query against a running local DKG v10 Edge Node.
-- **Support & Maintenance:** Maintainer [@a-51-50](https://github.com/a-51-50) commits to maintaining compatibility with OriginTrail DKG v10 updates and Ironshroud releases across Windows, Linux, and macOS for at least 6 months following initial integration.
+- **Support & Maintenance:** Maintainer [@a-51-50](https://github.com/a-51-50) commits to maintaining compatibility with OriginTrail DKG v10 updates and IronShroud releases across Windows, Linux, and macOS for at least 6 months following initial integration.

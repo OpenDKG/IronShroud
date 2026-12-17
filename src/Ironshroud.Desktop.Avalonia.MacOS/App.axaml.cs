@@ -58,7 +58,7 @@ public partial class App : Application
         var arguments = desktop.Args ?? [];
         StartupLog.Write(
             "startup",
-            $"Ironshroud {typeof(App).Assembly.GetName().Version} pid={Environment.ProcessId} base={AppContext.BaseDirectory}");
+            $"IronShroud {typeof(App).Assembly.GetName().Version} pid={Environment.ProcessId} base={AppContext.BaseDirectory}");
 
         // The lock was taken in Program.Main; bind the show socket first, before anything heavy,
         // so a second launch finds it as early as possible (it retries once after 300 ms).
@@ -73,7 +73,7 @@ public partial class App : Application
             if (!_singleInstance.TryAcquire())
             {
                 var delivered = _singleInstance.SignalExistingAsync(MacSingleInstance.SignalRetryDelay).GetAwaiter().GetResult();
-                StartupLog.Write("startup", $"Another Ironshroud instance is running; show signal delivered={delivered}.");
+                StartupLog.Write("startup", $"Another IronShroud instance is running; show signal delivered={delivered}.");
                 _singleInstance.Dispose();
                 _singleInstance = null;
                 desktop.Shutdown();
@@ -307,7 +307,7 @@ public partial class App : Application
             if (_protection.Daemon == DaemonState.Running)
             {
                 await new AvaloniaUserInteraction(() => _window)
-                    .ShowMessageAsync("Ironshroud background service", _protection.DaemonSummary, _cancellation.Token)
+                    .ShowMessageAsync("IronShroud background service", _protection.DaemonSummary, _cancellation.Token)
                     .ConfigureAwait(true);
                 return;
             }
@@ -391,7 +391,7 @@ public partial class App : Application
         try
         {
             var menu = new NativeMenu();
-            var about = new NativeMenuItem("About Ironshroud");
+            var about = new NativeMenuItem("About IronShroud");
             about.Click += (_, _) => ShowAbout();
             menu.Add(about);
             menu.Add(new NativeMenuItemSeparator());
@@ -423,12 +423,12 @@ public partial class App : Application
             var tray = new TrayIcon
             {
                 Icon = icon,
-                ToolTipText = "Ironshroud - Free Open-Source Network & AI Agent Security",
+                ToolTipText = "IronShroud - Free Open-Source Network & AI Agent Security",
                 IsVisible = true,
             };
 
             var menu = new NativeMenu();
-            var openItem = new NativeMenuItem("Open Ironshroud");
+            var openItem = new NativeMenuItem("Open IronShroud");
             openItem.Click += (_, _) => ShowWindow();
 
             _daemonStatusItem = new NativeMenuItem("Background service: checking…") { IsEnabled = false };
@@ -448,7 +448,7 @@ public partial class App : Application
             notificationsItem.Click += (_, _) =>
                 TraySettingsStore.SetEnabled(notificationsItem.IsChecked);
 
-            var exitItem = new NativeMenuItem("Quit Ironshroud");
+            var exitItem = new NativeMenuItem("Quit IronShroud");
             exitItem.Click += (_, _) =>
             {
                 _allowExit = true;

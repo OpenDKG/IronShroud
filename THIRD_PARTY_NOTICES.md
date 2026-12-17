@@ -1,7 +1,7 @@
 # Third-party notices
 
 This file lists the NuGet packages in the locked dependency graph (packages.lock.json) of
-Ironshroud, generated on 2026-11-04. Licenses were read from each package's
+IronShroud, generated on 2026-11-04. Licenses were read from each package's
 .nuspec on NuGet.org at that date.
 
 The project itself is licensed under **GPL-3.0-or-later** (see LICENSE and NOTICE). All listed
@@ -10,7 +10,7 @@ third-party code is included. The .NET runtime in Windows releases is covered se
 
 ## .NET runtime and native binaries in Windows releases
 
-The Windows programs (`Ironshroud.Desktop.exe`, `Ironshroud.Service.exe` and Setup) are self-contained,
+The Windows programs (`IronShroud.Desktop.exe`, `IronShroud.Service.exe` and Setup) are self-contained,
 single-file builds that redistribute the .NET 10 runtime. No Windows Desktop (WPF) runtime is
 included.
 
@@ -128,9 +128,9 @@ The two lists compiled by malware-filter are built from other feeds, which set t
 [abuse.ch URLhaus](https://abuse.ch/terms-of-use/), [OpenPhish](https://openphish.com/terms.html),
 [PhishTank](https://phishtank.org/faq.php#isitoktousetheapifor) and [IPThreat](https://ipthreat.net).
 
-No provider endorses Ironshroud. A listing is a filtering decision, not a malware finding or a legal
+No provider endorses IronShroud. A listing is a filtering decision, not a malware finding or a legal
 claim. GPL-3.0, MIT and CC-BY-SA-4.0 sources have their own attribution/notice terms; Unlicense and
-CC0 are public-domain dedications. Ironshroud is GPL-3.0-or-later and only references the upstream URLs.
+CC0 are public-domain dedications. IronShroud is GPL-3.0-or-later and only references the upstream URLs.
 
 ## Notes
 

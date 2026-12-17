@@ -145,7 +145,7 @@
                                 CommandParameter="{Binding}" />
                         <Button Content="Block" Classes="danger" Padding="8,3" FontSize="11"
                                 IsVisible="{Binding CanBlockFromCommunity}"
-                                ToolTip.Tip="Create an outbound Ironshroud firewall block rule for this executable"
+                                ToolTip.Tip="Create an outbound IronShroud firewall block rule for this executable"
                                 Command="{Binding $parent[ItemsControl].DataContext.BlockCommunityMatchCommand}"
                                 CommandParameter="{Binding}" />
                       </StackPanel>

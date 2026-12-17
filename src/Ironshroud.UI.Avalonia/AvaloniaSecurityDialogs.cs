@@ -121,7 +121,7 @@ public sealed class AvaloniaSecurityDialogs(Func<Window?> ownerProvider) : ISecu
         };
 
         window.Content = Form(
-            "Entries are community evidence, never an automatic verdict. Ironshroud supports JSON feeds, plain-text SHA-256 lists, or semicolon-separated URLs without uploading local data.",
+            "Entries are community evidence, never an automatic verdict. IronShroud supports JSON feeds, plain-text SHA-256 lists, or semicolon-separated URLs without uploading local data.",
             [enabled, Label("Preset feed bundle"), presets, Label("Feed URL(s)"), url, Label("Token (optional)"), token],
             [cancel, save]);
 
@@ -156,7 +156,7 @@ public sealed class AvaloniaSecurityDialogs(Func<Window?> ownerProvider) : ISecu
         cancel.Click += (_, _) => window.Close();
 
         window.Content = Form(
-            "Ironshroud can provision its managed hooks for detected harnesses. Partial installation " +
+            "IronShroud can provision its managed hooks for detected harnesses. Partial installation " +
             "changes no OpenCode, OpenChamber, Codex, Claude Code, Cursor, Copilot, Gemini, Windsurf, " +
             "Cline, ZCode or DeepSeek Harness hook file. Complete installation backs up existing " +
             "managed files and verifies that unrelated user state was not changed.",

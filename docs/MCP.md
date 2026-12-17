@@ -1,9 +1,9 @@
-# Ironshroud MCP server (foundation)
+# IronShroud MCP server (foundation)
 
 Status: **PR A foundation, read-only, not integrated into the installer.** No release, no automatic
 client configuration and no firewall write tools exist in this change.
 
-The server lets a local AI client ask what Ironshroud has already observed. It is deliberately an
+The server lets a local AI client ask what IronShroud has already observed. It is deliberately an
 analyst, not an enforcement path: every tool is read-only, and the agent cannot apply a rule,
 terminate a process, read an arbitrary file or run a command.
 
@@ -13,11 +13,11 @@ terminate a process, read an arbitrary file or run a command.
 MCP client (OpenCode, another local agent)
         │  JSON-RPC over stdio, one process per client
         ▼
-Ironshroud.McpServer.exe
+IronShroud.McpServer.exe
         │  existing NDJSON Named Pipe protocol
-        │  \\.\pipe\Ironshroud.Service.v1, DACL + client SID check
+        │  \\.\pipe\IronShroud.Service.v1, DACL + client SID check
         ▼
-Ironshroud.Service.exe
+IronShroud.Service.exe
         │  read-only IP Helper snapshot, SQLite history, rule read-back
         ▼
 Windows host
@@ -41,7 +41,7 @@ Windows host
 | `ironshroud_analyze_connection` | Deterministic private/loopback/public classification and uncertainty | No reputation provider; a new public destination is a lead, not proof. A row without an observed remote endpoint is `INSUFFICIENT_DATA`, not local/low risk. |
 | `ironshroud_get_threat_alerts` | Reports that no alert store exists yet | Empty alerts are **not** a clean bill of health |
 | `ironshroud_get_reputation` | Reports that no local cache/provider is configured | Unknown is not clean; no external request is sent |
-| `ironshroud_get_firewall_rules` | Ironshroud-owned rules, capability and write-gate state | A stored rule is not proof that an observed connection was blocked |
+| `ironshroud_get_firewall_rules` | IronShroud-owned rules, capability and write-gate state | A stored rule is not proof that an observed connection was blocked |
 | `ironshroud_generate_security_report` | Bounded summary from stored observations | History-only; no packet, DNS, TLS or byte evidence |
 
 All outputs include `schemaVersion`, scope/coverage and limitations. The server does not return
@@ -63,8 +63,8 @@ All outputs include `schemaVersion`, scope/coverage and limitations. The server 
 ## 4. Build and run
 
 ```powershell
-dotnet build src\Ironshroud.McpServer\Ironshroud.McpServer.csproj -c Release
-dotnet run --project src\Ironshroud.McpServer
+dotnet build src\IronShroud.McpServer\IronShroud.McpServer.csproj -c Release
+dotnet run --project src\IronShroud.McpServer
 ```
 
 Then register the executable (or the `dotnet run` command) as a **local stdio MCP server** in the
@@ -80,7 +80,7 @@ Executed:
 
 | Check | Result |
 |---|---|
-| `dotnet build src\Ironshroud.McpServer` | passed, 0 warnings / 0 errors |
+| `dotnet build src\IronShroud.McpServer` | passed, 0 warnings / 0 errors |
 | MCP `initialize` then `tools/list` over stdin | passed; 9 tools advertised |
 | `tools/call` for unavailable status/alerts/reputation | passed; structured `UNAVAILABLE`, no crash |
 | Raw JSON-RPC harness against a temporary console service | passed; status, current connections, history and report returned real observations |
@@ -113,7 +113,7 @@ was stopped after the check.
 
 ## 8. Cross-platform & DKG v10 Memory Extensions
 
-`Ironshroud.McpServer` works across Windows (Named Pipe `Ironshroud.Service.v1`), Linux, and macOS (Unix domain socket `/var/run/ironshroud/ironshroud.sock` or `IRONSHROUD_IPC_SOCKET`) and exposes four local DKG v10 Edge Node Working Memory (WM) and Shared Working Memory (SWM) tools via `DkgMemoryTools`:
+`IronShroud.McpServer` works across Windows (Named Pipe `IronShroud.Service.v1`), Linux, and macOS (Unix domain socket `/var/run/ironshroud/ironshroud.sock` or `IRONSHROUD_IPC_SOCKET`) and exposes four local DKG v10 Edge Node Working Memory (WM) and Shared Working Memory (SWM) tools via `DkgMemoryTools`:
 
 | Tool | Purpose | Security boundary |
 |---|---|---|

@@ -1,4 +1,4 @@
-# Ironshroud — Avalonia Portability Matrix
+# IronShroud — Avalonia Portability Matrix
 
 Status: initial audit for the Windows-first migration
 Baseline: `61d5520`
@@ -12,47 +12,47 @@ replacement and Windows-only composition explicit.
 
 | Project | TFM | WPF/WinForms | Classification | Migration action |
 |---|---|---|---|---|
-| `Ironshroud.Contracts` | `net10.0` | no | shared/portable | retain |
-| `Ironshroud.Core` | `net10.0` | no | shared/portable | retain |
-| `Ironshroud.Persistence` | `net10.0` | no | shared SQLite | retain |
-| `Ironshroud.McpServer` | `net10.0` | no | shared local MCP host (not in handoff target list) | retain, do not fold into UI |
-| `Ironshroud.Infrastructure.Windows` | `net10.0-windows` | no | Windows backend | retain |
-| `Ironshroud.Service` | `net10.0-windows` | no | Windows service host | retain |
-| `Ironshroud.UI` | `net10.0-windows` | WPF | old presentation + page logic | extract, then retain as fallback |
-| `Ironshroud.Desktop` | `net10.0-windows` | WPF + WinForms | old Windows composition root | retain; add Avalonia Windows host |
-| `Ironshroud.Setup` | `net10.0-windows` | WPF | installer | retain until an explicit cutover decision |
-| `Ironshroud.UI.Tests` | `net10.0-windows` | WPF references | old UI tests | retain; add portable/headless suites |
+| `IronShroud.Contracts` | `net10.0` | no | shared/portable | retain |
+| `IronShroud.Core` | `net10.0` | no | shared/portable | retain |
+| `IronShroud.Persistence` | `net10.0` | no | shared SQLite | retain |
+| `IronShroud.McpServer` | `net10.0` | no | shared local MCP host (not in handoff target list) | retain, do not fold into UI |
+| `IronShroud.Infrastructure.Windows` | `net10.0-windows` | no | Windows backend | retain |
+| `IronShroud.Service` | `net10.0-windows` | no | Windows service host | retain |
+| `IronShroud.UI` | `net10.0-windows` | WPF | old presentation + page logic | extract, then retain as fallback |
+| `IronShroud.Desktop` | `net10.0-windows` | WPF + WinForms | old Windows composition root | retain; add Avalonia Windows host |
+| `IronShroud.Setup` | `net10.0-windows` | WPF | installer | retain until an explicit cutover decision |
+| `IronShroud.UI.Tests` | `net10.0-windows` | WPF references | old UI tests | retain; add portable/headless suites |
 
 ## 2. Target project map
 
 ```text
 src/
-  Ironshroud.Contracts/                  net10.0        DTOs and contracts
-  Ironshroud.Core/                       net10.0        domain/firewall port
-  Ironshroud.Persistence/                net10.0        SQLite
-  Ironshroud.McpServer/                  net10.0        existing local MCP host
-  Ironshroud.Presentation/               net10.0        NEW: view models, commands, state, formatting
-  Ironshroud.UI.Avalonia/                net10.0        NEW: AXAML views, styles, drawing controls
-  Ironshroud.Desktop.Avalonia.Windows/   net10.0-windows NEW: composition root + Windows shell adapters
-  Ironshroud.Infrastructure.Windows/     net10.0-windows unchanged
-  Ironshroud.Service/                    net10.0-windows unchanged
-  Ironshroud.UI/                         net10.0-windows WPF fallback until cutover
-  Ironshroud.Desktop/                    net10.0-windows WPF fallback until cutover
-  Ironshroud.Setup/                      net10.0-windows installer, retained initially
+  IronShroud.Contracts/                  net10.0        DTOs and contracts
+  IronShroud.Core/                       net10.0        domain/firewall port
+  IronShroud.Persistence/                net10.0        SQLite
+  IronShroud.McpServer/                  net10.0        existing local MCP host
+  IronShroud.Presentation/               net10.0        NEW: view models, commands, state, formatting
+  IronShroud.UI.Avalonia/                net10.0        NEW: AXAML views, styles, drawing controls
+  IronShroud.Desktop.Avalonia.Windows/   net10.0-windows NEW: composition root + Windows shell adapters
+  IronShroud.Infrastructure.Windows/     net10.0-windows unchanged
+  IronShroud.Service/                    net10.0-windows unchanged
+  IronShroud.UI/                         net10.0-windows WPF fallback until cutover
+  IronShroud.Desktop/                    net10.0-windows WPF fallback until cutover
+  IronShroud.Setup/                      net10.0-windows installer, retained initially
 
 tests/
-  Ironshroud.Presentation.Tests/         net10.0        NEW
-  Ironshroud.UI.Avalonia.Tests/          net10.0        NEW headless tests
-  Ironshroud.UI.Tests/                   net10.0-windows retained WPF baseline
+  IronShroud.Presentation.Tests/         net10.0        NEW
+  IronShroud.UI.Avalonia.Tests/          net10.0        NEW headless tests
+  IronShroud.UI.Tests/                   net10.0-windows retained WPF baseline
 ```
 
-Hard rule: `Ironshroud.Presentation` and `Ironshroud.UI.Avalonia` must not reference
-`Ironshroud.Infrastructure.Windows`, `Ironshroud.Service`, `Ironshroud.Desktop`, `Ironshroud.Setup`, `System.Windows*`,
+Hard rule: `IronShroud.Presentation` and `IronShroud.UI.Avalonia` must not reference
+`IronShroud.Infrastructure.Windows`, `IronShroud.Service`, `IronShroud.Desktop`, `IronShroud.Setup`, `System.Windows*`,
 `UseWPF`, `UseWindowsForms` or Win32 P/Invoke.
 
 ## 3. WPF dependency scan
 
-Scan of `src/Ironshroud.UI`, `src/Ironshroud.Desktop` and `src/Ironshroud.Setup`, C# and XAML:
+Scan of `src/IronShroud.UI`, `src/IronShroud.Desktop` and `src/IronShroud.Setup`, C# and XAML:
 
 | Symbol/search | Files | Hits | Interpretation |
 |---|---:|---:|---|
@@ -96,18 +96,18 @@ UI services with WPF coupling:
 
 ### Shared / portable without rewrite
 
-- `Ironshroud.Contracts`, `Ironshroud.Core`, `Ironshroud.Persistence`, `Ironshroud.McpServer`.
+- `IronShroud.Contracts`, `IronShroud.Core`, `IronShroud.Persistence`, `IronShroud.McpServer`.
 - DTOs, IPC message contracts, persistence schema, rule identity, scanner and policy logic.
 - `PageViewModel`, most row models (`ConnectionRow`, `EventRowView`, `AppRow`, `AppGrouping`) after
   removing presentation-only types.
 - `MainViewModel` page/status composition after page construction and theme/WPF services are
   injected.
 
-### Extract to `Ironshroud.Presentation`, then adapt
+### Extract to `IronShroud.Presentation`, then adapt
 
 | Area | Current location | Work needed |
 |---|---|---|
-| Page view models | `src/Ironshroud.UI/ViewModels` | remove `Dispatcher`, `MessageBox`, `System.Windows`, WPF timers and dialogs; inject dispatcher/UI services |
+| Page view models | `src/IronShroud.UI/ViewModels` | remove `Dispatcher`, `MessageBox`, `System.Windows`, WPF timers and dialogs; inject dispatcher/UI services |
 | Formatting/sorting/grouping | page VMs and `TrafficChartGeometry` | move pure helpers; keep behavior tests |
 | Theme selection | `ThemeManager` | split portable preference model from visual theme application |
 | Status/error/degraded state | page VMs | preserve exact labels and capability semantics |
@@ -116,20 +116,20 @@ UI services with WPF coupling:
 
 ### Replace with Avalonia views/styles
 
-- All 19 `.xaml` files under `src/Ironshroud.UI/Views` and `.xaml.cs` code-behind.
+- All 19 `.xaml` files under `src/IronShroud.UI/Views` and `.xaml.cs` code-behind.
 - `MainWindow.xaml` and `MainWindow.xaml.cs` custom chrome.
 - `Controls/TrafficChart.cs`, `TrafficChartGeometry.cs` (geometry can remain portable; renderer
   replaced).
 - `Controls/ThreatGraphControl.cs` (native WPF renderer; replace with Avalonia renderer).
 - `Themes/Dark.xaml`, `DarkMidnight.xaml`, `Light.xaml`, `LightWarm.xaml`, `Controls.xaml`.
-- `App.xaml` resource dictionaries and typed data templates (`Ironshroud.Desktop/App.xaml`).
+- `App.xaml` resource dictionaries and typed data templates (`IronShroud.Desktop/App.xaml`).
 
 ### Windows-only host / retain
 
-- `Ironshroud.Infrastructure.Windows`: IP Helper, COM firewall, process identity, pipe ACL.
-- `Ironshroud.Service`: monitoring/history/firewall/Privacy Shield service.
-- `Ironshroud.Desktop/App.xaml.cs`, `Program.cs`, `TrayStatusController`, `BundledServiceHost`.
-- `Ironshroud.Setup` WPF installer.
+- `IronShroud.Infrastructure.Windows`: IP Helper, COM firewall, process identity, pipe ACL.
+- `IronShroud.Service`: monitoring/history/firewall/Privacy Shield service.
+- `IronShroud.Desktop/App.xaml.cs`, `Program.cs`, `TrayStatusController`, `BundledServiceHost`.
+- `IronShroud.Setup` WPF installer.
 - Native file pickers, clipboard, tray, single-instance, window activation, DPI/OS integration.
 
 ## 5. Page migration units and risk
@@ -179,7 +179,7 @@ Decision required in the Avalonia spike:
 
 - Port the four theme palettes and semantic brush names; WPF resource keys are not drop-in
   Avalonia resources.
-- Replace `/Ironshroud.UI;component/...` and `pack://application:,,,` URIs with Avalonia asset URIs.
+- Replace `/IronShroud.UI;component/...` and `pack://application:,,,` URIs with Avalonia asset URIs.
 - Avoid depending on `Segoe MDL2 Assets` for portable UI; use a permissively licensed icon source or
   vector assets and retain notices.
 - Keep `.ico` for the Windows shell; portable icon assets for future hosts.
@@ -218,15 +218,15 @@ Before adding Avalonia:
 Portable gate (to be created from actual projects):
 
 ```text
-Ironshroud.Portable.sln
-  Ironshroud.Contracts
-  Ironshroud.Core
-  Ironshroud.Persistence
-  Ironshroud.McpServer
-  Ironshroud.Presentation
-  Ironshroud.UI.Avalonia
-  Ironshroud.Presentation.Tests
-  Ironshroud.UI.Avalonia.Tests
+IronShroud.Portable.sln
+  IronShroud.Contracts
+  IronShroud.Core
+  IronShroud.Persistence
+  IronShroud.McpServer
+  IronShroud.Presentation
+  IronShroud.UI.Avalonia
+  IronShroud.Presentation.Tests
+  IronShroud.UI.Avalonia.Tests
 ```
 
 Required CI checks:
@@ -245,7 +245,7 @@ Required CI checks:
 4. Whether the setup UI migrates in this phase or remains WPF until after Windows UI parity.
 5. How much of the existing WPF code-behind becomes portable commands versus host services.
 6. The responsive layout contract for 1080 × 720, where baseline screenshots show clipping.
-7. Whether `Ironshroud.McpServer` remains a sibling portable project (recommended) or later gains a
+7. Whether `IronShroud.McpServer` remains a sibling portable project (recommended) or later gains a
    separate host integration.
 
 ## 11. Step 2 exit condition
@@ -259,7 +259,7 @@ The portability audit is complete when:
 - the license decision is recorded;
 - portable CI can be described without assuming the Windows solution builds on Linux/macOS.
 
-Initial extraction: `Ironshroud.Presentation` now contains the portable page base, UI timer/dispatcher
+Initial extraction: `IronShroud.Presentation` now contains the portable page base, UI timer/dispatcher
 contracts, connection monitor, traffic engine, pure row/geometry/formatting models and the typed
 service pipe boundary (`IServiceRequestClient`, `ServicePipeClient`, `ServiceSnapshotSource`,
 `ServiceStatusProbe`). The WPF page view models and views have not yet been moved; the old UI remains

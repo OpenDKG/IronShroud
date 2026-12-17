@@ -39,7 +39,7 @@ public sealed class ProtectionAuthorityTests
             Assert.True(shell.SimpleHome.IsShieldActive);
             Assert.Equal(shieldOnBadge, shell.SimpleHome.HeroBadgeText);
             Assert.Contains("Protection active", shell.Overview.StatusText, StringComparison.Ordinal);
-            Assert.Contains("Ironshroud rules", shell.Overview.StatusText, StringComparison.Ordinal);
+            Assert.Contains("IronShroud rules", shell.Overview.StatusText, StringComparison.Ordinal);
 
             // Another client disables protection while Home is selected: the cache must be fed and
             // Home must stop claiming protection without visiting the Firewall page.
@@ -60,7 +60,7 @@ public sealed class ProtectionAuthorityTests
             await shell.ProbeProtectionAsync(force: true);
             shell.SwitchToAdvancedModeCommand.Execute(null);
             shell.SelectedPage = shell.AgentDashboard;
-            Assert.Contains("Ironshroud rules", shell.Overview.StatusText, StringComparison.Ordinal);
+            Assert.Contains("IronShroud rules", shell.Overview.StatusText, StringComparison.Ordinal);
 
             client.Enabled = false;
             client.WriteGateOpen = false;
@@ -97,7 +97,7 @@ public sealed class ProtectionAuthorityTests
             Assert.True(shell.Firewall.ProtectionKnown);
             Assert.True(shell.SimpleHome.IsShieldActive);
             Assert.Equal(shieldOnBadge, shell.SimpleHome.HeroBadgeText);
-            Assert.Contains("Ironshroud rules", shell.Overview.StatusText, StringComparison.Ordinal);
+            Assert.Contains("IronShroud rules", shell.Overview.StatusText, StringComparison.Ordinal);
             Assert.Equal("SHIELD ON", shell.StatusFirewallBadgeText);
             Assert.Equal(Color.Parse(shieldOnLamp), ((ISolidColorBrush)shell.StatusFirewallBadgeBrush).Color);
             Assert.Equal("Firewall: ON", shell.MiniHome.ShieldButtonText);

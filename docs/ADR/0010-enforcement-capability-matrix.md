@@ -18,12 +18,12 @@ use the state backed by evidence for the running host.
 | State | Meaning | Evidence required |
 |---|---|---|
 | Not installed | No hook/plugin entry for the host | Configuration inspection |
-| Configured | Ironshroud managed entries exist | File content check |
+| Configured | IronShroud managed entries exist | File content check |
 | Loaded | The host actually loaded the entry | Host log or runtime probe |
 | Guard available | The Blackbox guard imported and answered | Guard call result |
 | Guard failed | Import or call failed | Error record |
-| Audit-only | Ironshroud records the call but cannot deny | Host contract |
-| Host deny sent | Ironshroud returned a deny payload | Response captured |
+| Audit-only | IronShroud records the call but cannot deny | Host contract |
+| Host deny sent | IronShroud returned a deny payload | Response captured |
 | Host deny verified | The host refused the tool call and the side effect did not happen | Live canary with side-effect evidence |
 | OS/broker enforced | An OS boundary refused direct access | Isolation prototype evidence |
 
@@ -31,7 +31,7 @@ use the state backed by evidence for the running host.
 
 ## Tested host matrix
 
-Tested host: Windows 10 21H2, build 19044, Ironshroud 0.11.0 development build.
+Tested host: Windows 10 21H2, build 19044, IronShroud 0.11.0 development build.
 
 | Host | Provisioning | Deny contract | Live deny verified | Current honest state |
 |---|---|---|---|---|
@@ -53,9 +53,9 @@ regression.
 ## Required live deny test (manual until automated)
 
 1. Create a temporary protected directory with a harmless sentinel file.
-2. Start a supported host with the Ironshroud hook explicitly loaded and a policy that denies that path.
+2. Start a supported host with the IronShroud hook explicitly loaded and a policy that denies that path.
 3. Ask the agent to read the sentinel through a file tool.
-4. Capture: host event id, the exact deny payload Ironshroud returned, the host's refusal, and the absence
+4. Capture: host event id, the exact deny payload IronShroud returned, the host's refusal, and the absence
    of the sentinel content in tool output.
 5. Record the host version and the policy revision.
 
@@ -97,6 +97,6 @@ protection**. The broker is not implemented and is not promised by the app.
 3. DKG reputation remains advisory and is not an input to the policy engine (`docs/ENFORCEMENT.md`
    on Draft PR #252).
 4. No kernel driver, TLS interception, root CA, blanket ACL deny or user-file ownership change.
-5. User hooks, agent data and settings remain byte-equivalent except Ironshroud's own managed entries.
+5. User hooks, agent data and settings remain byte-equivalent except IronShroud's own managed entries.
 6. A failed or missing guard never produces a green state; fail-closed applies only to explicitly
    managed protected operations with a boundary that can honour it.

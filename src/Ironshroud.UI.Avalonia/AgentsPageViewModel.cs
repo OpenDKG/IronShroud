@@ -194,8 +194,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         : "Enable Fail-closed (Strict)";
 
     public string GuardFailurePolicyDetailText => IsFailClosedMode
-        ? "Strict mode active: if Blackbox is offline or times out, hooks enforce Ironshroud's built-in local rules first and refuse unverified tool calls."
-        : "Default mode: if Blackbox is offline or times out, Ironshroud's built-in local rules still block protected secrets, SSH keys, crypto wallets and dangerous commands before failing open.";
+        ? "Strict mode active: if Blackbox is offline or times out, hooks enforce IronShroud's built-in local rules first and refuse unverified tool calls."
+        : "Default mode: if Blackbox is offline or times out, IronShroud's built-in local rules still block protected secrets, SSH keys, crypto wallets and dangerous commands before failing open.";
 
     partial void OnIsFailClosedModeChanged(bool value)
     {
@@ -365,8 +365,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
     public string BlackboxAutomaticSharingStatusText =>
         BlackboxAutomaticSharing
-            ? "Blackbox automatic sharing is active. Blackbox can publish eligible sightings and weekly digests independently of the Ironshroud queue (local custom rules and secrets never leave the machine)."
-            : "Blackbox automatic sharing is off. Turn it back on here for automatic Blackbox reports, or use Ironshroud manual reporting below.";
+            ? "Blackbox automatic sharing is active. Blackbox can publish eligible sightings and weekly digests independently of the IronShroud queue (local custom rules and secrets never leave the machine)."
+            : "Blackbox automatic sharing is off. Turn it back on here for automatic Blackbox reports, or use IronShroud manual reporting below.";
 
     partial void OnBlackboxAutomaticSharingChanged(bool value)
     {
@@ -418,7 +418,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     private bool _isBlackboxDkgReachable;
 
     [ObservableProperty]
-    private string _ironshroudDkgHealthText = "Ironshroud DKG: unknown";
+    private string _ironshroudDkgHealthText = "IronShroud DKG: unknown";
 
     [ObservableProperty]
     private string _graphHealthText = "Verified graph: unknown";
@@ -837,7 +837,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
         ApplyHealth(syntheticSettings, syntheticGraph);
         BlackboxHealthText = mcpGuardPresent
-            ? $"Native Agent Guard ({mode}) & Ironshroud MCP Guard active · manual sharing via OpenDKG Relay"
+            ? $"Native Agent Guard ({mode}) & IronShroud MCP Guard active · manual sharing via OpenDKG Relay"
             : $"Native Agent Guard ({mode}) active · manual sharing via OpenDKG Relay";
         DkgHealthText = relayOk
             ? $"OpenDKG Relay ({Ironshroud.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl}) · reachable ({communityCount} shared)"
@@ -1438,7 +1438,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         var confirmed = await _ui.ConfirmAsync(
             "Test Blackbox protection",
             "Run a harmless protected-file canary test?\n\n" +
-            "Ironshroud creates a temporary file, adds it to Blackbox protected paths, calls the local " +
+            "IronShroud creates a temporary file, adds it to Blackbox protected paths, calls the local " +
             "Blackbox guard, then removes the temporary file and restores the original paths. " +
             "No credentials, wallet files or destructive command are used.",
             "Run test",
@@ -1467,7 +1467,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
             var canary = Path.Combine(
                 Path.GetTempPath(),
                 $"ironshroud-protection-test-{Guid.NewGuid():N}.txt");
-            await File.WriteAllTextAsync(canary, "IRONSHROUD SECURITY TEST").ConfigureAwait(true);
+            await File.WriteAllTextAsync(canary, "IronShroud SECURITY TEST").ConfigureAwait(true);
 
             try
             {
@@ -1562,7 +1562,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         var canaryBlocked = false;
         try
         {
-            await File.WriteAllTextAsync(canary, "IRONSHROUD SECURITY TEST").ConfigureAwait(true);
+            await File.WriteAllTextAsync(canary, "IronShroud SECURITY TEST").ConfigureAwait(true);
             if (LiteModuleRuntime.SetLocalProtectedPaths(originalPaths.Append(canary)))
             {
                 canaryBlocked = LiteModuleRuntime.IsPathProtectedLocally(canary);
@@ -1599,7 +1599,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
         if (mcpGuardOk && canaryBlocked)
         {
-            return $"PASS (native guard) — Ironshroud MCP Guard verified (block mode), protected-path canary blocked, OpenDKG Relay {relayStatus}.";
+            return $"PASS (native guard) — IronShroud MCP Guard verified (block mode), protected-path canary blocked, OpenDKG Relay {relayStatus}.";
         }
 
         if (canaryBlocked)
@@ -1726,7 +1726,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         {
             if (enable && !await _ui.ConfirmAsync(
                     "Allow manual threat reporting",
-                    "Ironshroud will show the exact indicators before every submission. Approved reports include the indicator and a signed reporter identity. Blackbox automatic sharing is controlled separately.",
+                    "IronShroud will show the exact indicators before every submission. Approved reports include the indicator and a signed reporter identity. Blackbox automatic sharing is controlled separately.",
                     "Allow manual reports",
                     destructive: false,
                     CancellationToken.None).ConfigureAwait(true))
@@ -1792,7 +1792,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
             UpdateBlackboxSharing(settings);
             ThreatShareActionText = _blackboxSharingKnown && BlackboxAutomaticSharing == enable
                 ? (enable
-                    ? "Blackbox automatic sharing is ON. Ironshroud manual submissions stay paused while it is on."
+                    ? "Blackbox automatic sharing is ON. IronShroud manual submissions stay paused while it is on."
                     : "Blackbox automatic sharing is off. Local protection continues.")
                 : (enable
                     ? "Could not verify that Blackbox automatic sharing is ON."
@@ -1889,7 +1889,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     {
         if (_serviceClient is null)
         {
-            ThreatShareQueueText = "Indicator preview needs the local Ironshroud service.";
+            ThreatShareQueueText = "Indicator preview needs the local IronShroud service.";
             _threatShareStatus = null;
             HasThreatShareCandidates = false;
             UpdateThreatShareActions();
@@ -3149,7 +3149,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
             if (updated.Level != EnforcementLevel.Protected)
             {
                 IronshroudAlertService.Show(
-                    "Ironshroud protection needs attention",
+                    "IronShroud protection needs attention",
                     (updated.Level == EnforcementLevel.Unprotected
                         ? "Enforcement is NOT protecting this host. "
                         : "Enforcement is degraded. ") + updated.Summary +

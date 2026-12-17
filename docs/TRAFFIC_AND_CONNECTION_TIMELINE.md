@@ -29,7 +29,7 @@ Baseline inspected: `main`, November 4, 2026. Keep all work in reviewable draft 
 **Unverified:** This WPF/.NET 10 branch needs Windows CI build and an interactive
 Windows smoke test before merging. Do not present it as fully delivered.
 
-## Ironshroud-specific visual direction (not a GlassWire copy)
+## IronShroud-specific visual direction (not a GlassWire copy)
 
 - A spacious, resizable dark/light chart with two distinguishable but restrained
   filled curves for **upload** and **download**. Always show actual B/s, KB/s,
@@ -52,7 +52,7 @@ Windows smoke test before merging. Do not present it as fully delivered.
 - Small summary cards: current up/down rate, data transferred in selected
   window (only from measured counters), new destinations, unassessed
   connections and actionable alerts; display `N/A` when unsupported.
-- Keep the same identity and typography as the existing Ironshroud WPF theme.
+- Keep the same identity and typography as the existing IronShroud WPF theme.
   Do not reuse GlassWire assets, icons, gradients or proprietary visuals.
 
 ## PR 2: Durable throughput and time windows

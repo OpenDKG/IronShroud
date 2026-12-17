@@ -110,7 +110,7 @@ public sealed class BlockedEventRow(PrivacyShieldBlockedEvent blocked, bool isAl
     public string ProvenanceText => blocked.SourceId.Length == 0
         ? string.Empty
         : $"Source: {blocked.SourceName} ({blocked.SourceId}) {blocked.SourceVersion} · " +
-          $"{blocked.DetectionReason} · Ironshroud {blocked.IronshroudVersion}".TrimEnd(' ', '·');
+          $"{blocked.DetectionReason} · IronShroud {blocked.IronshroudVersion}".TrimEnd(' ', '·');
 }
 
 /// <summary>One (domain, app) pair in the live list, so a chatty app cannot flood the page.</summary>
@@ -292,7 +292,7 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         if (_client is null)
         {
             StatusBadge = "SERVICE REQUIRED";
-            StatusText = "Privacy Shield runs in the local Ironshroud service. Start this host with --service.";
+            StatusText = "Privacy Shield runs in the local IronShroud service. Start this host with --service.";
             DetailText = "No DNS settings were changed.";
         }
         else
@@ -314,8 +314,8 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
     /// </summary>
     public IReadOnlyList<PrivacyShieldResolverOption> ResolverOptions { get; } =
     [
-        new("automatic", "Automatic - Ironshroud's encrypted resolver (recommended)",
-            "Ironshroud forwards to its built-in encrypted DoH resolver. The network adapter is only changed when 'Auto-point adapter DNS' is enabled.",
+        new("automatic", "Automatic - IronShroud's encrypted resolver (recommended)",
+            "IronShroud forwards to its built-in encrypted DoH resolver. The network adapter is only changed when 'Auto-point adapter DNS' is enabled.",
             string.Empty, true),
         new("cloudflare", "Security-focused - Cloudflare 1.1.1.1",
             "Forwards DNS to Cloudflare's public resolver over encrypted DoH, so queries leave this machine to Cloudflare. The adapter is only changed when 'Auto-point adapter DNS' is enabled.",
@@ -403,15 +403,15 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         $"{PrivacyShieldPolicy.StarterRulesAll.Count} starter rules (manually reviewed, not a third-party list)";
 
     public string ManualSetupText => PlatformText.DaemonSwitchesDns
-        ? $"The Ironshroud daemon points the DNS servers of every network link ({PlatformText.DnsResolverName}) at 127.0.0.1 while the " +
+        ? $"The IronShroud daemon points the DNS servers of every network link ({PlatformText.DnsResolverName}) at 127.0.0.1 while the " +
           "Privacy Shield resolver runs, saves the previous servers first, and restores them when the " +
-          "resolver stops, the service stops or Ironshroud is uninstalled. No manual change or password " +
+          "resolver stops, the service stops or IronShroud is uninstalled. No manual change or password " +
           "prompt is needed. This is DNS filtering only: applications still connect directly to " +
           "destination IPs; traffic is not routed or proxied through Ironshroud."
         : ManualSetupTextWindows;
 
     private static string ManualSetupTextWindows =>
-        "Complete installation enables the Ironshroud Windows service to point your active adapter's DNS " +
+        "Complete installation enables the IronShroud Windows service to point your active adapter's DNS " +
         "at 127.0.0.1 automatically while keeping your existing DNS server behind it as a fallback. " +
         "You can also use the UAC helper or 'Restore DNS' below to switch adapters manually or opt out. " +
         "Until Windows DNS points at this resolver, normal traffic bypasses it " +
@@ -775,7 +775,7 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         if (_client is null)
         {
             StatusBadge = "SERVICE REQUIRED";
-            StatusText = "Privacy Shield requires the local Ironshroud Service to run DNS on port 53. Launch the installed Ironshroud app or start the Ironshroud service.";
+            StatusText = "Privacy Shield requires the local IronShroud Service to run DNS on port 53. Launch the installed IronShroud app or start the IronShroud service.";
             return;
         }
 
@@ -996,12 +996,12 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
     internal static string ChangeDnsConfirmation(string adapterName, string osName) =>
         $"Point adapter '{adapterName}' at the Privacy Shield loopback resolver 127.0.0.1?\n\n" +
         "The adapter keeps its current DNS servers behind the resolver as a fallback, so a stopped " +
-        $"resolver cannot take the network down. {osName} will ask for elevation only if the Ironshroud service " +
+        $"resolver cannot take the network down. {osName} will ask for elevation only if the IronShroud service " +
         "does not make the change itself. The previous DNS settings are saved and can be restored.";
 
     internal static string RestoreDnsConfirmation(string osName) =>
         "Restore the original adapter DNS settings and pause automatic loopback DNS persistence?\n\n" +
-        $"{osName} will ask for elevation only if the Ironshroud service does not restore them itself.";
+        $"{osName} will ask for elevation only if the IronShroud service does not restore them itself.";
 
     [RelayCommand]
     private async Task EnableSystemDnsAsync()
@@ -1023,7 +1023,7 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         {
             if (_client is null)
             {
-                DnsHelperStatusText = "Privacy Shield requires the local Ironshroud Service to run DNS on port 53. Start the installed Ironshroud service first.";
+                DnsHelperStatusText = "Privacy Shield requires the local IronShroud Service to run DNS on port 53. Start the installed IronShroud service first.";
                 return;
             }
 
@@ -1959,8 +1959,8 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         }
 
         var note =
-            $"The running Ironshroud service skipped {dropped.Length} source(s) ({string.Join(", ", dropped)}). " +
-            "Update or restart Ironshroud Service so the latest blocklist catalog is active.";
+            $"The running IronShroud service skipped {dropped.Length} source(s) ({string.Join(", ", dropped)}). " +
+            "Update or restart IronShroud Service so the latest blocklist catalog is active.";
         LastErrorText = string.IsNullOrWhiteSpace(LastErrorText)
             ? note
             : $"{LastErrorText} {note}";

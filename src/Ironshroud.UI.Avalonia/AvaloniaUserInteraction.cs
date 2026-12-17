@@ -179,7 +179,7 @@ public sealed class AvaloniaUserInteraction(Func<Window?> ownerProvider) : IUser
 
         var file = await owner.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "Save Ironshroud export",
+            Title = "Save IronShroud export",
             SuggestedFileName = suggestedFileName,
             DefaultExtension = extension.TrimStart('.'),
             ShowOverwritePrompt = true,

@@ -57,7 +57,7 @@ public sealed class PageIconConverter : IValueConverter
             "Integrations" => "Ironshroud.Icon.Integrations",
             "Settings" => "Ironshroud.Icon.Settings",
             "Help & Support" => "Ironshroud.Icon.Support",
-            "About Ironshroud" or "ThreatShield Dashboard" => "Ironshroud.Icon.ShieldCheck",
+            "About IronShroud" or "ThreatShield Dashboard" => "Ironshroud.Icon.ShieldCheck",
             _ => glyph switch
             {
                 "H" or "M" => "Ironshroud.Icon.Home",

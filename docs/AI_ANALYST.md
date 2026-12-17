@@ -9,8 +9,8 @@ matrix and hook/MCP audit results.
 
 ## Supported providers & compliance policy
 
-Every request is validated before execution by `AiProviderCompliancePolicy` (`Ironshroud.Contracts.Ai`).
-Ironshroud supports official API keys, local inference, and strictly scoped OpenCode providers:
+Every request is validated before execution by `AiProviderCompliancePolicy` (`IronShroud.Contracts.Ai`).
+IronShroud supports official API keys, local inference, and strictly scoped OpenCode providers:
 
 | Provider (`AiProviderKind`) | Endpoint | Auth / Notes |
 |---|---|---|
@@ -18,7 +18,7 @@ Ironshroud supports official API keys, local inference, and strictly scoped Open
 | `OpenAi` | `https://api.openai.com/v1/chat/completions` | Official OpenAI Platform API key (`Authorization: Bearer`). |
 | `Anthropic` | `https://api.anthropic.com/v1/messages` | Official Anthropic Console API key (`x-api-key` + `anthropic-version: 2023-06-01`). |
 | `GoogleGemini` | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | Official Google AI Studio / Gemini Developer API key (`AIza...`, `Authorization: Bearer`). |
-| `OpenRouter` | `https://openrouter.ai/api/v1/chat/completions` | Official OpenRouter BYOK API key (`Authorization: Bearer`, `HTTP-Referer: https://github.com/a-51-50/Ironshroud`, `X-Title: Ironshroud Firewall`). |
+| `OpenRouter` | `https://openrouter.ai/api/v1/chat/completions` | Official OpenRouter BYOK API key (`Authorization: Bearer`, `HTTP-Referer: https://github.com/a-51-50/Ironshroud`, `X-Title: IronShroud Firewall`). |
 | `DeepSeek` | `https://api.deepseek.com/chat/completions` | Official DeepSeek API key (`Authorization: Bearer`). |
 | `Zai` | `https://api.z.ai/api/paas/v4/chat/completions` | Official Z.ai GLM API key (`Authorization: Bearer`). |
 | `OpenCodeZen` | `https://opencode.ai/zen/v1/chat/completions` | Official OpenCode Zen API key (`Authorization: Bearer`). |
@@ -55,10 +55,10 @@ Ironshroud supports official API keys, local inference, and strictly scoped Open
 
 If you already hold a subscription to **Claude Code**, **Antigravity**, **Codex CLI**,
 **Gemini CLI**, or **GitHub Copilot CLI**, do **not** extract OAuth tokens (`sk-ant-oat*`,
-`ya29.*`) or route those logins into standalone harnesses. Instead, register Ironshroud's read-only
-stdio MCP server (`Ironshroud.McpServer.exe`) directly inside your official unmodified agent client
-(see [MCP.md](MCP.md)). The client retains its native first-party authentication and calls Ironshroud's 9
-read-only telemetry tools over local stdio JSON-RPC backed by `\\.\pipe\Ironshroud.Service.v1`.
+`ya29.*`) or route those logins into standalone harnesses. Instead, register IronShroud's read-only
+stdio MCP server (`IronShroud.McpServer.exe`) directly inside your official unmodified agent client
+(see [MCP.md](MCP.md)). The client retains its native first-party authentication and calls IronShroud's 9
+read-only telemetry tools over local stdio JSON-RPC backed by `\\.\pipe\IronShroud.Service.v1`.
 
 ## What is implemented
 
@@ -74,7 +74,7 @@ read-only telemetry tools over local stdio JSON-RPC backed by `\\.\pipe\Ironshro
   - Authenticode signer status and subject, product and file version;
   - sanitised and truncated command line (secret-like arguments are masked);
   - observed duration, well-known remote port service names and local host/subnet/gateway context;
-  - Ironshroud-owned firewall rule status (`NoOwnedRule`, `AllowedByOwnedRule`, `BlockedByOwnedRule`);
+  - IronShroud-owned firewall rule status (`NoOwnedRule`, `AllowedByOwnedRule`, `BlockedByOwnedRule`);
   - aggregated 30-day local flow baseline (first/last seen, flow-row count and typical remotes);
   - paths are reduced to file names when redaction is enabled;
   - no packet contents, credentials, cookies, agent histories or arbitrary files.
@@ -82,7 +82,7 @@ read-only telemetry tools over local stdio JSON-RPC backed by `\\.\pipe\Ironshro
   alternative explanations, missing evidence and text-only next steps.
 - The history and result panel both label findings: red for high-priority findings, amber for
   flagged activity, green for low observed risk, and grey for inconclusive or failed analysis.
-- Bounded local finding history in `%LOCALAPPDATA%\Ironshroud\ai-findings.json`; no prompts or provider
+- Bounded local finding history in `%LOCALAPPDATA%\IronShroud\ai-findings.json`; no prompts or provider
   responses are stored.
 - The model result is sanitized: unknown/SAFE-like statuses become `UNKNOWN`, list lengths are
   bounded, and no action field exists in the result contract.
@@ -127,17 +127,17 @@ plain text for a human to review; they are never executed.
 
 ## Threat sharing
 
-The analyst returns a structured `indicators` array (`type`, `value`, `role`). Ironshroud proposes only
+The analyst returns a structured `indicators` array (`type`, `value`, `role`). IronShroud proposes only
 `role: malicious` entries from a `SUSPICIOUS` or `SUPPORTED_ALERT` finding at high or critical
-severity, and only when the value matches a remote endpoint Ironshroud itself put in the evidence
-package. A value already present in Ironshroud's local malware-list block history is suppressed as
+severity, and only when the value matches a remote endpoint IronShroud itself put in the evidence
+package. A value already present in IronShroud's local malware-list block history is suppressed as
 list-derived. Summary, observations, evidence references and recommended actions are never scanned, so
 a domain named in prose or in a suggested block list cannot become a report. Queued values are shown
 on the Agents page and are signed and sent only after the user presses **Share** or **Send now**.
 
-While the evidence package carries no file hash computed by Ironshroud, hash indicators are never
+While the evidence package carries no file hash computed by IronShroud, hash indicators are never
 proposed. A URL indicator with a non-root path is rejected by default; only a domain or root URL is
-shareable, and no path opt-in ships yet. If the local list/provenance lookup is unavailable, Ironshroud
+shareable, and no path opt-in ships yet. If the local list/provenance lookup is unavailable, IronShroud
 fails closed and queues no AI indicator: an empty fallback set must not turn a list-derived value
 into an independent report. The Blackbox report still uses the closest available context label
 (`in-tool-output`) and `malware-delivery`; a dedicated observed-endpoint context should be requested
@@ -151,7 +151,7 @@ from Umanitek.
   per-connection byte counts and TIME_WAIT ownership remain missing evidence.
 - AI Analyst does not automatically consume VirusTotal, community or DKG reputation lookups as investigation evidence; those are separate optional modules. It does not invent a reputation score.
 - Command lines are sanitised and truncated, and protected processes may not expose them.
-- Ironshroud reports only its own firewall rules; effective Windows default policy and third-party rules
+- IronShroud reports only its own firewall rules; effective Windows default policy and third-party rules
   remain outside `ruleStatus`.
 - File hashes and full Authenticode chain details are not part of the evidence package.
 - Provider APIs and model availability can change; verify the endpoint and model at configuration

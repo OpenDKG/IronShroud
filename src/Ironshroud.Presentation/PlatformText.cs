@@ -64,7 +64,7 @@ public static class PlatformText
         ? "Hide background helper windows (Node, Python)"
         : "Hide background console windows (Node, PowerShell, Python)";
 
-    public static string FirewallRulesTitle => Firewall + " · Ironshroud-owned rules";
+    public static string FirewallRulesTitle => Firewall + " · IronShroud-owned rules";
 
     /// <summary>The enforcement component the daemon publishes to: "the network filter" (macOS IronshroudFilter) / "nftables".</summary>
     public static string FilterName => Linux ? "nftables" : "the network filter";

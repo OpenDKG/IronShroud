@@ -8,9 +8,9 @@ This repository contains both:
 
 1. **Community Components:** Open-source components marked with `SPDX-License-Identifier: GPL-3.0-or-later`, governed by the GNU General Public License v3.0 (`LICENSE`).
 2. **Commercial Enterprise Modules:** Proprietary modules marked with `SPDX-License-Identifier: LicenseRef-Commercial`, including:
-   - `src/Ironshroud.Presentation/IronshroudLicenseVerifier.cs` (offline ECDSA P-256 license verification & revocation)
-   - `src/Ironshroud.Presentation/EnterpriseDlpEngine.cs` (PII/GDPR/HIPAA DLP, custom organization regex policies, and SIEM export)
-   - `src/Ironshroud.Presentation/EnterpriseManagedPolicy.cs` (MDM/GPO managed policy enforcement locks)
+   - `src/IronShroud.Presentation/IronshroudLicenseVerifier.cs` (offline ECDSA P-256 license verification & revocation)
+   - `src/IronShroud.Presentation/EnterpriseDlpEngine.cs` (PII/GDPR/HIPAA DLP, custom organization regex policies, and SIEM export)
+   - `src/IronShroud.Presentation/EnterpriseManagedPolicy.cs` (MDM/GPO managed policy enforcement locks)
    - Any additional Enterprise connectors, SSO/Azure/Sentinel integrations, or modules marked `LicenseRef-Commercial`.
 
 ## 2. License Grant

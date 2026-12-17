@@ -189,7 +189,7 @@
             </StackPanel>
           </Grid>
           <controls:IronshroudSelectableTextBlock
-                     Text="Ironshroud keeps AI suggestions, observed endpoints and public blocklist matches local until you verify evidence or add an indicator manually. Every manual report shows the exact indicator for confirmation."
+                     Text="IronShroud keeps AI suggestions, observed endpoints and public blocklist matches local until you verify evidence or add an indicator manually. Every manual report shows the exact indicator for confirmation."
                      FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
           <StackPanel Spacing="4" IsVisible="{Binding CanToggleBlackboxAutomaticSharing}">
             <controls:IronshroudSelectableTextBlock
@@ -211,7 +211,7 @@
             <Grid ColumnDefinitions="3,*" ColumnSpacing="9">
               <Border Grid.Column="0" Background="{DynamicResource Ironshroud.Success}" CornerRadius="2" />
               <controls:IronshroudSelectableTextBlock Grid.Column="1"
-                         Text="Reports join the shared Blackbox graph as community sightings: independent nodes can corroborate the same indicator, which lets Blackbox flag it across the network and gives the curators evidence to promote it into the verified blocking tier. Ironshroud's own firewall and DNS filtering still decide only from local lists and rules."
+                         Text="Reports join the shared Blackbox graph as community sightings: independent nodes can corroborate the same indicator, which lets Blackbox flag it across the network and gives the curators evidence to promote it into the verified blocking tier. IronShroud's own firewall and DNS filtering still decide only from local lists and rules."
                          FontSize="10" Foreground="{DynamicResource Ironshroud.Success}" TextWrapping="Wrap" />
             </Grid>
           </Border>
@@ -358,7 +358,7 @@
                         </StackPanel>
                         <Button Content="Uninstall" Padding="8,2" FontSize="10" HorizontalAlignment="Right"
                                 IsVisible="{Binding CanUninstall}"
-                                ToolTip.Tip="Removes only Ironshroud-owned module files; user data and global packages stay."
+                                ToolTip.Tip="Removes only IronShroud-owned module files; user data and global packages stay."
                                 Command="{Binding $parent[ItemsControl].DataContext.Security.UninstallModuleCommand}"
                                 CommandParameter="{Binding Name}" />
                       </StackPanel>

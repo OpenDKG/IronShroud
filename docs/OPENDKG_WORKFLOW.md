@@ -1,4 +1,4 @@
-# Ironshroud development in OpenDKG
+# IronShroud development in OpenDKG
 
 [a-51-50/Ironshroud](https://github.com/a-51-50/Ironshroud) is the public repository for source, issues,
 team pull requests and [official downloads](https://github.com/a-51-50/Ironshroud/releases).

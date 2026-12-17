@@ -249,7 +249,7 @@ internal sealed class SetupNativeWindow : IDisposable
         _hwnd = NativeMethods.CreateWindowEx(
             0,
             WindowClassName,
-            "Ironshroud Setup",
+            "IronShroud Setup",
             WsOverlapped | WsCaption | WsSysMenu | WsMinimizeBox,
             x,
             y,
@@ -619,7 +619,7 @@ internal sealed class SetupNativeWindow : IDisposable
         // Title + Version pill
         int titleX = logoX + logoSize + S(18);
         int titleY = S(20);
-        SetupGdiPlus.DrawText(g, "Ironshroud Setup", _gpTitle, titleX, titleY, S(180), S(28), _palette.TextPrimary, _fmtNearCenter);
+        SetupGdiPlus.DrawText(g, "IronShroud Setup", _gpTitle, titleX, titleY, S(180), S(28), _palette.TextPrimary, _fmtNearCenter);
 
         string pillText = _existing.Exists ? $"UPDATE · v{_appVersionText}" : $"INSTALL · v{_appVersionText}";
         int pillX = titleX + S(138);
@@ -629,12 +629,12 @@ internal sealed class SetupNativeWindow : IDisposable
         // Header subtitle
         string subtitle = _mode == ViewMode.Progress
             ? (_installing
-                ? "Please wait while Ironshroud Setup completes the requested steps."
+                ? "Please wait while IronShroud Setup completes the requested steps."
                 : _installResult is { Success: true }
                     ? "Operation completed."
                     : "Review the status and installation log below.")
             : _existing.Exists
-                ? $"Existing Ironshroud v{_existing.Version ?? "installed"} found. Updating in place preserves your settings and data."
+                ? $"Existing IronShroud v{_existing.Version ?? "installed"} found. Updating in place preserves your settings and data."
                 : "Local-first Windows firewall, Privacy DNS, 267k+ TUF-signed ThreatBridge & AI agent protection.";
         SetupGdiPlus.DrawText(g, subtitle, _gpSubtitle, titleX, titleY + S(32), w - titleX - pad, S(22), _palette.TextSecondary, _fmtNearCenter);
 
@@ -754,7 +754,7 @@ internal sealed class SetupNativeWindow : IDisposable
         int row2Y = y + S(52);
         int rowH = S(22);
 
-        DrawCheckRow(g, HitId.OptFirewallCheck, cx, row1Y, colW, rowH, _optFirewallShield, "Ironshroud Service & Shield Firewall (Ask policy)", _gpSmall);
+        DrawCheckRow(g, HitId.OptFirewallCheck, cx, row1Y, colW, rowH, _optFirewallShield, "IronShroud Service & Shield Firewall (Ask policy)", _gpSmall);
         DrawCheckRow(g, HitId.OptPrivacyCheck, cx, row2Y, colW, rowH, _optPrivacyShield, "Privacy Shield DNS & DoH Blocker (port 53)", _gpSmall);
 
         DrawCheckRow(g, HitId.OptHooksCheck, col2X, row1Y, colW, rowH, _optAgentHooks, "AI Coding Agent Hooks (11 harnesses)", _gpSmall);
@@ -786,7 +786,7 @@ internal sealed class SetupNativeWindow : IDisposable
                 _gpBadge, cx, y + S(6), innerW - S(32), S(16), legacyHover ? _palette.TextPrimary : _palette.TextMuted, _fmtNearCenter);
             SetupGdiPlus.DrawText(
                 g,
-                "For advanced users who know how to troubleshoot Node.js / Python runtimes when they break. Ironshroud already includes lightweight MCP Guard, Agent Hooks & DKG Edge Lite — full local nodes take 5–15 min and use much more disk & RAM.",
+                "For advanced users who know how to troubleshoot Node.js / Python runtimes when they break. IronShroud already includes lightweight MCP Guard, Agent Hooks & DKG Edge Lite — full local nodes take 5–15 min and use much more disk & RAM.",
                 _gpSmall, cx, y + S(23), innerW - S(32), S(32), _palette.TextSecondary, _fmtNear);
 
             int legacyRowY = y + S(58);
@@ -808,7 +808,7 @@ internal sealed class SetupNativeWindow : IDisposable
 
         int halfW = (innerW - S(32)) / 2;
         DrawCheckRow(g, HitId.ShortcutCheck, ox, y + S(34), halfW - S(8), S(24), _createShortcut, "Create Start Menu shortcut", _gpSmall);
-        DrawCheckRow(g, HitId.LaunchCheck, ox + halfW, y + S(34), halfW, S(24), _startAfterInstall, "Launch Ironshroud automatically after finish", _gpSmall);
+        DrawCheckRow(g, HitId.LaunchCheck, ox + halfW, y + S(34), halfW, S(24), _startAfterInstall, "Launch IronShroud automatically after finish", _gpSmall);
 
         y += optH + S(8);
 
@@ -832,7 +832,7 @@ internal sealed class SetupNativeWindow : IDisposable
 
         SetupGdiPlus.DrawText(
             g,
-            "Ironshroud is free, local-first software with zero telemetry. Your original DNS is preserved with automatic failsafe and 1-click Restore Default DNS, core OS processes are protected, and Uninstall cleanly removes all Ironshroud rules.",
+            "IronShroud is free, local-first software with zero telemetry. Your original DNS is preserved with automatic failsafe and 1-click Restore Default DNS, core OS processes are protected, and Uninstall cleanly removes all IronShroud rules.",
             _gpSmall, rx, y + S(26), rw, S(30), _palette.TextSecondary, _fmtNear);
 
         if (_optBlackbox)
@@ -840,7 +840,7 @@ internal sealed class SetupNativeWindow : IDisposable
             DrawCheckRow(
                 g, HitId.AgreeRow, rx, y + riskH - S(46), rw, S(20),
                 _acceptRisk,
-                "I confirm installing Ironshroud on this PC (GPL-3.0, provided as-is) and accept Blackbox Reporter Terms.",
+                "I confirm installing IronShroud on this PC (GPL-3.0, provided as-is) and accept Blackbox Reporter Terms.",
                 _gpSmall);
             DrawCheckRow(
                 g, HitId.AutoShareRow, rx, y + riskH - S(23), rw, S(20),
@@ -853,7 +853,7 @@ internal sealed class SetupNativeWindow : IDisposable
             DrawCheckRow(
                 g, HitId.AgreeRow, rx, y + riskH - S(28), rw, S(22),
                 _acceptRisk,
-                "I confirm installing Ironshroud and its local protection service on this PC (GPL-3.0, provided as-is).");
+                "I confirm installing IronShroud and its local protection service on this PC (GPL-3.0, provided as-is).");
         }
     }
 
@@ -995,7 +995,7 @@ internal sealed class SetupNativeWindow : IDisposable
         int y = S(114);
         SetupGdiPlus.DrawText(
             g,
-            "Write scope — files, services & registry entries touched by Ironshroud Setup",
+            "Write scope — files, services & registry entries touched by IronShroud Setup",
             _gpBodyBold, pad, y, innerW - S(150), S(24), _palette.TextPrimary, _fmtNearCenter);
 
         var backRect = new RECT { Left = pad + innerW - S(136), Top = y - S(2), Right = pad + innerW, Bottom = y + S(28) };
@@ -1028,8 +1028,8 @@ internal sealed class SetupNativeWindow : IDisposable
             : _lastOperationWasRepair
                 ? (_installing ? "Repairing Ironshroud..." : failed ? "Repair failed" : "Repair completed")
                 : _existing.Exists
-                    ? (_installing ? "Updating Ironshroud..." : failed ? "Update failed" : "Ironshroud updated")
-                    : (_installing ? "Installing Ironshroud..." : failed ? "Installation failed" : "Ironshroud installed");
+                    ? (_installing ? "Updating Ironshroud..." : failed ? "Update failed" : "IronShroud updated")
+                    : (_installing ? "Installing Ironshroud..." : failed ? "Installation failed" : "IronShroud installed");
 
         uint titleColor = failed ? _palette.ErrorText : succeeded ? _palette.SuccessText : _palette.TextPrimary;
         SetupGdiPlus.DrawText(g, opTitle, _gpCardTitle, cx, y + S(14), cw - S(90), S(24), titleColor, _fmtNearCenter);
@@ -1095,7 +1095,7 @@ internal sealed class SetupNativeWindow : IDisposable
             if (_installing)
             {
                 SetupGdiPlus.DrawText(
-                    g, "Do not turn off your computer while Ironshroud files are being written.",
+                    g, "Do not turn off your computer while IronShroud files are being written.",
                     _gpSmall, pad, btnY, innerW - S(130), btnH, _palette.TextMuted, _fmtNearCenter);
 
                 var cancelRect = new RECT { Left = pad + innerW - S(110), Top = btnY, Right = pad + innerW, Bottom = btnY + btnH };
@@ -1121,7 +1121,7 @@ internal sealed class SetupNativeWindow : IDisposable
             if (_existing.DesktopPath is not null)
             {
                 var openRect = new RECT { Left = bx, Top = btnY, Right = bx + S(104), Bottom = btnY + btnH };
-                DrawButton(g, HitId.OpenIronshroudBtn, openRect, "Open Ironshroud", primary: false, danger: false, enabled: true);
+                DrawButton(g, HitId.OpenIronshroudBtn, openRect, "Open IronShroud", primary: false, danger: false, enabled: true);
                 bx += S(112);
             }
 
@@ -1152,7 +1152,7 @@ internal sealed class SetupNativeWindow : IDisposable
 
         DrawButton(g, HitId.CloseBtn, rightCancelRect, "Cancel", primary: false, danger: false, enabled: true);
 
-        string installLabel = _existing.Exists ? "Update Ironshroud" : "Install Ironshroud";
+        string installLabel = _existing.Exists ? "Update IronShroud" : "Install IronShroud";
         DrawButton(g, HitId.InstallBtn, rightInstallRect, installLabel, primary: true, danger: false, enabled: _acceptRisk);
     }
 
@@ -1443,8 +1443,8 @@ internal sealed class SetupNativeWindow : IDisposable
                 };
                 int repairAns = NativeMethods.MessageBox(
                     _hwnd,
-                    $"Repair Ironshroud at {_initialOptions.InstallDir} using {repairModeName} mode?",
-                    "Ironshroud Setup — Repair",
+                    $"Repair IronShroud at {_initialOptions.InstallDir} using {repairModeName} mode?",
+                    "IronShroud Setup — Repair",
                     MbYesNo | MbIconQuestion);
                 if (repairAns == IdYes)
                 {
@@ -1461,7 +1461,7 @@ internal sealed class SetupNativeWindow : IDisposable
                     "  • Yes = Uninstall AND delete all Ironshroud data folders\n" +
                     "  • No = Uninstall application but keep saved history/settings\n" +
                     "  • Cancel = Do not uninstall",
-                    "Ironshroud Setup — Uninstall",
+                    "IronShroud Setup — Uninstall",
                     MbYesNoCancel | MbIconWarning);
                 if (unAns == IdYes || unAns == IdNo)
                 {
@@ -1511,7 +1511,7 @@ internal sealed class SetupNativeWindow : IDisposable
             int ans = NativeMethods.MessageBox(
                 _hwnd,
                 $"Ironshroud is currently running.\n\nClose Ironshroud now so Setup can {actionLabel}?",
-                "Ironshroud Setup",
+                "IronShroud Setup",
                 MbYesNo | MbIconQuestion);
             if (ans != IdYes)
             {
@@ -1524,8 +1524,8 @@ internal sealed class SetupNativeWindow : IDisposable
             _ = NativeMethods.MessageBox(
                 _hwnd,
                 "Ironshroud is still running and could not be closed automatically.\n\n" +
-                "Right-click the Ironshroud tray icon, choose Exit, then click the button again.",
-                "Ironshroud Setup",
+                "Right-click the IronShroud tray icon, choose Exit, then click the button again.",
+                "IronShroud Setup",
                 MbOk | MbIconWarning);
             return false;
         }
@@ -1776,11 +1776,11 @@ internal sealed class SetupNativeWindow : IDisposable
                 string body = string.IsNullOrWhiteSpace(result.Warning)
                     ? result.Message
                     : $"{result.Message}\n\n{result.Warning}";
-                _ = NativeMethods.MessageBox(_hwnd, body, "Ironshroud Setup", MbOk | (string.IsNullOrWhiteSpace(result.Warning) ? MbIconInformation : MbIconWarning));
+                _ = NativeMethods.MessageBox(_hwnd, body, "IronShroud Setup", MbOk | (string.IsNullOrWhiteSpace(result.Warning) ? MbIconInformation : MbIconWarning));
             }
             else
             {
-                _ = NativeMethods.MessageBox(_hwnd, result?.Message ?? "Uninstall failed.", "Ironshroud Setup failed", MbOk | MbIconError);
+                _ = NativeMethods.MessageBox(_hwnd, result?.Message ?? "Uninstall failed.", "IronShroud Setup failed", MbOk | MbIconError);
             }
             return;
         }
@@ -1806,7 +1806,7 @@ internal sealed class SetupNativeWindow : IDisposable
             uint icon = result.PartialSuccess || !string.IsNullOrWhiteSpace(result.Warning)
                 ? MbIconWarning
                 : MbIconInformation;
-            _ = NativeMethods.MessageBox(_hwnd, body, "Ironshroud Setup", MbOk | icon);
+            _ = NativeMethods.MessageBox(_hwnd, body, "IronShroud Setup", MbOk | icon);
             return;
         }
 
@@ -1819,7 +1819,7 @@ internal sealed class SetupNativeWindow : IDisposable
         string desktopTarget = Path.Combine(_initialOptions.InstallDir, "Ironshroud.Desktop.exe");
         if (!File.Exists(desktopTarget))
         {
-            _ = NativeMethods.MessageBox(_hwnd, "Ironshroud.Desktop.exe was not found in the install directory.", "Ironshroud Setup", MbOk | MbIconError);
+            _ = NativeMethods.MessageBox(_hwnd, "Ironshroud.Desktop.exe was not found in the install directory.", "IronShroud Setup", MbOk | MbIconError);
             return;
         }
 
@@ -1833,7 +1833,7 @@ internal sealed class SetupNativeWindow : IDisposable
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            _ = NativeMethods.MessageBox(_hwnd, "Could not launch Ironshroud: " + exception.Message, "Ironshroud Setup", MbOk | MbIconError);
+            _ = NativeMethods.MessageBox(_hwnd, "Could not launch IronShroud: " + exception.Message, "IronShroud Setup", MbOk | MbIconError);
         }
     }
 

@@ -24,14 +24,14 @@ public sealed class FirewallWriteGateTests
 
         await WaitUntilAsync(() => !page.ShieldEnabled && !page.WritesEnabled);
         Assert.Equal(string.Empty, page.NewRuleStatusText);
-        Assert.Contains("Turn on Ironshroud Shield", page.NewRuleWriteHint, StringComparison.Ordinal);
+        Assert.Contains("Turn on IronShroud Shield", page.NewRuleWriteHint, StringComparison.Ordinal);
         Assert.Equal("READ-ONLY", page.NoticeBadgeText);
 
         await page.ToggleShieldCommand.ExecuteAsync(null);
         await WaitUntilAsync(() => page.ShieldEnabled && page.WritesEnabled);
 
         Assert.Equal(string.Empty, page.NewRuleStatusText);
-        Assert.Contains("Ironshroud Shield is on", page.NewRuleWriteHint, StringComparison.Ordinal);
+        Assert.Contains("IronShroud Shield is on", page.NewRuleWriteHint, StringComparison.Ordinal);
         Assert.DoesNotContain("Writes are disabled", page.NewRuleStatusText, StringComparison.Ordinal);
         Assert.Equal("SHIELD ON", page.NoticeBadgeText);
         Assert.Contains(nameof(FirewallPageViewModel.NewRuleWriteHint), changed);
@@ -40,7 +40,7 @@ public sealed class FirewallWriteGateTests
         await WaitUntilAsync(() => !page.ShieldEnabled && !page.WritesEnabled);
 
         Assert.Equal(string.Empty, page.NewRuleStatusText);
-        Assert.Contains("Turn on Ironshroud Shield", page.NewRuleWriteHint, StringComparison.Ordinal);
+        Assert.Contains("Turn on IronShroud Shield", page.NewRuleWriteHint, StringComparison.Ordinal);
         Assert.Single(client.EnableCalls);
     }
 
@@ -62,7 +62,7 @@ public sealed class FirewallWriteGateTests
         Assert.False(page.ShieldEnabled);
         Assert.False(page.WritesEnabled);
         Assert.Equal(string.Empty, page.NewRuleStatusText);
-        Assert.Contains("Turn on Ironshroud Shield", page.NewRuleWriteHint, StringComparison.Ordinal);
+        Assert.Contains("Turn on IronShroud Shield", page.NewRuleWriteHint, StringComparison.Ordinal);
         Assert.Contains("denied", page.ShieldStatusText, StringComparison.Ordinal);
     }
 
@@ -78,7 +78,7 @@ public sealed class FirewallWriteGateTests
         Assert.Equal("READ-ONLY", page.NoticeBadgeText);
         Assert.Contains("did not open", page.NoticeText, StringComparison.Ordinal);
         Assert.Contains("write gate", page.NewRuleWriteHint, StringComparison.Ordinal);
-        Assert.DoesNotContain("Turn on Ironshroud Shield", page.NewRuleWriteHint, StringComparison.Ordinal);
+        Assert.DoesNotContain("Turn on IronShroud Shield", page.NewRuleWriteHint, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -113,7 +113,7 @@ public sealed class FirewallWriteGateTests
         Assert.False(page.ApplyNewRuleCommand.CanExecute(null));
         Assert.False(page.RemoveRuleCommand.CanExecute(null));
         Assert.Contains("could not be read", page.NewRuleWriteHint, StringComparison.Ordinal);
-        Assert.DoesNotContain("Ironshroud Shield is on", page.NoticeText, StringComparison.Ordinal);
+        Assert.DoesNotContain("IronShroud Shield is on", page.NoticeText, StringComparison.Ordinal);
 
         client.ProbeFailure = null;
         await page.RefreshCommand.ExecuteAsync(null);

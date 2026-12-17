@@ -1,4 +1,4 @@
-# Ironshroud — DPI and Release Cutover Checklist
+# IronShroud — DPI and Release Cutover Checklist
 
 Status: the 0.6.0 cutover installed the Avalonia host over the 0.5.3 WPF install on the test
 workstation. DPI and rollback evidence are still outstanding.
@@ -13,7 +13,7 @@ For each scale (125%, 150%, 200%):
 
 1. Set **Settings → Display → Scale** and sign out/in.
 2. Start the Release Avalonia host in service mode:
-   `Ironshroud.Desktop.exe --service`.
+   `IronShroud.Desktop.exe --service`.
 3. Capture `1460×900` and `1080×720` for every page:
    Overview, Connections, Applications, Events, Firewall, Privacy Shield, Security, Agents,
    AI Analyst, Support, Settings.
@@ -43,17 +43,17 @@ Use a fixed workload, resolution, mode and idle period:
 
 ## 3. Hosted portable CI
 
-`.github/workflows/portable.yml` defines locked restore/build/test for `Ironshroud.Portable.slnx` on
+`.github/workflows/portable.yml` defines locked restore/build/test for `IronShroud.Portable.slnx` on
 Ubuntu and macOS (`workflow_dispatch`-gated while hosted billing/public-repo visibility is pending).
 Trigger and confirm green runs on Ubuntu and macOS before a cross-platform release.
 
 ## 4. Installer and cutover gates
 
 - [x] Avalonia Release build: 0 warnings, 0 errors.
-- [x] `dotnet test Ironshroud.sln`: 1,089/1,089 passed (`v0.50.0` / `9e070ed`; historical 0.6.0 cutover baseline was 375/375).
-- [ ] `Ironshroud.Portable.slnx` locked restore/build/test passes on hosted Ubuntu and macOS.
+- [x] `dotnet test IronShroud.sln`: 1,089/1,089 passed (`v0.50.0` / `9e070ed`; historical 0.6.0 cutover baseline was 375/375).
+- [ ] `IronShroud.Portable.slnx` locked restore/build/test passes on hosted Ubuntu and macOS.
 - [x] Self-contained package starts on a Windows 10 19044 host without the SDK.
-- [x] Installer installs the Avalonia `Ironshroud.Desktop.exe` and starts the bundled service.
+- [x] Installer installs the Avalonia `IronShroud.Desktop.exe` and starts the bundled service.
 - [ ] Installer uninstall removes the app, service and shortcuts without touching user data.
 - [x] Upgrade from 0.5.3 replaces the WPF executable and keeps the install directory/user data.
 - [ ] Service install/uninstall and firewall write gate verified on an isolated VM.

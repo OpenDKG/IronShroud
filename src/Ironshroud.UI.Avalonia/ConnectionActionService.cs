@@ -33,14 +33,14 @@ public sealed class ConnectionActionService(
 
         if (ShieldProcessFilter.IsCriticalSystemProcess(appName, path))
         {
-            return $"Blocked rule refused for {appName}: blocking a core system or Ironshroud process can interrupt DNS, DHCP, Windows Update or essential connectivity.";
+            return $"Blocked rule refused for {appName}: blocking a core system or IronShroud process can interrupt DNS, DHCP, Windows Update or essential connectivity.";
         }
 
         var directionText = direction == FirewallDirection.Outbound ? "outbound" : "inbound";
         var confirmed = await ui.ConfirmAsync(
-            "Ironshroud firewall write",
+            "IronShroud firewall write",
             $"Create a {PlatformText.Firewall} block rule for {appName} ({directionText})?\n\n" +
-            "The rule is owned by Ironshroud and can be removed from the Firewall page.",
+            "The rule is owned by IronShroud and can be removed from the Firewall page.",
             "Create rule",
             destructive: true,
             CancellationToken.None).ConfigureAwait(true);
@@ -66,7 +66,7 @@ public sealed class ConnectionActionService(
             RemoteAddresses = SplitAddresses(defaults.RemoteAddresses),
             RemotePorts = string.IsNullOrWhiteSpace(ports) ? null : ports,
             CreatedBy = Environment.UserName,
-            Description = $"Ironshroud block for {appName}",
+            Description = $"IronShroud block for {appName}",
         };
 
         try

@@ -52,7 +52,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
         if (_restoreNetwork is not null)
         {
             NetworkRecoveryStatusText =
-                "Restore uses the baseline the Ironshroud service saved before protection changes.";
+                "Restore uses the baseline the IronShroud service saved before protection changes.";
         }
 
         CollectorText = monitor.SourceName;
@@ -196,11 +196,11 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
 
     [RelayCommand]
     private Task ViewContributorsAsync() =>
-        _ui.ShowDocumentAsync("Ironshroud contributors", IronshroudDocuments.Authors, CancellationToken.None);
+        _ui.ShowDocumentAsync("IronShroud contributors", IronshroudDocuments.Authors, CancellationToken.None);
 
     [RelayCommand]
     private Task ViewPrivacyPolicyAsync() =>
-        _ui.ShowDocumentAsync("Ironshroud Privacy Policy", IronshroudDocuments.PrivacyPolicy, CancellationToken.None);
+        _ui.ShowDocumentAsync("IronShroud Privacy Policy", IronshroudDocuments.PrivacyPolicy, CancellationToken.None);
 
     [RelayCommand]
     private Task OpenSourceAsync() => OpenExternalAsync(IronshroudDocuments.SourceUrl, "Source code", "repository");
@@ -331,7 +331,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
             if (found)
             {
                 UpdateCheckStatusText =
-                    $"Ironshroud v{_updateChecker.LatestVersion} is available. Click the update icon in the top bar to review and install.";
+                    $"IronShroud v{_updateChecker.LatestVersion} is available. Click the update icon in the top bar to review and install.";
             }
             else if (_updateChecker.LastCheckSucceeded)
             {
@@ -430,9 +430,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
         // Point the test at a real pending decision so the click can demonstrate the highlight.
         var pending = _firewall?.Pending.FirstOrDefault();
         IronshroudAlertService.Show(
-            "Ironshroud alert test",
+            "IronShroud alert test",
             pending is null
-                ? "This is a test alert. A real Shield alert names the executable, the remote endpoint it contacted and the fact that no Block/Allow decision exists yet. Ironshroud never blocks automatically."
+                ? "This is a test alert. A real Shield alert names the executable, the remote endpoint it contacted and the fact that no Block/Allow decision exists yet. IronShroud never blocks automatically."
                 : $"Test alert: {pending.AppName} opened an outbound connection to {pending.RemoteSummary} and has no Block/Allow decision yet. This is not a malware verdict and nothing is blocked.",
             force: true,
             page: typeof(FirewallPageViewModel),
@@ -623,8 +623,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
         UiTheme.Light => "Light",
         UiTheme.DarkMidnight => "Dark Midnight",
         UiTheme.LightWarm => "Light Warm",
-        UiTheme.GlassDark => "Ironshroud Glass Dark",
-        UiTheme.GlassLight => "Ironshroud Glass Light",
+        UiTheme.GlassDark => "IronShroud Glass Dark",
+        UiTheme.GlassLight => "IronShroud Glass Light",
         UiTheme.MatteCarbon => "Matte Carbon",
         UiTheme.BrushedPlatinum => "Brushed Platinum",
         _ => "Dark",

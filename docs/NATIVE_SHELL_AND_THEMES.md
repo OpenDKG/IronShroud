@@ -1,10 +1,10 @@
-# Ironshroud native window shell and appearance — review notes
+# IronShroud native window shell and appearance — review notes
 
 This Draft branch stacks on PR #97, which stacks on PR #96. Do **not** merge directly to main before validating the dependencies.
 
 ## Current implementation
 
-- Four local-only WPF palettes: Dark (graphite), DarkMidnight (navy/violet), Light (cool/neutral) and LightWarm (ivory/terracotta). All reference the same ResourceDictionary keys. Selection persists in `%LOCALAPPDATA%\Ironshroud\theme.txt`.
+- Four local-only WPF palettes: Dark (graphite), DarkMidnight (navy/violet), Light (cool/neutral) and LightWarm (ivory/terracotta). All reference the same ResourceDictionary keys. Selection persists in `%LOCALAPPDATA%\IronShroud\theme.txt`.
 - The header has a theme dropdown with all four variants; the Settings view exposes the same choices.
 - Custom visible caption within WPF WindowChrome with Minimize, Maximize/Restore and Close buttons; native resizable window behavior should remain available.
 - Removed 900px width caps on Agents, Security and Settings; Apps gains a splitter to resize app list versus details.

@@ -111,11 +111,11 @@ public sealed class MacProtectionSetup(
         try
         {
             var approved = await ui.ConfirmAsync(
-                "Install the Ironshroud background service",
-                "Ironshroud monitors connections, keeps history and enforces firewall and Privacy Shield rules " +
+                "Install the IronShroud background service",
+                "IronShroud monitors connections, keeps history and enforces firewall and Privacy Shield rules " +
                 "through a small background service (ironshroudd) that runs as a launchd daemon.\n\n" +
-                "macOS will ask for an administrator password once. The Ironshroud window itself stays unprivileged. " +
-                "Without the service Ironshroud can only show this window.",
+                "macOS will ask for an administrator password once. The IronShroud window itself stays unprivileged. " +
+                "Without the service IronShroud can only show this window.",
                 "Install",
                 destructive: false,
                 cancellationToken).ConfigureAwait(true);
@@ -151,7 +151,7 @@ public sealed class MacProtectionSetup(
 
             await ui.ShowMessageAsync(
                 "Background service not responding",
-                "The service was installed but does not answer yet. Check /Library/Logs/Ironshroud and " +
+                "The service was installed but does not answer yet. Check /Library/Logs/IronShroud and " +
                 "'sudo launchctl print system/" + MacBundleLayout.DaemonLabel + "'.",
                 cancellationToken).ConfigureAwait(true);
             return false;
@@ -181,11 +181,11 @@ public sealed class MacProtectionSetup(
             }
 
             var approved = await ui.ConfirmAsync(
-                "Turn on the Ironshroud network filter",
+                "Turn on the IronShroud network filter",
                 "Ironshroud enforces firewall rules with a macOS network extension (IronshroudFilter).\n\n" +
                 "macOS asks you to approve it once in " + FilterExtensionStatus.ApprovalPath +
                 " (turn on Ironshroud and enter your password) and then to allow \"Filter Network Content\". " +
-                "Ironshroud waits up to two minutes for the approval.",
+                "IronShroud waits up to two minutes for the approval.",
                 "Turn on",
                 destructive: false,
                 cancellationToken).ConfigureAwait(true);
@@ -199,7 +199,7 @@ public sealed class MacProtectionSetup(
                 ? status
                 : await filter.StatusAsync(cancellationToken).ConfigureAwait(true);
             Changed?.Invoke(this, EventArgs.Empty);
-            await ui.ShowMessageAsync("Ironshroud network filter", Filter.Summary, cancellationToken).ConfigureAwait(true);
+            await ui.ShowMessageAsync("IronShroud network filter", Filter.Summary, cancellationToken).ConfigureAwait(true);
         }
         finally
         {

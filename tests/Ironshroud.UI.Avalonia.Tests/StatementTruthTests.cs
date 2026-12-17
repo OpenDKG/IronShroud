@@ -65,7 +65,7 @@ public sealed class StatementTruthTests
         Assert.DoesNotContain("with the Balanced profile", readme, StringComparison.Ordinal);
         Assert.DoesNotContain("never changes adapter DNS", readme, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Five HTTPS sources", readme, StringComparison.Ordinal);
-        Assert.Contains("A **Complete** or **Light / Partial** installation enables **Ironshroud Shield**", readme, StringComparison.Ordinal);
+        Assert.Contains("A **Complete** or **Light / Partial** installation enables **IronShroud Shield**", readme, StringComparison.Ordinal);
         Assert.Contains("turns it on with the Strict profile and all eight catalogued sources", readme, StringComparison.Ordinal);
         Assert.Contains("points the network adapters' DNS at the local resolver (`127.0.0.1`)", readme, StringComparison.Ordinal);
 
@@ -100,7 +100,7 @@ public sealed class StatementTruthTests
             "(ProtectionWriteConsent.Granted && ProtectionWriteConsent.IsServiceHost)",
             Read("src", "Ironshroud.Core", "Firewall", "FirewallWriteGate.cs"),
             StringComparison.Ordinal);
-        Assert.Contains("only while Ironshroud Shield is on", page, StringComparison.Ordinal);
+        Assert.Contains("only while IronShroud Shield is on", page, StringComparison.Ordinal);
         Assert.Contains("Complete and Light installs turn Shield on during setup", page, StringComparison.Ordinal);
         Assert.Contains("Complete and Light installs turn it on and point adapter DNS at it", page, StringComparison.Ordinal);
         Assert.Contains("A Complete install, the default in Windows Setup, includes them", page, StringComparison.Ordinal);

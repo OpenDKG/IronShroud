@@ -66,7 +66,7 @@ public sealed class ThreatShieldZeroFpTests
                 "Spyware",
                 "FLAGGED",
                 "Tamper Sentinel",
-                "Previous Ironshroud session terminated unexpectedly.");
+                "Previous IronShroud session terminated unexpectedly.");
             var legit = new ThreatShieldHitRecord(
                 DateTimeOffset.UtcNow,
                 "dep:npm:evil-pkg@1.0.0",

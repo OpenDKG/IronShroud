@@ -1,4 +1,4 @@
-# Ironshroud for macOS — filter system extension and `ironshroud-sysext`
+# IronShroud for macOS — filter system extension and `ironshroud-sysext`
 
 Swift sources for the macOS enforcement layer. The contract with the .NET daemon and the
 desktop app is `docs/MACOS_ARCHITECTURE.md` §3; this file covers building, testing and
@@ -20,7 +20,7 @@ macos/
     SysextCore.swift        OSSystemExtensionRequest / NEFilterManager logic (shared with the dylib)
     ironshroud-sysext.entitlements
   IronshroudSysextLib/
-    Exports.swift           @_cdecl entry points -> libIronshroudSysext.dylib (P/Invoke from Ironshroud)
+    Exports.swift           @_cdecl entry points -> libIronshroudSysext.dylib (P/Invoke from IronShroud)
   Tests/
     main.swift              unit tests (build.sh test): rules, loopback, paths, file identity, EventSink
     fixtures/rules-cases.json  shared rule/verdict fixtures (also used by the .NET contract tests)
@@ -40,7 +40,7 @@ macos/build.sh                  # -> macos/build/com.ironshroud.firewall.filter.
                                 #    macos/build/ironshroud-sysext
                                 #    macos/build/libIronshroudSysext.dylib
 ARCH=universal macos/build.sh   # x86_64 | arm64 | universal (lipo), default: this Mac's arch
-macos/build.sh testapp          # also macos/build/Ironshroud.app (development host app)
+macos/build.sh testapp          # also macos/build/IronShroud.app (development host app)
 macos/build.sh test             # unit tests (147 checks + Tests/fixtures/rules-cases.json)
 ```
 
@@ -83,14 +83,14 @@ Release builds need an Apple Developer Program team with the Network Extension a
 System Extension capabilities and Developer ID provisioning profiles for
 `com.ironshroud.firewall` and `com.ironshroud.firewall.filter` (not verified here: no team available).
 
-## Packaging into Ironshroud.app
+## Packaging into IronShroud.app
 
-| File in `Ironshroud.app` | From | Signed with |
+| File in `IronShroud.app` | From | Signed with |
 |---|---|---|
 | `Contents/Library/SystemExtensions/com.ironshroud.firewall.filter.systemextension` | `build/com.ironshroud.firewall.filter.systemextension` (copy the bundle as is) | `IronshroudFilter.entitlements`: `com.apple.developer.networking.networkextension = [content-filter-provider-systemextension]`, `com.apple.security.application-groups = [<app group>]`; identifier `com.ironshroud.firewall.filter`; hardened runtime; not sandboxed |
 | `Contents/MacOS/ironshroud-sysext` | `build/ironshroud-sysext` | `ironshroud-sysext.entitlements`: `com.apple.developer.system-extension.install = true`, networkextension `[content-filter-provider-systemextension]`, app group; identifier `com.ironshroud.firewall`; hardened runtime |
 | `Contents/MacOS/libIronshroudSysext.dylib` | `build/libIronshroudSysext.dylib` | identifier `com.ironshroud.firewall.sysextlib`, hardened runtime, **no entitlements** (a library cannot carry them) |
-| `Contents/MacOS/Ironshroud` (Avalonia app) | packaging script | when it runs `ironshroud-sysext` as a child process: none of the above. When it calls `libIronshroudSysext.dylib` instead: `ironshroud-sysext.entitlements` (system-extension.install, networkextension, app group) on the main executable |
+| `Contents/MacOS/IronShroud` (Avalonia app) | packaging script | when it runs `ironshroud-sysext` as a child process: none of the above. When it calls `libIronshroudSysext.dylib` instead: `ironshroud-sysext.entitlements` (system-extension.install, networkextension, app group) on the main executable |
 | `Contents/embedded.provisionprofile` | Developer ID profile for `com.ironshroud.firewall` | — |
 | extension `Contents/embedded.provisionprofile` | Developer ID profile for `com.ironshroud.firewall.filter` (`IRONSHROUD_FILTER_PROFILE`) | — |
 
@@ -108,12 +108,12 @@ process**. Foundation resolves `Bundle.main` to the enclosing `.app` for any exe
 `Contents/MacOS`, so both layouts work and were tested on macOS 15.8:
 
 - `ironshroud-sysext` as `CFBundleExecutable` (`build.sh testapp`, default);
-- a different main executable (`Ironshroud`) with `ironshroud-sysext` next to it
+- a different main executable (`IronShroud`) with `ironshroud-sysext` next to it
   (`IRONSHROUD_TESTAPP_LAYOUT=helper build.sh testapp`): activation/upgrade succeeded from the helper.
 
 Run outside an app bundle, `ironshroud-sysext` refuses with exit 1 (the system never answers such
 requests). macOS names the requesting executable in its prompts ("“ironshroud-sysext” would like to
-use a new network extension"); the "Filter Network Content" prompt uses the app name ("Ironshroud").
+use a new network extension"); the "Filter Network Content" prompt uses the app name ("IronShroud").
 
 ### Which activation path for Developer ID builds (review #4)
 
@@ -122,11 +122,11 @@ With SIP on, the restricted entitlements (`com.apple.developer.system-extension.
 signature is vouched for by a provisioning profile, and `Contents/embedded.provisionprofile`
 vouches for the **main executable** of the bundle. Two layouts satisfy this:
 
-1. **Recommended: the main `Ironshroud` executable submits the requests itself** through
+1. **Recommended: the main `IronShroud` executable submits the requests itself** through
    `libIronshroudSysext.dylib` (P/Invoke, see below). Then `Bundle.main`, the entitlements and the
-   profile all belong to the one executable Apple checks, the prompts show "Ironshroud", and no
+   profile all belong to the one executable Apple checks, the prompts show "IronShroud", and no
    secondary executable needs restricted entitlements. `package-app.sh` must then sign
-   `Contents/MacOS/Ironshroud` with `ironshroud-sysext.entitlements` (the same file the helper uses).
+   `Contents/MacOS/IronShroud` with `ironshroud-sysext.entitlements` (the same file the helper uses).
 2. Development / fallback: `ironshroud-sysext` as a secondary executable in `Contents/MacOS`. Works ad
    hoc with SIP off (verified) and may work for Developer ID when the profile's entitlements cover
    it, but that is unproven; keep it for the dev loop and as a CLI for diagnostics.
@@ -151,15 +151,15 @@ caller's main run loop is not required — but the call blocks, so invoke it fro
 then `Marshal.PtrToStringUTF8` and `ironshroud_sysext_free`. The library is loaded relative to the
 executable (`@executable_path/libIronshroudSysext.dylib`).
 
-**.NET side (done):** `src/Ironshroud.Desktop.Avalonia.MacOS/SysextLibrary.cs` (`DylibSysextLibrary`) binds these
+**.NET side (done):** `src/IronShroud.Desktop.Avalonia.MacOS/SysextLibrary.cs` (`DylibSysextLibrary`) binds these
 entry points, resolving the library from the executable directory only (`DllImportSearchPath.AssemblyDirectory`
 + a `NativeLibrary` resolver), and `FilterExtensionManager` prefers it over the helper: the call runs on a
 dedicated worker thread, the JSON `exitCode` field becomes the same `FilterExtensionStatus` the helper's exit
 code would, and `DllNotFoundException` / `EntryPointNotFoundException` / `BadImageFormatException` (or a missing
 dylib) fall back to `ironshroud-sysext`. `desktop.log` records `[sysext] <command> via dylib (…)` or `via helper (…)`.
 `scripts/macos/package-app.sh` ships and signs the dylib (identifier `com.ironshroud.firewall.sysextlib`) and signs
-`Contents/MacOS/Ironshroud` with `scripts/macos/Ironshroud.entitlements` (system-extension.install, networkextension, app
-group). Verified in the VM (ad hoc): activation from the main process shows the "“Ironshroud” Would Like to Filter
+`Contents/MacOS/IronShroud` with `scripts/macos/IronShroud.entitlements` (system-extension.install, networkextension, app
+group). Verified in the VM (ad hoc): activation from the main process shows the "“IronShroud” Would Like to Filter
 Network Content" prompt and ends `state=activated`; Developer ID remains unverified (no team).
 
 ## `ironshroud-sysext`
@@ -170,7 +170,7 @@ ironshroud-sysext activate|deactivate|enable|disable|status [--timeout SECONDS] 
 
 | Command | Does |
 |---|---|
-| `activate` | Submits the activation request (install / upgrade; an installed copy with the same version, build **and** cdhash is kept unless `--force`), re-creates the filter configuration when an ad hoc signed helper replaced the extension or `--reset-filter` is given (see "Ad hoc builds and the filter configuration"), waits for user approval (up to `--timeout`, default 120 s; `--no-wait` returns exit 3 immediately when approval is needed), then saves and enables the `NEFilterManager` configuration (`filterSockets`, data provider `com.ironshroud.firewall.filter`, description "Ironshroud Firewall"). The first enable shows the "Filter Network Content" Allow prompt. |
+| `activate` | Submits the activation request (install / upgrade; an installed copy with the same version, build **and** cdhash is kept unless `--force`), re-creates the filter configuration when an ad hoc signed helper replaced the extension or `--reset-filter` is given (see "Ad hoc builds and the filter configuration"), waits for user approval (up to `--timeout`, default 120 s; `--no-wait` returns exit 3 immediately when approval is needed), then saves and enables the `NEFilterManager` configuration (`filterSockets`, data provider `com.ironshroud.firewall.filter`, description "IronShroud Firewall"). The first enable shows the "Filter Network Content" Allow prompt. |
 | `deactivate` | Removes the filter configuration, then submits the deactivation request (needs an admin password prompt: run it from the GUI session). |
 | `enable` / `disable` | Only toggles the filter configuration; the extension stays installed. |
 | `status` | No changes or prompts (15 s default timeout). |
@@ -190,15 +190,15 @@ copy), `filter {configured, enabled, description, dataProvider}`, `installed[]` 
 Example:
 
 ```json
-{"appBundle":"/Applications/Ironshroud.app","command":"status","exitCode":0,"extension":{"build":"6","path":"/Applications/Ironshroud.app/Contents/Library/SystemExtensions/com.ironshroud.firewall.filter.systemextension","version":"1.0.0"},"extensionIdentifier":"com.ironshroud.firewall.filter","filter":{"configured":true,"dataProvider":"com.ironshroud.firewall.filter","description":"Ironshroud Firewall","enabled":true},"installed":[{"awaitingUserApproval":false,"build":"6","enabled":true,"path":"/Library/SystemExtensions/…/com.ironshroud.firewall.filter.systemextension","uninstalling":false,"version":"1.0.0"}],"ok":true,"state":"running"}
+{"appBundle":"/Applications/IronShroud.app","command":"status","exitCode":0,"extension":{"build":"6","path":"/Applications/IronShroud.app/Contents/Library/SystemExtensions/com.ironshroud.firewall.filter.systemextension","version":"1.0.0"},"extensionIdentifier":"com.ironshroud.firewall.filter","filter":{"configured":true,"dataProvider":"com.ironshroud.firewall.filter","description":"IronShroud Firewall","enabled":true},"installed":[{"awaitingUserApproval":false,"build":"6","enabled":true,"path":"/Library/SystemExtensions/…/com.ironshroud.firewall.filter.systemextension","uninstalling":false,"version":"1.0.0"}],"ok":true,"state":"running"}
 ```
 
 ## Development test loop (SIP off, developer mode on)
 
 ```sh
 macos/build.sh testapp               # every dev build gets a new CFBundleVersion
-sudo rm -rf /Applications/Ironshroud.app && sudo cp -R macos/build/Ironshroud.app /Applications/
-/Applications/Ironshroud.app/Contents/MacOS/ironshroud-sysext activate
+sudo rm -rf /Applications/IronShroud.app && sudo cp -R macos/build/IronShroud.app /Applications/
+/Applications/IronShroud.app/Contents/MacOS/ironshroud-sysext activate
 #   first install: approve in System Settings > General > Login Items & Extensions >
 #   Network Extensions (toggle + password), then allow "Filter Network Content"
 # The e2e scripts need filter.sock: stop the real daemon while they run (if installed).

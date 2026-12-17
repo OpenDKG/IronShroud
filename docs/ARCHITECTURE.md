@@ -1,4 +1,4 @@
-# Architecture — Ironshroud (FND-005)
+# Architecture — IronShroud (FND-005)
 
 Current state: read-only inventory in the service, a local Named Pipe, SQLite history, and a UI that
 runs either in-process or through the service. FND-004 (ETW bytes) is deferred because it requires
@@ -8,21 +8,21 @@ elevation.
 
 ```text
 ┌────────────────────────────────────────────────────────┐
-│ Ironshroud.Desktop (WinExe, asInvoker)              │
+│ IronShroud.Desktop (WinExe, asInvoker)              │
 │ chooses the source: in-process or service              │
 └───────────────┬────────────────────────────────────────┘
                 │
 ┌───────────────▼────────────────────────────────────────┐
-│ Ironshroud.UI (WPF library, Contracts only)         │
+│ IronShroud.UI (WPF library, Contracts only)         │
 │ Live/Apps/History/Overview · ConnectionMonitor         │
 └───────┬──────────────────────────────┬─────────────────┘
         │ IConnectionSnapshotSource    │ ServicePipeClient
 ┌───────▼──────────────────┐    ┌──────▼──────────────────────┐
-│ Infrastructure.Windows   │    │ \\.\pipe\Ironshroud.…    │
+│ Infrastructure.Windows   │    │ \\.\pipe\IronShroud.…    │
 │ IP Helper · process      │    └──────┬──────────────────────┘
 │ identity · PipeServer    │           │
 └──────────────────────────┘    ┌──────▼──────────────────────┐
-                                │ Ironshroud.Service       │
+                                │ IronShroud.Service       │
                                 │ MonitoringWorker → cache    │
                                 │ HistoryWriter → SQLite      │
                                 │ PipeServerWorker            │
@@ -96,7 +96,7 @@ Infrastructure/Service/Desktop.
   documented `INetFwPolicy2`/`INetFwRule` COM objects on a dedicated STA thread.
 - Read-only operations: capability probe, owned-rule listing and verification. They need no admin
   on a normal host.
-- Write operations: apply and remove, limited to exact `Ironshroud::{id}::{OUT|IN}` names. They are
+- Write operations: apply and remove, limited to exact `IronShroud::{id}::{OUT|IN}` names. They are
   refused unless the persisted shield consent is granted **and** the process is the
   non-interactive Windows service. The two environment variables remain a test-only override.
 - `FirewallRuleCoordinator` serialises changes and runs
@@ -135,7 +135,7 @@ Infrastructure/Service/Desktop.
 
 ## 8. MCP server (read-only foundation)
 
-- `Ironshroud.McpServer` is a separate local process using the official `ModelContextProtocol` SDK
+- `IronShroud.McpServer` is a separate local process using the official `ModelContextProtocol` SDK
   over **stdio**. stdout is JSON-RPC; logs go to stderr.
 - It calls the existing authenticated Named Pipe for status, snapshots, history and read-only rule
   state. It does not open SQLite, Windows Firewall COM, the registry or arbitrary files.

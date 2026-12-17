@@ -1,8 +1,8 @@
-# Ironshroud CLI & AI Security Gateway (`v2.0`)
+# IronShroud CLI & AI Security Gateway (`v2.0`)
 
 **Cross-platform headless security CLI and server-to-cloud AI Security Gateway reverse proxy for Windows, Linux, and macOS.**
 
-Ironshroud CLI ships the same core detection engine as Ironshroud Desktop — **Local Data Protection (DLP & Secret Guard)**, **14 cryptographically signed ThreatBridge Runtime Shields** (`ECDSA P-256` pinned), and the **267,000+ indicator local ThreatBridge Bloom filter** (`~0.01 ms` local lookup) — in a single self-contained native binary with zero GUI dependencies.
+IronShroud CLI ships the same core detection engine as IronShroud Desktop — **Local Data Protection (DLP & Secret Guard)**, **14 cryptographically signed ThreatBridge Runtime Shields** (`ECDSA P-256` pinned), and the **267,000+ indicator local ThreatBridge Bloom filter** (`~0.01 ms` local lookup) — in a single self-contained native binary with zero GUI dependencies.
 
 ---
 
@@ -40,7 +40,7 @@ When your backend application server talks directly to cloud AI endpoints (**Mic
 [Your Application Server / Backend]
         │  http://127.0.0.1:8787  (or private VNet IP)
         ▼
-[Ironshroud AI Security Gateway (`ironshroud gateway`)]
+[IronShroud AI Security Gateway (`ironshroud gateway`)]
    ├─ Outbound Request: DLP & Secret Guard (blocks or auto-redacts leaked API keys, PEM keys, tokens)
    ├─ Outbound Request: 14 Signed Runtime Shields (prompt injection, hidden Unicode, tool poisoning)
    ├─ Inbound Response: 267k+ ThreatBridge Bloom + phishing heuristics on returned URLs/payloads
@@ -81,9 +81,9 @@ ironshroud gateway \
   --mode audit
 ```
 
-### 2. Point Your Application to Ironshroud (1 Config Change)
+### 2. Point Your Application to IronShroud (1 Config Change)
 
-No business logic or auth changes required — Ironshroud transparently preserves `api-key`, `Authorization: Bearer ...`, Azure deployment paths (`/openai/deployments/...`), query strings (`?api-version=...`), and Server-Sent Events (`text/event-stream`) streaming.
+No business logic or auth changes required — IronShroud transparently preserves `api-key`, `Authorization: Bearer ...`, Azure deployment paths (`/openai/deployments/...`), query strings (`?api-version=...`), and Server-Sent Events (`text/event-stream`) streaming.
 
 ```env
 # Before
@@ -114,7 +114,7 @@ curl -i -X POST http://127.0.0.1:8787/v1/chat/completions \
 ```ini
 # /etc/systemd/system/ironshroud-gateway.service
 [Unit]
-Description=Ironshroud AI Security Gateway
+Description=IronShroud AI Security Gateway
 After=network-online.target
 
 [Service]
@@ -145,7 +145,7 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 | `ironshroud scan-mcp [--json]` | Audits local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) using 14 signed Runtime Shields + Local DLP. |
 | `ironshroud scan-extensions [--json]` | Audits installed browser extensions (**Chrome, Edge, Brave, Vivaldi, Opera, Opera GX, Chromium, Arc, Firefox, LibreWolf, Waterfox, Zen**) and IDE extensions (**VS Code, Cursor, Windsurf**) against signed Runtime Shields + 267k+ Bloom index. |
 | `ironshroud gateway --upstream <url> [opts]` | Runs the headless AI Security Gateway reverse proxy (`--listen`, `--mode block\|audit`, `--redact`, `--relay`). |
-| `ironshroud version` | Prints the installed Ironshroud CLI version. |
+| `ironshroud version` | Prints the installed IronShroud CLI version. |
 
 ### Gateway Safety & Resource Bounds
 - **4 MiB body inspection cap** (`HTTP 413` on oversized text payloads) to keep gateway memory bounded and predictable.

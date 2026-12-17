@@ -11,7 +11,7 @@ using Xunit;
 namespace Ironshroud.UI.Avalonia.Tests;
 
 /// <summary>
-/// The macOS "Install the Ironshroud background service" confirmation showed an empty dark body. The
+/// The macOS "Install the IronShroud background service" confirmation showed an empty dark body. The
 /// macOS and Linux hosts define their own palette without Ironshroud.PopupSurface, so the dialog fell
 /// back to a fixed dark background while the body text took the theme's text colour: dark text on
 /// a dark window in the Light themes. The body must be readable in every host palette.
@@ -19,7 +19,7 @@ namespace Ironshroud.UI.Avalonia.Tests;
 public sealed class DialogBodyContrastTests
 {
     private const string InstallMessage =
-        "Ironshroud monitors connections, keeps history and enforces firewall and Privacy Shield rules " +
+        "IronShroud monitors connections, keeps history and enforces firewall and Privacy Shield rules " +
         "through a small background service (ironshroudd) that runs as a launchd daemon.";
 
     [Theory]
@@ -59,7 +59,7 @@ public sealed class DialogBodyContrastTests
         TestAppBuilder.RunOnUiThread(() =>
         {
             var dialog = AvaloniaUserInteraction.CreateConfirmDialog(
-                "Install the Ironshroud background service",
+                "Install the IronShroud background service",
                 InstallMessage,
                 "Install",
                 destructive: false,

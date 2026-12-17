@@ -45,7 +45,7 @@ public sealed class KeychainApiKeyProtector(ISecretKeyStore keyStore) : IApiKeyP
     {
         ArgumentNullException.ThrowIfNull(plainText);
         var key = GetKey(create: true)
-            ?? throw new CryptographicException("The macOS Keychain did not store Ironshroud's protection key.");
+            ?? throw new CryptographicException("The macOS Keychain did not store IronShroud's protection key.");
 
         var nonce = RandomNumberGenerator.GetBytes(NonceSize);
         var plain = Encoding.UTF8.GetBytes(plainText);
@@ -236,7 +236,7 @@ public sealed class KeychainSecretKeyStore : ISecretKeyStore
             attributes.Add(SecurityConstants.kSecClass, SecurityConstants.kSecClassGenericPassword);
             attributes.Add(SecurityConstants.kSecAttrService, Service);
             attributes.Add(SecurityConstants.kSecAttrAccount, Account);
-            attributes.Add(SecurityConstants.kSecAttrLabel, "Ironshroud secret protection key");
+            attributes.Add(SecurityConstants.kSecAttrLabel, "IronShroud secret protection key");
             attributes.Add(SecurityConstants.kSecAttrAccessible, SecurityConstants.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly);
             attributes.Add(SecurityConstants.kSecValueData, data.Handle);
 

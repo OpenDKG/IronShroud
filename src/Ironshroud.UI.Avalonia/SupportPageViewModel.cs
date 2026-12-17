@@ -13,7 +13,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
     private readonly IUserInteraction _ui;
 
     public SupportPageViewModel(IUserInteraction ui)
-        : base("How to Use", "Step-by-step guide to using Ironshroud's protection layers", "S")
+        : base("How to Use", "Step-by-step guide to using IronShroud's protection layers", "S")
     {
         _ui = ui ?? throw new ArgumentNullException(nameof(ui));
         _config = DonationDestinations.Load();
@@ -44,17 +44,17 @@ public sealed partial class SupportPageViewModel : PageViewModel
             "Switch anytime from the top bar. Mini gives a compact 4-card live widget with instant toggles; Simple focuses on core PC protection (Firewall, Privacy DNS, ThreatShield, Anti-Ransomware, Quarantine) with zero DKG or Blackbox setup; Advanced unlocks full telemetry, AI Agent dashboards, and optional integrations."),
         new(
             "2. Cloud ThreatShield, Anti-Ransomware & Live Inspector",
-            "Open ThreatShield Dashboard to toggle between Block (On) and Audit (Monitor). Ironshroud syncs a compact ~319 KB SHA-256 verified Bloom filter (266,000+ open-license Malware, Ransomware, AI Supply Chain, Phishing, and Spyware indicators) so 99.9% of clean checks stay local (~0.01 ms). Use the search/filter bar in Live Threat Shield Activity and click any item to inspect full details or copy text on the right."),
+            "Open ThreatShield Dashboard to toggle between Block (On) and Audit (Monitor). IronShroud syncs a compact ~319 KB SHA-256 verified Bloom filter (266,000+ open-license Malware, Ransomware, AI Supply Chain, Phishing, and Spyware indicators) so 99.9% of clean checks stay local (~0.01 ms). Use the search/filter bar in Live Threat Shield Activity and click any item to inspect full details or copy text on the right."),
         new(
             "3. Safe Quarantine Vault & Restore & Trust",
             "Confirmed malicious downloads are isolated into .quar in Block mode (running process stopped, execute bits stripped — never auto-deleted). If you intentionally want to keep a quarantined tool, click Restore & Trust to restore it and permanently allow its exact SHA-256 hash locally. You can click Revoke anytime."),
         new(
             "4. OS-Level Outbound Firewall (Network Control)",
             OperatingSystem.IsWindows()
-                ? "Ironshroud creates or removes rules through its elevated service only while Ironshroud Shield is on. Complete and Light installs turn Shield on during setup; in an Optional install you choose."
+                ? "IronShroud creates or removes rules through its elevated service only while IronShroud Shield is on. Complete and Light installs turn Shield on during setup; in an Optional install you choose."
                 : OperatingSystem.IsLinux()
-                    ? "Ironshroud Shield enforces rules through the root ironshroudd daemon with nftables (table inet ironshroud); Enable installs the daemon once through polkit."
-                    : "Ironshroud Shield enforces rules through the IronshroudFilter network extension, approved once in System Settings > General > Login Items & Extensions."),
+                    ? "IronShroud Shield enforces rules through the root ironshroudd daemon with nftables (table inet ironshroud); Enable installs the daemon once through polkit."
+                    : "IronShroud Shield enforces rules through the IronshroudFilter network extension, approved once in System Settings > General > Login Items & Extensions."),
         new(
             "5. Privacy Dashboard & Encrypted DNS (DoH)",
             PlatformText.DaemonSwitchesDns
@@ -62,10 +62,10 @@ public sealed partial class SupportPageViewModel : PageViewModel
                 : $"Privacy Dashboard runs a loopback DNS-over-HTTPS resolver. Complete and Light installs turn it on and point adapter DNS at it; in an Optional install you choose. Click Graph on any recently blocked domain to check it in Cloudflare ThreatBridge and submit deduplicated privacy flags when new."),
         new(
             "6. Offline AI Agent & MCP Guard (plus optional DKG / Blackbox)",
-            "Ironshroud automatically scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for hidden Unicode prompt smuggling, tool poisoning, SHA-256 rug-pull tampering, and malicious npx/uvx packages — with no Blackbox or DKG node required. DKG, Blackbox and agent hooks are separate integrations; A Complete install, the default in Windows Setup, includes them, while Light leaves them out."),
+            "IronShroud automatically scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for hidden Unicode prompt smuggling, tool poisoning, SHA-256 rug-pull tampering, and malicious npx/uvx packages — with no Blackbox or DKG node required. DKG, Blackbox and agent hooks are separate integrations; A Complete install, the default in Windows Setup, includes them, while Light leaves them out."),
         new(
             "7. Status Colors, Persistence & Self-Defense",
-            "Status colors follow one rule across Ironshroud: Green = healthy / active / Hooked, Amber = Degraded / Audit / pending, Red = Offline / Failed / Blocked. Persistence Watcher, hosts File Tamper Guard, and OS service auto-recovery run silently in the background. Open About Ironshroud below for a full breakdown of all 7 protection layers."),
+            "Status colors follow one rule across IronShroud: Green = healthy / active / Hooked, Amber = Degraded / Audit / pending, Red = Offline / Failed / Blocked. Persistence Watcher, hosts File Tamper Guard, and OS service auto-recovery run silently in the background. Open About IronShroud below for a full breakdown of all 7 protection layers."),
     ];
 
     public bool HasBuyMeACoffee { get; }
@@ -89,7 +89,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
     public string GitHubSponsorsStatus => HasGitHubSponsors ? "External sponsor page" : "Not configured";
 
     [ObservableProperty]
-    private string _actionStatus = "Optional support helps fund ongoing development. Ironshroud remains free and open-source.";
+    private string _actionStatus = "Optional support helps fund ongoing development. IronShroud remains free and open-source.";
 
     [RelayCommand]
     private Task OpenSupportWebsiteAsync() => OpenExternalAsync(ProjectLinks.Support);
@@ -135,7 +135,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
         try
         {
             await _ui.OpenExternalAsync(target, CancellationToken.None).ConfigureAwait(true);
-            ActionStatus = "The external support page was requested in your default browser. Ironshroud never processes payments.";
+            ActionStatus = "The external support page was requested in your default browser. IronShroud never processes payments.";
         }
         catch (Exception exception) when (exception is
                      System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)

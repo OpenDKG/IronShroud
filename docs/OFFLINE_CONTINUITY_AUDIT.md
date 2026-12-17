@@ -1,4 +1,4 @@
-# Ironshroud × Agent Blackbox — Offline Runtime Continuity & DKG Independence Audit
+# IronShroud × Agent Blackbox — Offline Runtime Continuity & DKG Independence Audit
 
 **Repository:** `a-51-50/Ironshroud`  
 **Related:** Roadmap `#324`, Draft PR `#318` (`fix/agents/module-prerequisite-bootstrap`), [Enforcement Tracker](ENFORCEMENT_TRACKER.md), [Upstream Collaboration RFC](UMANITEK_UPSTREAM_COLLABORATION_RFC.md)  
@@ -11,7 +11,7 @@
 
 ### 1.1 Upstream Agent Blackbox Runtime & Detector Map
 
-Audited against the installed upstream Blackbox package under `%LOCALAPPDATA%\Ironshroud\modules\blackbox\agent-blackbox\plugins\blackbox`:
+Audited against the installed upstream Blackbox package under `%LOCALAPPDATA%\IronShroud\modules\blackbox\agent-blackbox\plugins\blackbox`:
 
 | Detector / Capability | Source Function / Module | Offline Without DKG? | Hot-Path Network? | Notes / Observed Live State |
 |---|---|---|---|---|
@@ -30,20 +30,20 @@ Audited against the installed upstream Blackbox package under `%LOCALAPPDATA%\Ir
 - **Scope, Provenance & Revocation:** Scoped by `context_graph_id`, owner-pinned against wallet spoofing (`KI-106` in `ruleset/graph_queries.py`), envelope-checked (`ruleset/live/scope.py`), and tracks `curator_revoked`, `curator_manifest_state`, and `kill_list_refused` (`guard/hooks.py` + `killlist`).
 - **Reboot Survival:** Persisted on disk in `%LOCALAPPDATA%\hermes\blackbox\ruleset.json`; survives machine reboots offline without needing the dashboard or internet.
 
-### 1.3 Ironshroud Integration State (`main` + Draft PR `#318`)
+### 1.3 IronShroud Integration State (`main` + Draft PR `#318`)
 
 - **Local State & Continuity:**
-  - `Ironshroud.Presentation.BlackboxLocalState` and `Ironshroud.UI.Services.BlackboxLocalState` read `ruleset.json`, `authoritative-sync.json`, `sync_progress.json`, and `verified_lookup_state.json`.
-  - `Ironshroud.Presentation.DkgContextAnnotator.LoadFromLocalCache` provides read-only `O(1)` IP/host graph annotations with a `6`-hour `DefaultStaleThreshold` (`EnforcesBlock => false`).
+  - `IronShroud.Presentation.BlackboxLocalState` and `IronShroud.UI.Services.BlackboxLocalState` read `ruleset.json`, `authoritative-sync.json`, `sync_progress.json`, and `verified_lookup_state.json`.
+  - `IronShroud.Presentation.DkgContextAnnotator.LoadFromLocalCache` provides read-only `O(1)` IP/host graph annotations with a `6`-hour `DefaultStaleThreshold` (`EnforcesBlock => false`).
 - **Enforcement & Receipt Chain:**
-  - `Ironshroud.Core.Enforcement.{EnforcementPolicyEvaluator,EnforcementController,HostEnforcementAdapter}` and `Ironshroud.Contracts.Blackbox.AgentProtectionClassifier` keep OS enforcement and receipt logging (`DETECTED`, `GUARD_UNAVAILABLE`, `AUDIT_ONLY`, `DENY_REQUESTED`, `HOST_DENY_SENT`, `HOST_DENY_VERIFIED`, `OS_DENY_VERIFIED`, `UNVERIFIED`, `FAILED_OPEN`) independent of DKG availability.
+  - `IronShroud.Core.Enforcement.{EnforcementPolicyEvaluator,EnforcementController,HostEnforcementAdapter}` and `IronShroud.Contracts.Blackbox.AgentProtectionClassifier` keep OS enforcement and receipt logging (`DETECTED`, `GUARD_UNAVAILABLE`, `AUDIT_ONLY`, `DENY_REQUESTED`, `HOST_DENY_SENT`, `HOST_DENY_VERIFIED`, `OS_DENY_VERIFIED`, `UNVERIFIED`, `FAILED_OPEN`) independent of DKG availability.
   - Note: OpenCode pre-tool prompt-injection blocking and file-argument normalization (`filePath` -> `path`, exec/upload verb blocking) reside on Draft PR `#318` (`OpenCodeProtection.cs`, `ProtectionProvisioner.cs`, `AgentProtectionSelfTest.cs`, `DkgHomeResolver.cs`, `HermesPluginSettings.cs`).
 
 ---
 
 ## 2. Offline Test Matrix & Verification Results
 
-All .NET tests (`Ironshroud.sln` across all 9 test assemblies) and isolated temporary-profile Python guard probes ran on Windows 11 with zero mutations to production `reporter_key.pem`, live `hermes` config, or community reporting. Destructive VM scenarios (full network disconnect, mid-session DKG kill, and full offline OS reboot) are specified for the isolated Windows 11 `lab` VM.
+All .NET tests (`IronShroud.sln` across all 9 test assemblies) and isolated temporary-profile Python guard probes ran on Windows 11 with zero mutations to production `reporter_key.pem`, live `hermes` config, or community reporting. Destructive VM scenarios (full network disconnect, mid-session DKG kill, and full offline OS reboot) are specified for the isolated Windows 11 `lab` VM.
 
 | Scenario | DKG Node | Internet | Host / Unit Verification Result | VM `lab` Status |
 |---|---|---|---|---|
@@ -65,7 +65,7 @@ All .NET tests (`Ironshroud.sln` across all 9 test assemblies) and isolated temp
 ### Already Working
 - Upstream `guard/hooks.py` (`on_pre_tool_call`) reads cached rules from disk/memory cleanly without requiring the FastAPI dashboard (`9700`) or internet access.
 - Atomic `.tmp` ruleset replacement and empty-refresh preservation prevent partial downloads from wiping working rulesets.
-- Ironshroud's `EnforcementController`, `HostEnforcementAdapter`, `EnforcementReceiptV1`, `AgentProtectionClassifier`, and `DkgContextAnnotator` keep OS enforcement and receipt integrity independent of DKG node connectivity.
+- IronShroud's `EnforcementController`, `HostEnforcementAdapter`, `EnforcementReceiptV1`, `AgentProtectionClassifier`, and `DkgContextAnnotator` keep OS enforcement and receipt integrity independent of DKG node connectivity.
 
 ### Broken / Conflated (Fixed in This Audit Remediation)
 1. **10-minute false expiry in `BlackboxLocalState.TryReadSync`:** Returning `null` whenever `authoritative-sync.json` exceeded `10` minutes wiped `VerifiedSyncState` during normal `60`-minute sync intervals, offline periods, and post-reboot recovery, and nulled `_snapshotUtc` in `DkgContextAnnotator.LoadFromLocalCache`.
@@ -83,17 +83,17 @@ All .NET tests (`Ironshroud.sln` across all 9 test assemblies) and isolated temp
 
 ---
 
-## 4. Minimal Remediation Implemented in Ironshroud
+## 4. Minimal Remediation Implemented in IronShroud
 
-1. **`src/Ironshroud.Presentation/BlackboxLocalState.cs` & `src/Ironshroud.UI/Services/BlackboxLocalState.cs`:**
+1. **`src/IronShroud.Presentation/BlackboxLocalState.cs` & `src/IronShroud.UI/Services/BlackboxLocalState.cs`:**
    - Added `BlackboxContinuityReport` and `EvaluateContinuity(...)` implementing distinct tracking for `GUARD_AVAILABLE`, `RULESET_AVAILABLE`, `SYNC_STALE`, `DKG_OFFLINE`, and `UNPROTECTED`, plus corruption, missing-ruleset, stale curator manifest, and refused kill-list detection.
    - Updated `TryReadSync` to preserve valid cached `ruleset.json` across offline periods (`> 10m` and `> 6h`) and post-reboot recovery while explicitly flagging corrupted/missing rulesets as `unavailable` with `0` verified rules.
    - Updated `TryReadGraph` to aggregate `verified_scope.verified_counts` (`dependency`, `ioc`).
-2. **`src/Ironshroud.UI.Avalonia/SecurityPageViewModel.cs` & `src/Ironshroud.UI/ViewModels/SecurityViewModel.cs`:**
+2. **`src/IronShroud.UI.Avalonia/SecurityPageViewModel.cs` & `src/IronShroud.UI/ViewModels/SecurityViewModel.cs`:**
    - Decoupled `RefreshAgentsAsync` from dashboard port `9700` using `BlackboxLocalState.EvaluateContinuity()`, preserving accurate agent hook status when only the dashboard is offline and surfacing continuity warnings accurately when the guard or ruleset is unavailable.
-3. **`tests/Ironshroud.Presentation.Tests/BlackboxLocalStateTests.cs` & `tests/Ironshroud.UI.Tests/BlackboxLocalStateTests.cs`:**
+3. **`tests/IronShroud.Presentation.Tests/BlackboxLocalStateTests.cs` & `tests/IronShroud.UI.Tests/BlackboxLocalStateTests.cs`:**
    - Added unit coverage for pre-sync `UNPROTECTED`, `> 10m` cache preservation, `> 6h` `SYNC_STALE` + `DkgContextAnnotator` integration, offline reboot recovery without `authoritative-sync.json`, corrupted `ruleset.json` honesty, and stale-manifest / kill-list-refused warnings.
-   - Verified with `dotnet test Ironshroud.sln --nologo`: **all 9 test assemblies passed (`808/808`, `0` failed, `0` skipped)**.
+   - Verified with `dotnet test IronShroud.sln --nologo`: **all 9 test assemblies passed (`808/808`, `0` failed, `0` skipped)**.
 
 ---
 

@@ -96,7 +96,7 @@ public sealed class AvaloniaPageTests
                 "Integrations",
                 "Settings",
                 "How to Use",
-                "About Ironshroud",
+                "About IronShroud",
             ],
             shell.Pages.Select(page => page.Title));
 

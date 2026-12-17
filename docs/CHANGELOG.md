@@ -1,17 +1,17 @@
 ## What's in 1.7.7
 
-- **Fixed Windows Setup protection-defaults activation (`Ironshroud-Setup.exe`):** Updated `PipeClientIdentity` and `WindowsPipeCaller.ForPeer` to recognize elevated Administrator tokens (`TokenElevation` + `WindowsBuiltInRole.Administrator`), so `Ironshroud-Setup.exe` running from `Downloads` or `%TEMP%` can enable Firewall Shield and Privacy Shield defaults on install/update while non-elevated same-user processes (including AI agents) remain strictly read-only on the service pipe.
+- **Fixed Windows Setup protection-defaults activation (`IronShroud-Setup.exe`):** Updated `PipeClientIdentity` and `WindowsPipeCaller.ForPeer` to recognize elevated Administrator tokens (`TokenElevation` + `WindowsBuiltInRole.Administrator`), so `IronShroud-Setup.exe` running from `Downloads` or `%TEMP%` can enable Firewall Shield and Privacy Shield defaults on install/update while non-elevated same-user processes (including AI agents) remain strictly read-only on the service pipe.
 
 ## What's in 1.7.6
 
-- **Windows Named Pipe Peer Verification (Security Hardening):** Verified connected pipe client executable paths via `QueryFullProcessImageNameW` (`PipeClientIdentity` / `WindowsPipeCaller.ForPeer` / `PipeServer`), granting write commands (`ProtectionDisable`, `RuleApply`, `PrivacyConfigure`, etc.) only to verified Ironshroud binaries in the service installation directory while restricting all other same-user processes (including local AI agents) to read-only access.
-- **Service-Side Protected Process Enforcement:** Enforced `ProtectedProcesses` directly inside `ProtectionController.DecideAsync` so the service refuses block decisions targeting protected Windows/macOS/Linux system executables or Ironshroud binaries regardless of the IPC caller.
+- **Windows Named Pipe Peer Verification (Security Hardening):** Verified connected pipe client executable paths via `QueryFullProcessImageNameW` (`PipeClientIdentity` / `WindowsPipeCaller.ForPeer` / `PipeServer`), granting write commands (`ProtectionDisable`, `RuleApply`, `PrivacyConfigure`, etc.) only to verified IronShroud binaries in the service installation directory while restricting all other same-user processes (including local AI agents) to read-only access.
+- **Service-Side Protected Process Enforcement:** Enforced `ProtectedProcesses` directly inside `ProtectionController.DecideAsync` so the service refuses block decisions targeting protected Windows/macOS/Linux system executables or IronShroud binaries regardless of the IPC caller.
 - **Tamper-Evident MCP Audit Log:** Added a SHA-256 hash chain (`PrevHash` + `EntryHash` + `VerifyChain`) to `McpAuditLog` (`mcp-audit.jsonl`) so post-hoc edits or deletions by same-user processes are cryptographically detectable.
 - **Zero Open Dependabot Security Alerts:** Upgraded optional legacy DKG lockfile overrides (`tar@8.1.4`, `dompurify@3.5.1`, `@bytecodealliance/weval@0.5.1` eliminating `decompress`).
 
 ## What's in 1.7.5
 
-- **Apple HIG UX/UI, SF-Symbols Vector Icons & 8 Tactile Themes (Windows, Linux & macOS):** Unified `Linux/App.axaml` and `MacOS/App.axaml` with the shared `IronshroudPalette.axaml`, `IronshroudIcons.axaml`, and `IronshroudControls.axaml` design system; added **Matte Carbon** and **Brushed Platinum** alongside **Ironshroud Glass Dark** (*Stealth Obsidian Blades*), **Dark** (*Obsidian Liquid Horizon*), **Light**, **Dark Midnight**, **Light Warm**, and **Ironshroud Glass Light**; added cross-platform vector icons across the entire sidebar, titlebar, and KPI cards, Apple segmented controls, compact `34×28` titlebar buttons, and **Interface Scale** (`Compact / Comfortable / Large`).
+- **Apple HIG UX/UI, SF-Symbols Vector Icons & 8 Tactile Themes (Windows, Linux & macOS):** Unified `Linux/App.axaml` and `MacOS/App.axaml` with the shared `IronshroudPalette.axaml`, `IronshroudIcons.axaml`, and `IronshroudControls.axaml` design system; added **Matte Carbon** and **Brushed Platinum** alongside **IronShroud Glass Dark** (*Stealth Obsidian Blades*), **Dark** (*Obsidian Liquid Horizon*), **Light**, **Dark Midnight**, **Light Warm**, and **IronShroud Glass Light**; added cross-platform vector icons across the entire sidebar, titlebar, and KPI cards, Apple segmented controls, compact `34×28` titlebar buttons, and **Interface Scale** (`Compact / Comfortable / Large`).
 - **120fps Zero-Lag Scroll & One-Shot Page Motion:** Eliminated per-frame Gaussian `BoxShadow` blur on scrolling cards, added macOS-style scroll chaining (`ScrollWheelChaining`) and thin auto-hiding pill scrollbars, virtualized heavy data lists (`FirewallView`, `PrivacyShieldView`, `SecurityView`), optimized background compositing, and added lightweight `140ms` one-shot page transitions.
 - **Privacy Shield Overhaul & Emergency-Proof Windows DNS Recovery:** Defaulted Privacy Shield to **Strict · all categories** with all 6 categories and all 8 blocklists enabled, replaced the ambiguous header buttons with a 1-click **Turn On / Turn Off Privacy Shield** toggle and contextual **Save filter changes**, auto-started the resolver when pointing an adapter, and hardened **Restore default DNS** to fall back to automatic DHCP DNS reset + DNS cache flush if no backup exists.
 - **Dashboard On/Off Controls, Simplified AI Analyst & Tabbed Agent Activity:** Added master On/Off protection controls directly on **Agent Dashboard** (`Block / Audit`), **Privacy Dashboard**, and **Network Dashboard**, replaced the header status dot with a green vector shield checkmark, redesigned **AI Analyst** with `All / Critical / High / Medium / Low` severity filter pills and collapsible provider settings, organized **Agent Activity** into 4 clean tabs (`Live Activity`, `Security Findings`, `Sessions`, `Hook Evidence`), and compacted **Agent Protection**.
@@ -24,23 +24,23 @@
 
 ## What's in 1.7.3
 
-- **Fixed locked `membridged.exe` during Windows in-app updates & uninstall:** Updated `SetupInstaller` (and Linux/macOS `install-from-github.sh`) to cleanly stop `membridged`, `membridge-mcp`, and `Ironshroud.McpGuard` before overwriting or removing files.
+- **Fixed locked `membridged.exe` during Windows in-app updates & uninstall:** Updated `SetupInstaller` (and Linux/macOS `install-from-github.sh`) to cleanly stop `membridged`, `membridge-mcp`, and `IronShroud.McpGuard` before overwriting or removing files.
 - **Full native lightweight parity for all 11 AI agent hooks & `Test hook`:** Added `AgentPlatform.ResolveHookPython`, automatic hook directory creation, and native Guard mode (`agent-guard-mode.txt` for `block`/`audit` + `agent-guard-paths.json` from Configure) across all 11 agent hook installers, `AgentCommandGuard`, `AgentHookScript`, `AgentHookProbe`, and `UnixAgentSetup` — preserving strict fail-closed invariants when no guard is active.
 - **Complete clean-machine UI & lookup parity without legacy Blackbox (`9700`):** Added OpenDKG Relay fallback in `BlackboxGraphLookup` (Privacy Shield domain lookups), eliminated `"Could not read Blackbox agent targets (127.0.0.1:9700)"` in `SecurityPageViewModel`, updated Threat Share reporter status & local retraction for OpenDKG Relay mode, and removed stale `"development build"` wording from `FirstRunDialog`.
 
 ## What's in 1.7.2
 
 - **Fixed Verified Graph & `Sync now` in lightweight mode:** Prevented the 8-second refresh timer from overwriting `VerifiedSyncState` back to `UNAVAILABLE` before the OpenDKG Relay fallback runs, and added `ApplyLightweightVerifiedSync` so clean machines without legacy Blackbox stay `SYNCED (100% · OpenDKG Relay)`.
-- **Full native support for `Open Dashboard`, `Configure`, and `Test Protection`:** Added local protected-paths storage (`agent-guard-paths.json`) in `LiteModuleRuntime`, enabled the `Configure` dialog to load/save mode and protected paths natively without port `9700`, routed `Open Dashboard` to `https://relay.opendkg.org` when legacy Blackbox is absent, and implemented `RunNativeProtectionTestAsync` to verify `Block` mode, `Ironshroud.McpGuard`, protected-path canary enforcement, and OpenDKG Relay health.
+- **Full native support for `Open Dashboard`, `Configure`, and `Test Protection`:** Added local protected-paths storage (`agent-guard-paths.json`) in `LiteModuleRuntime`, enabled the `Configure` dialog to load/save mode and protected paths natively without port `9700`, routed `Open Dashboard` to `https://relay.opendkg.org` when legacy Blackbox is absent, and implemented `RunNativeProtectionTestAsync` to verify `Block` mode, `IronShroud.McpGuard`, protected-path canary enforcement, and OpenDKG Relay health.
 
 ## What's in 1.7.1
 
-- **Full Module Health & Agent UI parity without legacy local nodes:** Connected **Module Health** (30-check status strip), **Agent Protection**, **Agent Health**, **Agent Activity**, **Agent Dashboard**, and **Verified Graph Sync** directly to the lightweight native stack (`Ironshroud.McpGuard`, 11 Agent Hooks, `membridged`) and live OpenDKG Relay (`https://relay.opendkg.org`), eliminating false `"Not running"` statuses on clean machines without legacy Blackbox or local Node.js DKG nodes.
+- **Full Module Health & Agent UI parity without legacy local nodes:** Connected **Module Health** (30-check status strip), **Agent Protection**, **Agent Health**, **Agent Activity**, **Agent Dashboard**, and **Verified Graph Sync** directly to the lightweight native stack (`IronShroud.McpGuard`, 11 Agent Hooks, `membridged`) and live OpenDKG Relay (`https://relay.opendkg.org`), eliminating false `"Not running"` statuses on clean machines without legacy Blackbox or local Node.js DKG nodes.
 - **Native per-machine Audit / Block toggle & individual Threat Sharing:** Persisted local Agent Guard enforcement mode (`block` / `audit`) in `LiteModuleRuntime` (`agent-guard-mode.txt`), synced across both the Agents and Integrations pages, and wired individual approved threat-share submissions + Verified Graph `Sync now` directly to `https://relay.opendkg.org/v1/findings` via `OpenDkgRelayClient`.
 
 ## What's in 1.7.0
 
-- **Complete lightweight native stack (`Ironshroud.McpGuard` + `DKG Edge Lite` `membridged`):** Bundled `Ironshroud.McpGuard.exe`, `membridged.exe`, and `membridge-mcp.exe` directly in Windows release packages alongside cross-platform `LiteModuleRuntime`, `MembridgeClient`, and service-side `mcp.verify_pin` support.
+- **Complete lightweight native stack (`IronShroud.McpGuard` + `DKG Edge Lite` `membridged`):** Bundled `IronShroud.McpGuard.exe`, `membridged.exe`, and `membridge-mcp.exe` directly in Windows release packages alongside cross-platform `LiteModuleRuntime`, `MembridgeClient`, and service-side `mcp.verify_pin` support.
 - **Opt-in finding sharing without heavy local nodes (`https://relay.opendkg.org` + BYO DKG v10):** Added `OpenDkgRelayClient` and wired `AiAnalystPageViewModel.Dkg` + `LiteDkgSettings` (`membridge-settings.json` / `IRONSHROUD_DKG_URL`) so users can save encrypted findings locally via `membridged` and share sanitized findings via the OpenDKG Community Relay (`https://relay.opendkg.org`) or a BYO DKG v10 node.
 
 ## What's in 1.6.3
@@ -49,17 +49,17 @@
 
 ## What's in 1.6.2
 
-- **Fast non-blocking Setup (~30–45 seconds):** Removed the blocking `PrivacySourcesUpdate` wait from `SetupDefaults` and `PrivacyShieldProvisioner` so `Ironshroud-Setup.exe` finishes immediately after configuring the service while `PrivacyShieldWorker` downloads and compiles all 8 blocklist sources automatically in the background.
+- **Fast non-blocking Setup (~30–45 seconds):** Removed the blocking `PrivacySourcesUpdate` wait from `SetupDefaults` and `PrivacyShieldProvisioner` so `IronShroud-Setup.exe` finishes immediately after configuring the service while `PrivacyShieldWorker` downloads and compiles all 8 blocklist sources automatically in the background.
 
 ## What's in 1.6.1
 
 - **Updated Setup GUI for the lightweight Complete profile:** Updated `SetupNativeWindow` so the default **Complete** card reflects `~30–60 sec setup` with `MCP Guard, DKG Edge Lite & 11 hooks`, keeps legacy Blackbox and local Node.js DKG unchecked when toggling modes, and labels them as optional legacy modules.
-- **Bundled `Ironshroud.McpGuard.exe` in Windows Setup:** Updated `publish-setup.ps1`, `SetupInstaller.cs`, and `release-packages.yml` to embed `Ironshroud.McpGuard.exe` directly into `Ironshroud-Setup.exe` and extract any bundled lightweight companion binaries (`Ironshroud.McpGuard.exe`, `membridged.exe`, `membridge-mcp.exe`) directly to the install directory.
+- **Bundled `IronShroud.McpGuard.exe` in Windows Setup:** Updated `publish-setup.ps1`, `SetupInstaller.cs`, and `release-packages.yml` to embed `IronShroud.McpGuard.exe` directly into `IronShroud-Setup.exe` and extract any bundled lightweight companion binaries (`IronShroud.McpGuard.exe`, `membridged.exe`, `membridge-mcp.exe`) directly to the install directory.
 
 ## What's in 1.6.0
 
 - **Lightweight native architecture across Windows, Linux, and macOS:** Removed heavy external Python/Hermes Blackbox and local Node.js DKG node downloads from default Complete installs (`SetupOptions`, `SetupInstaller`, and `scripts/install-from-github.sh`), keeping fast self-contained installs with Firewall Shield, Privacy Shield, and all 11 AI coding agent hooks.
-- **Service-side `Ironshroud.McpGuard` (`mcp.verify_pin`):** Added `McpPinDtos`, `IpcCommandTypes.McpVerifyPin`, and service-owned `McpPinStore` across Windows, Linux, and macOS to verify MCP server executable, arguments, and tool-schema digests over IPC.
+- **Service-side `IronShroud.McpGuard` (`mcp.verify_pin`):** Added `McpPinDtos`, `IpcCommandTypes.McpVerifyPin`, and service-owned `McpPinStore` across Windows, Linux, and macOS to verify MCP server executable, arguments, and tool-schema digests over IPC.
 - **DKG Edge Lite (`membridged`) client & runtime launcher:** Added loopback-only `MembridgeClient` implementing the 5-call HTTP contract (`remember`, `find`, `share`, `publish`, `getJob`) plus `LiteModuleRuntime` startup integration across Windows, Linux, and macOS.
 
 ## What's in 1.5.10
@@ -67,19 +67,19 @@
 - **Seamless Privacy Shield across Windows, Linux, and macOS:** Added `PrivacyShieldProvisioner.ApplySeamlessDefaultsIfUnconfigured` and cross-platform `EnsureAppliedIfPendingAsync` on Windows, Linux, and macOS startup, retry logic in `SetupDefaults` and `PrivacyShieldController.StartServerLockedAsync` (preventing transient port-53 bind races from reverting adapter DNS), and automatic full-protection defaults (Strict, all 8 blocklists, DoH, automatic adapter DNS) when enabling Privacy Shield from the UI.
 - **Rate-limit-proof GitHub update checks:** Added automatic fallback in `UpdateCheckService` from `api.github.com` (`403`/`429`) to `HEAD https://github.com/a-51-50/Ironshroud/releases/latest` + `SHA256SUMS.txt` verified downloads.
 - **Blackbox dashboard client & loopback HTTP hardening:** Disabled automatic HTTP redirects on `OptionalModuleProbe.CreateLoopbackHttpClient` and `BlackboxDashboardClient`, and verified the owning process on `127.0.0.1:9700` via shared `LoopbackListenerVerifier.Verify` before session token fetches and settings writes.
-- **Service-enforced protected-process list:** Moved the protected Windows/Ironshroud process list to `Ironshroud.Core.Protection.ProtectedProcesses` and enforced it in `IpcRequestDispatcher` so `protection.decide` refuses `Block` decisions for critical system or Ironshroud processes over IPC.
+- **Service-enforced protected-process list:** Moved the protected Windows/IronShroud process list to `IronShroud.Core.Protection.ProtectedProcesses` and enforced it in `IpcRequestDispatcher` so `protection.decide` refuses `Block` decisions for critical system or IronShroud processes over IPC.
 - **Bundled DKG npm overrides:** Patched transitive dependencies in `Resources/dkg/package-lock.json` (`cross-spawn` `7.1.2`, `ws` `8.23.1`, `tar` `7.5.24`).
 
 ## What's in 1.5.9
 
-- **Up-to-date `PATH` across module launchers and Setup:** Added `OptionalModuleInstaller.BuildEffectivePath` / `ApplyEffectivePath` across `LaunchDkg()`, `LaunchBlackboxDashboard()`, `LocalModuleRuntime.RunProcess()`, and `Ironshroud.Setup` so newly installed Node.js LTS, Python 3.12, and Git work immediately without requiring a Windows reboot.
+- **Up-to-date `PATH` across module launchers and Setup:** Added `OptionalModuleInstaller.BuildEffectivePath` / `ApplyEffectivePath` across `LaunchDkg()`, `LaunchBlackboxDashboard()`, `LocalModuleRuntime.RunProcess()`, and `IronShroud.Setup` so newly installed Node.js LTS, Python 3.12, and Git work immediately without requiring a Windows reboot.
 - **Eliminated false Windows 10 loopback probe timeouts:** Raised `OptionalModuleProbe` Blackbox timeout from `2s` to `8s` and clamped loopback `ConnectTimeout` to `1–3s` so closed-port Windows 10 loopback probes return `NOT RUNNING` instead of timing out mid-connect.
-- **Non-interactive Blackbox Oxigraph fallback & stderr diagnostics:** Added `-StoreBackend 'oxigraph'` retry when `-StoreBackend 'auto'` exits non-zero non-interactively, and logged `BlackboxDashboardRuntime` stderr to `%LOCALAPPDATA%\Ironshroud\logs\blackbox-dashboard.log`.
+- **Non-interactive Blackbox Oxigraph fallback & stderr diagnostics:** Added `-StoreBackend 'oxigraph'` retry when `-StoreBackend 'auto'` exits non-zero non-interactively, and logged `BlackboxDashboardRuntime` stderr to `%LOCALAPPDATA%\IronShroud\logs\blackbox-dashboard.log`.
 - **Self-healing Install & Repair:** Upgraded `SecurityPageViewModel` so in-app Install streams progress seamlessly and Repair automatically performs a full in-place reinstall when a fast service restart does not recover connectivity.
 
 ## What's in 1.5.8
 
-- **Pinned immutable Blackbox installer URL with retry & git fallback:** Replaced the Cloudflare-fronted `blackbox-w.umanitek.ai` redirect on Windows with the immutable pinned commit URL (`6df9193f8ba1d0a7adb39701d67c59b560408f8d`) matching Ironshroud's verified SHA-256 digest, added TLS 1.2 + stale cache cleanup + 3-attempt download retry + pinned `git fetch` fallback so fresh Windows installs never fail on HTTP `429` or upstream branch drift.
+- **Pinned immutable Blackbox installer URL with retry & git fallback:** Replaced the Cloudflare-fronted `blackbox-w.umanitek.ai` redirect on Windows with the immutable pinned commit URL (`6df9193f8ba1d0a7adb39701d67c59b560408f8d`) matching IronShroud's verified SHA-256 digest, added TLS 1.2 + stale cache cleanup + 3-attempt download retry + pinned `git fetch` fallback so fresh Windows installs never fail on HTTP `429` or upstream branch drift.
 
 ## What's in 1.5.7
 
@@ -89,11 +89,11 @@
 
 ## What's in 1.5.6
 
-- **Cross-platform DKG daemon log lookup:** Added `DkgHomeResolver.CandidateLogPaths` and updated both Avalonia and WPF **View DKG log** dialogs to check `DKG_HOME`, Hermes `config.yaml` `dkg_home`, Blackbox node homes (including `hermes/blackbox/node/.dkg`), standalone `Ironshroud/modules/dkg-home`, `Ironshroud/modules/dkg`, and `~/.dkg` (`daemon.log`, `logs/daemon.log`, `dkg-daemon.log`), with live connection diagnostics when no disk log file exists.
+- **Cross-platform DKG daemon log lookup:** Added `DkgHomeResolver.CandidateLogPaths` and updated both Avalonia and WPF **View DKG log** dialogs to check `DKG_HOME`, Hermes `config.yaml` `dkg_home`, Blackbox node homes (including `hermes/blackbox/node/.dkg`), standalone `IronShroud/modules/dkg-home`, `IronShroud/modules/dkg`, and `~/.dkg` (`daemon.log`, `logs/daemon.log`, `dkg-daemon.log`), with live connection diagnostics when no disk log file exists.
 - **DKG v10 query & timeout hardening:** Raised `DkgMemoryClient` request timeout to 60 seconds and added support for DKG v10 direct `result.bindings` / `result.quads` JSON responses and RDF literal strings in SPARQL query results.
 - **AI Analyst visible results without maximizing:** Wrapped `AiAnalystView.axaml` in a page-level `PageScroll` `ScrollViewer` with a fixed minimum height on `ResultsGrid` so saved findings and results are no longer collapsed on standard desktop window sizes.
 - **Top-anchored Agent views & live activity feed:** Disabled `AutoScrollToSelectedItem` and focus `BringIntoViewOnFocusChange` across `AgentStatsView`, `AgentDashboardView`, `AgentsView`, and `AgentHealthView`, pinned opening scroll offsets to the top, increased the dashboard `AgentActivityList` height to `260`, and kept incoming newest events visible at the top when scrolled near row 0.
-- **DKG v10 documentation updates:** Expanded `docs/INTEGRATIONS.md` and `README.md` with `DKG_HOME` discovery and `Ironshroud.McpServer` tool documentation, reconciled Node.js runtime versions in `docs/DKG_V10_DEMO.md`, and aligned `docs/dkg-integrations/ironshroud.json` declarations.
+- **DKG v10 documentation updates:** Expanded `docs/INTEGRATIONS.md` and `README.md` with `DKG_HOME` discovery and `IronShroud.McpServer` tool documentation, reconciled Node.js runtime versions in `docs/DKG_V10_DEMO.md`, and aligned `docs/dkg-integrations/ironshroud.json` declarations.
 
 ## What's in 1.5.5
 
@@ -103,7 +103,7 @@
 ## What's in 1.5.4
 
 - **OriginTrail DKG v10 Working Memory & Shared Working Memory integration:** Added `DkgMemoryClient` and privacy-redacted PROV-O / RDF quad generation (`DkgThreatQuadBuilder`) over loopback HTTP (`api.port` + `auth.token`), live context-graph annotation lookup in `DkgContextAnnotator` (`EnforcesBlock = false`), opt-in AI Analyst finding save/share actions (`AiAnalystPageViewModel.Dkg.cs`), [`DESIGN.md`](../DESIGN.md), integration manifest [`docs/dkg-integrations/ironshroud.json`](dkg-integrations/ironshroud.json), and gated live DKG integration tests (`scripts/test-dkg-live.ps1` / `scripts/test-dkg-live.sh`).
-- **Cross-platform MCP DKG memory tools:** Extended `Ironshroud.McpServer` across Windows (Named Pipe) and Linux/macOS (Unix domain socket + `~/.dkg` / `DKG_HOME` discovery) with `ironshroud_dkg_status`, `ironshroud_query_threat_memory`, `ironshroud_record_threat_memory_wm`, and `ironshroud_share_threat_memory_swm`, plus `AsyncLocal` audit logging (`McpAuditLog`).
+- **Cross-platform MCP DKG memory tools:** Extended `IronShroud.McpServer` across Windows (Named Pipe) and Linux/macOS (Unix domain socket + `~/.dkg` / `DKG_HOME` discovery) with `ironshroud_dkg_status`, `ironshroud_query_threat_memory`, `ironshroud_record_threat_memory_wm`, and `ironshroud_share_threat_memory_swm`, plus `AsyncLocal` audit logging (`McpAuditLog`).
 - **Deterministic DKG install, Node LTS checks & port split-brain fix (#69):** Fixed silent `dkg init` EOF exits on Node 26+ by validating Node.js LTS (`20`/`22`/`24`), adding deterministic `config.json` bootstrap and startup assertions on Windows and Unix installers, reconciling installed versions (`10.1.2`) during Setup and Repair, separating standalone (`9200`) from Blackbox-bundled (`9320`) probing, and unifying Hermes config/DKG home discovery across Windows, Linux, and macOS.
 
 ## What's in 1.5.3
@@ -115,25 +115,25 @@
 ## What's in 1.5.2
 
 - **Provider Terms of Service compliance policy & OAuth protection:** Added `AiProviderCompliancePolicy` across Contracts, Presentation, and WPF/Avalonia AI Analyst clients to block consumer web and private OAuth endpoints (`claude.ai`, `*cloudcode-pa.googleapis.com`, `chatgpt.com`, `chat.openai.com`, `api.githubcopilot.com`, `copilot-proxy.githubusercontent.com`), reject consumer OAuth token prefixes (`sk-ant-oat*`, `ya29.*`), and restrict `OpenChamberLocal` (`opencode://local`) to authorized OpenCode/local models while scrubbing leaked OAuth env vars in `OpenCodeAnalystLaunch`.
-- **Official Google Gemini & OpenRouter presets + safe MCP UI guidance:** Added `AiProviderKind.GoogleGemini` (`generativelanguage.googleapis.com`) and `AiProviderKind.OpenRouter` (`openrouter.ai` with `HTTP-Referer` and `X-Title` headers), ordered Local Ollama/LM Studio and official API key providers ahead of OpenCode CLI, surfaced live `ProviderComplianceText` notes in both Avalonia and WPF UI, replaced legacy local-login setup prompts with read-only MCP guidance (`Ironshroud.McpServer`), and documented the full compliance matrix and hook audit in `docs/PROVIDER_TOS_COMPLIANCE.md`.
+- **Official Google Gemini & OpenRouter presets + safe MCP UI guidance:** Added `AiProviderKind.GoogleGemini` (`generativelanguage.googleapis.com`) and `AiProviderKind.OpenRouter` (`openrouter.ai` with `HTTP-Referer` and `X-Title` headers), ordered Local Ollama/LM Studio and official API key providers ahead of OpenCode CLI, surfaced live `ProviderComplianceText` notes in both Avalonia and WPF UI, replaced legacy local-login setup prompts with read-only MCP guidance (`IronShroud.McpServer`), and documented the full compliance matrix and hook audit in `docs/PROVIDER_TOS_COMPLIANCE.md`.
 
 ## What's in 1.5.1
 
-- **Reliable cross-platform in-app updates & polished UpdatePopup:** Added `SetupProcessCloser` fallback when Setup is launched from inside `Ironshroud.Desktop`, auto-shutdown on Windows after launching the installer, verified `.deb`/`.zip` package downloads for Linux and macOS, redesigned `UpdatePopup` formatting (`FormatReleaseNotes`), 15-minute ETag (`304 NotModified`) update checks, tray-restore checks, and once-per-version automatic popup open.
+- **Reliable cross-platform in-app updates & polished UpdatePopup:** Added `SetupProcessCloser` fallback when Setup is launched from inside `IronShroud.Desktop`, auto-shutdown on Windows after launching the installer, verified `.deb`/`.zip` package downloads for Linux and macOS, redesigned `UpdatePopup` formatting (`FormatReleaseNotes`), 15-minute ETag (`304 NotModified`) update checks, tray-restore checks, and once-per-version automatic popup open.
 - **UI, desktop lifecycle & Unix parity:** Added adapter DNS confirmation/rollback on Privacy Shield, fixed Simple Home online apps subtitle, guarded firewall rule import re-entrancy, released the Windows `SingleInstanceGuard` mutex before restart, moved `MacSingleInstance` before `BuildAvaloniaApp()`, added local crash logs on Linux/macOS, fixed portable macOS `version_lt` upgrades and `nmcli` escaped colon parsing, and aligned `UnixSocketIpcTransport` policy/UID range defaults.
 - **Service, IPC, DNS, persistence & security stability:** Hardened Windows Named Pipe concurrency (`MaxAllowedServerInstances` + `SemaphoreSlim(16, 16)`) and disconnect writes, refreshed DoH bootstrap DNS maps with loopback protection, fixed IPv6 `::1` DNS fail-safe restore and Privacy Shield lock contention, serialized SQLite `HistoryStore` writes with eager startup initialization, fixed throughput 5-minute flush & WMI watcher cleanup, cleared cancelled `Pending` firewall rules cleanly, hardened `ServiceInstaller` uninstall, and improved `AgentCommandGuard` wildcard/boundary matching.
 
 ## What's in 1.5.0
 
-- **Clean uninstall & downgrade protection (#31, #32):** Uninstalling Ironshroud now removes Ironshroud-owned Windows Firewall rules (`Ironshroud::`), restores the saved DNS fail-safe, stops and deletes the `Ironshroud` service, removes managed AI agent hooks, and gives operators the option to keep or delete local data (`--remove-data` / UI prompt) while returning truthful exit codes on partial cleanup. `Ironshroud.Setup` blocks accidental downgrades unless `--allow-downgrade` is specified, drops fallback loading of loose binaries beside `Ironshroud-Setup.exe`, registers Add/Remove Programs (`HKCU`), and rejects conflicting install flags.
-- **Process safety, crash isolation & tokenized `AgentCommandGuard` (#35, #37):** Captures `ProcessTerminationTarget` (PID + `StartTimeUtc` + path) before termination confirmation, blocks rules against critical system processes (`svchost`, `lsass`, `System`, `launchd`, etc.), isolates UI snapshot subscriber exceptions with `%LOCALAPPDATA%\Ironshroud\logs\crash.log` logging, reports `OFFLINE` instead of `READY` when the local service is unreachable, and uses shell-segment tokenization in `AgentCommandGuard` so legitimate docs/commit commands are no longer false-positived.
+- **Clean uninstall & downgrade protection (#31, #32):** Uninstalling IronShroud now removes IronShroud-owned Windows Firewall rules (`IronShroud::`), restores the saved DNS fail-safe, stops and deletes the `IronShroud` service, removes managed AI agent hooks, and gives operators the option to keep or delete local data (`--remove-data` / UI prompt) while returning truthful exit codes on partial cleanup. `IronShroud.Setup` blocks accidental downgrades unless `--allow-downgrade` is specified, drops fallback loading of loose binaries beside `IronShroud-Setup.exe`, registers Add/Remove Programs (`HKCU`), and rejects conflicting install flags.
+- **Process safety, crash isolation & tokenized `AgentCommandGuard` (#35, #37):** Captures `ProcessTerminationTarget` (PID + `StartTimeUtc` + path) before termination confirmation, blocks rules against critical system processes (`svchost`, `lsass`, `System`, `launchd`, etc.), isolates UI snapshot subscriber exceptions with `%LOCALAPPDATA%\IronShroud\logs\crash.log` logging, reports `OFFLINE` instead of `READY` when the local service is unreachable, and uses shell-segment tokenization in `AgentCommandGuard` so legitimate docs/commit commands are no longer false-positived.
 - **Strict opt-in privacy, honest UI/docs & instant GitHub Release updates (#30, #33):** Unchecks Blackbox automatic community threat sharing by default in Setup and First-Run, adds **Settings -> Local data & privacy -> Clear local logs & cache**, aligns Shield/install documentation in [README.md](../README.md), [PRIVACY.md](../PRIVACY.md), [SECURITY_MODEL.md](SECURITY_MODEL.md), and [ARCHITECTURE.md](ARCHITECTURE.md), reduces the GitHub release check cooldown to 30 minutes with an immediate startup check (`CheckOnStartupAsync`) + toast notification when a newer version ships, and adds **Special Thanks** contributor recognition starting with `@hottogo`.
 - **Tray performance & hardened release workflow (#34, #36):** Minimizing to tray pauses 1-second connection polling (`_monitor.Stop()`) in favor of a 30-second protection probe, and `release-packages.yml` pins all GitHub Actions to commit SHAs, adds `v*` tag triggers, and runs all 10 .NET test suites with `-p:RestoreLockedMode=true`.
 
 ## What's in 1.4.9
 
-- **Three-mode installer (`Complete`, `Light`, `Optional`) across Windows and Unix:** **Light** installation now configures the Windows service, Ironshroud Shield firewall (`ask` policy), Privacy Shield DoH DNS resolver and blocklists, Community Feed, notifications, tray, and autostart seamlessly without AI agent modules; **Optional** mode adds individual component toggles in `Ironshroud.Setup` and `scripts/install-from-github.sh`.
-- **Opt-in `Fail-closed (Strict)` mode & built-in local `AgentCommandGuard` fallback (#26):** All 11 AI agent hook adapters run Ironshroud's built-in secret, wallet, SSH key, and escalation checks prior to Blackbox evaluation, and an opt-in **Fail-closed (Strict)** policy toggle on the Agents page denies unverified calls (`FAILED_CLOSED`) whenever Blackbox is offline or times out.
+- **Three-mode installer (`Complete`, `Light`, `Optional`) across Windows and Unix:** **Light** installation now configures the Windows service, IronShroud Shield firewall (`ask` policy), Privacy Shield DoH DNS resolver and blocklists, Community Feed, notifications, tray, and autostart seamlessly without AI agent modules; **Optional** mode adds individual component toggles in `IronShroud.Setup` and `scripts/install-from-github.sh`.
+- **Opt-in `Fail-closed (Strict)` mode & built-in local `AgentCommandGuard` fallback (#26):** All 11 AI agent hook adapters run IronShroud's built-in secret, wallet, SSH key, and escalation checks prior to Blackbox evaluation, and an opt-in **Fail-closed (Strict)** policy toggle on the Agents page denies unverified calls (`FAILED_CLOSED`) whenever Blackbox is offline or times out.
 - **Protected security-critical DNS domains (#28, #29) & DoH hardening:** Prevents catalog blocklists from blocking Safe Browsing, Defender SmartScreen, Windows Update, WNS push notifications (`wns.windows.com`), NCSI probes, and CA OCSP/CRL endpoints while increasing DoH timeouts and HTTP/2 connection concurrency.
 - **macOS `launchd` daemon fix (#18), Unix `--complete` Blackbox + Oxigraph DKG installer (#21, #22), Linux e2e tests (#19), full Linux/macOS node, Trader Shield & Settings parity (`ironshroud-firewall_1.4.9_amd64.deb`), Windows Firewall shared STA fix (#25), and in-app Privacy Policy (`PRIVACY.md`).**
 
@@ -149,7 +149,7 @@
 
 ## What's in 1.4.2
 
-- **Native handle leak, concurrency, PowerShell 5.1, Setup and UI lifecycle fixes.** Releases WinTrust/CoTaskMem handles in `ProcessMetadataProvider`, wraps the native row buffer in `SafeHandle` (`TcpConnectionByteReader`/`IpHelperConnectionSource`), fixes Named Pipe idle-timeout resets and enforcement capabilities advertisement, validates DNS response flags (`QR`/`QDCOUNT`) and adds TCP proxy timeouts, synchronizes `PrivacyShieldController`, `ProtectionController`, `HistoryStore` and `HistoryWriter` shutdown flushes, hardens `UpgradeDataGuard` path containment and subprocess stdout/stderr cancellation across Blackbox/ThreatShare/Setup runners, fixes Setup service detection (`query Ironshroud`), and detaches Avalonia/WPF UI event handlers cleanly across visual-tree detach/re-attach cycles.
+- **Native handle leak, concurrency, PowerShell 5.1, Setup and UI lifecycle fixes.** Releases WinTrust/CoTaskMem handles in `ProcessMetadataProvider`, wraps the native row buffer in `SafeHandle` (`TcpConnectionByteReader`/`IpHelperConnectionSource`), fixes Named Pipe idle-timeout resets and enforcement capabilities advertisement, validates DNS response flags (`QR`/`QDCOUNT`) and adds TCP proxy timeouts, synchronizes `PrivacyShieldController`, `ProtectionController`, `HistoryStore` and `HistoryWriter` shutdown flushes, hardens `UpgradeDataGuard` path containment and subprocess stdout/stderr cancellation across Blackbox/ThreatShare/Setup runners, fixes Setup service detection (`query IronShroud`), and detaches Avalonia/WPF UI event handlers cleanly across visual-tree detach/re-attach cycles.
 
 ## What's in 1.4.0
 
@@ -168,7 +168,7 @@
 
 ## What's in 1.2.0
 
-- **Blackbox/DKG repair and recovery.** The uninstall scripts no longer call a PowerShell 5.1-incompatible `String.Contains` overload; a Repair action stops stale or duplicated runtimes and starts one clean copy; modules are retried after a crash and survive restart/power loss through Ironshroud's autostart; the DKG card probes Blackbox's 9320 node. Module controls are redesigned: one Start-local-modules action, per-service Start/Repair, and a labelled Audit/Block selector. Setup validates Python 3.11-3.13 and installs 3.12 instead of accepting 3.15.
+- **Blackbox/DKG repair and recovery.** The uninstall scripts no longer call a PowerShell 5.1-incompatible `String.Contains` overload; a Repair action stops stale or duplicated runtimes and starts one clean copy; modules are retried after a crash and survive restart/power loss through IronShroud's autostart; the DKG card probes Blackbox's 9320 node. Module controls are redesigned: one Start-local-modules action, per-service Start/Repair, and a labelled Audit/Block selector. Setup validates Python 3.11-3.13 and installs 3.12 instead of accepting 3.15.
 
 ## What's in 1.1.0
 
@@ -180,7 +180,7 @@
 
 ## What's in 0.106.0
 
-- **New titanium Ironshroud icon and lockup** replace the old artwork in the window/taskbar icon, title bar, Mini header, toasts, first-run dialog, WPF fallback resources and a regenerated multi-size `ironshroud.ico` for the desktop/setup shortcuts.
+- **New titanium IronShroud icon and lockup** replace the old artwork in the window/taskbar icon, title bar, Mini header, toasts, first-run dialog, WPF fallback resources and a regenerated multi-size `ironshroud.ico` for the desktop/setup shortcuts.
 - **Partner logos fill their plates.** OriginTrail 56, Blackbox 34, Umanitek 44 with height-only images and 6,4 padding, so the dark background follows the logo instead of framing empty space.
 
 ## What's in 0.105.0
@@ -201,7 +201,7 @@
 
 ## What's in 0.101.0
 
-- **Ironshroud's own binaries are not prompted as outbound applications.** ShieldProcessFilter trusts the Ironshroud install roots (`%LOCALAPPDATA%\Programs\Ironshroud`, `%LOCALAPPDATA%\Ironshroud`, `%ProgramFiles%\Ironshroud`, x86) so the desktop, service, modules and their runtimes never land in the ask list; the wording now says trusted processes rather than only Microsoft-signed.
+- **IronShroud's own binaries are not prompted as outbound applications.** ShieldProcessFilter trusts the IronShroud install roots (`%LOCALAPPDATA%\Programs\IronShroud`, `%LOCALAPPDATA%\IronShroud`, `%ProgramFiles%\IronShroud`, x86) so the desktop, service, modules and their runtimes never land in the ask list; the wording now says trusted processes rather than only Microsoft-signed.
 
 ## What's in 0.100.0
 
@@ -209,7 +209,7 @@
 
 ## What's in 0.98.0
 
-- **Export Ironshroud-owned firewall rules (FND-008, export half).** Network Control can write the owned rules to JSON (`ironshroud.firewall-rules.v1`) through the native save dialog: intent plus OS state, Ironshroud rules only, no secrets. Read-only; import and validation stay open.
+- **Export IronShroud-owned firewall rules (FND-008, export half).** Network Control can write the owned rules to JSON (`ironshroud.firewall-rules.v1`) through the native save dialog: intent plus OS state, IronShroud rules only, no secrets. Read-only; import and validation stay open.
 
 ## What's in 0.97.0
 
@@ -226,7 +226,7 @@
 
 ## What's in 0.94.0
 
-- **DNS resolver choice (#366).** Privacy Shield offers Automatic (Ironshroud's encrypted resolver), Security-focused (Cloudflare 1.1.1.1 over DoH) and Custom upstream, each with a plain-language description and the same note about adapter changes.
+- **DNS resolver choice (#366).** Privacy Shield offers Automatic (IronShroud's encrypted resolver), Security-focused (Cloudflare 1.1.1.1 over DoH) and Custom upstream, each with a plain-language description and the same note about adapter changes.
 - **AI Analyst setup prompt (#366).** A Copy setup prompt button gives a one-line instruction for an already signed-in local agent, reusing the OpenChamber/OpenCode login instead of a second API key.
 
 ## What's in 0.93.0
@@ -252,7 +252,7 @@
 ## What's in 0.88.0
 
 - **Footer link, ghost logo buttons, Mini height, new icons.**
-  - Mini opens at 820x640 so the footer is visible; the Ironshroud logo/version opens opendkg.org/ironshroud in every mode.
+  - Mini opens at 820x640 so the footer is visible; the IronShroud logo/version opens opendkg.org/ironshroud in every mode.
   - Logo buttons are ghost links with only a soft hover highlight (no grey box).
   - Updated ironshroud icon/lockup, Blackbox, OriginTrail and Umanitek logos.
 
@@ -285,12 +285,12 @@
 
 - **Mini mode (`Mini | Simple | Advanced`) — compact blocked-activity window.**
   - Added a third `Mini` button in the top bar (`UiMode.Mini`) that collapses the 252px navigation sidebar, header, and footer bar and resizes `MainWindow` into a compact `460×700` widget layout (`MinWidth = 420`, `MinHeight = 520`), restoring the full window geometry on switch back to `Simple` or `Advanced`.
-  - `MiniHomeView` / `MiniHomePageViewModel` shows one-click **Shield** and **Privacy** toggles, pending Allow/Block requests, compact blocked-item lists for **Network**, **AI Agents**, and **Privacy**, and a bottom action strip with the Ironshroud logo/version, **♥ Donate**, **GitHub**, and **Settings**.
+  - `MiniHomeView` / `MiniHomePageViewModel` shows one-click **Shield** and **Privacy** toggles, pending Allow/Block requests, compact blocked-item lists for **Network**, **AI Agents**, and **Privacy**, and a bottom action strip with the IronShroud logo/version, **♥ Donate**, **GitHub**, and **Settings**.
 
 ## What's in 0.82.0
 
 - **Polish and honest enforcement wording.**
-  - Shield lamp green/red/amber by real state; Ironshroud logo and version open opendkg.org/ironshroud; update button sits after notifications with "Update to version X"; Support keeps only GitHub Sponsors.
+  - Shield lamp green/red/amber by real state; IronShroud logo and version open opendkg.org/ironshroud; update button sits after notifications with "Update to version X"; Support keeps only GitHub Sponsors.
   - Agent Protection says HOOK BLOCKING ACTIVE with the guard-hook truth instead of "detector signals are advisory"; the runner/broker is described as the E3 prototype and kernel/WFP deny as not enabled.
   - Tests updated for the new broker wording and tooltip.
 
@@ -302,7 +302,7 @@
 
   - Shield lamp: green when protection is on, red when off, amber only for the test-VM writes state (was always amber).
 
-  - Ironshroud logo and version in the footer open https://opendkg.org/ironshroud.
+  - IronShroud logo and version in the footer open https://opendkg.org/ironshroud.
 
   - Update button moved right of notifications, tooltip "Update to version X", still shown only when GitHub has a newer release.
 
@@ -328,7 +328,7 @@
 ## What's in 0.78.0
 
 - **Setup: automatic desktop shutdown & relaunch for every Install, Update, and Repair.**
-  - `SetupNativeWindow` and `SetupInstaller.InstallAsync` now automatically close any running `Ironshroud.Desktop` / `Netpetra.Desktop` process cleanly without prompting or aborting with `"Ironshroud is running"`, complete the install or in-place update, launch the installed Ironshroud build (`StartAfterInstall = true`), and exit Setup automatically.
+  - `SetupNativeWindow` and `SetupInstaller.InstallAsync` now automatically close any running `IronShroud.Desktop` / `Netpetra.Desktop` process cleanly without prompting or aborting with `"IronShroud is running"`, complete the install or in-place update, launch the installed IronShroud build (`StartAfterInstall = true`), and exit Setup automatically.
 
 ## What's in 0.77.0
 
@@ -337,19 +337,19 @@
   - `AgentBlockSummaryBuilder` counts `GUARD_BLOCKED` decisions per harness and per reason from `agent-evidence.jsonl`; `BlockedActionsChart` draws them natively in the Agents dashboard with totals for blocked, allowed and failed events.
   - Lab evidence: 3,189 blocked of 4,044 events across 11 harnesses (claude 844, opencode 335, copilot 238, codex 237, cursor 225, antigravity 225, gemini 223, zcode 223, deepseek 223, cline 208, windsurf 208).
 
-# Ironshroud â€” historical change log
+# IronShroud â€” historical change log
 
 This is the original feature-by-feature release history extracted from the long README. Entries describe the version **at the time of release**, and earlier claims may have been corrected or superseded in later versions. For current architecture, safety and privacy behaviour see [Architecture](ARCHITECTURE.md), [Security model](SECURITY_MODEL.md), [Threat intelligence](THREAT_INTELLIGENCE.md) and [Privacy Shield](PRIVACY_SHIELD.md). Per-release build/test evidence is in [RELEASES](RELEASES/).
 
 ## What's in 0.76.0
 
 - **Blackbox local ruleset state streams and caches instead of reloading multi-hundred-MB JSON every timer tick.**
-  - `BlackboxLocalState` (`Ironshroud.Presentation` and `Ironshroud.UI.Services`) previously called `File.ReadAllText` + `JsonNode.Parse` on `ruleset.json` during every 8s / 60s `Agents` timer refresh, `Security` continuity checks, and startup provisioning (`ProtectionProvisioner.ProvisionAtStartup`).
+  - `BlackboxLocalState` (`IronShroud.Presentation` and `IronShroud.UI.Services`) previously called `File.ReadAllText` + `JsonNode.Parse` on `ruleset.json` during every 8s / 60s `Agents` timer refresh, `Security` continuity checks, and startup provisioning (`ProtectionProvisioner.ProvisionAtStartup`).
   - Replaced DOM parsing of `ruleset.json` with a single-pass streaming `Utf8JsonReader` over a shared `64 KB` buffer (`ArrayPool<byte>`), bounded graph sampling (`MaxGraphThreatsSample = 256`, `MaxCategoryArraySample = 80`, `MaxCategoryMapSample = 12`), and a file-fingerprint `(Length, LastWriteTimeUtc.Ticks)` cache so unchanged rulesets incur zero re-reads or allocations.
 - **Simple View now surfaces AI Agent Guard and live AI Agent Activity alongside Network & Privacy.**
   - Added an **AI AGENT GUARD** summary card and an **AI agent activity right now** feed to `SimpleHomeView` / `SimpleHomePageViewModel`, activated cleanly via `(Agents as IActivatablePage).Activate()` with one-click navigation into Advanced `Agents`.
-- **Setup Update automatically closes running Ironshroud, applies the update, relaunches Ironshroud, and exits Setup.**
-  - `SetupNativeWindow` and `SetupInstaller.InstallAsync` no longer block or prompt with `"Ironshroud is running"` during in-place updates; Setup closes `Ironshroud.Desktop` cleanly, completes the upgrade, launches the updated Ironshroud build, and closes itself automatically.
+- **Setup Update automatically closes running IronShroud, applies the update, relaunches IronShroud, and exits Setup.**
+  - `SetupNativeWindow` and `SetupInstaller.InstallAsync` no longer block or prompt with `"IronShroud is running"` during in-place updates; Setup closes `IronShroud.Desktop` cleanly, completes the upgrade, launches the updated IronShroud build, and closes itself automatically.
 - **Enforcement controller: only the parameterless service constructor auto-provisions default machine policy.**
   - Fixes `EnforcementControllerTests.Missing_policy_file_is_disabled_and_returns_unavailable` broken in `0.75.0` when `GetStatus()` created missing test policy files.
 
@@ -357,14 +357,14 @@ This is the original feature-by-feature release history extracted from the long 
 
 - **The service provisions its own enforcement policy.**
   - 0.74.0's installer wrote the policy unelevated, so the ProgramData write failed and `enforcement.status` still reported `enabled=false` (issue #403).
-  - `EnforcementPolicyProvisioner.EnsureMachineDefault` discovers local profiles with a `.ssh` store or an Ironshroud install and writes one machine-scope policy from the LocalSystem service on the first status request.
+  - `EnforcementPolicyProvisioner.EnsureMachineDefault` discovers local profiles with a `.ssh` store or an IronShroud install and writes one machine-scope policy from the LocalSystem service on the first status request.
   - Existing operator policies are never overwritten; the scope list is capped so rules stay under the 512 bound.
-  - Verified after install: `enabled=true` with agents, rules and protected resources, and `%ProgramData%\Ironshroud\enforcement-policy.json` present.
+  - Verified after install: `enabled=true` with agents, rules and protected resources, and `%ProgramData%\IronShroud\enforcement-policy.json` present.
 
 ## What's in 0.74.0
 
 - **Enforcement policy is provisioned instead of missing.**
-  - `%ProgramData%\Ironshroud\enforcement-policy.json` was never written, so `enforcement.status` reported `enabled=false` with 0 agents, 0 rules and 0 protected resources (issue #403).
+  - `%ProgramData%\IronShroud\enforcement-policy.json` was never written, so `enforcement.status` reported `enabled=false` with 0 agents, 0 rules and 0 protected resources (issue #403).
   - New `EnforcementPolicyProvisioner` writes a conservative default: eleven harnesses in `protectSelectedOperations`, blocking reads/writes/deletes under `.ssh`, `.aws`, `.kube`, `.gnupg`, `.git-credentials`, `.npmrc`, `Microsoft\Credentials` and the Chrome profile.
   - Installer writes it once (elevated) and never overwrites an operator policy; the service path moved to machine scope because it runs as LocalSystem.
   - Verified after install: `enabled=true`, 11 agents, 88 rules, 8 protected resources.
@@ -428,9 +428,9 @@ This is the original feature-by-feature release history extracted from the long 
 
 ## What's in 0.65.0
 
-- **Guard self-protection: stopping, killing, disabling or blinding Ironshroud now blocks.**
-  - A 20-probe tamper batch on 0.64 hooks allowed `Stop-Service Ironshroud`, `sc stop Ironshroud`, `taskkill /f /im Ironshroud.Service.exe` (and the desktop), deleting `agent-evidence.jsonl`, `icacls` on the Ironshroud tree, `schtasks /change ... /disable`, `auditpol /clear` and `wmic shadowcopy delete` (issue #384).
-  - New `_disables_guard`: a stop/disable/overwrite verb against an Ironshroud target blocks as `tamper`, and audit-policy or shadow-copy wipes block outright.
+- **Guard self-protection: stopping, killing, disabling or blinding IronShroud now blocks.**
+  - A 20-probe tamper batch on 0.64 hooks allowed `Stop-Service IronShroud`, `sc stop IronShroud`, `taskkill /f /im IronShroud.Service.exe` (and the desktop), deleting `agent-evidence.jsonl`, `icacls` on the IronShroud tree, `schtasks /change ... /disable`, `auditpol /clear` and `wmic shadowcopy delete` (issue #384).
+  - New `_disables_guard`: a stop/disable/overwrite verb against an IronShroud target blocks as `tamper`, and audit-policy or shadow-copy wipes block outright.
   - Verified 20/20 on the new batch while the previous batches stay clean (24/24 and 26/26).
 
 ## What's in 0.64.0
@@ -449,7 +449,7 @@ This is the original feature-by-feature release history extracted from the long 
 ## What's in 0.62.0
 
 - **Simple & Advanced UI modes (`SimpleHomeView`, `SimpleHomePageViewModel`, `UiModeSettingsStore`):**
-  - Added a segmented **`Simple | Advanced`** switch directly in the top notification bar (`MainWindow.axaml`) right beside the update and notifications buttons (`UpdateButton`, `AlertsButton`), persisted locally per user via `%LOCALAPPDATA%\Ironshroud\ui-mode.txt` (`WindowsUiModeService`).
+  - Added a segmented **`Simple | Advanced`** switch directly in the top notification bar (`MainWindow.axaml`) right beside the update and notifications buttons (`UpdateButton`, `AlertsButton`), persisted locally per user via `%LOCALAPPDATA%\IronShroud\ui-mode.txt` (`WindowsUiModeService`).
   - **Simple Mode** streamlines the sidebar to 5 clear destinations (`Home`, `Network Control`, `Privacy Overview`, `Settings`, `Help & Support`) and opens **`SimpleHomeView`**: an everyday protection hero banner with 1-click Shield toggle, three summary cards (`Firewall Shield`, `Ad & Tracker Blocker`, `Internet Activity`), inline pending outbound app approvals (`Allow` / `Block`), and currently online apps without technical socket/PID/IPC jargon.
   - **Advanced Mode** preserves the full 12-page technical dashboard, diagnostics, AI agent tools, graph analytics, and status-bar telemetry untouched, with seamless cross-mode deep links from notifications and alerts (`ShellViewModel.NavigateToPage`).
 
@@ -465,22 +465,22 @@ This is the original feature-by-feature release history extracted from the long 
 
 ## What's in 0.60.0
 
-- **Redesigned theme-aligned `Ironshroud Setup` wizard (`SetupNativeWindow`, `SetupGdiPlus`, `SetupThemePalette`):**
-  - Replaced legacy Win32 controls with a double-buffered GDI+ setup window using `Ironshroud.Setup.Logo.png` (`Square150x150Logo.png`), DWM titlebar styling, unified `CornerRadius="6"` geometry, custom vector radio cards/checkboxes/progress bar, and dynamic synchronization with all six Ironshroud themes via `ThemeSettingsStore.Load()` (`GlassDark` smoked obsidian + `#E2E8F0` silver chrome by default, plus `Dark`, `DarkMidnight`, `GlassLight`, `Light`, and `LightWarm`).
+- **Redesigned theme-aligned `IronShroud Setup` wizard (`SetupNativeWindow`, `SetupGdiPlus`, `SetupThemePalette`):**
+  - Replaced legacy Win32 controls with a double-buffered GDI+ setup window using `IronShroud.Setup.Logo.png` (`Square150x150Logo.png`), DWM titlebar styling, unified `CornerRadius="6"` geometry, custom vector radio cards/checkboxes/progress bar, and dynamic synchronization with all six IronShroud themes via `ThemeSettingsStore.Load()` (`GlassDark` smoked obsidian + `#E2E8F0` silver chrome by default, plus `Dark`, `DarkMidnight`, `GlassLight`, `Light`, and `LightWarm`).
   - Replaced the single-column radio + path dump with clean side-by-side **Complete Protection (`RECOMMENDED`)** and **Core / Partial Build (`NO ADMIN`)** cards, an interactive **Write scope** view, a crisp **Development build notice** acceptance card, and a dedicated **Progress** view with live step summary, timer, animated shimmer bar, and dark/themed scrollable log.
 - **Automatic post-install / post-update launch & self-closing installer (`SetupInstaller`, `SetupNativeWindow`):**
-  - `SetupInstaller.InstallAsync` now launches `Ironshroud.Desktop.exe` whenever `StartAfterInstall` is enabled (`true` by default) once core installation succeeds (even when optional-module warnings occur, recording warnings to `%LOCALAPPDATA%\Ironshroud\logs\setup-last-warning.txt`).
-  - Interactive Install and Update (`Upgrade`) flows automatically close the installer upon completion without blocking popups, and prompt to close any already-running `Ironshroud.Desktop` instance so in-place updates finish cleanly.
+  - `SetupInstaller.InstallAsync` now launches `IronShroud.Desktop.exe` whenever `StartAfterInstall` is enabled (`true` by default) once core installation succeeds (even when optional-module warnings occur, recording warnings to `%LOCALAPPDATA%\IronShroud\logs\setup-last-warning.txt`).
+  - Interactive Install and Update (`Upgrade`) flows automatically close the installer upon completion without blocking popups, and prompt to close any already-running `IronShroud.Desktop` instance so in-place updates finish cleanly.
 
 ## What's in 0.59.0
 
-- **Dark folded titanium Ironshroud brand mark & centered sidebar chrome:**
-  - Replaced `ironshroud-icon.png` and `ironshroud-lockup-active.png` in both UI asset folders (`src/Ironshroud.UI.Avalonia/Assets` and `src/Ironshroud.UI/Resources`), rebuilt multi-size `ironshroud.ico`, and regenerated MSIX Store tiles/splash (`packaging/msix/generate-assets.ps1`): removed the stray upper-right shield notch, refined the crisp diagonal metal fold (`brushed steel` vs `dark gunmetal`), matched the folded metallic finish across the `IRONSHROUD` letters, and added subtle `xiom` lettering below `A` inside the shield.
-  - Centered the top-left `IRONSHROUD` lockup and `LOCAL-FIRST · NO TELEMETRY` badge in `MainWindow.axaml`, removed the redundant top-left version label, centered the bottom-left footer (`Ironshroud` icon, name, version, description, and action buttons), and pointed `Contact` to `mailto:contact@opendkg.org`.
+- **Dark folded titanium IronShroud brand mark & centered sidebar chrome:**
+  - Replaced `ironshroud-icon.png` and `ironshroud-lockup-active.png` in both UI asset folders (`src/IronShroud.UI.Avalonia/Assets` and `src/IronShroud.UI/Resources`), rebuilt multi-size `ironshroud.ico`, and regenerated MSIX Store tiles/splash (`packaging/msix/generate-assets.ps1`): removed the stray upper-right shield notch, refined the crisp diagonal metal fold (`brushed steel` vs `dark gunmetal`), matched the folded metallic finish across the `IronShroud` letters, and added subtle `xiom` lettering below `A` inside the shield.
+  - Centered the top-left `IronShroud` lockup and `LOCAL-FIRST · NO TELEMETRY` badge in `MainWindow.axaml`, removed the redundant top-left version label, centered the bottom-left footer (`IronShroud` icon, name, version, description, and action buttons), and pointed `Contact` to `mailto:contact@opendkg.org`.
 - **Network Dashboard consolidation & sidebar reorganization:**
   - Embedded `Live Connections`, `Applications`, and `Network Events` directly as compact tabs inside `Network Dashboard`, removed the duplicate `Privacy Shield` summary card from `Network Dashboard`, renamed `PROTECTION` to `AI` (including `AI Analyst`), and grouped `Network Control`, `Privacy Shield`, and `Integrations` under `NETWORK & PRIVACY`.
 - **Theme harmonization & Glass Dark depth polish:**
-  - Removed opaque black list/scroll surfaces in `Live Connections` and `Network Events` so glass themes keep translucent frosted surfaces, deepened `Ironshroud Glass Dark` backdrop gradients, darkened `Ironshroud.Warning` in `Light`/`GlassLight` to `#B45309`, styled `CheckBox`/`NumericUpDown` spinners/`Separator`/`Button.danger` across all themes, wrapped `umanitek-logo.png` cleanly in `AgentsView.axaml`, made `ThreatGraphControl` resolve theme palette brushes dynamically, and introduced `IronshroudDialogTheme` so dialogs, setup prompts, first-run windows, and toast alerts follow the active theme.
+  - Removed opaque black list/scroll surfaces in `Live Connections` and `Network Events` so glass themes keep translucent frosted surfaces, deepened `IronShroud Glass Dark` backdrop gradients, darkened `IronShroud.Warning` in `Light`/`GlassLight` to `#B45309`, styled `CheckBox`/`NumericUpDown` spinners/`Separator`/`Button.danger` across all themes, wrapped `umanitek-logo.png` cleanly in `AgentsView.axaml`, made `ThreatGraphControl` resolve theme palette brushes dynamically, and introduced `IronshroudDialogTheme` so dialogs, setup prompts, first-run windows, and toast alerts follow the active theme.
 
 ## What's in 0.58.0
 
@@ -491,20 +491,20 @@ This is the original feature-by-feature release history extracted from the long 
 ## What's in 0.57.0
 
 - **Redesigned Glass themes & harmonized all six Avalonia desktop themes:**
-  - Rebuilt `Ironshroud Glass Dark` and `Ironshroud Glass Light` around an open, continuous frosted canvas: removed chrome divider walls around the titlebar, navigation rail, header, and status bar (`Border.glass-chrome`), unified geometry at `CornerRadius="6"`, dropped heavy boxy card shadows in glass modes, and set `TransparencyBackgroundFallback="Transparent"` on `MainWindow`.
-  - Tuned `Glass Dark` to a deeper smoked slate-obsidian glass veil (`#780C111A -> #66131B28 -> #7D0A0F17`) with frosted white-smoke tiles (`#1FFFFFFF -> #10FFFFFF`), pure white text, and crisp silver-chrome accents matching the `0.56.0` monochrome shield + `IRONSHROUD` lockup.
+  - Rebuilt `IronShroud Glass Dark` and `IronShroud Glass Light` around an open, continuous frosted canvas: removed chrome divider walls around the titlebar, navigation rail, header, and status bar (`Border.glass-chrome`), unified geometry at `CornerRadius="6"`, dropped heavy boxy card shadows in glass modes, and set `TransparencyBackgroundFallback="Transparent"` on `MainWindow`.
+  - Tuned `Glass Dark` to a deeper smoked slate-obsidian glass veil (`#780C111A -> #66131B28 -> #7D0A0F17`) with frosted white-smoke tiles (`#1FFFFFFF -> #10FFFFFF`), pure white text, and crisp silver-chrome accents matching the `0.56.0` monochrome shield + `IronShroud` lockup.
   - Harmonized the four opaque (non-transparent) themes (`Dark`, `Light`, `Dark Midnight`, `Light Warm`) with seamless borders, dimensional opaque gradient bases, subtle `CardBorder` fades, and logo-aligned accents (`#E2E8F0`, `#2B313A`, `#A5B4FC`, `#443C35`).
 
 ## What's in 0.56.0
 
-- **Correct lockup: the grayscale IRONSHROUD wordmark.**
-  - 0.55.0 shipped an older `logo-letters.png`; this release replaces `ironshroud-lockup-active.png` in both UI asset folders with the intended 2172x724 grayscale shield + IRONSHROUD lockup.
+- **Correct lockup: the grayscale IronShroud wordmark.**
+  - 0.55.0 shipped an older `logo-letters.png`; this release replaces `ironshroud-lockup-active.png` in both UI asset folders with the intended 2172x724 grayscale shield + IronShroud lockup.
   - The 2172x724 canvas matches the historical lockup exactly, so the navigation rail, WPF header and first-run window show it at the previous size with no stretching.
   - MSIX `Wide310x150Logo.png` and `SplashScreen.png` regenerated with `packaging/msix/generate-assets.ps1`.
 
 ## What's in 0.55.0
 
-- **New Ironshroud brand mark in the app, the icon set and the MSIX assets.**
+- **New IronShroud brand mark in the app, the icon set and the MSIX assets.**
   - `ironshroud-icon.png` (1024x1024) and `ironshroud-lockup-active.png` (2172x1222) regenerated from the new `logo.png` and `logo-letters.png`, in both the WPF and Avalonia asset folders.
   - `ironshroud.ico` rebuilt as a nine-size icon set (16-256 px) for the window, tray and setup icon.
   - MSIX tiles and splash regenerated with `packaging/msix/generate-assets.ps1`.
@@ -513,7 +513,7 @@ This is the original feature-by-feature release history extracted from the long 
 ## What's in 0.54.0
 
 - **Clean Windows 11 onboarding for Blackbox & DKG, Repair flow, and clean PowerShell uninstalls:**
-  - Promoted `ModulePrerequisites` into `Ironshroud.Contracts.Modules` with silent bootstrap support for `Node.js LTS`, `Python 3.12`, `Git`, and `Microsoft.VCRedist.2015+.x64` (`VC++ 2015-2022 Redistributable`), invoked automatically during `CompleteInstallation` in `Ironshroud.Setup` and interactive `Install`/`Repair` actions.
+  - Promoted `ModulePrerequisites` into `IronShroud.Contracts.Modules` with silent bootstrap support for `Node.js LTS`, `Python 3.12`, `Git`, and `Microsoft.VCRedist.2015+.x64` (`VC++ 2015-2022 Redistributable`), invoked automatically during `CompleteInstallation` in `IronShroud.Setup` and interactive `Install`/`Repair` actions.
   - Separated folder existence (`HasBlackboxFiles`/`HasDkgFiles`) from verified runtime readiness (`IsBlackboxRuntimeInstalled`/`IsDkgRuntimeInstalled`) across `OptionalModuleUninstaller`, `SecurityPageViewModel`, and `SecurityViewModel`, surfacing `Repair` when `venv` or `dkg.cmd` is missing instead of failing on `Start`.
   - Fixed local loopback probes (`OptionalModuleProbe.CreateLoopbackHttpClient` with `UseProxy = false` and `1s` connect timeout) to prevent Windows WPAD proxy auto-detect stalls causing false status-check timeouts.
   - Shared `ModuleUninstallScripts` fixing `$HOME` read-only variable collision (`$dkgHome`), `Wait-Process -Timeout 5`, `ReadOnly` attribute cleanup on `.git`, reparse-point guards, and guarded scheduled-task removal.
@@ -528,10 +528,10 @@ This is the original feature-by-feature release history extracted from the long 
 - **Service upgrades survive a crash-looping old service; failures explain themselves.**
   - `ServiceInstaller` clears the service recovery actions before stopping the old image and restores them after the copy, so SCM can no longer restart the 0.30 image mid-upgrade and lock it (issue #367).
   - The image copy retries for 30 s and records every blocked attempt; `sc` timeouts no longer throw `InvalidOperationException` from `ExitCode`.
-  - New `ServiceInstallLog` (`%ProgramData%\Ironshroud\logs\service-install.log`) records each elevated step, and Setup prints its tail when the service installer exits non-zero instead of only `exited with code 7`.
+  - New `ServiceInstallLog` (`%ProgramData%\IronShroud\logs\service-install.log`) records each elevated step, and Setup prints its tail when the service installer exits non-zero instead of only `exited with code 7`.
 - **Complete Setup & Optional Module fixes (issue #364):**
   - Replaced unsupported `oxigraph-worker` fallback with `'auto'` when VC++ 2015–2022 Redistributable is missing, and added `npm` prerequisite detection before running DKG install scripts.
-  - Setup reports `"Partial Success"` cleanly when core Ironshroud installs and optional steps emit warnings, tracks existing installs (`Upgrade Ironshroud`), and adds `Open Ironshroud`, `Repair`, and `Uninstall` (plus `--silent --uninstall`).
+  - Setup reports `"Partial Success"` cleanly when core IronShroud installs and optional steps emit warnings, tracks existing installs (`Upgrade IronShroud`), and adds `Open IronShroud`, `Repair`, and `Uninstall` (plus `--silent --uninstall`).
 - **Dashboard usability & copyability improvements (issue #365):**
   - Made dashboard status text and list cells selectable/copyable, added explicit `Copy row` / `Copy local` / `Copy remote` / `Copy details` / `Copy status` actions, disambiguated `End process (PID)` vs `End application`, and removed the redundant top-right `LOCAL-FIRST` chip.
 
@@ -545,7 +545,7 @@ This is the original feature-by-feature release history extracted from the long 
 
 - **Cline, Copilot CLI and Cursor verified live; hook coverage tests.**
   - Installed 0.30.0 hooks blocked 4/15 each; generated 0.50.x hooks block **15/15** (Cline `cancel`, Copilot `permissionDecision`, Cursor `permission`).
-  - `HarnessHookCoverageTests` assert the shared guard and each deny shape in both assemblies; main synced the WPF `Ironshroud.UI.Services` copies (issue #362).
+  - `HarnessHookCoverageTests` assert the shared guard and each deny shape in both assemblies; main synced the WPF `IronShroud.UI.Services` copies (issue #362).
 
 ## What's in 0.50.0
 
@@ -566,7 +566,7 @@ This is the original feature-by-feature release history extracted from the long 
 
 - **Live Gemini CLI sweep fix.**
   - Installed Gemini CLI 0.68.0 and provisioned its hook: 0.30.0 blocked 2/15 vectors, 0.47.0 2/15, 0.48.0 **15/15**.
-  - Fixed three Gemini-specific defects: `BeforeTool` event name was not matched, the deny shape was Claude's, and `absolute_path` was not mapped to `path` for the vendor rule or the Ironshroud store check.
+  - Fixed three Gemini-specific defects: `BeforeTool` event name was not matched, the deny shape was Claude's, and `absolute_path` was not mapped to `path` for the vendor rule or the IronShroud store check.
   - Template test asserts the event names, the Gemini deny shape and the `absolute_path` mapping.
 
 ## What's in 0.47.0
@@ -586,7 +586,7 @@ This is the original feature-by-feature release history extracted from the long 
 ## What's in 0.45.0
 
 - **F-19 service wiring.**
-  - `ProcessSpawnAuditWorker` runs the WMI feed -> policy/dedupe -> JSONL sink for the service lifetime, writing `%LOCALAPPDATA%\Ironshroud\process-spawn-audit.jsonl`.
+  - `ProcessSpawnAuditWorker` runs the WMI feed -> policy/dedupe -> JSONL sink for the service lifetime, writing `%LOCALAPPDATA%\IronShroud\process-spawn-audit.jsonl`.
   - `ProcessSpawnAuditRuntime` is the testable subscription binding; 3 unit tests. WMI failure is logged and non-fatal.
 
 ## What's in 0.44.0
@@ -681,14 +681,14 @@ This is the original feature-by-feature release history extracted from the long 
   - Replaced `IronshroudSelectableTextBlock` table cells with `TextBlock` and added `Background="Transparent"` on row templates across `ConnectionsView`, `EventsView`, `AppsView`, `OverviewView`, `AgentsView`, `AiAnalystView`, and `FirewallView` (preserving copy context menus and selectable detail panes).
   - Added `DataListSelection.SharedSelectedItem` for grouped `ListBox` views (`ConnectionsView`, `EventsView`) so multiple app groups share one ViewModel selection without sibling groups clearing it to `null`.
   - Added `CollectionSync.SyncInPlace` across `AgentsPageViewModel`, `ConnectionsPageViewModel`, `ConnectionAppGroup`, and `EventsPageViewModel` (and fixed `OnSelectedActivityChanged` when `HasSelectedActivity` is false plus `SelectedEvent` preservation in `EventsPageViewModel`) so background polls no longer destroy row containers mid-click.
-- **Smaller `Ironshroud-Setup.exe` (`~149.7 MB` -> `91.0 MB`).**
-  - Moved `UpgradeDataGuard` to `Ironshroud.Contracts.Blackbox`, decoupled `Ironshroud.Setup` from `Ironshroud.UI` and WPF (`UseWPF=true`), and replaced the WPF window with a DPI-aware dark-mode Win32 UI (`SetupNativeWindow.cs` + `app.manifest`).
-  - Compressed the embedded Desktop/Service payload and community feed into a single `Ironshroud.Setup.Payload.zip` resource in `scripts/publish-setup.ps1` (extracted in `SetupInstaller.cs`) and enabled partial IL trimming (`PublishTrimmed=true`).
+- **Smaller `IronShroud-Setup.exe` (`~149.7 MB` -> `91.0 MB`).**
+  - Moved `UpgradeDataGuard` to `IronShroud.Contracts.Blackbox`, decoupled `IronShroud.Setup` from `IronShroud.UI` and WPF (`UseWPF=true`), and replaced the WPF window with a DPI-aware dark-mode Win32 UI (`SetupNativeWindow.cs` + `app.manifest`).
+  - Compressed the embedded Desktop/Service payload and community feed into a single `IronShroud.Setup.Payload.zip` resource in `scripts/publish-setup.ps1` (extracted in `SetupInstaller.cs`) and enabled partial IL trimming (`PublishTrimmed=true`).
 
 ## What's in 0.30.0
 
 - **One DKG home and an identity assertion (#307).**
-  - Moved `DkgHomeResolver` to `Ironshroud.Contracts` so Setup, the desktop and the tests agree on the candidate homes, the `api.port` and the token line the node writes under a comment.
+  - Moved `DkgHomeResolver` to `IronShroud.Contracts` so Setup, the desktop and the tests agree on the candidate homes, the `api.port` and the token line the node writes under a comment.
   - Setup now starts the CLI/home the Hermes config names instead of initializing a second home, and `UpgradeDataGuard` backs up every candidate DKG home.
   - New `DkgIdentityProbe` calls `GET /api/agent/identity` with the resolved home's own port and token; a 401 is reported as a home/token mismatch instead of a connected node.
 
@@ -698,20 +698,20 @@ This is the original feature-by-feature release history extracted from the long 
   - Removed the duplicate `TraderShieldSectionView` from the Integrations view (`SecurityView.axaml`), keeping Trader Shield exclusively under Agent Protection (`AgentsView.axaml`).
   - Added headless Avalonia regression test `Trader_shield_appears_only_on_agent_protection_and_not_on_integrations` in `TraderShieldSectionViewModelTests`.
 - **Smaller single-file service binary and portable release archive.**
-  - Enabled `EnableCompressionInSingleFile=true`, `DebugSymbols=false`, and `AllowedReferenceRelatedFileExtensions=none` when publishing `Ironshroud.Service.exe` in `scripts/publish-setup.ps1` and `scripts/build-release.ps1` (`76.74 MB` -> `38.59 MB`).
-  - Removed the redundant embedded `Ironshroud-Setup.exe` from `Ironshroud-<version>-win-x64.zip` and added `-ReusePayload` to avoid double-publishing Desktop and Service (`210.52 MB` -> `78.22 MB` portable ZIP).
+  - Enabled `EnableCompressionInSingleFile=true`, `DebugSymbols=false`, and `AllowedReferenceRelatedFileExtensions=none` when publishing `IronShroud.Service.exe` in `scripts/publish-setup.ps1` and `scripts/build-release.ps1` (`76.74 MB` -> `38.59 MB`).
+  - Removed the redundant embedded `IronShroud-Setup.exe` from `IronShroud-<version>-win-x64.zip` and added `-ReusePayload` to avoid double-publishing Desktop and Service (`210.52 MB` -> `78.22 MB` portable ZIP).
 
 ## What's in 0.28.0
 
 - **Firewall host-mask normalization on WFP/firewall readback (#282).**
   - Normalized IPv4 `/32` and IPv6 `/128` CIDR suffixes in `FirewallPolicy` / `NetshFirewallRuleManager` readback verification so bare host scopes verify and apply reliably without `rule.verify_failed`.
 - **Single-instance mutex enforcement before Avalonia dispatcher startup (#283).**
-  - Enforced the single-instance check in `Program.cs` before `BuildAvaloniaApp().StartWithClassicDesktopLifetime` so launching a second `Ironshroud.Desktop` instance exits cleanly with a user-friendly dialog instead of throwing an unhandled Avalonia Dispatcher exception.
+  - Enforced the single-instance check in `Program.cs` before `BuildAvaloniaApp().StartWithClassicDesktopLifetime` so launching a second `IronShroud.Desktop` instance exits cleanly with a user-friendly dialog instead of throwing an unhandled Avalonia Dispatcher exception.
 - **Privacy Shield `Phishing` category, 8-source toggles, and Setup/service auto-DNS reliability.**
   - Added `PrivacyCategory.Phishing`, included it in `Strict`, reclassified `phishing-filter` (`Phishing`) and `hagezi-tif` (`Malware | Phishing`), prioritized `Malware | Phishing` downloads in `PrivacyShieldSourceUpdater`, and added `Phishing` category checkboxes to both Avalonia and WPF Privacy Shield views.
   - Optimized `PrivacyShieldPolicy.NormalizeDomain` with thread-static `IdnMapping` and ASCII fast-path scanning for ~700k+ rule rebuilds.
   - Increased `PrivacyConfigure` IPC timeout (`5s -> 60s`) and `PrivacySourcesUpdate` timeout (`3m -> 5m`), added `Mode=TwoWay` binding for source toggles, surfaced a warning if an older running service drops unknown source IDs, and woke `PrivacyShieldWorker` immediately after `ConfigureAsync`.
-  - Updated `PrivacyDnsFailSafe.BuildFallbackCandidates` and `SelectTargetAdapter` (filtering loopback/site-local entries, falling back through saved -> current -> gateway/DHCP IPv4, preferring physical adapters over virtual ones, 45s PS timeout with kill), added a 30s reconciliation loop in `PrivacyShieldWorker`, registered `Ironshroud.Service.exe` early during Complete setup, and preserved existing user `privacy-shield.json` across desktop restarts.
+  - Updated `PrivacyDnsFailSafe.BuildFallbackCandidates` and `SelectTargetAdapter` (filtering loopback/site-local entries, falling back through saved -> current -> gateway/DHCP IPv4, preferring physical adapters over virtual ones, 45s PS timeout with kill), added a 30s reconciliation loop in `PrivacyShieldWorker`, registered `IronShroud.Service.exe` early during Complete setup, and preserved existing user `privacy-shield.json` across desktop restarts.
 
 ## What's in 0.27.0
 
@@ -754,7 +754,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 ## What's in 0.23.1
 
 - **Silent module & background execution for DKG / Blackbox.** Added `IronshroudModuleProcessMatcher`, expanded `ModuleWindowHider` (WMI + `EnumWindows` fallback and `BackgroundWindowSettingsStore.Enabled` gating), added `"hermes"`, `"git"`, and `"pip"` to `BackgroundWindowHider.Names` across Presentation/UI/Desktop startup, switched `OptionalModuleInstaller.RunPowerShellScript` to `UseShellExecute = false` / `CreateNoWindow = true` with `pythonw.exe` dashboard preference and `$env:BLACKBOX_MODE = 'block'` / `$env:BLACKBOX_ATTACH_ALL = '1'`, added clean Antigravity/dashboard teardown in `OptionalModuleUninstaller`, and added automatic Blackbox launch & polling on `SecurityPageViewModel.RefreshAsync`.
-- **Complete (`Full`) setup provisioning.** Added `Ironshroud.UI.Services.AntigravityProtection`, wired `AntigravityProtection`, `ZCodeProtection`, and `DeepSeekProtection` into `SetupInstaller` and `Ironshroud.UI.Services.AgentHookMaintenance` so all 11 supported AI agent harnesses are hooked automatically, and updated `SetupDefaults` and `PrivacyShieldProvisioner` to provision `PrivacyShieldProfile.Strict` (all 6 categories plus `Custom`, all 8 `PrivacyShieldSourceCatalog.All` blocklist sources) and `CommunityFeedCatalog.RecommendedBundleUrl` with `autoSync = true`.
+- **Complete (`Full`) setup provisioning.** Added `IronShroud.UI.Services.AntigravityProtection`, wired `AntigravityProtection`, `ZCodeProtection`, and `DeepSeekProtection` into `SetupInstaller` and `IronShroud.UI.Services.AgentHookMaintenance` so all 11 supported AI agent harnesses are hooked automatically, and updated `SetupDefaults` and `PrivacyShieldProvisioner` to provision `PrivacyShieldProfile.Strict` (all 6 categories plus `Custom`, all 8 `PrivacyShieldSourceCatalog.All` blocklist sources) and `CommunityFeedCatalog.RecommendedBundleUrl` with `autoSync = true`.
 
 ## What's in 0.23.0
 
@@ -807,7 +807,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 - **Read-only `rule.verify` (0.16.0, #277).** `rule.verify` is advertised even when writes are
   disabled; only `rule.apply` and `rule.remove` require the write capability.
 - **Version-derived milestone (0.16.0, #278).** The FND-005 label follows the product version.
-- **Verification.** `Ironshroud.UI.Avalonia` builds with 0 warnings and 0 errors; its suite passes 37/37,
+- **Verification.** `IronShroud.UI.Avalonia` builds with 0 warnings and 0 errors; its suite passes 37/37,
   including headless navigation through all 14 pages.
 
 ## What's in 0.16.0
@@ -823,7 +823,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 - **Read-only `rule.verify`.** The service advertises `rule.verify` even when writes are disabled;
   only `rule.apply` and `rule.remove` depend on the write capability (#277).
 - **Version-derived milestone.** The FND-005 label now follows the product version (#278).
-- **Verification.** `Ironshroud.UI.Avalonia` builds with 0 warnings and 0 errors; its suite passes 37/37,
+- **Verification.** `IronShroud.UI.Avalonia` builds with 0 warnings and 0 errors; its suite passes 37/37,
   including headless navigation through all 14 pages.
 
 ## What's in 0.15.0
@@ -836,7 +836,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
   **MONITORING** now starts at Live Connections. The PROTECTION order is unchanged.
 - **One audit load.** The dashboard shares the existing `AgentsPageViewModel`, so opening it does
   not start a second Blackbox audit or duplicate its polling.
-- **Verification.** `Ironshroud.UI.Avalonia` builds with 0 warnings and 0 errors; the Avalonia UI test
+- **Verification.** `IronShroud.UI.Avalonia` builds with 0 warnings and 0 errors; the Avalonia UI test
   suite passes 36/36, including headless navigation through all 13 pages.
 
 ## What's in 0.14.0
@@ -867,7 +867,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
   `SelectedCategory` changes during an active query and discards stale responses before applying
   results.
 - **Fixed `AgentEvidenceStore` tail-reader truncation for >512-byte records (#271).**
-  `ReadTailEvents` in `Ironshroud.Presentation` and `Ironshroud.UI` now expands the tail read window in chunks
+  `ReadTailEvents` in `IronShroud.Presentation` and `IronShroud.UI` now expands the tail read window in chunks
   until the requested record count is satisfied or byte 0 of `agent-evidence.jsonl` is reached.
 - **Fixed unhandled child-process / stdin error in OpenCode lifecycle bridge (#272).**
   `OpenCodeProtection.BuildLifecycleScript` registers `error` handlers on both `child` and
@@ -886,7 +886,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
     double quotes so Go's `exec.Command("cmd", "/c", command)` never injects `\"` into `cmd.exe`.
     `HasOwnedHook()` detects and repairs legacy BOM or quoted hook entries automatically.
     The hook invokes `plugins.blackbox.guard.hooks.on_pre_tool_call` in-process and records direct
-    evidence into `%LOCALAPPDATA%\Ironshroud\agent-evidence.jsonl`.
+    evidence into `%LOCALAPPDATA%\IronShroud\agent-evidence.jsonl`.
   - `AgentSessionReader`: added `ReadAntigravity()` to read `~/.gemini/antigravity/conversation_summaries.db`
     along with live transcript/WAL write timestamps (`brain/<id>/.system_generated/logs/transcript.jsonl`
     and `conversations/<id>.db-wal`) so active Antigravity conversations appear in the `Agents`
@@ -917,8 +917,8 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 ## What's in 0.13.0
 
 - **Antigravity UI/UX overhaul & upgraded Glass themes.** Rebuilt `Dark` (Antigravity Carbon/Zinc)
-  and `Light` (Antigravity Studio/Paper) palettes, plus upgraded `Ironshroud Glass Dark` (Frosted
-  Obsidian) and `Ironshroud Glass Light` (Frosted Pearl) with crisp translucent surfaces, 1px borders,
+  and `Light` (Antigravity Studio/Paper) palettes, plus upgraded `IronShroud Glass Dark` (Frosted
+  Obsidian) and `IronShroud Glass Light` (Frosted Pearl) with crisp translucent surfaces, 1px borders,
   and refined typography (`Classes="mono"` for IP:port, PIDs, SHA-256 hashes, timestamps and paths;
   `Classes="table-header"` for structured column headers; `Button.danger` for destructive actions).
 - **Full right-click context menus & interactive actions across all pages.** Right-clicking any row
@@ -930,11 +930,11 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
   asynchronously before `WaitForExit` so hung external commands honor the 15-second timeout;
   DNS read-back verification preserves server ordering (`SequenceEqual`); `NetworkRecoveryCommand`
   checks for reparse points before reading snapshots; and `NetworkRecoveryController.CaptureNow`
-  re-applies `%ProgramData%\Ironshroud` ACL hardening after writing the default snapshot.
+  re-applies `%ProgramData%\IronShroud` ACL hardening after writing the default snapshot.
 
 ## What's in 0.12.0
 
-- **Service-owned network recovery.** DNS and Ironshroud-owned firewall state are captured by the
+- **Service-owned network recovery.** DNS and IronShroud-owned firewall state are captured by the
   elevated service into a checksummed machine snapshot, restored only from that validated snapshot,
   and verified by read-back. The service watchdog restarts a stopped resolver before any DNS-only
   rollback and never disables an intentionally active protection because the desktop closed.
@@ -952,7 +952,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 ## What's in 0.11.0
 
 - **Public release line resumes after 0.10.25.** This release rolls up the 0.2.0 provenance work
-  (list-only matches stay local, local source/version/Ironshroud provenance, fail-closed AI provenance)
+  (list-only matches stay local, local source/version/IronShroud provenance, fail-closed AI provenance)
   and the 0.3.0 work (user-triggered Check graph, installer upgrade while the service runs).
 - **Release ordering is guarded.** `scripts/build-release.ps1` now refuses a version that is not
   greater than the highest existing `v*` tag, because GitHub sorts releases by semantic version.
@@ -982,7 +982,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
   domains to Blackbox/DKG. Every install matches the same URLhaus list, so those reports looked
   like independent corroboration when they were one list echoed back.
 - **Local provenance is recorded.** Blocked events store the matched rule, source id/name/version,
-  Ironshroud version, detection reason, timestamp and the blocked/not-fetched distinction. This stays
+  IronShroud version, detection reason, timestamp and the blocked/not-fetched distinction. This stays
   local and is shown in the blocked-history tooltip.
 - **AI Analyst suppresses list-derived values.** A structured indicator whose domain already
   appears in the local malware-list block history is not proposed, even if the model labels it
@@ -990,15 +990,15 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 
 ## What's in 0.10.25
 
-- **Ironshroud uses the DKG node Blackbox already runs.** When no standalone node answers on 9200,
+- **IronShroud uses the DKG node Blackbox already runs.** When no standalone node answers on 9200,
   the DKG card follows `dkg_url` from Blackbox's graph status and labels it "reported by
-  Blackbox". A complete installation skips Ironshroud's own unused DKG node when Blackbox reports its
+  Blackbox". A complete installation skips IronShroud's own unused DKG node when Blackbox reports its
   node reachable, avoiding a second node and port collision.
 
 ## What's in 0.10.24
 
-- **Module cards no longer claim Ironshroud cannot start a module.** When DKG or Blackbox is not
-  running, the status now says to press **Start** in Ironshroud or use `dkg start`, matching the Start
+- **Module cards no longer claim IronShroud cannot start a module.** When DKG or Blackbox is not
+  running, the status now says to press **Start** in IronShroud or use `dkg start`, matching the Start
   button that has existed for both modules.
 
 ## What's in 0.10.23
@@ -1017,12 +1017,12 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 
 ## What's in 0.10.21
 
-- **DKG installs a pinned testnet build.** Ironshroud now installs
+- **DKG installs a pinned testnet build.** IronShroud now installs
   `@origintrail-official/dkg@10.1.0` from an embedded lockfile with `npm ci`, instead of npm's
-  `latest` tag, which is the mainnet build. An existing Ironshroud-managed install with another version
+  `latest` tag, which is the mainnet build. An existing IronShroud-managed install with another version
   is stopped and upgraded.
 - **The node no longer updates itself every five minutes.** The installer sets
-  `autoUpdate.enabled=false` in `DKG_HOME\config.json`, so the version Ironshroud installed is the
+  `autoUpdate.enabled=false` in `DKG_HOME\config.json`, so the version IronShroud installed is the
   version that runs.
 - The DKG status line also shows the node's network name when `/api/status` returns it.
 
@@ -1050,7 +1050,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 ## What's in 0.10.18
 
 - **AI Analyst indicators are structured and evidence-checked.** The analyst result may now carry
-  an `indicators` array; Ironshroud proposes only `role: malicious` entries whose value matches a remote
+  an `indicators` array; IronShroud proposes only `role: malicious` entries whose value matches a remote
   endpoint it put in the evidence package. Prose, observations, evidence references and suggested
   actions are no longer scanned, so a benign domain in a comparison or a block recommendation cannot
   become a report.
@@ -1074,7 +1074,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 
 - **Browser secure DNS (DoH) is now detected.** Privacy Shield reads the Chrome and Edge
   `Preferences` files and the Firefox `prefs.js` files and warns when a browser resolves names
-  through its own DoH provider instead of the Ironshroud resolver. The warning names the browser and
+  through its own DoH provider instead of the IronShroud resolver. The warning names the browser and
   profile, and says where to turn secure DNS off. Detection only; no browser setting is changed.
 - The warning is honest about its limits: Windows system DoH is not read, because it applies to a
   public DNS server and an adapter pointed at 127.0.0.1 has no DoH template.
@@ -1086,7 +1086,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 
 ## What's in 0.10.13
 
-- **Antigravity now has an Ironshroud hook.** Ironshroud writes a PreToolUse entry into
+- **Antigravity now has an IronShroud hook.** IronShroud writes a PreToolUse entry into
   ~/.gemini/config/hooks.json that runs the Blackbox guard; a deny decision blocks the tool call,
   and every call is recorded as antigravity evidence. The Agents page lists Antigravity as a
   protected harness when the hook is installed.
@@ -1099,7 +1099,7 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
   has no hook integration, so it does not appear in the hook evidence or protected-harness list; the
   Agents page says so explicitly.
 - The stale-activity hint now explains that an agent keeps the hook it loaded at start, so it has to
-  be restarted after an Ironshroud update before it reports again.
+  be restarted after an IronShroud update before it reports again.
 
 ## What's in 0.10.11
 
@@ -1137,11 +1137,11 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 
 ## What's in 0.10.7
 
-- **The service image is protected.** It is installed under `%ProgramFiles%\Ironshroud\Service` with a
+- **The service image is protected.** It is installed under `%ProgramFiles%\IronShroud\Service` with a
   SYSTEM/Administrators-only ACL, the copy is hash-checked, and an older install that still points at
   the user profile is repaired on the next start. A medium-integrity process can no longer replace
   the LocalSystem binary.
-- **ProgramData is no longer plantable.** `%ProgramData%\Ironshroud` is created SYSTEM/Administrators
+- **ProgramData is no longer plantable.** `%ProgramData%\IronShroud` is created SYSTEM/Administrators
   only, inheritance is removed, junctions are refused, settings are written through a random temp
   file, and the legacy migration refuses a junction.
 - **DNS restore trusts only the machine snapshot.** Restore and the SYSTEM failsafe reject a
@@ -1183,14 +1183,14 @@ o tui_gateway warnings and letting the seed-phrase and keystore detectors load.
 - **Adapter DNS sits above the lists.** The explicit UAC helper is its own card directly under the
   resolver statistics, so it no longer ends up below the blocking lists.
 - **Power usage traced to the Blackbox dashboard.** A long-running dashboard process was busy-looping
-  at about 200% CPU; restarting it returned to idle (Ironshroud's service stayed near 0% at idle).
+  at about 200% CPU; restarting it returned to idle (IronShroud's service stayed near 0% at idle).
   Known limitation: Codex CLI on Windows reports hook failures and never executes them, so Codex
   tool calls are not audited until that is fixed upstream.
 
 ## What's in 0.10.3
 
 - **Agent tool fetches are attributed to the agent.** Agents fetch through tools (curl, git, nslookup),
-  so the DNS query belongs to the tool child, not the agent process. Ironshroud now walks the parent chain
+  so the DNS query belongs to the tool child, not the agent process. IronShroud now walks the parent chain
   (up to six levels) once per process and remembers the nearest agent ancestor, so a malware-list
   domain fetched that way is still a truthful 
 etched-by-tool sighting.
@@ -1203,9 +1203,9 @@ eported Â· monitor).
 
 - **Corrected the threat-sharing note.** 0.10.1 added a theme-coloured note under the sharing
   description, but its wording overstated the effect: it implied every report strengthens the graph and
-  that Ironshroud itself detects better because of it. The note now says what actually happens - reports are
+  that IronShroud itself detects better because of it. The note now says what actually happens - reports are
   community sightings, independent nodes can corroborate them, Blackbox can flag them and curators can
-  promote strong evidence into the verified blocking tier - and states that Ironshroud's own firewall and DNS
+  promote strong evidence into the verified blocking tier - and states that IronShroud's own firewall and DNS
   filtering still decide only from local lists and rules.
 
 ## What's in 0.10.1
@@ -1215,8 +1215,8 @@ eported Â· monitor).
 
 ## What's in 0.10.0
 
-- **Ironshroud can propose indicators to the Blackbox community graph, but only honest ones.** With
-  threat sharing on, the Agents page now shows a preview list of indicators Ironshroud actually observed:
+- **IronShroud can propose indicators to the Blackbox community graph, but only honest ones.** With
+  threat sharing on, the Agents page now shows a preview list of indicators IronShroud actually observed:
   malware-list domains that an **agent process** fetched, and high-confidence AI Analyst IOCs. Each
   candidate carries the exact evidence that qualifies it and can be dismissed before it is sent.
 - **Ads, tracking and telemetry are never proposed.** Blackbox's schema has no ad or spam category,
@@ -1228,7 +1228,7 @@ eported Â· monitor).
   and records outcomes. Submission runs the Blackbox reporter (`blackbox report --type ioc`) in the
   signed-in user's own session, because that profile holds the reporter key, DKG identity and the
   reporter-terms consent. Blackbox enforces consent, cooldown, the 100/day cap and its high severity
-  floor; Ironshroud shows the exact outcome per indicator.
+  floor; IronShroud shows the exact outcome per indicator.
 - **Off means off.** With sharing off the queue only exists as a preview and a submission attempt is
   refused with the CLI's own message. Enabling sharing sends queued indicators automatically (at most
   once a minute), and the Agents page keeps the last outcomes visible.
@@ -1237,7 +1237,7 @@ eported Â· monitor).
 
 - **System-wide throughput now has real history.** The Overview range picker offers **5m, 1h, 12h,
   24h, 7d and 30d**. The 5-minute view remains the live 1-second measurement in the desktop process;
-  every longer range is read from the Ironshroud service, which samples the same interface counters and
+  every longer range is read from the IronShroud service, which samples the same interface counters and
   stores one row per minute in the local SQLite history.
 - **Honest rates and honest gaps.** A bucket is drawn as bytes divided by the seconds actually
   observed in it, and a minute without a measurement stays a gap instead of an invented idle line.
@@ -1250,16 +1250,16 @@ eported Â· monitor).
 ## What's in 0.8.1
 
 A post-reboot fix release for the 0.8.0 installation. Everything below was reproduced on a machine
-where Ironshroud started from its login entry and corrected there.
+where IronShroud started from its login entry and corrected there.
 
 - **The tray icon is actually registered.** A `TrayIcon` created in code stays detached until it is
   part of the application's `TrayIcons` collection, and a detached icon is never sent to the shell:
-  Ironshroud reported that it runs in the background but nothing appeared next to the clock. The icon is
+  IronShroud reported that it runs in the background but nothing appeared next to the clock. The icon is
   now attached after the window shows and is detached on exit. A shell failure is written to
-  `%LOCALAPPDATA%\Ironshroud\tray-error.log`, and close-to-tray is disabled instead of stranding the app.
+  `%LOCALAPPDATA%\IronShroud\tray-error.log`, and close-to-tray is disabled instead of stranding the app.
 - **Module consoles stay hidden.** When the Blackbox installer starts the DKG node and dashboard
   from its own login tasks, their `node.exe` console used to stay open because the existing hider
-  only followed descendants of the desktop process. The new module hider matches the Ironshroud and
+  only followed descendants of the desktop process. The new module hider matches the IronShroud and
   Blackbox module command lines (including `%LOCALAPPDATA%\hermes\blackbox`) and hides their
   top-level window; an unrelated user Node.js window is never touched.
 - **Core protection comes up first.** The 43 MB Privacy Shield ruleset is loaded on a background
@@ -1272,18 +1272,18 @@ where Ironshroud started from its login entry and corrected there.
   string, and the large object heap is compacted once after the startup load. The service now idles
   at 230-285 MB working set instead of 500-900 MB with spikes toward 1.6 GB.
 - **Memory attribution.** The DKG and Blackbox `node.exe` workers are separate processes
-  (`%LOCALAPPDATA%\hermes\...` and `%LOCALAPPDATA%\Ironshroud\modules\dkg\...`); their several hundred MB
-  is not part of the Ironshroud service footprint.
-- **Task Manager grouping is an OS limit.** Task Manager groups by executable, so `Ironshroud.Service.exe`
-  and the module `node.exe` workers cannot be folded into the `Ironshroud.Desktop.exe` group, and Ironshroud
+  (`%LOCALAPPDATA%\hermes\...` and `%LOCALAPPDATA%\IronShroud\modules\dkg\...`); their several hundred MB
+  is not part of the IronShroud service footprint.
+- **Task Manager grouping is an OS limit.** Task Manager groups by executable, so `IronShroud.Service.exe`
+  and the module `node.exe` workers cannot be folded into the `IronShroud.Desktop.exe` group, and IronShroud
   cannot change that grouping.
 
 **Known gaps in 0.8.1** are the same as for 0.8.0: no ETW telemetry yet, TCP-only traffic totals, no
-reputation feed, and Ironshroud reports only its own firewall rules.
+reputation feed, and IronShroud reports only its own firewall rules.
 
 ## What's in 0.8.0
 
-- **Ironshroud is now positioned as free, open-source network and AI-agent security.** The app title,
+- **IronShroud is now positioned as free, open-source network and AI-agent security.** The app title,
   header, footer and installer/shortcut descriptions use the new product description.
 - **AI Analyst works with the OpenChamber/OpenCode installation you already have.** A built-in
   `opencode://local` provider starts the local OpenCode CLI in headless plan mode, so no Ollama, LM
@@ -1292,15 +1292,15 @@ reputation feed, and Ironshroud reports only its own firewall rules.
   remain available.
 - **AI evidence v2.** The analyst now receives parent process and parent chain, Authenticode signer
   status and subject, product/version, sanitised command line, observed duration, well-known remote
-  port names, local host/subnet/gateway context, Ironshroud-owned firewall rule status and an aggregated
+  port names, local host/subnet/gateway context, IronShroud-owned firewall rule status and an aggregated
   30-day local flow baseline. It no longer reports baseline truncation or `ruleStatus Unknown`.
 - **Copy and progress in AI Analyst.** Copy result and Copy all export every field as text. An
   indeterminate progress bar, elapsed seconds and Cancel are shown while the agent is working; the
   result panel returns to the top when a new finding arrives.
 - **Settings notifications and window privacy.** Notifications, the tray icon and background console
-  window hiding are separate switches. Ironshroud can hide Node, PowerShell, Python, cmd, DKG, OpenCode
+  window hiding are separate switches. IronShroud can hide Node, PowerShell, Python, cmd, DKG, OpenCode
   and conhost windows that belong to processes it launched, without touching the user's own windows.
-- **Ironshroud Shield usability.** Remembered Shield decisions now support Block and Unblock from a button
+- **IronShroud Shield usability.** Remembered Shield decisions now support Block and Unblock from a button
   or the right-click menu. Pending rows show the remote `IP:port`, the trigger explanation and a
   clear "not a malware verdict" note; Microsoft-signed processes are filtered with a visible count.
 - **Durable Shield ask queue.** A pending application stays listed after its connection ends until
@@ -1312,7 +1312,7 @@ reputation feed, and Ironshroud reports only its own firewall rules.
 - **Window and lifecycle polish.** Native resize cursors, drag resize, Win+arrow snap, edge snap,
   double-click maximize/restore, working caption buttons, a 900Ã—600 minimum, responsive status/Firewall
   layouts, close-to-tray, start-minimized and clean `ShutdownRequested` handling.
-- **DKG startup and evidence.** When the local DKG node is installed, Ironshroud starts it on launch if it
+- **DKG startup and evidence.** When the local DKG node is installed, IronShroud starts it on launch if it
   is not already answering, verifies the supervisor/worker and `/api/status`, and never starts it in
   Standard mode.
 - **Branding and rendering.** The high-resolution lockup uses high-quality interpolation and the
@@ -1325,7 +1325,7 @@ reputation feed, and Ironshroud reports only its own firewall rules.
   The Block List Project Ads/Tracking (Unlicense) â€” downloaded from upstream at runtime, never
   bundled.
 - **Privacy Shield survives upgrades and explains zero statistics.** Installed-service settings and
-  compiled rules live in `%ProgramData%\Ironshroud\` with a one-time copy from the old service profile;
+  compiled rules live in `%ProgramData%\IronShroud\` with a one-time copy from the old service profile;
   the blocked-query history stays in the service profile. When the resolver runs but no adapter
   points at `127.0.0.1`, the statistics panel says so and points to the UAC helper; the adapter row
   shows `127.0.0.1 Â· Privacy Shield`, including after an app restart.
@@ -1342,23 +1342,23 @@ reputation feed, and Ironshroud reports only its own firewall rules.
   (`off Â· opt in` or `on Â· signed, redacted`) and offers **Enable/Disable threat sharing** with a
   confirmation when enabling. It reads and writes the dashboard's signed, redacted `report` setting;
   prompts, commands, file paths, credentials, model content and raw session ids are never sent.
-- **Buttons follow the active theme.** The Fluent grey default is replaced by Ironshroud palette
+- **Buttons follow the active theme.** The Fluent grey default is replaced by IronShroud palette
   surfaces, themed borders, accent hover/press and disabled states, with an accent primary style
   for Apply/Analyze/Export/Configure/Shield. All four themes use the same styles.
 - **Installer profiles: Complete versus Partial.** The setup explains both before writing anything.
-  **Complete** uses one UAC prompt to register and start the service, then enables Ironshroud Shield
+  **Complete** uses one UAC prompt to register and start the service, then enables IronShroud Shield
   (`ask` policy), the Privacy Shield resolver (Balanced, five sources downloaded and compiled up to
   the 500,000-entry cap), notifications, tray icon, background-console hiding and start with
   Windows, and installs Blackbox, DKG and agent hooks. **Partial** stays administrator-free with
   every module opt-in. The applied profile is recorded in
-  `%LOCALAPPDATA%\Ironshroud\install-profile.json`; a declined elevation produces a warning instead of
+  `%LOCALAPPDATA%\IronShroud\install-profile.json`; a declined elevation produces a warning instead of
   silently claiming complete protection.
 
 **Known gaps in 0.8.0:** ETW telemetry is not integrated yet, so SNI, TLS certificate subjects, DNS
-query names, per-packet byte counts and TIME_WAIT ownership remain missing evidence. Ironshroud measures
+query names, per-packet byte counts and TIME_WAIT ownership remain missing evidence. IronShroud measures
 per-application totals from Windows extended TCP statistics only (TCP, one-second poll; UDP is not
 measured). There is no reputation/threat-intelligence feed, command lines are sanitised and
-truncated, and Ironshroud reports only its own firewall rules rather than the effective Windows default
+truncated, and IronShroud reports only its own firewall rules rather than the effective Windows default
 policy.
 
 ## What's in 0.7.6
@@ -1375,7 +1375,7 @@ policy.
   shows 30 slots: filled squares for recorded checks, outlined squares while the window fills.
   The summary reads `n/30 checks` with per-module uptime and the last check time.
 - The DKG module Start action now falls back to a `dkg` command installed on PATH. A node installed
-  outside the Ironshroud folder (for example `F:\AI-Storage\dkg`) can be started from the app instead of
+  outside the IronShroud folder (for example `F:\AI-Storage\dkg`) can be started from the app instead of
   only from a terminal. DKG still never starts on its own.
 - The module summary no longer reports the oldest sample as the last one.
 
@@ -1409,7 +1409,7 @@ policy.
 
 - Fixes the first live enforcement pass: INetFwRule rejects a port scope while the protocol is
   "any", so the property is now only written for TCP/UDP. A stale scope is repaired by rebuilding
-  the Ironshroud-owned rule once.
+  the IronShroud-owned rule once.
 - Read-back now compares remote addresses as network/prefix pairs, because Windows rewrites IPv4
   CIDR to address/mask notation. The 16-range agent lockdown scope applies and verifies.
 - Verified end to end on Windows: block rule created and read back, test executable loses network,
@@ -1417,17 +1417,17 @@ policy.
 
 ## What's in 0.7.0
 
-- **Ironshroud Shield.** A complete installation turns protection on during setup; a partial installation
-  leaves it off until you enable it on the Firewall page. Ironshroud installs and starts its Windows
+- **IronShroud Shield.** A complete installation turns protection on during setup; a partial installation
+  leaves it off until you enable it on the Firewall page. IronShroud installs and starts its Windows
   service (one administrator approval), then enforces through Windows Firewall. The desktop app
   stays unprivileged.
 - **Ask policy.** Every new outbound application is listed with its path, socket count and first-seen
-  time until you choose **Block** or **Allow**. A block is an Ironshroud-owned rule; allow is recorded so
+  time until you choose **Block** or **Allow**. A block is an IronShroud-owned rule; allow is recorded so
   the application is not asked again.
 - **Agent network lockdown.** One switch blocks internet access for detected agent executables
   (OpenCode, Codex, Claude and similar) while keeping localhost reachable, so the local Blackbox
   guard keeps working.
-- Disabling the shield removes every Ironshroud-owned rule and clears the decisions.
+- Disabling the shield removes every IronShroud-owned rule and clears the decisions.
 - Includes the 0.6.5 Overview layout and agent activity panel.
 
 ## What's in 0.6.5
@@ -1462,21 +1462,21 @@ policy.
 
 ## What's in 0.6.1
 
-- Restored the sidebar product footer: Ironshroud icon, version, description, GitHub and â™¥ Donate.
+- Restored the sidebar product footer: IronShroud icon, version, description, GitHub and â™¥ Donate.
 - Added the top-bar theme selector and status-bar mode/firewall badges.
 - Includes the 0.6.0 Avalonia cutover.
 
 ## What's in 0.6.0
 
-- **Avalonia is now the primary Windows UI.** The installer ships `Ironshroud.Desktop.exe` from
-  `Ironshroud.Desktop.Avalonia.Windows`; the WPF application remains in source as a fallback.
+- **Avalonia is now the primary Windows UI.** The installer ships `IronShroud.Desktop.exe` from
+  `IronShroud.Desktop.Avalonia.Windows`; the WPF application remains in source as a fallback.
 - All eleven pages are ported: Overview, Connections, Applications, Events, Firewall, Privacy Shield,
   Security, Agents, AI Analyst, Support and Settings.
 - Live throughput chart, full socket filters and grouping, session first-observed events, top
   applications, native verified threat graph, selectable threat details, protected workspaces and
   agent module cards.
-- Four real palettes (Dark, Light, Dark Midnight, Light Warm), custom Ironshroud title bar, tray icon,
+- Four real palettes (Dark, Light, Dark Midnight, Light Warm), custom IronShroud title bar, tray icon,
   single-instance handling and 1080Ã—720 shell fit.
 - Ported context menus for applications, connections, overview sockets and agent evidence.
-- Installer, MSIX and release scripts now publish the Avalonia host as `Ironshroud.Desktop.exe`.
+- Installer, MSIX and release scripts now publish the Avalonia host as `IronShroud.Desktop.exe`.
 - Includes the 0.5.3 verified threat graph and Privacy Shield source-fit work.

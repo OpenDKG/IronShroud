@@ -1,4 +1,4 @@
-# Ironshroud — optional support and donations
+# IronShroud — optional support and donations
 
 This Draft branch stacks on #100 → #99 → #97 → #96. It adds a **Support** navigation destination. Do not merge into `main` until the parent PR chain is validated on Windows.
 
@@ -7,11 +7,11 @@ This Draft branch stacks on #100 → #99 → #97 → #96. It adds a **Support** 
 - Buy Me a Coffee: externally hosted creator URL, HTTPS only, `buymeacoffee.com/{username}`.
 - PayPal: externally hosted `paypal.me/{username}` link. This may display the recipient's profile name/city; the maintainer must review privacy and country eligibility.
 - GitHub Sponsors: `github.com/sponsors/{account}` after the maintainer account actually participates in Sponsors.
-- Crypto: configurable *public receiving addresses* for BTC on Bitcoin mainnet, ETH on Ethereum/Base/Polygon, or USDC on a specifically named EVM network. The UI displays the exact recipient address and chain and allows copying only; Ironshroud never stores keys, connects to wallets, signs transactions, checks balances or submits transfers.
+- Crypto: configurable *public receiving addresses* for BTC on Bitcoin mainnet, ETH on Ethereum/Base/Polygon, or USDC on a specifically named EVM network. The UI displays the exact recipient address and chain and allows copying only; IronShroud never stores keys, connects to wallets, signs transactions, checks balances or submits transfers.
 
 ## Where to configure recipients
 
-Edit `src/Ironshroud.UI/Resources/support-links.json` **before producing a release**. This resource is embedded in `Ironshroud.UI.dll` and is not a per-user destination override. All values are intentionally empty in this Draft branch; the donation CTAs are disabled until the maintainer supplies *and verifies* a real recipient.
+Edit `src/IronShroud.UI/Resources/support-links.json` **before producing a release**. This resource is embedded in `IronShroud.UI.dll` and is not a per-user destination override. All values are intentionally empty in this Draft branch; the donation CTAs are disabled until the maintainer supplies *and verifies* a real recipient.
 
 Example structure (illustrative only; never commit these placeholders as real receiving addresses):
 
@@ -48,7 +48,7 @@ Reference: https://docs.github.com/en/repositories/managing-your-repositorys-set
 
 ## Manual validation
 
-1. Windows `dotnet restore Ironshroud.sln --locked-mode`, `dotnet build Ironshroud.sln -c Release --no-restore`, `dotnet test Ironshroud.sln -c Release --no-build`.
+1. Windows `dotnet restore IronShroud.sln --locked-mode`, `dotnet build IronShroud.sln -c Release --no-restore`, `dotnet test IronShroud.sln -c Release --no-build`.
 2. Verify Support appears in the left navigation and does not break the app's existing pages.
 3. With the empty JSON, all provider buttons are disabled and no crypto addresses are shown.
 4. In an isolated test build, configure permitted links; confirm exact URL routes and browser handoff.

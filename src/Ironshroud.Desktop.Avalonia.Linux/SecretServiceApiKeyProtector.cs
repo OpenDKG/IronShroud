@@ -46,7 +46,7 @@ public sealed class SecretServiceApiKeyProtector(ISecretKeyStore keyStore) : IAp
     {
         ArgumentNullException.ThrowIfNull(plainText);
         var key = GetKey(create: true)
-            ?? throw new CryptographicException("Neither the Secret Service keyring nor the state directory stored Ironshroud's protection key.");
+            ?? throw new CryptographicException("Neither the Secret Service keyring nor the state directory stored IronShroud's protection key.");
 
         var nonce = RandomNumberGenerator.GetBytes(NonceSize);
         var plain = Encoding.UTF8.GetBytes(plainText);
@@ -293,7 +293,7 @@ public sealed class SecretToolKeyStore(string secretToolPath) : ISecretKeyStore
     public static IReadOnlyList<string> LookupArguments => ["lookup", "service", Service, "account", Account];
 
     public static IReadOnlyList<string> StoreArguments =>
-        ["store", "--label=Ironshroud secret protection key", "service", Service, "account", Account];
+        ["store", "--label=IronShroud secret protection key", "service", Service, "account", Account];
 
     public byte[]? Load()
     {

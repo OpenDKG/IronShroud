@@ -113,7 +113,7 @@ public sealed partial class OverviewPageViewModel : PageViewModel, IActivatableP
 
     /// <summary>
     /// Status line that claims only what is on: "firewall writes enabled" only with the write gate
-    /// open, "Ironshroud rules apply" only while firewall protection is active (and, where the OS filter
+    /// open, "IronShroud rules apply" only while firewall protection is active (and, where the OS filter
     /// reports enforcement, only when it is verified), "Privacy Shield on" only with the resolver
     /// running. With nothing on it is upstream's <see cref="ReadOnlyStatus"/>.
     /// </summary>
@@ -128,8 +128,8 @@ public sealed partial class OverviewPageViewModel : PageViewModel, IActivatableP
         if (state.FirewallProtectionActive)
         {
             active.Add(state.Enforcement is null || state.Enforcement.IsEnforcementVerified
-                ? "Ironshroud rules apply"
-                : $"Ironshroud rules {state.Enforcement.EnforcementClause("network filter")}");
+                ? "IronShroud rules apply"
+                : $"IronShroud rules {state.Enforcement.EnforcementClause("network filter")}");
         }
 
         if (state.PrivacyShieldActive)
@@ -140,7 +140,7 @@ public sealed partial class OverviewPageViewModel : PageViewModel, IActivatableP
         if (active.Count == 0)
         {
             return state.FirewallWritesEnabled
-                ? "Firewall writes enabled; no Ironshroud rules active. No telemetry."
+                ? "Firewall writes enabled; no IronShroud rules active. No telemetry."
                 : ReadOnlyStatus;
         }
 
@@ -354,11 +354,11 @@ public sealed partial class OverviewPageViewModel : PageViewModel, IActivatableP
     {
         _lastHistoryUtc = DateTimeOffset.UtcNow;
         ShowNoDataOverlay = true;
-        NoDataText = $"Loading {RangeLabel(range)} system-wide throughput from the Ironshroud service…";
+        NoDataText = $"Loading {RangeLabel(range)} system-wide throughput from the IronShroud service…";
 
         if (_serviceClient is null)
         {
-            ShowHistoryFailure("the local Ironshroud service is not connected");
+            ShowHistoryFailure("the local IronShroud service is not connected");
             return;
         }
 
@@ -399,7 +399,7 @@ public sealed partial class OverviewPageViewModel : PageViewModel, IActivatableP
             ShowNoDataOverlay = !_traffic.HasHistoryData;
             NoDataText = _traffic.HasHistoryData
                 ? string.Empty
-                : "No system-wide throughput recorded for this range yet. History starts when the Ironshroud service first runs and is stored locally for 30 days.";
+                : "No system-wide throughput recorded for this range yet. History starts when the IronShroud service first runs and is stored locally for 30 days.";
         }
         catch (Exception exception) when (exception is
                      ServiceUnavailableException or TimeoutException or

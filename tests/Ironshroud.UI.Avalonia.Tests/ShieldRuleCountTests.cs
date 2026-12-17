@@ -39,8 +39,8 @@ public sealed class ShieldRuleCountTests
             Assert.Equal("0", shell.Firewall.OwnedRuleCountText);
             Assert.DoesNotContain("1 rule(s)", shell.StatusFirewallText, StringComparison.Ordinal);
             Assert.Contains("0 rule(s)", shell.StatusFirewallText, StringComparison.Ordinal);
-            Assert.DoesNotContain("1 Ironshroud rule(s)", shell.Firewall.ShieldStatusText, StringComparison.Ordinal);
-            Assert.Contains("0 Ironshroud rule(s)", shell.Firewall.ShieldStatusText, StringComparison.Ordinal);
+            Assert.DoesNotContain("1 IronShroud rule(s)", shell.Firewall.ShieldStatusText, StringComparison.Ordinal);
+            Assert.Contains("0 IronShroud rule(s)", shell.Firewall.ShieldStatusText, StringComparison.Ordinal);
         }
         finally
         {

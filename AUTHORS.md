@@ -1,6 +1,6 @@
 ﻿# Authors and attribution
 
-Ironshroud's public source, team development and downloads are at
+IronShroud's public source, team development and downloads are at
 <https://github.com/a-51-50/Ironshroud>. The project is licensed under
 **GPL-3.0-or-later** (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)).
 
@@ -11,7 +11,7 @@ copyright ownership, and nothing here transfers rights.
 
 **a-51-50** - <https://github.com/a-51-50>
 
-Creator and original developer of Ironshroud, including its initial Windows implementation. Confirmed as
+Creator and original developer of IronShroud, including its initial Windows implementation. Confirmed as
 the project's founder and initiator by the repository owner. The GitHub account is the public
 identity used here; no legal name, private e-mail address or other personal data is published.
 
@@ -19,12 +19,12 @@ identity used here; no legal name, private e-mail address or other personal data
 
 **dreddster** - <https://github.com/dreddster>
 
-Recognized co-founder and core maintainer, contributing to Ironshroud's technical development and
+Recognized co-founder and core maintainer, contributing to IronShroud's technical development and
 cross-platform expansion.
 
 **brxtrac** - <https://github.com/brxtrac>
 
-Recognized co-founder and core maintainer, contributing to Ironshroud's technical development and
+Recognized co-founder and core maintainer, contributing to IronShroud's technical development and
 cross-platform expansion.
 
 Co-founder and core-maintainer titles are technical project roles. They do not assign copyright,
@@ -46,7 +46,7 @@ copyright claim.
 ## Copyright holders
 
 ```text
-Copyright (C) 2026 The Ironshroud contributors
+Copyright (C) 2026 The IronShroud contributors
 ```
 
 The collective notice is kept until the owner confirms an individual copyright holder and the exact
@@ -54,19 +54,19 @@ wording to publish. Naming a founder, co-founder or maintainer does not by itsel
 
 ## Planned cross-platform work
 
-The founding team is expanding Ironshroud across Windows, Linux and macOS. This is a statement of
+The founding team is expanding IronShroud across Windows, Linux and macOS. This is a statement of
 collaboration, not an assertion that either port is included in a Windows release, nor an assignment
 of one platform to a specific maintainer. Actual contributions are credited by their commits and
 pull requests.
 
 ## Project affiliation
 
-Ironshroud is an independent open-source project affiliated with the OpenDKG initiative.
+IronShroud is an independent open-source project affiliated with the OpenDKG initiative.
 
 Website: <https://opendkg.org>
 
 OpenDKG is an affiliated open-source initiative. It is not the legal owner, copyright holder or
-publisher of Ironshroud, and this document transfers no rights.
+publisher of IronShroud, and this document transfers no rights.
 
 ## Related documents
 

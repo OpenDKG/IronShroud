@@ -1,17 +1,17 @@
 # Optional integrations
 
-Ironshroud's standard build is the local network monitor and firewall policy manager. Blackbox and
-OriginTrail DKG are **optional third-party integrations**. Ironshroud checks their local loopback status,
+IronShroud's standard build is the local network monitor and firewall policy manager. Blackbox and
+OriginTrail DKG are **optional third-party integrations**. IronShroud checks their local loopback status,
 can explicitly install/start the modules and provides a Blackbox settings/sync/report interface.
 These operations require the user's choice or a separately enabled auto-sync preference; none of
 them is on the per-connection firewall enforcement path.
 
-> **Independent project notice:** Ironshroud is an independent open-source project by OpenDKG contributors
+> **Independent project notice:** IronShroud is an independent open-source project by OpenDKG contributors
 > and is not affiliated with, endorsed by, or sponsored by Umanitek or OriginTrail.
 
 ### ThreatBridge Thin Relay & Observatory (Open-License Threat Intel)
 
-Ironshroud's ThreatShield Dashboard and `ironshroud check` / `ironshroud gateway` CLI can optionally sync a compact
+IronShroud's ThreatShield Dashboard and `ironshroud check` / `ironshroud gateway` CLI can optionally sync a compact
 `~320 KB` SHA-256 verified local Bloom filter (`267,000+` open-license indicators) plus **14 ECDSA
 P-256 signed Runtime Shields** (~0.01 ms local negative checks, 3-node quorum for community flags):
 
@@ -36,13 +36,13 @@ Privacy Shield is a separate optional local DNS resolver; it is documented in
 The Security page has an **Install** button next to each module that is not connected. It opens a
 visible PowerShell window only after a confirmation dialog:
 
-- **DKG**: installs the pinned `@origintrail-official/dkg@10.1.2` into `%LOCALAPPDATA%\Ironshroud\modules\dkg` with `npm ci` from the embedded
+- **DKG**: installs the pinned `@origintrail-official/dkg@10.1.2` into `%LOCALAPPDATA%\IronShroud\modules\dkg` with `npm ci` from the embedded
   `package-lock.json`, sets a per-user `DKG_HOME`, runs the official interactive testnet setup
   (`--network testnet --role edge --store oxigraph`), disables the package's five-minute
-  auto-updater, and starts the node. An existing Ironshroud-managed install with another version is
+  auto-updater, and starts the node. An existing IronShroud-managed install with another version is
   stopped and upgraded.
 - **Blackbox**: downloads the official Umanitek Windows installer to
-  `%LOCALAPPDATA%\Ironshroud\modules\blackbox`, verifies its SHA-256 against the pinned digest in
+  `%LOCALAPPDATA%\IronShroud\modules\blackbox`, verifies its SHA-256 against the pinned digest in
   `OptionalModuleInstaller` (`261122F5E879596E88D63C30D5D36D12B4E155986F83AA3EB83ADEB406E41179`)
   and refuses to run on a mismatch, then runs it with `-StoreBackend oxigraph` (no Docker). Update
   the pin only after reviewing a new official vendor release. It then repairs the Python dependencies the dashboard
@@ -51,7 +51,7 @@ visible PowerShell window only after a confirmation dialog:
   `/api/graph-status` returns `mode`, `node_reachable`, `dkg_url` and `sync_progress`; another
   listener on 9700 is reported as `UNKNOWN`.
 
-Ironshroud additionally checks **who owns the listening port**. On Windows the probe reads the owner
+IronShroud additionally checks **who owns the listening port**. On Windows the probe reads the owner
 from the IP Helper TCP tables and resolves its name, path and command line without elevation:
 
 - **Process observed**: the port belongs to the module runtime and its path or command line names
@@ -65,11 +65,11 @@ from the IP Helper TCP tables and resolves its name, path and command line witho
 If Blackbox or DKG is installed but not running, its own action is **Start**; it starts the existing
 dashboard/node without reinstalling. **Start local modules** starts the DKG node first and then the
 Blackbox dashboard. Starting checks the port first: a runtime that already owns it is left alone, so
-the vendor login task and Ironshroud do not race and leave duplicate processes. The node/dashboard runs
+the vendor login task and IronShroud do not race and leave duplicate processes. The node/dashboard runs
 in the background, and child console windows created by third-party launchers are hidden. The button
-changes to **Starting...** and stays disabled while Ironshroud waits for the loopback probe; it returns
+changes to **Starting...** and stays disabled while IronShroud waits for the loopback probe; it returns
 to **Start** only after a timeout or a failed launch. Nothing is installed silently. Close the
-PowerShell window only after it reports success, then click **Check again**. **Restart Ironshroud** is
+PowerShell window only after it reports success, then click **Check again**. **Restart IronShroud** is
 available for a clean restart after installation.
 
 ### Repair, restart and power loss
@@ -80,8 +80,8 @@ the venv imports and reinstalls any dependency a vendor update left out (the das
 exits with `ModuleNotFoundError: No module named 'cryptography'`). A module without a usable runtime
 still goes through the normal Install/Repair path so the vendor installer can rebuild it.
 
-Ironshroud starts an installed module on launch and retries it (at most five times, three minutes apart)
-when it crashes later. Because the Complete installation starts Ironshroud with Windows, this restores
+IronShroud starts an installed module on launch and retries it (at most five times, three minutes apart)
+when it crashes later. Because the Complete installation starts IronShroud with Windows, this restores
 the dashboard and node after a reboot or power loss. The DKG card accepts both the historical
 standalone port **9200** and Blackbox's bundled node on **9320**, so a healthy node is not reported
 as "not running" while the dashboard is down. The probe allows 12 seconds for a synced node to
@@ -90,18 +90,18 @@ answer, so a busy DKG is not shown as offline.
 ### Prerequisites
 
 Blackbox's vendor installer accepts **Python 3.11-3.13** only (3.12 is the pinned choice), plus
-Node.js/npm and Git. Ironshroud validates the interpreter version before an install; an unrelated
+Node.js/npm and Git. IronShroud validates the interpreter version before an install; an unrelated
 `python.exe` such as 3.15 is reported as missing and Setup installs 3.12 through winget. The
-compatible interpreter is put first on the installer PATH. Ironshroud validates `python` directly and no
+compatible interpreter is put first on the installer PATH. IronShroud validates `python` directly and no
 longer creates a `py.cmd` shim that could fall back to an incompatible interpreter. If the
 prerequisites still cannot be satisfied, a Complete install
 skips the vendor step with a clear message instead of running it into a Python traceback.
 
 ### Uninstall
 
-Uninstall removes only Ironshroud-owned module files, the managed Hermes plugin, the Ironshroud and vendor
-login tasks and the local runtime. Process matching is limited to Ironshroud's own paths, so uninstalling
-Ironshroud's DKG copy cannot stop an unrelated Blackbox or user DKG node. Other Hermes profiles, global
+Uninstall removes only IronShroud-owned module files, the managed Hermes plugin, the IronShroud and vendor
+login tasks and the local runtime. Process matching is limited to IronShroud's own paths, so uninstalling
+IronShroud's DKG copy cannot stop an unrelated Blackbox or user DKG node. Other Hermes profiles, global
 Python/npm packages, user data and user-authored agent files are kept. The cleanup runs on Windows
 PowerShell 5.1 and reports the remaining path rather than pretending success when a running process
 still holds a file.
@@ -110,24 +110,24 @@ content. The Agents page also shows a **Threat sharing** card that reads the das
 setting (`off · opt in` or `on · signed, redacted`) and can enable or disable signed, redacted
 community sharing after confirmation. Only privacy-safe indicators are queued; prompts, commands,
 file paths, credentials, model content and raw session ids are never sent. A queued indicator is
-signed and sent only when the user presses **Share** on it or **Send now** for the queue — Ironshroud
+signed and sent only when the user presses **Share** on it or **Send now** for the queue — IronShroud
 never sends on a timer. A timeout, missing CLI or offline node marks the item **deferred** with a
 retry time instead of rejecting it; a daily cap leaves it pending for the next day. Only an explicit
 schema or policy refusal is recorded as rejected.
 
 The card also shows which Hermes profile the reporter uses and whether its consent and
-`reporter_key.pem` are present. Ironshroud resolves the profile once: `HERMES_HOME` when set, then
+`reporter_key.pem` are present. IronShroud resolves the profile once: `HERMES_HOME` when set, then
 `%LOCALAPPDATA%\hermes`, then the legacy `~\.hermes`. `BLACKBOX_HOME` overrides the Blackbox folder
 inside it.
 
 Agent workspace labels are deliberately not interchangeable:
 
-- **HOOKED**: the Ironshroud hook is installed and Blackbox is reachable, but no recent runtime
+- **HOOKED**: the IronShroud hook is installed and Blackbox is reachable, but no recent runtime
   invocation has been observed. Evidence older than five minutes is not treated as live.
 - **CONNECTED**: the hook has produced recent runtime evidence and reached the local guard.
   End-to-end blocking is still not claimed unless it is explicitly verified.
 - **TRUST REQUIRED**: Codex has the hook definitions, but its own `/hooks` review has not trusted
-  the current hashes. Ironshroud never writes Codex trust state.
+  the current hashes. IronShroud never writes Codex trust state.
 - **AUDIT ONLY**: runtime evidence exists, but Blackbox is in `audit` mode; the hook observes
   rather than blocks.
 - **VERIFIED**: a guard-level canary test returned a block. The real host process was not
@@ -140,14 +140,14 @@ discovered on `PATH`, so an installed host is detected even before it creates it
 ### OpenCode and OpenChamber
 
 OpenCode is protected through its native plugin API; OpenChamber uses the same
-`~/.config/opencode` plugin directory. Ironshroud provisions Ironshroud-managed hooks for every detected
+`~/.config/opencode` plugin directory. IronShroud provisions IronShroud-managed hooks for every detected
 harness **once per build at startup**; no second setup dialog is required. Existing user-authored
 hooks and unrelated settings are preserved, and Codex still owns its `/hooks` trust decision.
 The setup's **Complete installation** still runs the official Blackbox and DKG installers and
 starts both local services. On the Agents page, **Install/repair agent hooks...** remains available
 to repair immediately or to choose:
 
-- **Complete installation** to add/repair the Ironshroud guard hooks for detected agents;
+- **Complete installation** to add/repair the IronShroud guard hooks for detected agents;
 - **Partial installation** to leave every OpenCode/OpenChamber/Codex/ZCode/DeepSeek hook file unchanged.
 
 A complete OpenCode/OpenChamber installation writes:
@@ -156,7 +156,7 @@ A complete OpenCode/OpenChamber installation writes:
   `Plugin.define` and `ctx.tool.hook("execute.before", ...)`;
 - `~/.config/opencode/plugins/ironshroud-blackbox.ts`, a V1 flat-file fallback that is a no-op when
   OpenCode V2 loads it;
-- `%LOCALAPPDATA%\Ironshroud\modules\blackbox\agent-blackbox\ironshroud-guard-bridge.py`, which calls
+- `%LOCALAPPDATA%\IronShroud\modules\blackbox\agent-blackbox\ironshroud-guard-bridge.py`, which calls
   Blackbox's Python guard with the tool name and arguments.
 
 The plugin also observes OpenCode's native `/api/event` stream using the local server port and
@@ -165,19 +165,19 @@ each `session.step.started`, and a session-end event when a session is deleted. 
 Sessions and API-call categories without reading prompts, messages, paths or file contents. A
 process-wide guard prevents the V1 fallback and V2 directory plugin from registering twice.
 
-Existing Ironshroud-managed files are backed up beside the originals before replacement. User-authored
+Existing IronShroud-managed files are backed up beside the originals before replacement. User-authored
 plugins at the same paths, reparse points/junctions and unrelated settings are never overwritten.
 `IsInstalled` requires the V2 `Plugin.define`/`ctx.tool.hook` entrypoint, not just a marker string.
 Status refresh remains read-only. The current Blackbox mode applies: `audit` records findings,
 `block` rejects confirmed threats. Bridge or Blackbox failures fail open, like the Hermes hooks.
 Restart OpenCode/OpenChamber after the first install so the plugin is loaded. Uninstalling Blackbox
-removes the plugin; the bridge lives inside the Blackbox folder. This is an Ironshroud adapter, not an
+removes the plugin; the bridge lives inside the Blackbox folder. This is an IronShroud adapter, not an
 official Blackbox attachment kind.
 
 ### Codex
 
 Codex user hooks are read from `~/.codex/hooks.json`. After **Complete installation** on the
-Agents page, Ironshroud merges the full lifecycle set: `SessionStart`, `UserPromptSubmit`,
+Agents page, IronShroud merges the full lifecycle set: `SessionStart`, `UserPromptSubmit`,
 `PreToolUse`, `PostToolUse` and `Stop`. The existing file is backed up to a timestamped
 `.ironshroud-backup-*` file; unrelated hooks are preserved. Each handler has a 30 second timeout and
 passes its framework/workspace identity to the same Blackbox guard. `apply_patch` input is
@@ -185,22 +185,22 @@ normalised so the target path is visible to file-access rules.
 
 Codex still requires its own trust review. The Agents page reads Codex's `config.toml` hook-state
 hashes and reports **TRUST REQUIRED** until every current lifecycle definition is trusted. Open
-Codex, run `/hooks`, trust the Ironshroud hooks and restart Codex. Changing the hook command or bridge
-version invalidates trust again. Ironshroud never edits Codex's trust state or bypasses its review.
-**Partial installation** leaves Codex hook files unchanged. Uninstalling Blackbox removes the Ironshroud
+Codex, run `/hooks`, trust the IronShroud hooks and restart Codex. Changing the hook command or bridge
+version invalidates trust again. IronShroud never edits Codex's trust state or bypasses its review.
+**Partial installation** leaves Codex hook files unchanged. Uninstalling Blackbox removes the IronShroud
 hook entries and script.
 
 ### Claude Code
 
 Claude Code user hooks are read from `~/.claude/settings.json`. After **Complete installation**,
-Ironshroud merges marker-owned `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop`
+IronShroud merges marker-owned `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop`
 entries and installs `ironshroud-claude-hook.py` in the Blackbox folder. The existing settings file is
 backed up beside the original; unrelated settings and hooks are preserved. The hook passes prompt
 and tool-call events to the same Blackbox guard with a 30 second timeout, normalises `apply_patch`
 targets and returns `hookSpecificOutput.permissionDecision: deny` only on a block.
 **Partial installation** leaves Claude settings unchanged. Claude Code may require a hook approval
 or restart; an installed hook is not proof of runtime blocking. Uninstalling Blackbox removes only
-the Ironshroud hook entries and script.
+the IronShroud hook entries and script.
 
 ### Host sessions
 
@@ -215,27 +215,27 @@ installation or protection status.
 ### Cursor
 
 Cursor user hooks are read from `~/.cursor/hooks.json`. Only after **Complete installation** does
-Ironshroud merge a marker-owned `preToolUse` entry and install `ironshroud-cursor-hook.py` in the
+IronShroud merge a marker-owned `preToolUse` entry and install `ironshroud-cursor-hook.py` in the
 Blackbox folder. Existing hooks and unrelated keys are preserved; the file is backed up before a
 change. The hook maps Cursor's `tool_name`/`tool_input` to the same Blackbox guard and returns
 `permission: deny` only when Blackbox blocks. **Partial installation** leaves Cursor files unchanged.
 Restart Cursor or reload hooks after installation; an installed hook is not proof of runtime
-blocking. Uninstalling Blackbox removes only the Ironshroud hook entry and script.
+blocking. Uninstalling Blackbox removes only the IronShroud hook entry and script.
 
 ### GitHub Copilot CLI
 
 Copilot CLI user hooks are read from `~/.copilot/hooks/*.json`. Only after **Complete installation**
-does Ironshroud create its own `~/.copilot/hooks/ironshroud.json` and install
+does IronShroud create its own `~/.copilot/hooks/ironshroud.json` and install
 `ironshroud-copilot-hook.py`; other hook files are never rewritten. The hook maps Copilot's
 `toolName`/`toolArgs` to the Blackbox guard and returns `permissionDecision: deny` only when
 Blackbox blocks. **Partial installation** leaves Copilot files unchanged. Copilot `preToolUse`
-command hooks are fail-closed on crashes/non-zero exits, so the Ironshroud script always emits one
+command hooks are fail-closed on crashes/non-zero exits, so the IronShroud script always emits one
 valid JSON decision. Restart Copilot CLI if it was already running. Uninstalling Blackbox removes
-only the Ironshroud hook file and script.
+only the IronShroud hook file and script.
 
 ### Gemini CLI
 
-Gemini CLI user hooks are read from `~/.gemini/settings.json`. Ironshroud detects Gemini only when
+Gemini CLI user hooks are read from `~/.gemini/settings.json`. IronShroud detects Gemini only when
 that settings file exists, not merely because the shared `~/.gemini` directory is present. Complete
 installation merges a marker-owned `BeforeTool` entry and installs `ironshroud-gemini-hook.py`.
 Unrelated settings, MCP definitions, Antigravity history/conversations and other files under
@@ -262,27 +262,27 @@ to the Blackbox guard and returns `cancel: true` with an `errorMessage` only whe
 
 ### ZCode
 
-ZCode user hooks live in `~/.zcode/cli/config.json` under `hooks.events`. Ironshroud sets
+ZCode user hooks live in `~/.zcode/cli/config.json` under `hooks.events`. IronShroud sets
 `hooks.enabled: true`, preserves unrelated hooks and keys, and adds the five lifecycle handlers
 (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`) as `process` hooks that
-invoke `ironshroud-zcode-hook.py`. ZCode ignores project-level hook configuration; Ironshroud never writes
+invoke `ironshroud-zcode-hook.py`. ZCode ignores project-level hook configuration; IronShroud never writes
 project `.zcode` or `zcode.json` files. Restart ZCode or start a new session after installation
 because ZCode snapshots hooks at session start. **Partial installation** changes nothing.
 
 ### DeepSeek Harness (DSH)
 
-DeepSeek Harness does not read a hook file by itself. Ironshroud writes the Claude-compatible lifecycle
+DeepSeek Harness does not read a hook file by itself. IronShroud writes the Claude-compatible lifecycle
 file to `~/.dsh/ironshroud-hooks.json` and adds one managed row to `~/.dsh/cordis.patch.yml` mounting
 DeepSeek's `@deepseek-ai/dsh-hooks-claude-code` bridge at that absolute path. Existing hooks and
 patch rows are preserved. The Agents page reports `DETECTED` until the bridge package is installed
-in a DSH profile; Ironshroud does not install or upgrade npm packages automatically. Once the bridge is
+in a DSH profile; IronShroud does not install or upgrade npm packages automatically. Once the bridge is
 present, restart DSH. The file uses the same five lifecycle events and the
 `ironshroud-deepseek-hook.py` adapter. **Partial installation** changes nothing.
 
 ### User-state protection
 
-Installation, hook repair, complete setup and uninstall are scoped to Ironshroud-owned files and the
-marker-owned hook entry. Before each operation Ironshroud fingerprints user-owned state across:
+Installation, hook repair, complete setup and uninstall are scoped to IronShroud-owned files and the
+marker-owned hook entry. Before each operation IronShroud fingerprints user-owned state across:
 
 - OpenCode/OpenChamber config, credentials, sessions, projects, chats and state databases.
 - Codex `config.toml`, `hooks.json`, `auth.json`, sessions, sqlite databases and state files.
@@ -290,7 +290,7 @@ marker-owned hook entry. Before each operation Ironshroud fingerprints user-owne
 - ZCode user configuration/instructions and DeepSeek Harness hook/config/profile state.
 - Hermes config, memories, skills, tools, hooks, pairing data and sessions.
 - Gemini and Antigravity config, MCP files, conversations, brain, cache and history databases.
-- Ironshroud theme, tray, reputation, community and onboarding settings.
+- IronShroud theme, tray, reputation, community and onboarding settings.
 
 Small files are hashed and can be restored byte-for-byte. Large agent databases are fingerprinted
 by length and last-write time so a multi-gigabyte database is never loaded or rehashed during every
@@ -298,18 +298,18 @@ action; small session/history files are hashed. Junctions and reparse points are
 traversed; install and uninstall cleanup refuses to recurse through a reparse point. Unexpected
 changes are restored where possible; setup stops if restoration fails and
 uninstall reports any path it could not restore. Uninstall deletes an OpenCode plugin only when it
-contains the `Managed by Ironshroud` marker, and leaves Codex `hooks.json` byte-identical when no
-Ironshroud hook is present.
+contains the `Managed by IronShroud` marker, and leaves Codex `hooks.json` byte-identical when no
+IronShroud hook is present.
 
 Complete installation shows the exact paths and hook entry it may write. The official Blackbox/DKG
-installers are allowed to change only their documented Ironshroud module paths and the Hermes plugin
+installers are allowed to change only their documented IronShroud module paths and the Hermes plugin
 config/mode files; any other protected change is treated as out of scope. Hermes YAML is edited with
 a line-preserving editor that changes only `plugins.entries.blackbox.mode`, so comments, key order
-and quoting survive the mode update. Ironshroud does not write Codex `config.toml`.
+and quoting survive the mode update. IronShroud does not write Codex `config.toml`.
 
 ## Blackbox control center
 
-The Agents page reads the local dashboard at `http://127.0.0.1:9700`. Ironshroud does not open a
+The Agents page reads the local dashboard at `http://127.0.0.1:9700`. IronShroud does not open a
 public API listener; **dashboard API calls remain on loopback**, while a user-requested graph
 sync or approved reporter submission may cause the separate Blackbox/DKG components to contact
 external peers. The local-only API boundary must not be confused with network-silent integration.
@@ -335,19 +335,19 @@ external peers. The local-only API boundary must not be confused with network-si
   more raw data. Only an explicit `decision: block` is counted as blocked; high severity alone is not
   proof of blocking.
 - **Health** reads `GET /api/graph-status`, distinguishes the dashboard's configured DKG node from
-  Ironshroud's standalone DKG, and shows verified/community rule counts and last sync. A running
+  IronShroud's standalone DKG, and shows verified/community rule counts and last sync. A running
   dashboard is never presented as proof that the verified graph is synchronized.
 - **Verified graph sync** reads `GET /api/verified-sync` and `GET /api/graph?tier=public` from the
   local dashboard. The card shows the server-owned state (`synced`, `syncing`, `node offline`,
   `unknown`), downloaded versus compiled assets, triples, verified rules and verified-answer lookup
   health. The native graph view groups the first loaded verified threats by the dashboard's
   categories and uses severity rings, so it does not need a WebView or a second browser process.
-  `Sync now` sends `POST /api/sync` with the `X-Blackbox-Token` from `GET /api/session`; Ironshroud does
-  not start a second DKG sync loop. When the dashboard is busy with a long node read, Ironshroud falls
+  `Sync now` sends `POST /api/sync` with the `X-Blackbox-Token` from `GET /api/session`; IronShroud does
+  not start a second DKG sync loop. When the dashboard is busy with a long node read, IronShroud falls
   back to the local `authoritative-sync.json`, `sync_progress.json` and `ruleset.json` files for the
   last known counts and graph sample instead of falsely reporting the node offline. Null values are
   shown as `—`, never as zero, and an offline node is never presented as an empty or clean graph.
-  **Auto-sync is opt-in and off by default**; when enabled, Ironshroud asks the local dashboard for
+  **Auto-sync is opt-in and off by default**; when enabled, IronShroud asks the local dashboard for
   incremental catch-up approximately once an hour. A graph drawn from the local fallback files
   is last-known state, not proof of a new remote verification.
 - **Test Protection** creates a temporary harmless canary, adds it to protected paths, requires
@@ -360,7 +360,7 @@ external peers. The local-only API boundary must not be confused with network-si
 
 For the complete IOC lifecycle, SWM/VM distinctions, local retry semantics, upstream curation,
 provenance and paid VM publishing boundaries, see [Threat intelligence](THREAT_INTELLIGENCE.md).
-Ironshroud currently does not directly pay TRAC/gas or publish VM assets.
+IronShroud currently does not directly pay TRAC/gas or publish VM assets.
 
 ## Reputation provider (VirusTotal, opt-in)
 
@@ -413,7 +413,7 @@ dkg init --network testnet --role edge --store oxigraph
 dkg start
 ```
 
-Ironshroud's own installer pins the same reviewed release in a lockfile and turns off the node's
+IronShroud's own installer pins the same reviewed release in a lockfile and turns off the node's
 auto-updater; a global install follows npm's tags and is the user's own choice. Note that starting
 with `10.1.2`, the DKG dashboard prompts for the node token once per browser tab by default
 (`dkg auth show` prints it).
@@ -424,7 +424,7 @@ Verify the node directly:
 Invoke-RestMethod http://127.0.0.1:9200/api/status
 ```
 
-Then open Ironshroud -> **Security** -> **Check again**. A running node shows `CONNECTED` with its
+Then open IronShroud -> **Security** -> **Check again**. A running node shows `CONNECTED` with its
 version, peer id, role and network. The probe only accepts the documented `/api/status` identity
 fields and a known testnet/mainnet `networkId`; any other listener on 9200 is reported as
 `UNKNOWN`, not connected. The default endpoint is `http://127.0.0.1:9200`; override it only with a
@@ -438,19 +438,19 @@ DKG is not on the per-flow firewall path. If the node is offline, the local fire
 
 ### DKG_HOME discovery & log resolution
 
-Ironshroud resolves local DKG v10 Edge Node homes in priority order across Windows, Linux, and macOS:
+IronShroud resolves local DKG v10 Edge Node homes in priority order across Windows, Linux, and macOS:
 
 1. `IRONSHROUD_DKG_HOME` / `DKG_HOME` environment variable
 2. `dkg_home` in Hermes `config.yaml` (`%LOCALAPPDATA%\hermes\config.yaml` or `~/.hermes/config.yaml`)
-3. Bundled Blackbox homes (`Ironshroud\modules\blackbox\agent-blackbox\.dkg`, `hermes\blackbox\dkg`, `~/.local/share/hermes/blackbox/dkg`, `~/.hermes/blackbox/dkg`, and `hermes\blackbox\node\.dkg` for `daemon.log` diagnostics)
-4. Standalone Ironshroud DKG homes (`Ironshroud\modules\dkg-home`, `Ironshroud\modules\dkg`, or `~/.local/share/Ironshroud/modules/dkg-home`)
+3. Bundled Blackbox homes (`IronShroud\modules\blackbox\agent-blackbox\.dkg`, `hermes\blackbox\dkg`, `~/.local/share/hermes/blackbox/dkg`, `~/.hermes/blackbox/dkg`, and `hermes\blackbox\node\.dkg` for `daemon.log` diagnostics)
+4. Standalone IronShroud DKG homes (`IronShroud\modules\dkg-home`, `IronShroud\modules\dkg`, or `~/.local/share/IronShroud/modules/dkg-home`)
 5. Default DKG v10 home `~/.dkg` (`%USERPROFILE%\.dkg` on Windows)
 
-From the resolved home, Ironshroud reads `api.port` (defaulting to `9200`; bundled Blackbox nodes commonly listen on `9320`) and the loopback bearer `auth.token` without importing internal DKG packages or bypassing the node's HTTP API.
+From the resolved home, IronShroud reads `api.port` (defaulting to `9200`; bundled Blackbox nodes commonly listen on `9320`) and the loopback bearer `auth.token` without importing internal DKG packages or bypassing the node's HTTP API.
 
 ### Working Memory (WM), Shared Working Memory (SWM) & MCP tools
 
-`Ironshroud.McpServer` exposes four cross-platform stdio MCP tools backed by `DkgMemoryClient` over loopback HTTP (`http://127.0.0.1:<api.port>` with `Authorization: Bearer <auth.token>`):
+`IronShroud.McpServer` exposes four cross-platform stdio MCP tools backed by `DkgMemoryClient` over loopback HTTP (`http://127.0.0.1:<api.port>` with `Authorization: Bearer <auth.token>`):
 
 | MCP Tool | Layer / Access | Action |
 |---|---|---|
@@ -482,7 +482,7 @@ loopback at `http://127.0.0.1:9700`. Verify it directly:
 Invoke-RestMethod http://127.0.0.1:9700/api/graph-status
 ```
 
-Then open Ironshroud -> **Security** -> **Check again**. A running dashboard shows `CONNECTED`. The
+Then open IronShroud -> **Security** -> **Check again**. A running dashboard shows `CONNECTED`. The
 default endpoint is `http://127.0.0.1:9700`; override it only with a loopback URL:
 
 ```powershell
@@ -506,16 +506,16 @@ the default when a mode is selected.
 
 ## Uninstall
 
-An **Uninstall** button appears when Ironshroud detects an installed/configured module:
+An **Uninstall** button appears when IronShroud detects an installed/configured module:
 
 - **Blackbox**: stops processes whose command line points into
-  `%LOCALAPPDATA%\Ironshroud\modules\blackbox`, removes that folder, the
+  `%LOCALAPPDATA%\IronShroud\modules\blackbox`, removes that folder, the
   `%USERPROFILE%\.local\bin\blackbox.cmd` shortcut, the resolved Blackbox home (usually
   `%LOCALAPPDATA%\hermes\blackbox`, or `~\.hermes\blackbox` on legacy profiles) and the
   `Agent Blackbox DKG node` scheduled task if present. Other Hermes profiles, logs and global
   Python/npm packages are kept.
-- **DKG**: stops local processes under the Ironshroud DKG folders and removes
-  `%LOCALAPPDATA%\Ironshroud\modules\dkg` and `dkg-home`. No global npm package is removed.
+- **DKG**: stops local processes under the IronShroud DKG folders and removes
+  `%LOCALAPPDATA%\IronShroud\modules\dkg` and `dkg-home`. No global npm package is removed.
 - **Reputation provider**: deletes the stored VirusTotal key and disables the provider.
 - **Community feed**: deletes the stored URL/token.
 
@@ -539,14 +539,14 @@ separate installed, loaded, audited and confirmed-blocked states.
 
 - Install buttons launch the official installer only after explicit confirmation; nothing runs
   silently.
-- Uninstall stops only processes whose command line points into the Ironshroud module folder; it does
+- Uninstall stops only processes whose command line points into the IronShroud module folder; it does
   not stop unrelated agents or global services.
-- Ironshroud can explicitly configure Blackbox settings/mode, trigger a local-dashboard sync,
+- IronShroud can explicitly configure Blackbox settings/mode, trigger a local-dashboard sync,
   start an installed module and run user-approved reporter submissions. It does **not** silently
   write third-party agent configurations outside its documented marker-owned adapters.
 - Local status probes are loopback-only, but selected feeds, AI providers, VirusTotal and the
   underlying DKG/Blackbox components can access external endpoints when enabled.
-- Ironshroud stores selected opt-in provider/feed credentials using DPAPI, while Blackbox has its own
+- IronShroud stores selected opt-in provider/feed credentials using DPAPI, while Blackbox has its own
   local profile, signing identity and consent files. A local status probe alone does not require a
   DKG wallet.
 - No DKG wallet or token is required for the status probe.

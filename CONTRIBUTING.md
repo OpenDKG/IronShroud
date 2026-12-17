@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with Ironshroud. The project is pre-1.0 and moves one milestone
+Thanks for helping with IronShroud. The project is pre-1.0 and moves one milestone
 at a time; small, verifiable changes are preferred over broad rewrites.
 
 ## License of contributions
@@ -24,7 +24,7 @@ Keep the DCO sign-off on each commit.
 
 - Read `README.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY_MODEL.md` and the current milestone in
   `docs/TEST_MATRIX.md`.
-- Keep the dependency rules: `Ironshroud.UI` references **only** `Contracts`; Windows API code
+- Keep the dependency rules: `IronShroud.UI` references **only** `Contracts`; Windows API code
   belongs in `Infrastructure.Windows`; only `Service` may eventually write firewall rules.
 - Do not add telemetry, accounts, external lookups or network calls to the Standard path.
 - Do not change Windows Firewall, BFE, Defender or audit policy outside an isolated VM with explicit
@@ -33,9 +33,9 @@ Keep the DCO sign-off on each commit.
 ## Build and test
 
 ```powershell
-dotnet restore Ironshroud.sln --locked-mode
-dotnet build Ironshroud.sln -c Release --no-restore
-dotnet test Ironshroud.sln -c Release --no-build
+dotnet restore IronShroud.sln --locked-mode
+dotnet build IronShroud.sln -c Release --no-restore
+dotnet test IronShroud.sln -c Release --no-build
 ```
 
 The repository builds with warnings as errors, nullable enabled and pinned package versions. If you

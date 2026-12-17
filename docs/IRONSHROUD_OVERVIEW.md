@@ -1,20 +1,20 @@
-# What Ironshroud is
+# What IronShroud is
 
-Ironshroud is an **agent-first endpoint security** application. It protects the computer **from the
+IronShroud is an **agent-first endpoint security** application. It protects the computer **from the
 agents that run on it**, and it protects those agents **from the world they read**. It does that by
 putting a verifiable guard around agent tool calls, an operating-system boundary around agent
 network traffic, and a shared, verifiable memory behind both.
 
 The project's centre of gravity is the agent, not a browser or a firewall page. A modern desktop
 runs coding agents, assistants and automation that read files, execute commands, install packages
-and fetch pages. Those agents are the new privileged user. Ironshroud is built for that assumption.
+and fetch pages. Those agents are the new privileged user. IronShroud is built for that assumption.
 
 ## The two directions of the threat
 
 1. **Agent → machine.** An agent can read `.ssh`, `.env`, wallet keys or browser data, copy them
-   out, delete evidence, launch a downloaded binary, or run a remote script. Ironshroud's guard decides
+   out, delete evidence, launch a downloaded binary, or run a remote script. IronShroud's guard decides
    each tool call locally, in the user's session, before the tool runs.
-2. **World → agent.** A page, a skill, a package or a prompt can hijack the agent. Ironshroud scans
+2. **World → agent.** A page, a skill, a package or a prompt can hijack the agent. IronShroud scans
    prompt text and tool output, quarantines a session on a high-severity injection finding, and
    keeps dependency and skill rules next to the file and execution rules.
 
@@ -27,12 +27,12 @@ the OS boundary, or only flagged.
 | Layer | What it does | Where it runs |
 | --- | --- | --- |
 | **Agent guard (Blackbox hooks)** | Decides every tool call: protected paths, secrets, seed phrases, known threats, injection, dependency and skill findings. Block mode is the default on a complete install. | Inside the agent process (11 agent families) |
-| **Ironshroud policy and receipts (E1/E2)** | Deterministic policy evaluation, a community-only advisory gate, a hash-chained `EnforcementReceiptV1` journal, and a UI that distinguishes cooperative signals from verified host decisions. | Ironshroud service, named pipe |
+| **IronShroud policy and receipts (E1/E2)** | Deterministic policy evaluation, a community-only advisory gate, a hash-chained `EnforcementReceiptV1` journal, and a UI that distinguishes cooperative signals from verified host decisions. | IronShroud service, named pipe |
 | **OS network boundary (E4)** | Per-agent Windows Firewall rules with a dual-destination canary and automatic rollback; `OS_DENY_VERIFIED` only when the OS read-back and the canary both prove it. | Windows Firewall |
 | **Privacy Shield** | Local DNS filtering from eight threat/ad/tracking lists, with allowed upstream queries upgraded to encrypted RFC 8484 DoH. | Local resolver on `127.0.0.1:53` |
-| **Evidence and UI** | Agent Dashboard, findings, activity, enforcement receipts, offline continuity state and DKG context annotations. | Ironshroud desktop |
+| **Evidence and UI** | Agent Dashboard, findings, activity, enforcement receipts, offline continuity state and DKG context annotations. | IronShroud desktop |
 
-Ironshroud deliberately does **not** install a kernel driver and does **not** rewrite the user's ACLs.
+IronShroud deliberately does **not** install a kernel driver and does **not** rewrite the user's ACLs.
 File protection for an agent that runs as the signed-in user is enforced at the hook layer
 (`HOST_DENY_VERIFIED`); the network boundary is enforced by the OS (`OS_DENY_VERIFIED`). The UI names
 the difference instead of claiming a boundary that does not exist.
@@ -46,13 +46,13 @@ Values on a command line that name a command to run on this computer are checked
 `rsync` and `ssh`, and git settings and variables. `GIT_SSH` and the `-S` option of `scp` and `sftp` name
 only a program to run, and their values are not checked this way.
 
-Some less common ways of editing files in place, and of stopping or reconfiguring Ironshroud's processes
+Some less common ways of editing files in place, and of stopping or reconfiguring IronShroud's processes
 and services, are not detected.
 
-## Why Blackbox and DKG are part of Ironshroud
+## Why Blackbox and DKG are part of IronShroud
 
 **Agent Blackbox** is the decision engine: a portable, local guard with a ruleset, hooks for many
-agent frameworks, trade and secret shields, and a reporter. Ironshroud does not reimplement it; Ironshroud
+agent frameworks, trade and secret shields, and a reporter. IronShroud does not reimplement it; IronShroud
 makes it installable, observable and trustworthy:
 
 - a complete install provisions block mode, all hooks, the Trader Shield, a longer plugin load
@@ -68,17 +68,17 @@ makes it installable, observable and trustworthy:
 
 **OriginTrail DKG** is the shared memory: a node holds the verified graph, a reporter identity signs
 what this machine observed, and the community graph returns corroborated threats as rules to every
-node. Ironshroud strengthens that loop in both directions:
+node. IronShroud strengthens that loop in both directions:
 
 - it provisions the DKG home and binary the guard actually reads, keeps the node reachable for the
   dashboard, and annotates local indicators with verified, community or unknown provenance;
 - it treats the reporter key and consent as first-class local state, never signs in the service
   account, and never sends a synthetic value;
-- the graph in turn gives Ironshroud's ruleset, the dashboard and the AI Analyst their evidence, so a
+- the graph in turn gives IronShroud's ruleset, the dashboard and the AI Analyst their evidence, so a
   decision can cite a verified threat instead of a guess.
 
-This is the mutual reinforcement the project is built on: **Ironshroud makes Blackbox and DKG usable and
-honest; Blackbox and DKG make Ironshroud's decisions verifiable and shared.**
+This is the mutual reinforcement the project is built on: **IronShroud makes Blackbox and DKG usable and
+honest; Blackbox and DKG make IronShroud's decisions verifiable and shared.**
 
 ## Computer protection, not only agent protection
 

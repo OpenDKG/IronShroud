@@ -173,7 +173,7 @@ public sealed record ProtectedAgent(string Kind, string Target, string Status, s
         "PROTECTED" or "VERIFIED BLOCKING" or "HOOK LOADED" => "Hooked and reachable; the guard answered the canary test.",
         "HOOK INSTALLED" => "Hook installed but not proven. Run Test hook; a passing test turns this green.",
         "TRUST REQUIRED" => "Installed but not trusted by the host yet. Trust it, then test.",
-        "DETECTED" => "Agent detected without an Ironshroud hook. Install/repair hooks.",
+        "DETECTED" => "Agent detected without an IronShroud hook. Install/repair hooks.",
         "AUDIT ONLY" => "The hook answered but nothing was blocked. Use block mode, then test again.",
         "DEGRADED" => "The hook reached the guard but the guard failed. Fail-open means no protection.",
         "OFFLINE" => "Blackbox is offline, so the hook cannot answer.",
@@ -504,7 +504,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     public string StatusText => DistributionContext.IsStorePackage
         ? "Microsoft Store build: optional third-party modules and agent hooks are not included. Core local security features remain available."
         : Modules.Any(module => module.IsConnected)
-            ? "Ironshroud reads loopback status. Install buttons open the official third-party installer only after confirmation."
+            ? "IronShroud reads loopback status. Install buttons open the official third-party installer only after confirmation."
             : "The standard build is local and offline. Use Install to open the official third-party installer after confirmation.";
 
     public string AgentStatusTitle
@@ -541,7 +541,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
     public string AgentHookInstallHint => DistributionContext.IsStorePackage
         ? "Agent hook installation is not available in the Microsoft Store build."
-        : "Status refresh is read-only. Ironshroud provisions Ironshroud-managed hooks for detected harnesses at startup; " +
+        : "Status refresh is read-only. IronShroud provisions IronShroud-managed hooks for detected harnesses at startup; " +
           "Install/Repair hooks can force a repair. Partial installation leaves all agent hook files unchanged.";
 
     public string SecurityStatusTitle
@@ -696,7 +696,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             return new OptionalModuleStatus
             {
                 Status = "Connected",
-                Detail = $"Native Agent Guard ({mode}) & Ironshroud MCP Guard active (lightweight mode — no legacy Python node needed).",
+                Detail = $"Native Agent Guard ({mode}) & IronShroud MCP Guard active (lightweight mode — no legacy Python node needed).",
                 IsConnected = true,
                 Endpoint = "local (native)",
             };
@@ -940,14 +940,14 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         var rejectedPython = report.RejectedPythonVersions.Count == 0
             ? string.Empty
             : $"\n\nFound Python {string.Join(", ", report.RejectedPythonVersions)}, but Blackbox supports 3.11-3.13 only. " +
-              "Ironshroud installs Python 3.12 and puts it first on the installer PATH.";
+              "IronShroud installs Python 3.12 and puts it first on the installer PATH.";
 
         var installNow = await _ui.ConfirmAsync(
             "Install prerequisites",
             $"The optional module installers need: {summary}.{rejectedPython}\n\n" +
             (OperatingSystem.IsWindows()
-                ? $"Install them automatically now? Ironshroud uses winget when available and falls back to pinned, SHA-256 verified official installers (Node.js, Python 3.12, Git, VC++), then continues setting up {moduleName}."
-                : $"Install them automatically now? Ironshroud installs pinned Node.js LTS (SHA-256 verified) and missing system tools via your package manager or official installers, then continues setting up {moduleName}."),
+                ? $"Install them automatically now? IronShroud uses winget when available and falls back to pinned, SHA-256 verified official installers (Node.js, Python 3.12, Git, VC++), then continues setting up {moduleName}."
+                : $"Install them automatically now? IronShroud installs pinned Node.js LTS (SHA-256 verified) and missing system tools via your package manager or official installers, then continues setting up {moduleName}."),
             "Install automatically",
             destructive: false,
             CancellationToken.None).ConfigureAwait(true);
@@ -1179,7 +1179,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             var dkgTarget = OperatingSystem.IsWindows()
                 ? @"%LOCALAPPDATA%\Ironshroud\modules"
                 : OperatingSystem.IsMacOS()
-                    ? "~/Library/Application Support/Ironshroud/modules"
+                    ? "~/Library/Application Support/IronShroud/modules"
                     : "~/.local/share/Ironshroud/modules";
             var confirmed = await _ui.ConfirmAsync(
                 isRepair ? "Repair OriginTrail DKG" : "Install OriginTrail DKG",
@@ -1252,7 +1252,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             var dkgTarget = OperatingSystem.IsWindows()
                 ? @"%LOCALAPPDATA%\Ironshroud\modules"
                 : OperatingSystem.IsMacOS()
-                    ? "~/Library/Application Support/Ironshroud/modules"
+                    ? "~/Library/Application Support/IronShroud/modules"
                     : "~/.local/share/Ironshroud/modules";
             var confirmed = await _ui.ConfirmAsync(
                 isRepair ? "Repair OriginTrail DKG" : "Install OriginTrail DKG",
@@ -1546,10 +1546,10 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             "The Blackbox dashboard is up. DKG is offline, and blocking in the agent host remains unverified.",
         (false, true) => "Blackbox is up. DKG is still offline, so local blocking works but shared-graph evidence is unavailable.",
         (true, false) when !OptionalModuleInstaller.IsInstallSupported =>
-            "DKG is up. Blackbox is still offline. Run the Ironshroud installer with --complete or start an existing Blackbox installation manually, then click Check again.",
+            "DKG is up. Blackbox is still offline. Run the IronShroud installer with --complete or start an existing Blackbox installation manually, then click Check again.",
         (true, false) => "DKG is up. Blackbox is still offline, so agent protection is not enforcing; use Repair on its card.",
         _ when !OptionalModuleInstaller.IsInstallSupported =>
-            "Neither local module answered. Run the Ironshroud installer with --complete or start existing modules manually, then click Check again.",
+            "Neither local module answered. Run the IronShroud installer with --complete or start existing modules manually, then click Check again.",
         _ => "Neither local module answered. Install or Repair each card, then try Start local modules again.",
     };
 
@@ -2572,7 +2572,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         var detail = !installed
             ? "Codex config detected; lifecycle hooks are missing or malformed."
             : trust.TrustRequired
-                ? "Lifecycle hooks are installed, but Codex has not trusted these exact definitions. Open Codex, run /hooks and trust the Ironshroud hooks."
+                ? "Lifecycle hooks are installed, but Codex has not trusted these exact definitions. Open Codex, run /hooks and trust the IronShroud hooks."
                 : _verifiedBlockingAgents.Contains("codex")
                     ? "Guard-level canary test blocked the benign read. The real Codex process was not exercised."
                     : evidence is null
@@ -2612,7 +2612,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             blackboxAvailable: blackboxConnected,
             auditOnly: IsAuditOnly);
         var detail = !installed
-            ? "Antigravity config detected; the Ironshroud PreToolUse hook is missing or malformed."
+            ? "Antigravity config detected; the IronShroud PreToolUse hook is missing or malformed."
             : evidence is null
                 ? (processRunning
                     ? "Antigravity is running; the hook is installed but no invocation has been observed. Restart Antigravity if it was started before the hook."
@@ -2835,7 +2835,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             failureObserved: evidence?.IsFailure == true,
             blackboxAvailable: blackboxConnected, auditOnly: IsAuditOnly);
         var detail = !installed
-            ? "ZCode config detected; the user-scope Ironshroud hook entries are missing or malformed."
+            ? "ZCode config detected; the user-scope IronShroud hook entries are missing or malformed."
             : evidence is null
                 ? "Hook config detected; runtime not verified. ZCode snapshots hooks at session start, so restart it or start a new session."
                 : evidence.IsFailure
@@ -2866,11 +2866,11 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             failureObserved: evidence?.IsFailure == true,
             blackboxAvailable: blackboxConnected, auditOnly: IsAuditOnly);
         var detail = !configured
-            ? "DeepSeek Harness home detected; the Ironshroud hook file or bridge mount is missing."
+            ? "DeepSeek Harness home detected; the IronShroud hook file or bridge mount is missing."
             : !_deepSeekProtection.IsBridgeInstalled
-                ? "Ironshroud hooks are prepared, but DeepSeek's dsh-hooks-claude-code bridge is not installed in a DSH profile."
+                ? "IronShroud hooks are prepared, but DeepSeek's dsh-hooks-claude-code bridge is not installed in a DSH profile."
                 : _deepSeekProtection.BridgeVersionMismatch is { } bridgeMismatch
-                    ? $"Ironshroud hooks are prepared, but the hook bridge does not match the DSH runtime ({bridgeMismatch}). Install @deepseek-ai/dsh-hooks-claude-code at the runtime's version."
+                    ? $"IronShroud hooks are prepared, but the hook bridge does not match the DSH runtime ({bridgeMismatch}). Install @deepseek-ai/dsh-hooks-claude-code at the runtime's version."
                     : !_deepSeekProtection.NodeRequirementMet
                         ? $"Hook bridge installed, but Node {_deepSeekProtection.NodeVersion} is below the DSH engine requirement ({_deepSeekProtection.NodeRequirement}); dsh may refuse to start."
                         : evidence is null

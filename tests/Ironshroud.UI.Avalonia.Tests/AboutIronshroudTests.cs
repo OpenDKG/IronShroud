@@ -12,8 +12,8 @@ public sealed class AboutIronshroudTests
     public void Bundled_documents_are_available_offline()
     {
         Assert.Contains("GNU GENERAL PUBLIC LICENSE", IronshroudDocuments.License, StringComparison.Ordinal);
-        Assert.Contains("Copyright (C) 2026 The Ironshroud contributors", IronshroudDocuments.Notice, StringComparison.Ordinal);
-        Assert.Contains("The Ironshroud contributors", IronshroudDocuments.Authors, StringComparison.Ordinal);
+        Assert.Contains("Copyright (C) 2026 The IronShroud contributors", IronshroudDocuments.Notice, StringComparison.Ordinal);
+        Assert.Contains("The IronShroud contributors", IronshroudDocuments.Authors, StringComparison.Ordinal);
         Assert.Contains("affiliated with the OpenDKG initiative", IronshroudDocuments.Authors, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(IronshroudDocuments.ThirdPartyNotices));
         Assert.StartsWith(IronshroudDocuments.Notice, IronshroudDocuments.LicenseBundle, StringComparison.Ordinal);
@@ -35,9 +35,9 @@ public sealed class AboutIronshroudTests
             Assert.Equal("https://github.com/hottogo", hottogo.ProfileUrl);
             Assert.Equal("OpenDKG Initiative", page.AboutAffiliationLabel);
             Assert.Equal("https://opendkg.org", IronshroudDocuments.AffiliationUrl);
-            Assert.Equal("Ironshroud is an independent open-source project affiliated with the OpenDKG initiative.", page.AboutAffiliation);
+            Assert.Equal("IronShroud is an independent open-source project affiliated with the OpenDKG initiative.", page.AboutAffiliation);
             Assert.Equal("https://github.com/a-51-50/Ironshroud", page.AboutSource);
-            Assert.Contains("2026 The Ironshroud contributors", page.AboutCopyright, StringComparison.Ordinal);
+            Assert.Contains("2026 The IronShroud contributors", page.AboutCopyright, StringComparison.Ordinal);
         }
         finally
         {
@@ -61,7 +61,7 @@ public sealed class AboutIronshroudTests
             Assert.Equal(3, interaction.Documents.Count);
             Assert.Contains("GNU GENERAL PUBLIC LICENSE", interaction.Documents[0].Text, StringComparison.Ordinal);
             Assert.Equal("Third-party notices", interaction.Documents[1].Title);
-            Assert.Equal("Ironshroud contributors", interaction.Documents[2].Title);
+            Assert.Equal("IronShroud contributors", interaction.Documents[2].Title);
             Assert.Equal(2, interaction.OpenedUrls.Count);
             Assert.Equal("https://github.com/a-51-50/Ironshroud", interaction.OpenedUrls[0]);
             Assert.Equal("https://opendkg.org", interaction.OpenedUrls[1]);
@@ -94,7 +94,7 @@ public sealed class AboutIronshroudTests
         page.UseGlassLightThemeCommand.Execute(null);
         Assert.False(page.IsGlassDarkTheme);
         Assert.True(page.IsGlassLightTheme);
-        Assert.Equal("Ironshroud Glass Light", page.CurrentThemeText);
+        Assert.Equal("IronShroud Glass Light", page.CurrentThemeText);
 
         page.UseDarkMidnightThemeCommand.Execute(null);
         Assert.False(page.IsGlassLightTheme);

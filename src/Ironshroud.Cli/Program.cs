@@ -480,7 +480,7 @@ internal static class Program
                 return 1;
             }
 
-            Console.Error.WriteLine($"[Ironshroud Gateway] [WARN] Remote bind enabled on {listen} with mandatory bearer token authentication.");
+            Console.Error.WriteLine($"[IronShroud Gateway] [WARN] Remote bind enabled on {listen} with mandatory bearer token authentication.");
         }
 
         var mode = (GetOptionValue(args, "--mode") ?? "block").Trim().ToLowerInvariant();
@@ -494,12 +494,12 @@ internal static class Program
 
         var rawLicense = GetOptionValue(args, "--license");
         var license = IronshroudLicenseVerifier.LoadFromMachineOrEnvironment(rawLicense);
-        Console.Error.WriteLine($"[Ironshroud License] {license.StatusMessage}");
+        Console.Error.WriteLine($"[IronShroud License] {license.StatusMessage}");
 
         var managedPolicy = EnterpriseManagedPolicy.Load(license);
         if (managedPolicy.IsEnforced)
         {
-            Console.Error.WriteLine($"[Ironshroud Enterprise] {managedPolicy.StatusMessage}");
+            Console.Error.WriteLine($"[IronShroud Enterprise] {managedPolicy.StatusMessage}");
             if (managedPolicy.RequireGatewayAuth && string.IsNullOrWhiteSpace(authToken))
             {
                 Console.Error.WriteLine("[ERROR] Enterprise managed policy requires --auth-token (or IRONSHROUD_GATEWAY_TOKEN) on AI Gateway.");
@@ -521,7 +521,7 @@ internal static class Program
             if (license.HasFeature("custom-rules"))
             {
                 customRules = EnterpriseDlpEngine.LoadCustomRulesFromFile(customRulesPath);
-                Console.Error.WriteLine($"[Ironshroud Enterprise] Loaded {customRules.Count} custom DLP rule(s) from '{customRulesPath}'.");
+                Console.Error.WriteLine($"[IronShroud Enterprise] Loaded {customRules.Count} custom DLP rule(s) from '{customRulesPath}'.");
             }
             else
             {
@@ -542,7 +542,7 @@ internal static class Program
                 else
                 {
                     siemUri = parsedSiem;
-                    Console.Error.WriteLine($"[Ironshroud Enterprise] SIEM webhook export active -> {siemUri.Host}");
+                    Console.Error.WriteLine($"[IronShroud Enterprise] SIEM webhook export active -> {siemUri.Host}");
                 }
             }
             else if (!license.HasFeature("siem-export"))
@@ -557,18 +557,18 @@ internal static class Program
         if (strictOffline)
         {
             shields = new RuntimeShieldsCatalog();
-            Console.Error.WriteLine($"[Ironshroud Gateway] Strict Offline Mode active — zero outbound relay sync ({shields.ActiveCount} embedded ECDSA-signed shields + local DLP active).");
+            Console.Error.WriteLine($"[IronShroud Gateway] Strict Offline Mode active — zero outbound relay sync ({shields.ActiveCount} embedded ECDSA-signed shields + local DLP active).");
         }
         else
         {
             using var syncHttp = CreateHttpClient();
-            Console.Error.WriteLine("[Ironshroud Gateway] Syncing signed Runtime Shields & ThreatBridge Bloom filter…");
+            Console.Error.WriteLine("[IronShroud Gateway] Syncing signed Runtime Shields & ThreatBridge Bloom filter…");
             shields = await LoadSignedShieldsAsync(syncHttp, relay);
             bloom = await LoadVerifiedBloomAsync(syncHttp, relay);
             if (bloom is null || shields.ActiveCount == 0)
             {
                 Console.Error.WriteLine(
-                    $"[Ironshroud Gateway] [WARN] Offline/degraded sync: bloom={(bloom is null ? "offline" : "loaded")}, shields={shields.ActiveCount} ({shields.StatusSummary}). Local DLP remains active.");
+                    $"[IronShroud Gateway] [WARN] Offline/degraded sync: bloom={(bloom is null ? "offline" : "loaded")}, shields={shields.ActiveCount} ({shields.StatusSummary}). Local DLP remains active.");
             }
         }
 

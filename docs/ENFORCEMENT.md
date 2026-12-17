@@ -1,6 +1,6 @@
-# Ironshroud agent enforcement policy engine (Stage E1 specification)
+# IronShroud agent enforcement policy engine (Stage E1 specification)
 
-**Status:** Core E1 policy engine implemented in `Ironshroud.Core/Enforcement` and unit tested (`EnforcementPolicyEvaluatorTests.cs`). Subsequent stages (`E2` host adapter & receipts, `E3` broker prototype, `E4` `AgentFirewallEnforcer`, `E5` UI status surfacing) are wired in later commits and tracked with their live-VM verification status in [ENFORCEMENT_TRACKER.md](ENFORCEMENT_TRACKER.md) and [validation/RELEASE_READINESS_MATRIX.md](validation/RELEASE_READINESS_MATRIX.md).
+**Status:** Core E1 policy engine implemented in `IronShroud.Core/Enforcement` and unit tested (`EnforcementPolicyEvaluatorTests.cs`). Subsequent stages (`E2` host adapter & receipts, `E3` broker prototype, `E4` `AgentFirewallEnforcer`, `E5` UI status surfacing) are wired in later commits and tracked with their live-VM verification status in [ENFORCEMENT_TRACKER.md](ENFORCEMENT_TRACKER.md) and [validation/RELEASE_READINESS_MATRIX.md](validation/RELEASE_READINESS_MATRIX.md).
 
 ## What this slice contains
 
@@ -13,7 +13,7 @@
 | Policy | `EnforcementPolicy`, `AgentEnforcementPolicy`, `EnforcementRule`, `ProtectedResource` | Offline user-owned rules |
 | Evaluator | `EnforcementPolicyEvaluator` | Deterministic decision, first-match rules, idempotent retries |
 | Audit | `EnforcementAuditLog`, `EnforcementAuditEvent`, `EnforcementAuditRedactor` | Bounded, hashed local records |
-| Tests | `tests/Ironshroud.Core.Tests/EnforcementPolicyEvaluatorTests.cs` | Precedence, identity, guard, boundary, idempotency, redaction |
+| Tests | `tests/IronShroud.Core.Tests/EnforcementPolicyEvaluatorTests.cs` | Precedence, identity, guard, boundary, idempotency, redaction |
 
 ## Precedence
 
@@ -57,7 +57,7 @@ agent's allow decision.
 
 ## Boundaries outside Stage E1
 
-Stage E1 (`Ironshroud.Core/Enforcement`) intentionally excludes host wiring, OS enforcement, DKG lookups, and UI rendering so the pure evaluator stays deterministic and offline. Those responsibilities belong to separate components tracked in [ENFORCEMENT_TRACKER.md](ENFORCEMENT_TRACKER.md):
+Stage E1 (`IronShroud.Core/Enforcement`) intentionally excludes host wiring, OS enforcement, DKG lookups, and UI rendering so the pure evaluator stays deterministic and offline. Those responsibilities belong to separate components tracked in [ENFORCEMENT_TRACKER.md](ENFORCEMENT_TRACKER.md):
 
 - Host adapter mapping, `EnforcementController`, and sentinel canary verification (`E2`).
 - Managed runner / broker feasibility probes (`E3`, prototype only).

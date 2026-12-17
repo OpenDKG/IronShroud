@@ -13,7 +13,7 @@ namespace Ironshroud.UI.Avalonia;
 public sealed partial class AboutIronshroudPageViewModel : PageViewModel
 {
     public AboutIronshroudPageViewModel(string versionText)
-        : base("About Ironshroud", "Core protection architecture & how Ironshroud defends your PC", "S")
+        : base("About IronShroud", "Core protection architecture & how IronShroud defends your PC", "S")
     {
         VersionText = string.IsNullOrWhiteSpace(versionText) ? "v1.8.x" : versionText;
     }

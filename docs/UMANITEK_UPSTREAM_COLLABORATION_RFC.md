@@ -1,14 +1,14 @@
-# Ironshroud × Umanitek Agent Blackbox — Upstream Collaboration RFC (Phase G)
+# IronShroud × Umanitek Agent Blackbox — Upstream Collaboration RFC (Phase G)
 
 > Draft discussion notes for upstream maintainers (`umanitek/agent-blackbox`). These are proposals
 > for schema alignment and testing contracts, **not** implemented upstream APIs or agreed terms.
 
 ## Background
 
-Ironshroud integrates locally with Agent Blackbox on Windows hosts as an OS-level network observer,
+IronShroud integrates locally with Agent Blackbox on Windows hosts as an OS-level network observer,
 host-hook bridge (`OpenCode`/`OpenChamber`, `Claude Code`, `Codex`), and optional manual IOC reporter.
 To preserve reporter trust, avoid noisy `REJECTED` reports, and keep graph provenance honest without
-exposing private prompts or paths, Ironshroud proposes the following small, versioned improvements.
+exposing private prompts or paths, IronShroud proposes the following small, versioned improvements.
 
 ## Discussion Questions & Proposed Minimal Contracts
 
@@ -19,7 +19,7 @@ exposing private prompts or paths, Ironshroud proposes the following small, vers
      `malicious-skill`, `prompt-injection`) via `--reason` with tests?
 
 2. **Minimal typed evidence & enforcement-outcome vocabulary**
-   - Ironshroud's local `ironshroud.enforcement.receipt.v1` strictly separates:
+   - IronShroud's local `ironshroud.enforcement.receipt.v1` strictly separates:
      `DETECTED`, `GUARD_UNAVAILABLE`, `AUDIT_ONLY`, `DENY_REQUESTED`, `HOST_DENY_SENT`,
      `HOST_DENY_VERIFIED`, `OS_DENY_VERIFIED`, `UNVERIFIED`, and `FAILED_OPEN`.
    - Question: What minimal public metadata fields should distinguish `observed`, `flagged`,
@@ -33,7 +33,7 @@ exposing private prompts or paths, Ironshroud proposes the following small, vers
      source provenance, and snapshot freshness?
 
 4. **Machine-readable public standing vs private novelty ledger**
-   - Ironshroud currently surfaces `Potentially new`, `Already known`, and `Unknown` strictly from local
+   - IronShroud currently surfaces `Potentially new`, `Already known`, and `Unknown` strictly from local
      graph state while reminding operators that curators decide `CONFIRMED` and `NOVEL`.
    - Question: Can `blackbox report --status --json` / `--standing --json` expose public curator
      outcomes and approximate standing without disclosing private curator novelty-credit internals?
@@ -44,9 +44,9 @@ exposing private prompts or paths, Ironshroud proposes the following small, vers
 
 6. **Corroboration Hygiene Across Multi-Install Feeds**
    - How should independent OS observations be tagged when a user investigates an indicator initially
-     flagged by a shared blocklist or community feed so multiple Ironshroud installs never artificially
+     flagged by a shared blocklist or community feed so multiple IronShroud installs never artificially
      inflate independent corroboration counts?
 
 7. **Cross-Review of Guard Tamper & Host-Deny Canaries**
-   - Invitation to cross-review Ironshroud's synthetic guard-tamper and disposable canary test harness so
+   - Invitation to cross-review IronShroud's synthetic guard-tamper and disposable canary test harness so
      both upstream guards and host bridges share reproducible refusal evidence.

@@ -120,14 +120,14 @@ public sealed partial class SimpleHomePageViewModel : PageViewModel, IActivatabl
             : (privacyShield ? "SETTINGS ON" : "SHIELD ACTIVE", "Protection settings on");
 
     public string HeroSummaryText => !Firewall.ProtectionKnown
-        ? "Ironshroud could not read the local service, so it cannot confirm whether Shield is on. Open Firewall to check."
+        ? "IronShroud could not read the local service, so it cannot confirm whether Shield is on. Open Firewall to check."
         : IsShieldUnverified
-            ? $"Ironshroud Shield is on, but {PlatformText.FilterName} has not confirmed enforcement yet ({Firewall.Enforcement.NotVerifiedReason}). Open Firewall to check."
+            ? $"IronShroud Shield is on, but {PlatformText.FilterName} has not confirmed enforcement yet ({Firewall.Enforcement.NotVerifiedReason}). Open Firewall to check."
             : Firewall.ShieldEnabled
             ? (PrivacyShield.Enabled
-                ? "Ironshroud Shield monitors outbound apps (blocked apps stay blocked on future attempts) and Privacy Shield is actively filtering ads and trackers."
-                : "Ironshroud Shield monitors outbound apps and enforces your Allow or Block rules. You can also turn on the Ad & Tracker Blocker below.")
-            : "Ironshroud is monitoring internet usage in read-only mode. Turn on Firewall Shield to control which apps may connect.";
+                ? "IronShroud Shield monitors outbound apps (blocked apps stay blocked on future attempts) and Privacy Shield is actively filtering ads and trackers."
+                : "IronShroud Shield monitors outbound apps and enforces your Allow or Block rules. You can also turn on the Ad & Tracker Blocker below.")
+            : "IronShroud is monitoring internet usage in read-only mode. Turn on Firewall Shield to control which apps may connect.";
 
     public string ShieldButtonText => !Firewall.ProtectionKnown
         ? "Check Firewall"
@@ -145,7 +145,7 @@ public sealed partial class SimpleHomePageViewModel : PageViewModel, IActivatabl
         ? $"Blocking {PrivacyShield.BlockedCountText} trackers & ads ({PrivacyShield.QueriesCountText} checks)"
         : PrivacyShield.IsSupported
             ? "Off — turn on to filter trackers, telemetry, and ads locally"
-            : "Requires Ironshroud local service (--service) to filter DNS";
+            : "Requires IronShroud local service (--service) to filter DNS";
 
     public string PrivacyActionText => PrivacyShield.Enabled ? "Turn Off" : "Turn On";
 
@@ -183,7 +183,7 @@ public sealed partial class SimpleHomePageViewModel : PageViewModel, IActivatabl
             : Agents.Security.BlackboxConnected
             ? $"{Agents.Security.ProtectedAgents.Count} AI tool(s) watched · {Agents.BlockedFindingCount} blocked threat(s)"
             : !Firewall.ProtectionKnown && Agents.Security.ProtectedAgents.Count == 0
-                ? "Local service unavailable — connect Ironshroud service to verify agent protection"
+                ? "Local service unavailable — connect IronShroud service to verify agent protection"
                 : Agents.Security.ProtectedAgents.Count > 0
                     ? $"{Agents.Security.ProtectedAgents.Count} local AI tool(s) found · {Agents.BlockedFindingCount} blocked"
                     : "Watches AI coding tools and blocks risky commands or secret reads";

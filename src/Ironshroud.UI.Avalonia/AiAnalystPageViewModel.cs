@@ -420,9 +420,9 @@ public sealed partial class AiAnalystPageViewModel : PageViewModel, IActivatable
     /// safely to Ironshroud's read-only MCP server or configures a compliant API key / local model.
     /// </summary>
     public string AgentSetupPrompt =>
-        "Connect this official client (Claude Code, Antigravity, Codex, or Gemini CLI) to Ironshroud safely: " +
+        "Connect this official client (Claude Code, Antigravity, Codex, or Gemini CLI) to IronShroud safely: " +
         "register Ironshroud's read-only local stdio MCP server (Ironshroud.McpServer, see docs/MCP.md) so this session " +
-        "can inspect Ironshroud observations directly, OR in Ironshroud > AI Analyst configure an official API key " +
+        "can inspect IronShroud observations directly, OR in IronShroud > AI Analyst configure an official API key " +
         "provider (Anthropic Console, Google AI Studio, OpenAI Platform, or OpenRouter) or a local Ollama " +
         "endpoint. Do not reuse any consumer OAuth login or paste API keys into chat.";
 
@@ -481,7 +481,7 @@ public sealed partial class AiAnalystPageViewModel : PageViewModel, IActivatable
     private static string FormatFinding(AiFinding finding)
     {
         var text = new StringBuilder();
-        text.AppendLine("Ironshroud AI Analyst");
+        text.AppendLine("IronShroud AI Analyst");
         text.AppendLine("Finding: " + finding.FindingId);
         text.AppendLine("Analyzed: " + finding.AnalysisTimestampUtc.ToString("O"));
         text.AppendLine("Model: " + finding.Model);

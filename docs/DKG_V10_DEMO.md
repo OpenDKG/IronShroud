@@ -1,14 +1,14 @@
-# Ironshroud + OriginTrail DKG v10 Live Demo & Verification Guide
+# IronShroud + OriginTrail DKG v10 Live Demo & Verification Guide
 
-This walkthrough demonstrates Ironshroud reading and writing sanitized AI-agent threat findings in a local **OriginTrail DKG v10.1.2+ Edge Node** across **Working Memory (WM)** and **Shared Working Memory (SWM)** using public HTTP and MCP interfaces on **Windows**, **Linux**, or **macOS**.
+This walkthrough demonstrates IronShroud reading and writing sanitized AI-agent threat findings in a local **OriginTrail DKG v10.1.2+ Edge Node** across **Working Memory (WM)** and **Shared Working Memory (SWM)** using public HTTP and MCP interfaces on **Windows**, **Linux**, or **macOS**.
 
 ---
 
 ## 1. Prerequisites
 
-1. **Ironshroud `v1.5.4+`** (installed from [Releases](https://github.com/a-51-50/Ironshroud/releases) or built from source with `.NET 10`).
+1. **IronShroud `v1.5.4+`** (installed from [Releases](https://github.com/a-51-50/Ironshroud/releases) or built from source with `.NET 10`).
 2. **Node.js (`>= 22.23.5`, `24.22.3`, or `26.13.1` per DKG `10.1.2` `node-security` check)** and a running **OriginTrail DKG v10.1.2+ Edge Node** (`--role edge --store oxigraph`).
-   - Standalone Ironshroud DKG home listens on `http://127.0.0.1:9200` (`~/.dkg`, `%LOCALAPPDATA%\Ironshroud\modules\dkg-home`, or `$DKG_HOME`).
+   - Standalone IronShroud DKG home listens on `http://127.0.0.1:9200` (`~/.dkg`, `%LOCALAPPDATA%\IronShroud\modules\dkg-home`, or `$DKG_HOME`).
    - Optional Blackbox-bundled DKG home listens on `http://127.0.0.1:9320`.
 3. Verify the local node responds with its agent identity:
 
@@ -26,7 +26,7 @@ Run the gated live integration test suite against your local running DKG v10 Edg
 ```powershell
 .\scripts\test-dkg-live.ps1
 # Optional custom DKG_HOME:
-.\scripts\test-dkg-live.ps1 -DkgHome "$env:LOCALAPPDATA\Ironshroud\modules\dkg-home"
+.\scripts\test-dkg-live.ps1 -DkgHome "$env:LOCALAPPDATA\IronShroud\modules\dkg-home"
 ```
 
 **Linux / macOS (Bash):**
@@ -50,10 +50,10 @@ Expected flow executed by `DkgMemoryLiveIntegrationTests`:
 
 ## 3. MCP Interactive Walkthrough (3–5 Minute Demo Script)
 
-Start Ironshroud's cross-platform stdio MCP server (`src/Ironshroud.McpServer`):
+Start IronShroud's cross-platform stdio MCP server (`src/IronShroud.McpServer`):
 
 ```bash
-dotnet run --project src/Ironshroud.McpServer -c Release
+dotnet run --project src/IronShroud.McpServer -c Release
 ```
 
 Connect your agent client (**OpenClaw**, **Hermes**, **Claude Code**, **Claude Desktop**, **Cursor**, or a JSON-RPC stdin session) and run the 4 DKG memory steps:

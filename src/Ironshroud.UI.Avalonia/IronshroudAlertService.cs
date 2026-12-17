@@ -148,7 +148,7 @@ public static class IronshroudAlertService
 
         var heading = new TextBlock
         {
-            Text = "IRONSHROUD",
+            Text = "IronShroud",
             Foreground = Critical,
             FontSize = 10,
             FontWeight = FontWeight.Bold,

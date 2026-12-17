@@ -1,6 +1,6 @@
 # Versioning
 
-Ironshroud uses `MAJOR.MINOR.PATCH`. Minor versions mark development milestones and patch versions
+IronShroud uses `MAJOR.MINOR.PATCH`. Minor versions mark development milestones and patch versions
 ship focused fixes within a minor series. The public [v1.4.x releases](https://github.com/a-51-50/Ironshroud/releases)
 include both minor and patch updates.
 

@@ -24,7 +24,7 @@ public sealed class NetworkRecoverySettingsTests
         await page.RestoreNetworkSettingsCommand.ExecuteAsync(null);
 
         Assert.Contains("Restored and verified 2 adapter(s)", page.NetworkRecoveryStatusText, StringComparison.Ordinal);
-        Assert.Contains("removed 1 Ironshroud-owned rule(s)", page.NetworkRecoveryStatusText, StringComparison.Ordinal);
+        Assert.Contains("removed 1 IronShroud-owned rule(s)", page.NetworkRecoveryStatusText, StringComparison.Ordinal);
     }
 
     [Fact]

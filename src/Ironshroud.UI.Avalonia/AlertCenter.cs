@@ -46,7 +46,7 @@ public sealed partial class AlertRecord : ObservableObject
         nameof(SecurityPageViewModel) => "Open Security",
         nameof(FirewallPageViewModel) => "Open Firewall",
         nameof(AgentsPageViewModel) => "Open Agents",
-        _ => "Open Ironshroud",
+        _ => "Open IronShroud",
     };
 }
 

@@ -6,8 +6,8 @@ certification.
 
 ## 1. In-place upgrade validation (host and isolated VM)
 
-Environment: Windows 11 host and the isolated `Ironshroud-Win11` VirtualBox VM, standard user `lab`.
-Every release was installed with `Ironshroud-Setup.exe --silent --accept-risk --no-launch`, then the
+Environment: Windows 11 host and the isolated `IronShroud-Win11` VirtualBox VM, standard user `lab`.
+Every release was installed with `IronShroud-Setup.exe --silent --accept-risk --no-launch`, then the
 desktop was started with `--autostart`.
 
 | Check | Result |
@@ -16,17 +16,17 @@ desktop was started with `--autostart`.
 | Setup exit code | 0 on each silent install |
 | `install.json` version | matches the installed setup on host and VM |
 | Desktop and service binaries | matching product version after each install |
-| Ironshroud service state | `Running` after each install |
+| IronShroud service state | `Running` after each install |
 | Blackbox build marker | `.ironshroud-blackbox-build` present after each install |
 | Enforcement policy | `enabled=true`, 11 agents, 88 rules, 8 protected resources after each install |
-| Policy ACL | `%ProgramData%\Ironshroud\enforcement-policy.json` is SYSTEM-only; a standard user gets `Access is denied` on `Test-Path` (intended) |
+| Policy ACL | `%ProgramData%\IronShroud\enforcement-policy.json` is SYSTEM-only; a standard user gets `Access is denied` on `Test-Path` (intended) |
 | UpgradeDataGuard | "181 intact, 4 restored, 0 smaller than the backup, 0 failed" on the recorded upgrades |
 | Privacy Shield data | 699,215 active entries compiled after 0.94.0; sources updated |
 | DKG node | came up on 0.93.0/0.94.0 after the launcher workaround: port 9320 open, API 200, 8/8 stability probes; verified-graph sync running |
 
 Limits:
 
-- The VM has carried Ironshroud state from earlier versions; this is not a pristine OS image test.
+- The VM has carried IronShroud state from earlier versions; this is not a pristine OS image test.
 - The interactive wizard was not driven; only the silent path and the desktop UI were exercised in
   this cycle. Partial-mode behaviour comes from the installer's own tests, not from this run.
 - The host is a development workstation, not a clean machine.
@@ -47,7 +47,7 @@ Limits:
   run reliably. The harness now uses a remote target and the real PowerShell path by default, and
   refuses loopback targets.
 - This proves the OS firewall can deny and roll back for a program/endpoint pair. It does **not**
-  mean Ironshroud's own WFP path is enabled: `enforcement.status` still reports zero host/OS deny
+  mean IronShroud's own WFP path is enabled: `enforcement.status` still reports zero host/OS deny
   receipts, and the app labels enforcement as hook-level.
 - Privacy Shield DNS crash/restore and the DKG/Blackbox offline reboot recovery were not run in
   this pass; they need a snapshot and a reboot window.
@@ -55,14 +55,14 @@ Limits:
 
 ## 2b. Reboot recovery on the installed VM (17 November 2026)
 
-Tested on `Ironshroud-Win11` with 0.97.0 installed, after a forced reboot (`shutdown /r /f`) at 06:53.
+Tested on `IronShroud-Win11` with 0.97.0 installed, after a forced reboot (`shutdown /r /f`) at 06:53.
 
 Recovered automatically:
 
 | Item | Result |
 | --- | --- |
-| Ironshroud service | `Running` without manual action |
-| Ironshroud desktop | process started from the Run key (`--autostart`) at logon; it starts hidden to the tray by design, and a normal launch shows the window |
+| IronShroud service | `Running` without manual action |
+| IronShroud desktop | process started from the Run key (`--autostart`) at logon; it starts hidden to the tray by design, and a normal launch shows the window |
 | Privacy Shield adapter DNS | still pointed at 127.0.0.1 on `Ethernet 2`; the resolver kept serving |
 | Enforcement policy | still enabled (11 agents / 88 rules / 8 protected resources); compiled ruleset still loaded and enforcing |
 | Audit and sessions | intact; the Agent Dashboard loaded the same recorded sessions |
@@ -70,7 +70,7 @@ Recovered automatically:
 Did not recover:
 
 - **OriginTrail DKG node.** No listener on 9320 after the reboot. Two competing `dkg start`
-  processes were present (the logon helper and Ironshroud's module manager), neither listening, and
+  processes were present (the logon helper and IronShroud's module manager), neither listening, and
   `daemon.log` stopped at the reboot. Killing both and starting one fresh still produced a silent
   process with no listener after more than ten minutes. The Agent Protection page correctly showed
   **"OriginTrail DKG - not connected"** while Blackbox reported the dashboard connected, and the
@@ -84,8 +84,8 @@ Local VM screenshot recorded during validation: `reboot-recovery-097.png`.
 
 ## 2c. Privacy Shield resolver crash and DNS continuity (17 November 2026)
 
-On `Ironshroud-Win11`, 0.97.0, adapter `Ethernet 2` used `127.0.0.1, 192.168.0.1` (resolver first,
-fallback second). The Ironshroud service process was killed from an elevated shell to simulate a crash
+On `IronShroud-Win11`, 0.97.0, adapter `Ethernet 2` used `127.0.0.1, 192.168.0.1` (resolver first,
+fallback second). The IronShroud service process was killed from an elevated shell to simulate a crash
 (the Windows service is configured to restart after 5 s).
 
 | Moment | Service | Resolver (TCP 53) | Adapter DNS | Name resolution |
@@ -98,7 +98,7 @@ fallback second). The Ironshroud service process was killed from an elevated she
 Findings:
 
 - The preserved fallback DNS kept name resolution working while the local resolver was down, and
-  the Windows service recovery brought Ironshroud back within about ten seconds. The VM was never left
+  the Windows service recovery brought IronShroud back within about ten seconds. The VM was never left
   without DNS.
 - The adapter DNS was not reverted: it still points at the resolver first with the original server
   as fallback, which is the documented design. "Restore saved DNS" stays available for a manual
@@ -109,19 +109,19 @@ Findings:
   and set the adapter to its original `192.168.0.1` only; resolution continued. **Point adapter at
   resolver** then restored `127.0.0.1, 192.168.0.1`, the resolver came up and resolution kept
   working. The VM was left filtered, with the fallback preserved.
-- `%LOCALAPPDATA%\Ironshroud\network-recovery.log` still carries an old entry
+- `%LOCALAPPDATA%\IronShroud\network-recovery.log` still carries an old entry
   "Recovery baseline not saved: Unavailable ..." from 15 November, so the current baseline under
-  `%ProgramData%\Ironshroud` is the one that was used; it is SYSTEM-only and was not read directly. The
+  `%ProgramData%\IronShroud` is the one that was used; it is SYSTEM-only and was not read directly. The
   restore command itself succeeded twice (restore, then re-point).
 - Local VM screenshots recorded during validation: `dns-crash-recovery-097.png` (after recovery) and
   `dns-restore-button.png` (restore confirmation).
 
 ## 2d. Interactive installer: Complete vs Partial (17 November 2026)
 
-The interactive setup was opened on `Ironshroud-Win11` with 0.101.0 already installed, then cancelled
+The interactive setup was opened on `IronShroud-Win11` with 0.101.0 already installed, then cancelled
 without changing anything.
 
-- The wizard detected the existing install: **"Existing Ironshroud v0.101.0 found. Updating in place
+- The wizard detected the existing install: **"Existing IronShroud v0.101.0 found. Updating in place
   preserves your settings and data."**
 - It offers two modes:
   - **Complete Protection (Recommended)** - "Full firewall, DNS privacy & AI agent shield": Shield
@@ -130,14 +130,14 @@ without changing anything.
   - **Core / Partial Build (No Admin)** - "Lightweight desktop monitor & history only": live
     monitor, local history, zero elevation, modular (enable Shield, DNS or AI later). Under 10
     seconds.
-- It shows the install path (`%LOCALAPPDATA%\Programs\Ironshroud`), shortcut and launch options, the
-  development-build risk notice with its own acceptance checkbox, and Open Ironshroud / Repair /
-  Uninstall / Update Ironshroud / Cancel.
+- It shows the install path (`%LOCALAPPDATA%\Programs\IronShroud`), shortcut and launch options, the
+  development-build risk notice with its own acceptance checkbox, and Open IronShroud / Repair /
+  Uninstall / Update IronShroud / Cancel.
 - Closing it left the service Running and the desktop running; no files or settings were changed.
 
 Limits:
 
-- A **fresh** Partial install cannot be exercised on this VM without uninstalling Ironshroud first,
+- A **fresh** Partial install cannot be exercised on this VM without uninstalling IronShroud first,
   which the standing rules forbid. The silent `--partial` flag exists and would skip the service,
   Blackbox, DKG and hooks, but applying it over an existing Complete install would leave the old
   service in place and only prove that the flag parses. That path stays untested by design.
@@ -154,8 +154,8 @@ certificates and do not put a private key in the repository or in GitHub secrets
 
 What gets signed once enrollment is complete:
 
-- `Ironshroud.Setup.exe`
-- `Ironshroud.Desktop.exe` and `Ironshroud.Service.exe` inside `Ironshroud-<version>-win-x64.zip`
+- `IronShroud.Setup.exe`
+- `IronShroud.Desktop.exe` and `IronShroud.Service.exe` inside `IronShroud-<version>-win-x64.zip`
 
 How:
 

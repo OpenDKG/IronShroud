@@ -1122,7 +1122,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
         if (cat.Contains("spyware", StringComparison.Ordinal))
         {
-            return "Spyware / Self-Defense signal: matches spyware/telemetry endpoints, credential-store access heuristics, or Ironshroud tamper-protection alerts.";
+            return "Spyware / Self-Defense signal: matches spyware/telemetry endpoints, credential-store access heuristics, or IronShroud tamper-protection alerts.";
         }
 
         return "Malware signal: matches a verified malicious hash, C2 IP/domain, suspicious startup persistence entry, or ClickFix/LOLBin script execution pattern.";
@@ -1173,7 +1173,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         if (target is null) return;
         if (_auditStore.TrustIndicator(target.Indicator))
         {
-            CopyStatusText = $"Trusted '{target.Indicator}' — Ironshroud will permanently ignore it.";
+            CopyStatusText = $"Trusted '{target.Indicator}' — IronShroud will permanently ignore it.";
             HasCopyStatus = true;
             SelectedHitVerifyText = string.Empty;
             HasSelectedHitVerify = false;
@@ -1330,7 +1330,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         liveCat,
                         "FLAGGED",
                         $"Community Live Flag ({appName})",
-                        "Matched fresh community FLAG shared across Ironshroud ThreatBridge nodes.");
+                        "Matched fresh community FLAG shared across IronShroud ThreatBridge nodes.");
                 }
                 continue;
             }
@@ -1447,7 +1447,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 liveCat,
                 "FLAGGED",
                 $"Downloads Watcher ({fileName})",
-                "Matched fresh community FLAG shared across Ironshroud ThreatBridge nodes.",
+                "Matched fresh community FLAG shared across IronShroud ThreatBridge nodes.",
                 filePath);
             return;
         }

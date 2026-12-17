@@ -75,7 +75,7 @@ internal sealed class BundledServiceHost : IDisposable
             using var process = Process.Start(new ProcessStartInfo
             {
                 FileName = Path.Combine(Environment.SystemDirectory, "sc.exe"),
-                Arguments = "query Ironshroud",
+                Arguments = "query IronShroud",
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,

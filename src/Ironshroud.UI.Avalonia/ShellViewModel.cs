@@ -285,7 +285,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public string MasterDefenseTooltip =>
         IsAllDefensesActive
-            ? "All Ironshroud defenses are active (Firewall Shield, Privacy Shield, Threat Shield). Click to turn all OFF."
+            ? "All IronShroud defenses are active (Firewall Shield, Privacy Shield, Threat Shield). Click to turn all OFF."
             : $"One or more defenses are off (Firewall: {(Firewall.ShieldEnabled ? "ON" : "OFF")}, Privacy: {(PrivacyShield.IsProtectionOn ? "ON" : "OFF")}, Threat Shield: {(ThreatShield.IsBlockMode ? "BLOCK" : "AUDIT")}). Click to turn all ON.";
 
     [ObservableProperty]
@@ -365,7 +365,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     }
 
     public IReadOnlyList<string> Themes { get; } =
-        ["Ironshroud Glass Dark", "Ironshroud Glass Light", "Dark", "Light", "Dark Midnight", "Light Warm", "Matte Carbon", "Brushed Platinum"];
+        ["IronShroud Glass Dark", "IronShroud Glass Light", "Dark", "Light", "Dark Midnight", "Light Warm", "Matte Carbon", "Brushed Platinum"];
 
     /// <summary>Visual-effects preference plus the backdrop the host confirmed.</summary>
     public IVisualEffectsService VisualEffects => _visualEffects;
@@ -418,8 +418,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             "Light" => UiTheme.Light,
             "Dark Midnight" => UiTheme.DarkMidnight,
             "Light Warm" => UiTheme.LightWarm,
-            "Ironshroud Glass Light" => UiTheme.GlassLight,
-            "Ironshroud Glass Dark" => UiTheme.GlassDark,
+            "IronShroud Glass Light" => UiTheme.GlassLight,
+            "IronShroud Glass Dark" => UiTheme.GlassDark,
             "Matte Carbon" => UiTheme.MatteCarbon,
             "Brushed Platinum" => UiTheme.BrushedPlatinum,
             _ => UiTheme.Dark,
@@ -501,7 +501,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         var token = _cancellation.Token;
         UpdateDownloadProgress = 0;
         IsDownloadingUpdate = true;
-        UpdateDownloadStatus = "Downloading Ironshroud update…";
+        UpdateDownloadStatus = "Downloading IronShroud update…";
         var progress = new Progress<int>(percent =>
         {
             if (!IsDownloadingUpdate)
@@ -522,7 +522,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             await _ui.OpenExternalAsync(installer, token).ConfigureAwait(true);
             if (OperatingSystem.IsWindows())
             {
-                UpdateDownloadStatus = "Starting installer — Ironshroud is closing to complete the update…";
+                UpdateDownloadStatus = "Starting installer — IronShroud is closing to complete the update…";
                 _shellActions.Shutdown();
             }
             else if (OperatingSystem.IsLinux())
@@ -650,7 +650,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             _announcedUpdateVersion = _updateChecker.LatestVersion;
             IronshroudAlertService.Show(
                 "Update available",
-                $"Ironshroud v{_updateChecker.LatestVersion} is ready to install. Click the update icon in the top bar whenever convenient.",
+                $"IronShroud v{_updateChecker.LatestVersion} is ready to install. Click the update icon in the top bar whenever convenient.",
                 page: typeof(SettingsPageViewModel));
         }
     }
@@ -753,8 +753,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         UiTheme.Light => "Light",
         UiTheme.DarkMidnight => "Dark Midnight",
         UiTheme.LightWarm => "Light Warm",
-        UiTheme.GlassDark => "Ironshroud Glass Dark",
-        UiTheme.GlassLight => "Ironshroud Glass Light",
+        UiTheme.GlassDark => "IronShroud Glass Dark",
+        UiTheme.GlassLight => "IronShroud Glass Light",
         UiTheme.MatteCarbon => "Matte Carbon",
         UiTheme.BrushedPlatinum => "Brushed Platinum",
         _ => "Dark",
@@ -1305,7 +1305,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
               "This is not a malware verdict and nothing is blocked. Open Firewall to review them.";
 
         IronshroudAlertService.Show(
-            "Ironshroud Shield decision needed",
+            "IronShroud Shield decision needed",
             message,
             page: typeof(FirewallPageViewModel),
             focusApps: newApps.Select(app => app.AppPath).ToList());
@@ -1433,8 +1433,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             ? OperatingSystem.IsWindows()
                 ? "Data source: local service · traffic not filtered"
                 : Firewall.Enforcement.IsEnforcementVerified
-                    ? $"Data source: local service · Ironshroud Shield on · {Firewall.Enforcement.VerifiedStatusText}"
-                    : "Data source: local service · Ironshroud Shield on · blocks not verified"
+                    ? $"Data source: local service · IronShroud Shield on · {Firewall.Enforcement.VerifiedStatusText}"
+                    : "Data source: local service · IronShroud Shield on · blocks not verified"
             : IsServiceMode
                 ? "Data source: local service (read-only)"
                 : "Data source: in-process IP Helper (read-only)";

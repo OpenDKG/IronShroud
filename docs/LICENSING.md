@@ -70,14 +70,14 @@ programs contain code under the .NET Library License. Releases ship its text as
 `THIRD-PARTY-NOTICES.TXT`. The portable ZIP and the Store package carry that folder, and Setup and
 `install-portable.ps1` put it in the install folder.
 
-**Open, and not decided here: whether Ironshroud may distribute GPL-3.0-or-later programs that include a
+**Open, and not decided here: whether IronShroud may distribute GPL-3.0-or-later programs that include a
 runtime under the .NET Library License needs review by the founders or a lawyer. Shipping the license
 text does not answer it, and this document does not claim it is acceptable.** The review should read
 the whole license. Among its terms for distributed code (section 3): distributors and external end
 users must agree to terms that protect it at least as much as that agreement; the distributor must
 defend and indemnify Microsoft against claims related to the distribution or use of the application;
 and it restricts distributing that code so that it becomes subject to a license that requires source
-disclosure or modification rights. Ironshroud has not added any terms for end users.
+disclosure or modification rights. IronShroud has not added any terms for end users.
 
 **DiaSymReader is not shipped.** The SDK already leaves it out of single-file publishes, and
 `Directory.Build.targets` removes it from every other publish and from `deps.json`. The runtime uses
@@ -103,7 +103,7 @@ Rules:
 - Each module keeps its own `LICENSE`, `NOTICE` and third-party notices.
 - The GPL desktop/service may reference a permissively licensed module, but the module must not
   depend on GPL-only code.
-- Shared protocol/schema definitions should live in `Ironshroud.Contracts` under GPL-3.0-or-later
+- Shared protocol/schema definitions should live in `IronShroud.Contracts` under GPL-3.0-or-later
   unless they are deliberately extracted into a permissive package with maintainer approval.
 
 ## Reference projects and third-party products

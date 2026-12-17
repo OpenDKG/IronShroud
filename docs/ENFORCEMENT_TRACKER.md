@@ -27,7 +27,7 @@ alone are `addressed` until run live against a guest VM build.
 | B0 baseline/ADR | addressed | ADR 0009, Draft #247 |
 | B1–B5 | see above | released 0.10.17–0.10.25, 0.2.0, 0.3.0 + Batch 1 (`3d2b2f7`) |
 | E0 capability matrix | addressed | ADR 0010, Draft #255; no live host advertised as `OS_DENY_VERIFIED` without runtime proof |
-| E1 policy engine | addressed | `Ironshroud.Core/Enforcement`, offline + deterministic, community-only advisory gate (`7e38a1c`) |
+| E1 policy engine | addressed | `IronShroud.Core/Enforcement`, offline + deterministic, community-only advisory gate (`7e38a1c`) |
 | E2 part 1 host mapping | addressed | `HostDecisionMapping`, `HostEnforcementAdapter`, `EnforcementReceiptV1` (`7e38a1c`) |
 | E2 part 2 hook wiring & controller | addressed | `EnforcementController` (`enforcement.status`, `enforcement.evaluate`, `enforcement.receipts`) & disposable sentinel canary verifier (`7e38a1c`); VM integration continuing on `fix/agents/module-prerequisite-bootstrap` |
 | E3 managed runner/broker | prototype / feasibility | `TrustedFileBroker` + `WindowsRunnerAndBrokerProbe` + ADR 0012; same-token host limits documented |

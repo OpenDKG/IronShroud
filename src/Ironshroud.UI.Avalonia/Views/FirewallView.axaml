@@ -17,7 +17,7 @@
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Grid.Column="0" Spacing="3">
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <controls:IronshroudSelectableTextBlock Text="Ironshroud Shield" Classes="section-title" />
+              <controls:IronshroudSelectableTextBlock Text="IronShroud Shield" Classes="section-title" />
               <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="5" Padding="8,3" VerticalAlignment="Center">
                 <controls:IronshroudSelectableTextBlock Text="{Binding ShieldBadgeText}" Foreground="{DynamicResource Ironshroud.Accent}" FontSize="10" FontWeight="Bold" />
               </Border>
@@ -57,7 +57,7 @@
           <StackPanel Spacing="6">
             <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="6" Padding="10">
               <StackPanel Spacing="3">
-                <controls:IronshroudSelectableTextBlock Text="Why Ironshroud Shield is asking" FontSize="11" FontWeight="SemiBold"
+                <controls:IronshroudSelectableTextBlock Text="Why IronShroud Shield is asking" FontSize="11" FontWeight="SemiBold"
                            Foreground="{DynamicResource Ironshroud.Accent}" />
                 <controls:IronshroudSelectableTextBlock
                            Text="{x:Static presentation:PlatformText.AskQueueExplanation}"
@@ -150,7 +150,7 @@
                          FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
             </Grid>
             <controls:IronshroudSelectableTextBlock
-                       Text="Use Block or Unblock on any remembered decision. Block creates an Ironshroud outbound rule; Unblock removes that rule and records an allow decision. Only Ironshroud-owned rules are changed. Agent-lockdown decisions are managed by the lockdown button."
+                       Text="Use Block or Unblock on any remembered decision. Block creates an IronShroud outbound rule; Unblock removes that rule and records an allow decision. Only IronShroud-owned rules are changed. Agent-lockdown decisions are managed by the lockdown button."
                        FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
             <ListBox Classes="flat-list" MaxHeight="170" ItemsSource="{Binding Decisions}">
               <ListBox.ItemTemplate>
@@ -272,7 +272,7 @@
               <Button Content="Import preview" Command="{Binding PreviewImportRulesCommand}" Padding="10,4"
                       ToolTip.Tip="Check an exported rule file with the same validator. Nothing is applied or changed." />
               <Button Content="Export rules" Command="{Binding ExportRulesCommand}" Padding="10,4"
-                      ToolTip.Tip="Write the Ironshroud-owned rules to a JSON file. Read-only; nothing is changed or imported." />
+                      ToolTip.Tip="Write the IronShroud-owned rules to a JSON file. Read-only; nothing is changed or imported." />
               <controls:IronshroudSelectableTextBlock Text="{Binding OwnedRuleCountText}" FontSize="18" FontWeight="SemiBold"
                          Foreground="{DynamicResource Ironshroud.Accent}" VerticalAlignment="Center" />
             </StackPanel>
@@ -325,7 +325,7 @@
                   <Panel Grid.Column="7">
                     <Button Content="Unblock" Padding="10,3" Margin="6,0,0,0"
                             IsVisible="{Binding CanUnblock}"
-                            ToolTip.Tip="Remove the Ironshroud block and record an allow decision."
+                            ToolTip.Tip="Remove the IronShroud block and record an allow decision."
                             Command="{Binding $parent[ListBox].DataContext.UnblockRuleCommand}"
                             CommandParameter="{Binding}" />
                     <Button Content="Remove" Padding="10,3" Margin="6,0,0,0"

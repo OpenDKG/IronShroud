@@ -47,7 +47,7 @@ internal static class SetupDefaults
         bool enableShield = true,
         bool enablePrivacy = true)
     {
-        report($"{modeLabel}: registering the Ironshroud Windows service (one elevation prompt).");
+        report($"{modeLabel}: registering the IronShroud Windows service (one elevation prompt).");
         return InstallService(installDir, report, enableShield, enablePrivacy);
     }
 
@@ -180,7 +180,7 @@ internal static class SetupDefaults
                 var serviceInstalled = serviceAlreadyRegistered;
                 if (!serviceInstalled)
                 {
-                    report($"{modeLabel}: registering the Ironshroud Windows service (one elevation prompt).");
+                    report($"{modeLabel}: registering the IronShroud Windows service (one elevation prompt).");
                     serviceInstalled = InstallService(
                         options.InstallDir,
                         report,
@@ -202,7 +202,7 @@ internal static class SetupDefaults
                         false,
                         "Ironshroud was installed, but Windows service protection defaults were not applied.\n\n" +
                         "The Windows service was not registered (elevation was cancelled or failed). " +
-                        "You can enable Ironshroud Shield and Privacy Shield later inside Ironshroud; it will ask once.");
+                        "You can enable IronShroud Shield and Privacy Shield later inside IronShroud; it will ask once.");
                 }
 
                 marker["serviceInstalled"] = true;
@@ -224,8 +224,8 @@ internal static class SetupDefaults
                     WriteProfile(marker);
                     return new CompleteDefaultsResult(
                         false,
-                        "Ironshroud was installed and the service registered, but the local service did not " +
-                        "answer in time. Open Ironshroud and check the Firewall page.");
+                        "IronShroud was installed and the service registered, but the local service did not " +
+                        "answer in time. Open IronShroud and check the Firewall page.");
                 }
 
                 if (options.EffectiveFirewallShield)
@@ -250,17 +250,17 @@ internal static class SetupDefaults
 
                         marker["shieldEnabled"] = shield.Enabled;
                         report(shield.Enabled
-                            ? "Ironshroud Shield: enabled (default policy: ask)."
-                            : "Ironshroud Shield: the service kept it disabled; check the Firewall page.");
+                            ? "IronShroud Shield: enabled (default policy: ask)."
+                            : "IronShroud Shield: the service kept it disabled; check the Firewall page.");
                     }
                     catch (Exception exception) when (exception is IpcClientException or IOException)
                     {
-                        report("Ironshroud Shield could not be enabled: " + exception.Message);
+                        report("IronShroud Shield could not be enabled: " + exception.Message);
                     }
                 }
                 else
                 {
-                    report("Ironshroud Shield: skipped by Optional installation settings.");
+                    report("IronShroud Shield: skipped by Optional installation settings.");
                 }
 
                 if (privacySettings is not null)
@@ -316,7 +316,7 @@ internal static class SetupDefaults
 
                         if (privacy.Running)
                         {
-                            report($"Privacy Shield blocklists: all {privacySettings.EnabledSourceIds.Count} sources queued for automatic background download by Ironshroud Service.");
+                            report($"Privacy Shield blocklists: all {privacySettings.EnabledSourceIds.Count} sources queued for automatic background download by IronShroud Service.");
                         }
                     }
                     catch (Exception exception) when (exception is IpcClientException or IOException)
@@ -331,7 +331,7 @@ internal static class SetupDefaults
             }
             else
             {
-                report($"{modeLabel}: Ironshroud Windows service, Firewall Shield and Privacy Shield were not selected.");
+                report($"{modeLabel}: IronShroud Windows service, Firewall Shield and Privacy Shield were not selected.");
             }
 
             WriteUserDefaults(
@@ -355,8 +355,8 @@ internal static class SetupDefaults
                 applied,
                 applied
                     ? null
-                    : "Ironshroud was installed, but one or more selected protection defaults could not be enabled. " +
-                      "Open Ironshroud and check the Firewall and Privacy Shield pages.");
+                    : "IronShroud was installed, but one or more selected protection defaults could not be enabled. " +
+                      "Open IronShroud and check the Firewall and Privacy Shield pages.");
         }
         catch (OperationCanceledException)
         {
@@ -370,7 +370,7 @@ internal static class SetupDefaults
             WriteProfile(marker);
             return new CompleteDefaultsResult(
                 false,
-                $"Ironshroud was installed, but {modeLabel.ToLowerInvariant()} defaults failed: " + exception.Message);
+                $"IronShroud was installed, but {modeLabel.ToLowerInvariant()} defaults failed: " + exception.Message);
         }
     }
 
@@ -437,7 +437,7 @@ internal static class SetupDefaults
 
             if (process.ExitCode == 0)
             {
-                report("Ironshroud service registered and started.");
+                report("IronShroud service registered and started.");
                 return true;
             }
 
@@ -475,7 +475,7 @@ internal static class SetupDefaults
                 _ = await client
                     .SendAsync<ServiceHealth>(IpcCommandTypes.ServiceHealth, null, cancellationToken)
                     .ConfigureAwait(false);
-                report("Ironshroud service pipe is reachable.");
+                report("IronShroud service pipe is reachable.");
                 return true;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

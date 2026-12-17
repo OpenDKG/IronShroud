@@ -68,23 +68,23 @@ public sealed class EnforcementWordingTests
     public void Applications_page_claims_blocks_only_when_verified()
     {
         Assert.Equal(
-            $"Firewall rules are enabled (Ironshroud Shield is on). Blocks are enforced by the IronshroudFilter network extension (verified {AckLocal}).",
+            $"Firewall rules are enabled (IronShroud Shield is on). Blocks are enforced by the IronshroudFilter network extension (verified {AckLocal}).",
             AppsPageViewModel.UnixWriteStatus(true, Verified(), "IronshroudFilter network extension"));
         Assert.Equal(
-            "Firewall rules are enabled (Ironshroud Shield is on). Blocks are not verified as enforced: the network filter has not connected.",
+            "Firewall rules are enabled (IronShroud Shield is on). Blocks are not verified as enforced: the network filter has not connected.",
             AppsPageViewModel.UnixWriteStatus(true, Unavailable(), "IronshroudFilter network extension"));
         Assert.Equal(
-            "Firewall rules are off. Turn on Ironshroud Shield on the Firewall page to create block rules.",
+            "Firewall rules are off. Turn on IronShroud Shield on the Firewall page to create block rules.",
             AppsPageViewModel.UnixWriteStatus(false, FilterEnforcementSummary.None, "IronshroudFilter network extension"));
     }
 
     [Theory]
     [InlineData(false, false, false, OverviewPageViewModel.ReadOnlyStatus)]
-    [InlineData(true, false, false, "Firewall writes enabled; no Ironshroud rules active. No telemetry.")]
+    [InlineData(true, false, false, "Firewall writes enabled; no IronShroud rules active. No telemetry.")]
     [InlineData(false, false, true, "Protection active: Privacy Shield on; no firewall write. No telemetry.")]
     [InlineData(true, false, true, "Protection active: Privacy Shield on; firewall writes enabled. No telemetry.")]
-    [InlineData(true, true, false, "Protection active: Ironshroud rules apply; firewall writes enabled. No telemetry.")]
-    [InlineData(true, true, true, "Protection active: Ironshroud rules apply; Privacy Shield on; firewall writes enabled. No telemetry.")]
+    [InlineData(true, true, false, "Protection active: IronShroud rules apply; firewall writes enabled. No telemetry.")]
+    [InlineData(true, true, true, "Protection active: IronShroud rules apply; Privacy Shield on; firewall writes enabled. No telemetry.")]
     public void Overview_line_on_windows_claims_only_what_is_on(bool writes, bool protection, bool shield, string expected)
     {
         Assert.Equal(expected, OverviewPageViewModel.ComposeStatus(new OverviewProtectionState(writes, protection, shield, Enforcement: null)));
@@ -96,12 +96,12 @@ public sealed class EnforcementWordingTests
         Assert.Equal("Read-only inventory. No driver, no firewall write, no telemetry.", OverviewPageViewModel.ComposeStatus(null));
 
         Assert.Equal(
-            "Protection active: Ironshroud rules apply; firewall writes enabled. No telemetry.",
+            "Protection active: IronShroud rules apply; firewall writes enabled. No telemetry.",
             OverviewPageViewModel.ComposeStatus(new OverviewProtectionState(true, true, false, Verified())));
 
         var unverified = OverviewPageViewModel.ComposeStatus(new OverviewProtectionState(true, true, false, Unavailable()));
         Assert.Equal(
-            "Protection active: Ironshroud rules not verified as enforced: the network filter has not connected; firewall writes enabled. No telemetry.",
+            "Protection active: IronShroud rules not verified as enforced: the network filter has not connected; firewall writes enabled. No telemetry.",
             unverified);
         Assert.DoesNotContain("rules apply", unverified, StringComparison.Ordinal);
     }
@@ -117,7 +117,7 @@ public sealed class EnforcementWordingTests
         {
             // Windows text is unchanged.
             Assert.Equal(
-                "Ironshroud Shield is on. Rules are read and written through the elevated local service with the documented INetFwPolicy2 COM objects. Every change is confirmed and audited.",
+                "IronShroud Shield is on. Rules are read and written through the elevated local service with the documented INetFwPolicy2 COM objects. Every change is confirmed and audited.",
                 page.NoticeText);
         }
         else

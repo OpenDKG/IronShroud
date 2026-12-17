@@ -1,4 +1,4 @@
-# Ironshroud repository stewardship and project provenance
+# IronShroud repository stewardship and project provenance
 
 **Status:** Documentation of the current development arrangement. Not a contract or copyright assignment.
 
@@ -58,7 +58,7 @@ review, would look like:
 |---|---|---|
 | Linux infrastructure, desktop host, packaging and tests | `@dreddster` after confirmation | proposed |
 | macOS infrastructure, desktop host, Network Extension, packaging and tests | `@brxtrac` after confirmation | proposed |
-| Shared `Ironshroud.Core`, `Ironshroud.Contracts`, `Ironshroud.Presentation`, `Ironshroud.UI.Avalonia` | `@a-51-50` plus the relevant platform lead | proposed |
+| Shared `IronShroud.Core`, `IronShroud.Contracts`, `IronShroud.Presentation`, `IronShroud.UI.Avalonia` | `@a-51-50` plus the relevant platform lead | proposed |
 | Repository administration, releases and CI security | `@a-51-50` | current |
 
 CODEOWNERS does not establish legal ownership. Listing several owners requests review from eligible
@@ -75,7 +75,7 @@ OpenDKG's `main`. A maintainer opens and reviews the corresponding upstream PR.
 Organization owners administer the OpenDKG repository. Upstream collaborator access
 is managed separately. See the [working-repository guide](OPENDKG_WORKFLOW.md).
 
-## Checklist before making Ironshroud public
+## Checklist before making IronShroud public
 
 - Review **all Git history**, not just the latest tree, for secrets, access tokens,
   private identities, paths, internal endpoints and accidentally committed data;

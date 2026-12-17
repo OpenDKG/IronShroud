@@ -1,4 +1,4 @@
-# Test matrix — Ironshroud (`v0.50.0` Baseline + Historical `FND-005` Scenario Matrix)
+# Test matrix — IronShroud (`v0.50.0` Baseline + Historical `FND-005` Scenario Matrix)
 
 Date: 2026-11-15 (`v0.50.0` / `9e070ed`; original `FND-005` baseline: 2026-11-06 on Windows 10 IoT Enterprise LTSC 2021, 10.0.19044, x64).
 SDK: `10.0` (`global.json`). Configuration: `Release`.
@@ -9,9 +9,9 @@ SDK: `10.0` (`global.json`). Configuration: `Release`.
 
 | Command | Result |
 |---|---|
-| `dotnet restore Ironshroud.sln --locked-mode` & `Ironshroud.Portable.slnx --locked-mode` | passed (enforced in `windows-ci.yml`) |
-| `dotnet build Ironshroud.sln -c Release --no-restore` | **0 warning(s), 0 error(s)** across all 21 projects |
-| `dotnet test Ironshroud.sln -c Release -m:1 --nologo` | **1,089/1,089 passed** (`0` failed, `0` skipped) |
+| `dotnet restore IronShroud.sln --locked-mode` & `IronShroud.Portable.slnx --locked-mode` | passed (enforced in `windows-ci.yml`) |
+| `dotnet build IronShroud.sln -c Release --no-restore` | **0 warning(s), 0 error(s)** across all 21 projects |
+| `dotnet test IronShroud.sln -c Release -m:1 --nologo` | **1,089/1,089 passed** (`0` failed, `0` skipped) |
 | GitHub Actions `Windows CI` (`43713621875` / `43715943949`) | **passed** (`Build, Analyze & Test` + `Setup Packaging & Safe CLI Check` on `ironshroud-d-runner`) |
 
 | Test project | Count | Notes |
@@ -104,7 +104,7 @@ Service in console mode + published standalone UI with `--service`.
 | E14 | Gate-open service: Applications block buttons enabled, Firewall shows `TEST VM` and write path enabled; no click | ✅ 0 owned rules after | `ironshroud-applications-writes-enabled.png`, `ironshroud-firewall-writes-enabled.png` |
 | E15 | Advanced scope panel: protocol, ports, CIDR/addresses and profile checkboxes; block buttons disabled with the gate closed | ✅ no rule written | `ironshroud-applications-scope-expanded.png` |
 | E16 | Security page probes a mock DKG node on loopback and shows `CONNECTED` with version/peer/role; Blackbox stays `NOT RUNNING`; no module started | ✅ loopback-only | `ironshroud-security-connected.png` |
-| E17 | Security page shows Install for a non-connected module, Restart Ironshroud, and the last-30-checks activity strip; installer not clicked | ✅ no installer run | `ironshroud-security-install-activity.png` |
+| E17 | Security page shows Install for a non-connected module, Restart IronShroud, and the last-30-checks activity strip; installer not clicked | ✅ no installer run | `ironshroud-security-install-activity.png` |
 | E19 | Uninstall button visible for an installed Blackbox; cleanup is scoped to its folder/shortcut/`.hermes\blackbox`/scheduled task | ✅ no uninstall clicked | `ironshroud-uninstall-button.png` |
 | E20 | Audit and Block buttons visible next to installed Blackbox; switching wrote `plugins.entries.blackbox.mode` and restored audit | ✅ config only | `ironshroud-audit-block-buttons.png` |
 
@@ -129,7 +129,7 @@ Service in console mode + published standalone UI with `--service`.
 | Requirement | Status |
 |---|---|
 | COM adapter with STA executor | ✅ read-only paths tested |
-| Exact `Ironshroud::{id}::{OUT|IN}` names, no wildcard | ✅ |
+| Exact `IronShroud::{id}::{OUT|IN}` names, no wildcard | ✅ |
 | Two-variable write gate | ✅ tested refusal |
 | Coordinator pending/applied/failed + audit | ✅ fake adapter tests |
 | UI block/unblock/remove | ✅ code; disabled unless `WritesEnabled=true` |
@@ -185,8 +185,8 @@ Therefore:
 ## 8. Reproduction
 
 ```powershell
-dotnet restore Ironshroud.sln --locked-mode
-dotnet build Ironshroud.sln -c Release --no-restore
-dotnet test Ironshroud.sln -c Release --no-build
+dotnet restore IronShroud.sln --locked-mode
+dotnet build IronShroud.sln -c Release --no-restore
+dotnet test IronShroud.sln -c Release --no-build
 .\scripts\run-service.ps1
 ```

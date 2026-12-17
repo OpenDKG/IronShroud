@@ -104,7 +104,7 @@ internal static class SetupInstaller
         {
             if (!StopRunningDesktopProcesses(Report))
             {
-                return new SetupInstallResult(false, "Ironshroud is running and could not be closed automatically.", log);
+                return new SetupInstallResult(false, "IronShroud is running and could not be closed automatically.", log);
             }
 
             var tempDir = Path.Combine(Path.GetTempPath(), "ironshroud-setup-" + Guid.NewGuid().ToString("N"));
@@ -116,7 +116,7 @@ internal static class SetupInstaller
                 if (!payload.HasDesktop || !payload.HasService)
                 {
                     return new SetupInstallResult(false,
-                        "The setup payload is incomplete. Use the official Ironshroud release.", log);
+                        "The setup payload is incomplete. Use the official IronShroud release.", log);
                 }
 
                 // H26: Verify extracted payload integrity against an embedded payload-sha256.json manifest
@@ -154,7 +154,7 @@ internal static class SetupInstaller
                     {
                         return new SetupInstallResult(
                             false,
-                            $"Cannot downgrade installed Ironshroud v{highestInstalled} to older v{payloadVersion}. " +
+                            $"Cannot downgrade installed IronShroud v{highestInstalled} to older v{payloadVersion}. " +
                             "Uninstall the newer version first or pass --allow-downgrade.",
                             log);
                     }
@@ -162,7 +162,7 @@ internal static class SetupInstaller
 
                 if (existing.Exists)
                 {
-                    Report($"Existing Ironshroud installation detected at {options.InstallDir}" +
+                    Report($"Existing IronShroud installation detected at {options.InstallDir}" +
                            $"{(highestInstalled is null ? "" : $" (v{highestInstalled})")}; updating in place.");
                 }
 
@@ -210,7 +210,7 @@ internal static class SetupInstaller
                     Path.Combine(options.InstallDir, "install.json"),
                     JsonSerializer.Serialize(manifest, ManifestJsonOptions),
                     cancellationToken).ConfigureAwait(false);
-                Report($"Installed Ironshroud {version}");
+                Report($"Installed IronShroud {version}");
                 CleanupLegacyInstall();
                 Report("Removed legacy executable and shortcut names.");
 
@@ -283,7 +283,7 @@ internal static class SetupInstaller
                         Environment.SetEnvironmentVariable("PATH", OptionalModuleInstaller.BuildEffectivePath());
                     }
 
-                    Report("Auditing official installer scope: Ironshroud modules, Hermes plugin config/mode and scheduled task only.");
+                    Report("Auditing official installer scope: IronShroud modules, Hermes plugin config/mode and scheduled task only.");
 
                     if (options.EffectiveInstallBlackbox)
                     {
@@ -296,7 +296,7 @@ internal static class SetupInstaller
                             Report(
                                 $"Blackbox was not installed: the vendor installer requires " +
                                 $"{blackboxPrereqs.MissingSummary}.{pythonNote} " +
-                                "Ironshroud core is installed. Install the missing tools (Python 3.11-3.13, preferably 3.12), " +
+                                "IronShroud core is installed. Install the missing tools (Python 3.11-3.13, preferably 3.12), " +
                                 "then click Repair on the Blackbox card.");
                             blackboxExit = false;
                         }
@@ -353,7 +353,7 @@ internal static class SetupInstaller
                                               await TryWaitForBlackboxDkgAsync(cancellationToken).ConfigureAwait(false);
                         if (blackboxProvidesDkg)
                         {
-                            Report("Blackbox reports its own DKG node reachable; skipping Ironshroud's standalone DKG " +
+                            Report("Blackbox reports its own DKG node reachable; skipping IronShroud's standalone DKG " +
                                    "to avoid a second unused node on this machine.");
                             dkgInstalled = true;
                             dkgStepSucceeded = true;
@@ -504,7 +504,7 @@ internal static class SetupInstaller
                 if (!string.IsNullOrWhiteSpace(mcpGuardBinary))
                 {
                     LiteModuleRuntime.EnsureLocalGuardModeInitialized();
-                    Report($"Native Agent Guard & Ironshroud MCP Guard ready: {mcpGuardBinary}");
+                    Report($"Native Agent Guard & IronShroud MCP Guard ready: {mcpGuardBinary}");
                 }
 
                 if (LiteModuleRuntime.TryEnsureMembridgedStarted(options.InstallDir))
@@ -669,18 +669,18 @@ internal static class SetupInstaller
                             UseShellExecute = true,
                             WorkingDirectory = options.InstallDir,
                         });
-                        Report("Started Ironshroud");
+                        Report("Started IronShroud");
                     }
                     catch (Exception exception) when (exception is
                                  System.ComponentModel.Win32Exception or InvalidOperationException)
                     {
-                        Report("Ironshroud was installed, but could not start automatically: " + exception.Message);
+                        Report("IronShroud was installed, but could not start automatically: " + exception.Message);
                     }
                 }
 
                 var resultMessage = partialSuccess
-                    ? "Ironshroud core application and local service were installed, with optional-module warnings (partial success). Use Open Ironshroud, Repair after installing prerequisites, or Uninstall."
-                    : "Ironshroud was installed successfully.";
+                    ? "IronShroud core application and local service were installed, with optional-module warnings (partial success). Use Open IronShroud, Repair after installing prerequisites, or Uninstall."
+                    : "IronShroud was installed successfully.";
 
                 return new SetupInstallResult(
                     Success: true,
@@ -734,7 +734,7 @@ internal static class SetupInstaller
         {
             if (!StopRunningDesktopProcesses(Report))
             {
-                return new SetupInstallResult(false, "Ironshroud is running and could not be closed automatically.", log);
+                return new SetupInstallResult(false, "IronShroud is running and could not be closed automatically.", log);
             }
 
             if (StorageSafety.IsReparsePointInPath(options.InstallDir))
@@ -745,7 +745,7 @@ internal static class SetupInstaller
                     log);
             }
 
-            Report($"Uninstalling Ironshroud from {options.InstallDir}...");
+            Report($"Uninstalling IronShroud from {options.InstallDir}...");
             StopInstallDirServiceProcesses(options.InstallDir, Report);
 
             var issues = new List<string>();
@@ -770,7 +770,7 @@ internal static class SetupInstaller
             var serviceRegistered = await IsWindowsServiceRegisteredAsync(cancellationToken).ConfigureAwait(false);
             if (uninstallHelper is not null)
             {
-                Report("Removing Ironshroud Windows service, Ironshroud:: firewall rules, and restoring DNS (elevation prompt)...");
+                Report("Removing IronShroud Windows service, IronShroud:: firewall rules, and restoring DNS (elevation prompt)...");
                 var helperArgs = options.RemoveData
                     ? "--uninstall-service --remove-data"
                     : "--uninstall-service";
@@ -789,8 +789,8 @@ internal static class SetupInstaller
                     {
                         await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
                         Report(proc.ExitCode == 0
-                            ? "Ironshroud Windows service and Ironshroud:: firewall rules removed."
-                            : $"Ironshroud service uninstaller exited with code {proc.ExitCode}.");
+                            ? "IronShroud Windows service and IronShroud:: firewall rules removed."
+                            : $"IronShroud service uninstaller exited with code {proc.ExitCode}.");
                         if (proc.ExitCode != 0)
                         {
                             issues.Add($"Elevated service/firewall cleanup exited with code {proc.ExitCode}.");
@@ -821,7 +821,7 @@ internal static class SetupInstaller
                 }
                 catch (System.ComponentModel.Win32Exception exception) when (exception.NativeErrorCode == 1223)
                 {
-                    issues.Add("Administrator approval was cancelled; the Windows service or Ironshroud:: firewall rules may still exist.");
+                    issues.Add("Administrator approval was cancelled; the Windows service or IronShroud:: firewall rules may still exist.");
                     Report(issues[^1]);
                 }
                 catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -832,7 +832,7 @@ internal static class SetupInstaller
             }
             else if (serviceRegistered)
             {
-                issues.Add("Ironshroud Windows service is still registered because the service helper binary was not found.");
+                issues.Add("IronShroud Windows service is still registered because the service helper binary was not found.");
                 Report(issues[^1]);
             }
 
@@ -842,7 +842,7 @@ internal static class SetupInstaller
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                issues.Add("Could not remove some Ironshroud agent hooks: " + exception.Message);
+                issues.Add("Could not remove some IronShroud agent hooks: " + exception.Message);
                 Report(issues[^1]);
             }
 
@@ -851,34 +851,34 @@ internal static class SetupInstaller
                 var moduleUninstaller = new OptionalModuleUninstaller();
                 if (moduleUninstaller.HasBlackboxFiles || moduleUninstaller.IsBlackboxRuntimeInstalled)
                 {
-                    Report("Removing Ironshroud-installed Blackbox & Hermes runtime modules...");
+                    Report("Removing IronShroud-installed Blackbox & Hermes runtime modules...");
                     if (moduleUninstaller.UninstallBlackboxAndWait())
                     {
-                        Report("Removed Ironshroud-installed Blackbox & Hermes runtime.");
+                        Report("Removed IronShroud-installed Blackbox & Hermes runtime.");
                     }
                     else
                     {
                         var detail = string.IsNullOrWhiteSpace(moduleUninstaller.LastError)
                             ? "cleanup script did not finish cleanly"
                             : moduleUninstaller.LastError;
-                        issues.Add("Could not fully remove Ironshroud Blackbox/Hermes runtime: " + detail);
+                        issues.Add("Could not fully remove IronShroud Blackbox/Hermes runtime: " + detail);
                         Report(issues[^1]);
                     }
                 }
 
                 if (moduleUninstaller.HasDkgFiles || moduleUninstaller.IsDkgRuntimeInstalled)
                 {
-                    Report("Removing Ironshroud-installed local DKG node module...");
+                    Report("Removing IronShroud-installed local DKG node module...");
                     if (moduleUninstaller.UninstallDkgAndWait())
                     {
-                        Report("Removed Ironshroud-installed local DKG node.");
+                        Report("Removed IronShroud-installed local DKG node.");
                     }
                     else
                     {
                         var detail = string.IsNullOrWhiteSpace(moduleUninstaller.LastError)
                             ? "cleanup script did not finish cleanly"
                             : moduleUninstaller.LastError;
-                        issues.Add("Could not fully remove Ironshroud local DKG node: " + detail);
+                        issues.Add("Could not fully remove IronShroud local DKG node: " + detail);
                         Report(issues[^1]);
                     }
                 }
@@ -895,7 +895,7 @@ internal static class SetupInstaller
                     @"Software\Microsoft\Windows\CurrentVersion\Run",
                     writable: true);
                 run?.DeleteValue("Ironshroud", throwOnMissingValue: false);
-                Report("Removed Ironshroud startup registry entry.");
+                Report("Removed IronShroud startup registry entry.");
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
@@ -997,12 +997,12 @@ internal static class SetupInstaller
                     if (Directory.Exists(userIronshroudDir) && !StorageSafety.IsReparsePointInPath(userIronshroudDir))
                     {
                         Directory.Delete(userIronshroudDir, recursive: true);
-                        Report("Removed per-user Ironshroud settings and history folder.");
+                        Report("Removed per-user IronShroud settings and history folder.");
                     }
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    issues.Add("Could not remove per-user Ironshroud data: " + exception.Message);
+                    issues.Add("Could not remove per-user IronShroud data: " + exception.Message);
                     Report(issues[^1]);
                 }
             }
@@ -1023,13 +1023,13 @@ internal static class SetupInstaller
             var warning = issues.Count > 0 ? string.Join(" ", issues) : null;
             var partialSuccess = warning is not null;
             Report(partialSuccess
-                ? "Ironshroud uninstall finished with warnings."
-                : "Ironshroud uninstall finished.");
+                ? "IronShroud uninstall finished with warnings."
+                : "IronShroud uninstall finished.");
             return new SetupInstallResult(
                 Success: !partialSuccess,
                 Message: partialSuccess
-                    ? "Ironshroud uninstall completed with warnings — review the log (firewall rules or service cleanup may need attention)."
-                    : "Ironshroud was uninstalled cleanly.",
+                    ? "IronShroud uninstall completed with warnings — review the log (firewall rules or service cleanup may need attention)."
+                    : "IronShroud was uninstalled cleanly.",
                 Log: log,
                 Warning: warning,
                 CoreInstalled: false,
@@ -1045,7 +1045,7 @@ internal static class SetupInstaller
         }
     }
 
-    internal const string WindowsServiceQueryArguments = "query Ironshroud";
+    internal const string WindowsServiceQueryArguments = "query IronShroud";
 
     private static async Task<bool> IsWindowsServiceRegisteredAsync(CancellationToken cancellationToken)
     {
@@ -1098,7 +1098,7 @@ internal static class SetupInstaller
 
         if (desktop is null || service is null)
         {
-            report("Embedded setup payload is missing or incomplete. Re-download the official Ironshroud-Setup.exe.");
+            report("Embedded setup payload is missing or incomplete. Re-download the official IronShroud-Setup.exe.");
         }
 
         return new PayloadPaths(desktop, service, community);
@@ -1156,7 +1156,7 @@ internal static class SetupInstaller
                     if (actualHash.Length != expectedHash.Length ||
                         !CryptographicOperations.FixedTimeEquals(actualHash, expectedHash))
                     {
-                        error = $"Setup payload integrity check failed: SHA-256 mismatch for '{fileName}'. Re-download the official Ironshroud-Setup.exe.";
+                        error = $"Setup payload integrity check failed: SHA-256 mismatch for '{fileName}'. Re-download the official IronShroud-Setup.exe.";
                         report(error);
                         return false;
                     }
@@ -1565,7 +1565,7 @@ internal static class SetupInstaller
             shortcutType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, [workingDirectory],
                 CultureInfo.InvariantCulture);
             shortcutType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut,
-                ["Ironshroud - Free Open-Source Network & AI Agent Security"], CultureInfo.InvariantCulture);
+                ["IronShroud - Free Open-Source Network & AI Agent Security"], CultureInfo.InvariantCulture);
             shortcutType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null,
                 CultureInfo.InvariantCulture);
             return true;
@@ -1714,7 +1714,7 @@ internal static class SetupInstaller
             key.SetValue("QuietUninstallString", $"\"{uninstallerExe}\" --uninstall --silent --install-dir \"{uninstallDir}\"", RegistryValueKind.String);
             key.SetValue("NoModify", 1, RegistryValueKind.DWord);
             key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-            report("Registered Ironshroud in Windows Apps & Features.");
+            report("Registered IronShroud in Windows Apps & Features.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
@@ -1748,6 +1748,6 @@ internal static class SetupInstaller
         new ZCodeProtection().Remove();
         new DeepSeekProtection().Remove();
         _ = new OptionalModuleUninstaller().RemoveManagedOpenCodePlugin();
-        report("Removed Ironshroud-managed AI agent guard hooks (existing user hooks preserved).");
+        report("Removed IronShroud-managed AI agent guard hooks (existing user hooks preserved).");
     }
 }

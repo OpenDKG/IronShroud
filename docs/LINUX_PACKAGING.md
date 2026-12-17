@@ -1,4 +1,4 @@
-# Ironshroud on Linux: packaging (`.deb`, `.rpm`)
+# IronShroud on Linux: packaging (`.deb`, `.rpm`)
 
 The package ships the desktop app and its daemon, installs the polkit action, desktop entry
 and icon, and registers `ironshroudd` as a systemd unit through the daemon's `--install-service`
@@ -41,7 +41,7 @@ Do **not** run a plain `sudo apt install ./ironshroud-firewall_<version>_amd64.d
 universe (or Debian main) is enabled and our old `ironshroud` 0.x is installed: apt satisfies `Conflicts: ironshroud (<< 1000)`
 by *upgrading* `ironshroud` to the archive's unrelated computer algebra system `20170501` (plus `ironshroud-databases`)
 instead of removing it. The firewall still ends up working and `/var/lib/ironshroud` is kept, but the user is left with
-a CAS they never asked for (remove it with `sudo apt purge ironshroud ironshroud-databases`; that does not touch Ironshroud data).
+a CAS they never asked for (remove it with `sudo apt purge ironshroud ironshroud-databases`; that does not touch IronShroud data).
 No control field can prevent this without also forbidding the archive package next to ours, which is why the
 supported commands above name the removal explicitly.
 
@@ -58,7 +58,7 @@ Skipping the remove step is refused cleanly and changes nothing (`dnf install` e
 running). Fedora's repositories have no package named `ironshroud` (`dnf info ironshroud`: "No matches found").
 
 What carries over (both formats): the rules, the protection state and the Privacy Shield settings in
-`/var/lib/ironshroud` (root 0700). Per-user desktop settings under `~/.local/share/Ironshroud` are not touched by any package step.
+`/var/lib/ironshroud` (root 0700). Per-user desktop settings under `~/.local/share/IronShroud` are not touched by any package step.
 
 ### Tested (author-run on project machines, not CI)
 
@@ -88,10 +88,10 @@ scripts/linux/package.sh [deb|rpm|all] [--arch x64|arm64] [--skip-publish] [--no
 
 | Step | What happens | Tool |
 |---|---|---|
-| 1 | `make -C src/Ironshroud.Infrastructure.Linux/Bpf/native` when `clang` is present; otherwise an existing `out/` is reused or the package ships without the eBPF layer (nft-only, said in the log) | clang, bpftool, libbpf-dev |
-| 2 | `dotnet publish src/Ironshroud.Service -f net10.0 -r linux-<arch> --self-contained` → `build/linux/ironshroudd` (the Service csproj ships `bpf/*` when the objects exist) | .NET 10 SDK |
-| 3 | `dotnet publish src/Ironshroud.Desktop.Avalonia.Linux -r linux-<arch> --self-contained -p:IronshroudDaemonPublishDir=build/linux/ironshroudd` → `build/linux/Ironshroud`; the project's `PublishBundledDaemon` target copies the daemon tree into `build/linux/Ironshroud/ironshroudd/` (§2) | |
-| 4 | Stage `build/linux/root` (§3), drop `*.pdb`, the bundle's reference copies of the packaging files and `libcoreclrtraceptprovider.so` (would pull in liblttng-ust), normalise modes (dirs 0755, files 0644, shared libraries 0644, `Ironshroud`, `ironshroudd`, `ironshroud-bpf-events`, `createdump`, `bpf-pins.sh` 0755), strip the five native objects lintian reports (never `*.bpf.o`), install the `/usr/bin/ironshroud-firewall` symlink and the lintian override file, validate the polkit XML and the desktop entry | python3, desktop-file-validate (optional) |
+| 1 | `make -C src/IronShroud.Infrastructure.Linux/Bpf/native` when `clang` is present; otherwise an existing `out/` is reused or the package ships without the eBPF layer (nft-only, said in the log) | clang, bpftool, libbpf-dev |
+| 2 | `dotnet publish src/IronShroud.Service -f net10.0 -r linux-<arch> --self-contained` → `build/linux/ironshroudd` (the Service csproj ships `bpf/*` when the objects exist) | .NET 10 SDK |
+| 3 | `dotnet publish src/IronShroud.Desktop.Avalonia.Linux -r linux-<arch> --self-contained -p:IronshroudDaemonPublishDir=build/linux/ironshroudd` → `build/linux/IronShroud`; the project's `PublishBundledDaemon` target copies the daemon tree into `build/linux/IronShroud/ironshroudd/` (§2) | |
+| 4 | Stage `build/linux/root` (§3), drop `*.pdb`, the bundle's reference copies of the packaging files and `libcoreclrtraceptprovider.so` (would pull in liblttng-ust), normalise modes (dirs 0755, files 0644, shared libraries 0644, `IronShroud`, `ironshroudd`, `ironshroud-bpf-events`, `createdump`, `bpf-pins.sh` 0755), strip the five native objects lintian reports (never `*.bpf.o`), install the `/usr/bin/ironshroud-firewall` symlink and the lintian override file, validate the polkit XML and the desktop entry | python3, desktop-file-validate (optional) |
 | 5 | `Depends` = `dpkg-shlibdeps` over every dynamic ELF in `/usr/lib/ironshroud-firewall` (`-l` for the private runtime libraries) + the libraries the runtime and Avalonia `dlopen` (ICU, OpenSSL, zlib, X11, fontconfig, freetype) + the hard-coded service deps (§4); `Installed-Size`, `md5sums`, maintainer scripts (`bash -n` checked) | dpkg-dev |
 | 6 | `fakeroot dpkg-deb --build -Zxz` (falls back to `dpkg-deb --root-owner-group`); `lintian` when installed | dpkg-deb, fakeroot |
 | 7 | `--local <suffix>` appends `+<suffix>` to the package version only (e.g. `0.59.0+linux.1`): a local, upgradable test build; the app still reports the upstream `0.59.0` | |
@@ -112,31 +112,31 @@ runtime twice: window and daemon are separate processes with separate trust boun
 
 ## 2. Desktop publish bundles the daemon
 
-`src/Ironshroud.Desktop.Avalonia.Linux/Ironshroud.Desktop.Avalonia.Linux.csproj` target
+`src/IronShroud.Desktop.Avalonia.Linux/IronShroud.Desktop.Avalonia.Linux.csproj` target
 `PublishBundledDaemon` (`AfterTargets="Publish"`, Linux RIDs only):
 
 - source `$(IronshroudDaemonPublishDir)` (default `build/linux/ironshroudd/`); when it holds no `ironshroudd`
-  the target restores and publishes `Ironshroud.Service` into it for the same RID/configuration
+  the target restores and publishes `IronShroud.Service` into it for the same RID/configuration
   (`MSBuild` task, fresh restore session), so a plain `dotnet publish -r linux-x64` of the desktop
   project is self-sufficient;
 - copies the tree to `$(PublishDir)ironshroudd/` (what `LinuxDaemonLayout.BundledDaemonPath` and
   `ironshroudd --install-service` expect; P4 did this by hand);
 - `-p:IronshroudBundleDaemon=false` skips it; a missing tree is a build error, never a silent bundle
-  without a daemon ("The Ironshroud daemon was not found at … Reinstall Ironshroud." in P4).
+  without a daemon ("The IronShroud daemon was not found at … Reinstall IronShroud." in P4).
 
-Proof: `ls build/linux/Ironshroud/ironshroudd/ironshroudd` after step 3, and the same file under
+Proof: `ls build/linux/IronShroud/ironshroudd/ironshroudd` after step 3, and the same file under
 `/usr/lib/ironshroud-firewall/ironshroudd/ironshroudd` in `dpkg -c`.
 
 ## 3. Layout
 
 | Path | Content | Mode |
 |---|---|---|
-| `/usr/lib/ironshroud-firewall/Ironshroud` + runtime | desktop app (self-contained publish) | 0755 / shared libraries 0644 |
+| `/usr/lib/ironshroud-firewall/IronShroud` + runtime | desktop app (self-contained publish) | 0755 / shared libraries 0644 |
 | `/usr/lib/ironshroud-firewall/ironshroudd/` | daemon publish tree incl. `bpf/ironshroud_connect.bpf.o`, `bpf/ironshroud-bpf-events`; **install source only**, never executed from here by systemd | 0755 dir, `ironshroudd` 0755 |
 | `/usr/lib/ironshroud-firewall/bpf-pins.sh` | sourced by `prerm` (BPF pin cleanup) | 0755 |
-| `/usr/bin/ironshroud-firewall` | symlink → `/usr/lib/ironshroud-firewall/Ironshroud`, the launcher `Exec=` uses | symlink |
+| `/usr/bin/ironshroud-firewall` | symlink → `/usr/lib/ironshroud-firewall/IronShroud`, the launcher `Exec=` uses | symlink |
 | `/usr/share/applications/com.ironshroud.firewall.desktop` | `Exec=/usr/bin/ironshroud-firewall`, `Icon=com.ironshroud.firewall`, `StartupWMClass=com.ironshroud.firewall` | 0644 |
-| `/usr/share/icons/hicolor/{16,24,32,48,64,128,256,512}x…/apps/com.ironshroud.firewall.png` | from `src/Ironshroud.UI.Avalonia/Assets/ironshroud-icon.png` (1024², committed resizes under `packaging/linux/icons`) | 0644 |
+| `/usr/share/icons/hicolor/{16,24,32,48,64,128,256,512}x…/apps/com.ironshroud.firewall.png` | from `src/IronShroud.UI.Avalonia/Assets/ironshroud-icon.png` (1024², committed resizes under `packaging/linux/icons`) | 0644 |
 | `/usr/share/polkit-1/actions/com.ironshroud.firewall.policy` | action `com.ironshroud.firewall.install`, `exec.path=/usr/libexec/ironshroud/ironshroudd` | 0644 |
 | `/usr/share/doc/ironshroud-firewall/{copyright,README.md,LINUX_PACKAGING.md,changelog.gz}` | DEP-5 copyright (GPL-3.0-or-later) | 0644 |
 | `/usr/share/man/man1/ironshroud-firewall.1.gz` | manual page for the launcher | 0644 |
@@ -181,15 +181,15 @@ Recommends: linux-tools-common | bpftool, libsecret-1-0, gnome-shell-extension-a
 | Script | When | Action |
 |---|---|---|
 | `postinst configure` | first install and every upgrade | `/usr/lib/ironshroud-firewall/ironshroudd/ironshroudd --install-service`: stage `/usr/lib/ironshroud-firewall/ironshroudd` → `/usr/libexec/ironshroud` (chown 0:0, 0755/0644, verified with `stat`), `systemctl stop` of a running daemon (its shutdown restores Privacy Shield DNS) **confirmed with `is-active` before the image is replaced** — an unconfirmed or still-active stop fails the install and keeps the old image/unit, replace the image, write the unit, `daemon-reload`, `enable --now` with retries. Idempotent. Skipped with a notice when systemd is not running (chroot/image build). A failing install fails the configure step, so the user sees the error instead of a half-registered service |
-| `prerm remove\|deconfigure` | package removal | `/usr/libexec/ironshroud/ironshroudd --uninstall-service` (bundle copy as fallback): `disable --now`, unit file, `table inet ironshroud` + `ironshroud.slice`, DNS backup restore, `/usr/libexec/ironshroud`; then stale `/sys/fs/bpf/ironshroud` pins are detached and removed **only after `bpftool -j cgroup show` proves no Ironshroud program is attached**. The list is parsed as JSON: bpftool's blank stdout or `[]` means no attachment, and every other successful answer must be an array of objects with a non-zero uint32 `id` and a decoded string `name`. Missing/unreadable bpftool or awk, malformed JSON (non-array, non-object element, missing/duplicate/wrong-typed field, invalid id, bad escape, trailing data), a failed detach that still shows an attachment, or an unconfirmed `systemctl` stop keeps the pins/unit/image for recovery and fails the removal (belt and braces, only Ironshroud's pin directory). Parsing uses POSIX awk from the base system (`mawk` is Priority: required on Debian/Ubuntu, `gawk` is in Fedora's core group); python/jq are not used and a missing awk fails safe |
+| `prerm remove\|deconfigure` | package removal | `/usr/libexec/ironshroud/ironshroudd --uninstall-service` (bundle copy as fallback): `disable --now`, unit file, `table inet ironshroud` + `ironshroud.slice`, DNS backup restore, `/usr/libexec/ironshroud`; then stale `/sys/fs/bpf/ironshroud` pins are detached and removed **only after `bpftool -j cgroup show` proves no IronShroud program is attached**. The list is parsed as JSON: bpftool's blank stdout or `[]` means no attachment, and every other successful answer must be an array of objects with a non-zero uint32 `id` and a decoded string `name`. Missing/unreadable bpftool or awk, malformed JSON (non-array, non-object element, missing/duplicate/wrong-typed field, invalid id, bad escape, trailing data), a failed detach that still shows an attachment, or an unconfirmed `systemctl` stop keeps the pins/unit/image for recovery and fails the removal (belt and braces, only IronShroud's pin directory). Parsing uses POSIX awk from the base system (`mawk` is Priority: required on Debian/Ubuntu, `gawk` is in Fedora's core group); python/jq are not used and a missing awk fails safe |
 | `prerm upgrade` | upgrade | nothing: the old daemon keeps running from `/usr/libexec/ironshroud` while dpkg swaps the payload directory; the new postinst replaces it |
 | `postrm remove` | after removal | unit file / `/usr/libexec/ironshroud` / `/run/ironshroud` if a prerm could not run (idempotent). The leftover unit is deleted **only after the stop is confirmed** (`systemctl disable --now` plus a readable `is-active` of `inactive`/`failed`); a still-active, timeout/unknown or unavailable systemctl keeps the unit/image/run directory and fails the removal. A leftover `systemctl enable` link that `deb-systemd-helper` did not record is removed only from `/etc/systemd/system/*.wants/ironshroudd.service` and `*.requires/ironshroudd.service`; any other link, regular file, directory or unit name in that tree is left alone |
-| `postrm purge` | `dpkg -P` / `apt purge` | additionally `rm -rf /var/lib/ironshroud /var/log/ironshroud` (rules, settings, history, DNS backup) **after the same stop confirmation**; an unconfirmed stop keeps the data/logs too. Never on upgrade. Per-user state (`~/.local/state/ironshroud`, `~/.local/share/Ironshroud`) is not touched |
+| `postrm purge` | `dpkg -P` / `apt purge` | additionally `rm -rf /var/lib/ironshroud /var/log/ironshroud` (rules, settings, history, DNS backup) **after the same stop confirmation**; an unconfirmed stop keeps the data/logs too. Never on upgrade. Per-user state (`~/.local/state/ironshroud`, `~/.local/share/IronShroud`) is not touched |
 
-Nothing in the scripts touches a path Ironshroud did not create. Upgrades in place over an older
+Nothing in the scripts touches a path IronShroud did not create. Upgrades in place over an older
 package *or* a dev install (`sudo build/linux/ironshroudd/ironshroudd --install-service`) work the same way:
 the image under `/usr/libexec/ironshroud` is replaced and the unit restarted (P-1 proved it over the
-P3 dev image: `Ironshroud.Infrastructure.Linux.dll` hash changed, service active, `--doctor` all PASS).
+P3 dev image: `IronShroud.Infrastructure.Linux.dll` hash changed, service active, `--doctor` all PASS).
 
 ## 6. Desktop behaviour when installed by the package
 
@@ -202,7 +202,7 @@ First launch from the app grid right after `dpkg -i`: `[daemon] state=Running un
 dialog (`docs/screenshots/linux/packaged-launch.png`).
 
 Because the polkit action is installed and `exec.path` matches `/usr/libexec/ironshroud/ironshroudd`, a
-later manual upgrade through pkexec shows the Ironshroud message instead of the generic prompt
+later manual upgrade through pkexec shows the IronShroud message instead of the generic prompt
 (P4's finding). The action file shipped before this branch was **not well-formed XML** (a `--`
 inside the comment); polkitd drops such a file silently and `pkaction` lists nothing. Fixed, and
 `package.sh` now refuses to stage a policy that does not parse.
@@ -220,7 +220,7 @@ numeric `$1` (`%post` 1/2 = install/upgrade → `--install-service`; `%preun` 0 
 when the stop is unconfirmed; upgrades do nothing). RPM has no purge: `/var/lib/ironshroud` stays after erase.
 The launcher is a `type: symlink` contents entry: nfpm treats both `src` and `dst` as installed
 paths for a symlink (`src` is the link target, `dst` the link created), unlike regular file and
-tree entries whose `src` is on the build host. So `src: /usr/lib/ironshroud-firewall/Ironshroud` is correct
+tree entries whose `src` is on the build host. So `src: /usr/lib/ironshroud-firewall/IronShroud` is correct
 and must not be prefixed with the staging root; a regression test pins that mapping.
 `%postun` relies on `systemctl disable` for enablement links and does not scan the unit tree.
 
@@ -254,7 +254,7 @@ from repository: @commandline`); bare `rpm -U` on rpm 6 (`%_pkgverify_level all`
 ### 7.3 SELinux (Enforcing, targeted policy)
 
 No custom policy module and no `restorecon` in the scriptlets are needed: files the installer creates inherit
-the correct type from the parent directory, and `restorecon -Rnv` over every Ironshroud path reports nothing to change.
+the correct type from the parent directory, and `restorecon -Rnv` over every IronShroud path reports nothing to change.
 Observed labels (type part = `matchpathcon`; only the SELinux *user* differs, `unconfined_u` for files created by
 the scriptlet, which `restorecon` without `-F` does not touch and the policy does not use):
 
@@ -274,10 +274,10 @@ firewalld reload, stop/start, upgrade and removal. A confining policy module is 
 
 ### 7.4 firewalld
 
-firewalld (nftables backend) owns `table inet firewalld`; Ironshroud owns `table inet ironshroud`. They coexist: a
-`firewall-cmd --reload` with an Ironshroud block rule active leaves `table inet ironshroud` in place (firewalld only replaces
-its own table), the rule keeps blocking and `rule.verify` stays `enforcementVerified:true`; Ironshroud's stop/uninstall
-never touched `table inet firewalld`. Both chains see the packet; a drop in either wins (Ironshroud only adds drops).
+firewalld (nftables backend) owns `table inet firewalld`; IronShroud owns `table inet ironshroud`. They coexist: a
+`firewall-cmd --reload` with an IronShroud block rule active leaves `table inet ironshroud` in place (firewalld only replaces
+its own table), the rule keeps blocking and `rule.verify` stays `enforcementVerified:true`; IronShroud's stop/uninstall
+never touched `table inet firewalld`. Both chains see the packet; a drop in either wins (IronShroud only adds drops).
 
 ### 7.5 Known gaps found on Fedora
 

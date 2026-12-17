@@ -22,15 +22,15 @@ public static class IronshroudDocuments
 
     public const string SpecialThanksRole = "Community Contributor & Issue Reporter";
 
-    public const string CoreTeamStatement = "Developed by the Ironshroud Founding Team.";
+    public const string CoreTeamStatement = "Developed by the IronShroud Founding Team.";
 
-    public const string CopyrightNotice = "Copyright (C) 2026 The Ironshroud contributors";
+    public const string CopyrightNotice = "Copyright (C) 2026 The IronShroud contributors";
 
     /// <summary>
     /// Collectively held copyright, as recorded in NOTICE and the build properties. Naming the
     /// creator does not assign copyright; that needs the owner's explicit wording.
     /// </summary>
-    public const string CopyrightLine = "\u00A9 2026 The Ironshroud contributors";
+    public const string CopyrightLine = "\u00A9 2026 The IronShroud contributors";
 
     public const string LicenseName = "GNU General Public License v3.0 or later (GPL-3.0-or-later)";
 
@@ -48,7 +48,7 @@ public static class IronshroudDocuments
 
     /// <summary>Approved affiliation wording. It states no ownership, copyright or publishing claim.</summary>
     public const string AffiliationText =
-        "Ironshroud is an independent open-source project affiliated with the OpenDKG initiative.";
+        "IronShroud is an independent open-source project affiliated with the OpenDKG initiative.";
 
     /// <summary>Original creator; credited independently of the wider core team.</summary>
     public static ProjectRole Founder { get; } =

@@ -19,8 +19,8 @@
             <controls:IronshroudSelectableTextBlock Text="Appearance" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
             <controls:IronshroudSelectableTextBlock Text="{Binding CurrentThemeText, StringFormat=Current theme: {0}}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
             <WrapPanel Orientation="Horizontal">
-              <Button Content="Ironshroud Glass Dark" Command="{Binding UseGlassDarkThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsGlassDarkTheme}" />
-              <Button Content="Ironshroud Glass Light" Command="{Binding UseGlassLightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsGlassLightTheme}" />
+              <Button Content="IronShroud Glass Dark" Command="{Binding UseGlassDarkThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsGlassDarkTheme}" />
+              <Button Content="IronShroud Glass Light" Command="{Binding UseGlassLightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsGlassLightTheme}" />
               <Button Content="Dark" Command="{Binding UseDarkThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsDarkTheme}" />
               <Button Content="Light" Command="{Binding UseLightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsLightTheme}" />
               <Button Content="Dark Midnight" Command="{Binding UseDarkMidnightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsDarkMidnightTheme}" />
@@ -52,7 +52,7 @@
                     ToolTip.Tip="Reopens the first-run component picker: DKG, Blackbox, community feed and sharing." />
             <Button Content="Restore network settings" Command="{Binding RestoreNetworkSettingsCommand}"
                     IsVisible="{Binding HasNetworkRecovery}" Padding="12,6" HorizontalAlignment="Left" Margin="0,2,0,0"
-                    ToolTip.Tip="Restores the DNS servers saved before the last protection change and removes only Ironshroud-owned firewall rules." />
+                    ToolTip.Tip="Restores the DNS servers saved before the last protection change and removes only IronShroud-owned firewall rules." />
             <controls:IronshroudSelectableTextBlock Text="{Binding NetworkRecoveryStatusText}" IsVisible="{Binding HasNetworkRecovery}"
                                                FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
             <CheckBox Content="{x:Static presentation:PlatformText.HideConsoleWindowsLabel}" IsChecked="{Binding HideBackgroundWindows}"
@@ -69,7 +69,7 @@
                       Foreground="{DynamicResource Ironshroud.TextPrimary}" />
             <Button Content="Test alert (preview only; ignores off switch)" Command="{Binding TestNotificationCommand}"
                     HorizontalAlignment="Left" Padding="10,4" Margin="0,2,0,0" />
-            <controls:IronshroudSelectableTextBlock Text="When Show notifications is off, Ironshroud suppresses both pop-up alert cards and unread badge indicators. The tray icon and close-to-tray behaviour are separate."
+            <controls:IronshroudSelectableTextBlock Text="When Show notifications is off, IronShroud suppresses both pop-up alert cards and unread badge indicators. The tray icon and close-to-tray behaviour are separate."
                                                FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
@@ -99,7 +99,7 @@
             </StackPanel>
             <controls:IronshroudSelectableTextBlock Text="{Binding UpdateCheckStatusText}" FontSize="10.5"
                                                Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
-            <controls:IronshroudSelectableTextBlock Text="Checks a-51-50/Ironshroud for newer stable releases on startup and every 15 minutes."
+            <controls:IronshroudSelectableTextBlock Text="Checks a-51-50/IronShroud for newer stable releases on startup and every 15 minutes."
                        FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
             <Border Height="1" Background="{DynamicResource Ironshroud.Border}" Margin="0,4,0,2" />
             <controls:IronshroudSelectableTextBlock Text="Local data &amp; privacy" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
@@ -146,7 +146,7 @@
         <Border Classes="card" Padding="16">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
-              <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="About Ironshroud" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="About IronShroud" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
               <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="{Binding AppVersion}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
             </Grid>
             <controls:IronshroudSelectableTextBlock Text="{Binding AboutTagline}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />

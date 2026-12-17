@@ -12,7 +12,7 @@ namespace Ironshroud.Desktop.Avalonia.MacOS;
 public sealed class MacDnsAdapterHelper : IDnsAdapterHelper
 {
     public const string Explanation =
-        "On macOS the Ironshroud daemon switches system DNS to Privacy Shield automatically while the " +
+        "On macOS the IronShroud daemon switches system DNS to Privacy Shield automatically while the " +
         "resolver runs and restores the previous DNS servers when it stops. No manual change is needed.";
 
     public Task<int> EnableAsync(string interfaceAlias, string resolverAddress, CancellationToken cancellationToken) =>

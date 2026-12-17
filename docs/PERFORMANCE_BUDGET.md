@@ -31,8 +31,8 @@ The numbers below are measurements from the development host, not guarantees. Re
 
 | Process | Average CPU | Peak working set |
 |---|---|---|
-| `Ironshroud.Service` (console, polling 1 s, SQLite writer) | **0.35%** | **78.6 MB** |
-| `Ironshroud.Desktop` (UI, service mode, ~300 sockets) | **0.47%** | **229.2 MB** |
+| `IronShroud.Service` (console, polling 1 s, SQLite writer) | **0.35%** | **78.6 MB** |
+| `IronShroud.Desktop` (UI, service mode, ~300 sockets) | **0.47%** | **229.2 MB** |
 
 Interpretation:
 

@@ -2,7 +2,7 @@
 
 > **Status:** Complete & Verified on Hardened Release Branch (`hardening-next` / Private)  
 > **Assessment Window:** December 2026 (18 Independent Red-Team, Fuzzing, Enterprise Gateway, Static & Dynamic VM Rounds)  
-> **Scope:** Windows Desktop & LocalSystem Service (`Ironshroud.Service.exe`), macOS & Linux Daemons (`ironshroudd`), Named Pipe / Unix Socket IPC, AI Security Gateway & DLP Engine, Privacy & DNS/DoH Shield, CLI Scanners (`scan-mcp`, `scan-secrets`, `scan-extensions`), Installer & Upgrade Pipeline, and ThreatBridge Thin Relay.  
+> **Scope:** Windows Desktop & LocalSystem Service (`IronShroud.Service.exe`), macOS & Linux Daemons (`ironshroudd`), Named Pipe / Unix Socket IPC, AI Security Gateway & DLP Engine, Privacy & DNS/DoH Shield, CLI Scanners (`scan-mcp`, `scan-secrets`, `scan-extensions`), Installer & Upgrade Pipeline, and ThreatBridge Thin Relay.  
 > **Privacy & Disclosure Hygiene:** This ledger documents verified security findings, architectural mitigations, and commit-level fixes without publishing raw exploit scripts or internal test-lab artifacts.
 
 ---
@@ -15,11 +15,11 @@ Across **18 consecutive security assessment rounds** (combining multi-agent stat
 
 | Pillar | Verified Guarantee |
 |---|---|
-| **Privilege Isolation (Windows, macOS, Linux)** | Privileged IPC (`Ironshroud.Service.v1` / Unix domain socket) enforces exclusive `FirstPipeInstance` binding, OS-level SID/UID ACLs, constant-time **SHA-256 binary pinning** (`trusted-clients.json` under SYSTEM/root-only storage), and identical authorization for both write and private-read commands. |
-| **Zero Local Privilege Escalation** | `.NET` single-file native extraction (`DOTNET_BUNDLE_EXTRACT_BASE_DIR`) is pinned to `C:\ProgramData\Ironshroud\bundle-extract` (`SYSTEM + Administrators` ACL only), eliminating `C:\Windows\Temp` DLL pre-planting. All atomic writes use random `.tmp-<GUID>` filenames; install diagnostics never touch `%TEMP%`. |
+| **Privilege Isolation (Windows, macOS, Linux)** | Privileged IPC (`IronShroud.Service.v1` / Unix domain socket) enforces exclusive `FirstPipeInstance` binding, OS-level SID/UID ACLs, constant-time **SHA-256 binary pinning** (`trusted-clients.json` under SYSTEM/root-only storage), and identical authorization for both write and private-read commands. |
+| **Zero Local Privilege Escalation** | `.NET` single-file native extraction (`DOTNET_BUNDLE_EXTRACT_BASE_DIR`) is pinned to `C:\ProgramData\IronShroud\bundle-extract` (`SYSTEM + Administrators` ACL only), eliminating `C:\Windows\Temp` DLL pre-planting. All atomic writes use random `.tmp-<GUID>` filenames; install diagnostics never touch `%TEMP%`. |
 | **AI Security Gateway & DLP** | Full request & response header/body DLP, `gzip`/`deflate`/`br` decompression, multi-pass Base64/Hex/URL/HTML/Unicode decoding, 512-char sliding-window SSE inspection, HTTP request smuggling (`CL+TE`) rejection (`400`), WebSocket rejection (`501`), header-count cap (`431`), loopback `Host`/cross-origin `Origin` drive-by protection (`403`), query-string log redaction, and minimal `/_ironshroud/health`. |
-| **Zero Telemetry & Strict Offline Mode** | Zero persistent machine/node IDs (`X-Ironshroud-Node`, `X-Blackbox-Active`, `X-DKG-Active` removed; legacy `anon-node-id.txt` auto-purged on startup). Community threat sharing is **strictly opt-in** in both Desktop and Service. `IRONSHROUD_OFFLINE=1` / Strict Offline Mode enforces **zero outbound packets** across ThreatBridge, OpenDKG Relay, GitHub Releases update checks, and Tier-A Graph snapshots. |
-| **VPN-Safe DNS & Privacy Shield** | Active VPN adapters (ProtonVPN, WireGuard, OpenVPN, Mullvad, NordVPN, Tailscale, etc.) are automatically detected so Ironshroud never hijacks VPN DNS. Partial `privacy.configure` updates merge with existing hardened settings instead of resetting lists, and port bounds (`1–65535`) are strictly validated. |
+| **Zero Telemetry & Strict Offline Mode** | Zero persistent machine/node IDs (`X-IronShroud-Node`, `X-Blackbox-Active`, `X-DKG-Active` removed; legacy `anon-node-id.txt` auto-purged on startup). Community threat sharing is **strictly opt-in** in both Desktop and Service. `IRONSHROUD_OFFLINE=1` / Strict Offline Mode enforces **zero outbound packets** across ThreatBridge, OpenDKG Relay, GitHub Releases update checks, and Tier-A Graph snapshots. |
+| **VPN-Safe DNS & Privacy Shield** | Active VPN adapters (ProtonVPN, WireGuard, OpenVPN, Mullvad, NordVPN, Tailscale, etc.) are automatically detected so IronShroud never hijacks VPN DNS. Partial `privacy.configure` updates merge with existing hardened settings instead of resetting lists, and port bounds (`1–65535`) are strictly validated. |
 | **ThreatBridge Cloud Relay** | Public `index.json` sanitized of internal build paths, `POST /v1/observations/withdraw` live, UTF-8 BOM resilience on KV feeds, legacy `x-ironshroud-node` removed from CORS, and full HTTP security headers (`HSTS`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) enforced on Observatory root HTML. |
 
 ---
@@ -45,19 +45,19 @@ Across **18 consecutive security assessment rounds** (combining multi-agent stat
 
 | Finding ID | Severity | Summary | Resolution & Architecture Fix | Commit | Status |
 |---|---|---|---|---|---|
-| **K59** | **Critical** | `.NET` single-file native DLL extraction (`e_sqlite3.dll`) used `C:\Windows\Temp\.net\` where standard users can pre-create files. | `ServiceInstaller` creates `C:\ProgramData\Ironshroud\bundle-extract` (`SYSTEM+Administrators` ACL, no inheritance) and pins `DOTNET_BUNDLE_EXTRACT_BASE_DIR` in the service's registry `Environment`. | `23e43188` | **Remediated** |
-| **H1** | **Critical** | Windows named pipe write authorization trusted unverified executables in `C:\Users\Public` / default profiles without hash verification. | `WindowsPipeCaller` blocks `Public`/`Default`/`Default User`/`All Users` and enforces constant-time **SHA-256 verification** against SYSTEM-only `C:\ProgramData\Ironshroud\trusted-clients.json`. | `7ae6c17b` | **Remediated** |
+| **K59** | **Critical** | `.NET` single-file native DLL extraction (`e_sqlite3.dll`) used `C:\Windows\Temp\.net\` where standard users can pre-create files. | `ServiceInstaller` creates `C:\ProgramData\IronShroud\bundle-extract` (`SYSTEM+Administrators` ACL, no inheritance) and pins `DOTNET_BUNDLE_EXTRACT_BASE_DIR` in the service's registry `Environment`. | `23e43188` | **Remediated** |
+| **H1** | **Critical** | Windows named pipe write authorization trusted unverified executables in `C:\Users\Public` / default profiles without hash verification. | `WindowsPipeCaller` blocks `Public`/`Default`/`Default User`/`All Users` and enforces constant-time **SHA-256 verification** against SYSTEM-only `C:\ProgramData\IronShroud\trusted-clients.json`. | `7ae6c17b` | **Remediated** |
 | **H1-Unix** | **High** | Cross-platform parity required on macOS and Linux daemons (`ironshroudd`). | Implemented `SO_PEERCRED` + `/proc/<pid>/exe` (Linux) and `LOCAL_PEERPID` + `proc_pidpath` (macOS) with `0600` `trusted-clients.json` SHA-256 pinning and `AllowedUid` preservation. | `48ab8ac2` | **Remediated** |
-| **K51** | **High** | Medium-integrity process could squat `Ironshroud.Service.v1` named pipe during service restart window. | `PipeServer` creates the initial listener with `PipeOptions.FirstPipeInstance` and emits a `[SECURITY]` warning on bind contention. | `b7b61c30` | **Remediated** |
+| **K51** | **High** | Medium-integrity process could squat `IronShroud.Service.v1` named pipe during service restart window. | `PipeServer` creates the initial listener with `PipeOptions.FirstPipeInstance` and emits a `[SECURITY]` warning on bind contention. | `b7b61c30` | **Remediated** |
 | **K50** | **High** | Any same-user process could invoke private-read pipe commands (`snapshot`, `blockedHistory`, `threatshare.status`). | `WindowsPipeCaller` ties `CanReadPrivate` to the same elevated-admin or SHA-256 trusted-binary verification as `CanWrite` (matching macOS/Linux parity). | `b7b61c30` | **Remediated** |
 | **K28 / H11** | **High** | Empty `{}` or partial `privacy.configure` payloads silently reset hardened Privacy Shield settings and cleared custom lists. | `IpcRequestDispatcher` rejects payloads missing `enabled` and merges partial payloads against currently persisted `PrivacyShieldSettings` so omitted fields are never wiped. | `7ae6c17b`, `b7b61c30` | **Remediated** |
 | **K29** | **High** | `protection.lockdown` accepted `null` payload (defaulting `Enabled=false` = silent unlock); `threatshare.status` triggered outbound push flushes. | `protection.lockdown` requires an explicit object with `enabled`; `ThreatShareController.GetStatusAsync` materializes local items with `allowNetworkPush: false`. | `b7b61c30` | **Remediated** |
 | **K47 / K41** | **High** | Predictable `.tmp` staging filenames in `EnforcementPolicyProvisioner` and `ThreatShareStore`. | Switched all atomic staging writes to random `.tmp-<GUID>` filenames. | `b7b61c30` | **Remediated** |
-| **S14** | **High** | Elevated install failure log wrote to fixed filename in shared `%TEMP%`. | Relocated `ironshroud-service-install-error.log` to protected `%ProgramData%\Ironshroud\logs\`. | `23e43188` | **Remediated** |
+| **S14** | **High** | Elevated install failure log wrote to fixed filename in shared `%TEMP%`. | Relocated `ironshroud-service-install-error.log` to protected `%ProgramData%\IronShroud\logs\`. | `23e43188` | **Remediated** |
 | **G2 / F10** | **Medium** | Pipe Slowloris starvation & slow startup while loading 700k DNS blocklist rules. | Raised pipe concurrency to `32` with `5s` idle timeout; moved 700k rule load to async background startup so IPC responds in `<1s`. | `23cfc734` | **Remediated** |
 | **K60** | **Medium** | Out-of-range `port` values (`0`, `-1`, `99999`) in `privacy.configure` were silently clamped (`1` / `65535`). | Added strict `1 <= port <= 65535` validation returning `invalid_request`. | `23e43188` | **Remediated** |
 | **K61** | **High** | Enforcement path matcher did not expand `%ENV%` tokens, Windows loopback UNC shares (`\\127.0.0.1\C$\...`), or resolve filesystem symlinks/junctions before matching protected scopes (`.ssh`, `.aws`, `.kube`). | `EnforcementScopeMatcher` now expands environment variables, canonicalizes loopback administrative shares (`\\127.0.0.1\C$\` / `\\localhost\C$\` -> `C:/`), and resolves real filesystem symlinks/junctions (`ResolveLinkTarget`). Untrusted callers are already blocked from IPC by `H1`/`K50`. | `hardening-next` (R16) | **Remediated** |
-| **K30 / K40 / K64** | **High** | `McpPinStore` accepted blank baselines (empty `ExecutableSha256` and 0 tools) and silently reset to an empty store on JSON corruption or save failure. | `McpPinStore` now rejects blank baselines and fails closed (`RequiresApproval = true`, all tools blocked) on corrupted/unreadable pin files or persistence failures. *(External `Ironshroud.McpGuard.exe` stdio proxy binary is tracked separately from the core .NET service repo.)* | `hardening-next` (R16) | **Remediated (Service)** |
+| **K30 / K40 / K64** | **High** | `McpPinStore` accepted blank baselines (empty `ExecutableSha256` and 0 tools) and silently reset to an empty store on JSON corruption or save failure. | `McpPinStore` now rejects blank baselines and fails closed (`RequiresApproval = true`, all tools blocked) on corrupted/unreadable pin files or persistence failures. *(External `IronShroud.McpGuard.exe` stdio proxy binary is tracked separately from the core .NET service repo.)* | `hardening-next` (R16) | **Remediated (Service)** |
 
 ### 3.2 AI Security Gateway & DLP Engine
 
@@ -78,7 +78,7 @@ Across **18 consecutive security assessment rounds** (combining multi-agent stat
 
 | Finding ID | Severity | Summary | Resolution & Architecture Fix | Commit | Status |
 |---|---|---|---|---|---|
-| **K15 / V1** | **High** | Persistent `X-Ironshroud-Node` and tool fingerprint headers (`X-Blackbox-Active`, `X-DKG-Active`) sent on relay syncs; legacy `anon-node-id.txt` left on disk. | Removed all node/tool fingerprint headers across the entire codebase; added `TryPurgeLegacyNodeIdFile()` on startup to delete legacy `anon-node-id.txt`. | `74ca9c01`, `f79a5244` | **Remediated** |
+| **K15 / V1** | **High** | Persistent `X-IronShroud-Node` and tool fingerprint headers (`X-Blackbox-Active`, `X-DKG-Active`) sent on relay syncs; legacy `anon-node-id.txt` left on disk. | Removed all node/tool fingerprint headers across the entire codebase; added `TryPurgeLegacyNodeIdFile()` on startup to delete legacy `anon-node-id.txt`. | `74ca9c01`, `f79a5244` | **Remediated** |
 | **K14 / K22** | **High** | Service `ThreatBridgePushClient` was opt-out instead of opt-in and ignored `IRONSHROUD_OFFLINE=1`. | Switched `ThreatBridgePushClient` to strict opt-in (`false` by default unless `THREATBRIDGE_REALTIME_PUSH=1`) and unconditionally disabled under `IRONSHROUD_OFFLINE=1`. | `a2c29120`, `7e81f8b4` | **Remediated** |
 | **K24 / V1** | **High** | Privacy Shield DNS auto-pointing could override active VPN DNS resolvers (e.g. ProtonVPN/WireGuard). | Added `PrivacyDnsFailSafe.TryDetectActiveVpnAdapter` so active VPN tunnels preserve their own DNS configuration. | `74ca9c01` | **Remediated** |
 | **K25 / V1** | **High** | Downloads watcher queried `/v1/check` when Bloom filter was not loaded; local guards pushed local-only events. | Enforced strict Bloom-only gating (`0` queries for clean files) and removed all automatic `POST /v1/submit` calls from ransomware, MCP, command, and hosts/startup guards. | `74ca9c01` | **Remediated** |
@@ -104,9 +104,9 @@ Across **18 consecutive security assessment rounds** (combining multi-agent stat
 
 | Finding ID | Classification | Explanation |
 |---|---|---|
-| **K43 / K44 / K45** | **Admin-Only** | Modifying `HKLM\SYSTEM\CurrentControlSet\Services\Ironshroud\Environment` or Machine environment variables requires Local Administrator privileges, which already hold full OS control. |
+| **K43 / K44 / K45** | **Admin-Only** | Modifying `HKLM\SYSTEM\CurrentControlSet\Services\IronShroud\Environment` or Machine environment variables requires Local Administrator privileges, which already hold full OS control. |
 | **K49** | **Protected Local State** | Local `ironshroud.db` and `privacy-shield-blocked.jsonl` are restricted to `SYSTEM + Administrators` (no inheritance); session tokens and keys are `OWNER RIGHTS` only. |
-| **K56** | **Plain UDP Protocol Property** | Unencrypted UDP DNS (RFC 1035) has no cryptographic origin authentication against an active on-path MITM; Ironshroud defaults to encrypted **DNS-over-HTTPS (DoH)** (`EncryptDnsViaDoh = true`) specifically to prevent on-path injection. |
+| **K56** | **Plain UDP Protocol Property** | Unencrypted UDP DNS (RFC 1035) has no cryptographic origin authentication against an active on-path MITM; IronShroud defaults to encrypted **DNS-over-HTTPS (DoH)** (`EncryptDnsViaDoh = true`) specifically to prevent on-path injection. |
 | **K55** | **Release Signing Roadmap** | Binary hashes are verified via `SHA256SUMS.txt` and embedded `payload-sha256.json`; commercial EV Authenticode / Apple Notarization signing is planned for the next public release. |
 
 ---
@@ -115,8 +115,8 @@ Across **18 consecutive security assessment rounds** (combining multi-agent stat
 
 All remediations are backed by automated regression suites and built with `TreatWarningsAsErrors=true`:
 
-- `Ironshroud.Presentation.Tests`: **519+ passed** (including `IronshroudGatewayEngineTests`, `UpdateCheckServiceTests`, `VerifiedGraphPeerRelayTests`)
-- `Ironshroud.Infrastructure.Windows.Tests`: **177 / 177 passed** (including `WindowsPipeCallerPeerTests`, `PipeServer` & firewall tests)
-- `Ironshroud.Service.Tests`: **164 / 164 passed** (including `ThreatBridgeRelayClientTests`, `ThreatBridgePushClientTests`, `ThreatShareTests`, `PrivacyShield` & `Enforcement` tests)
-- `Ironshroud.Contracts.Tests` (`EnforcementPolicyProvisionerTests` & `OpenDkgRelayClient`): **8 / 8 passed**
+- `IronShroud.Presentation.Tests`: **519+ passed** (including `IronshroudGatewayEngineTests`, `UpdateCheckServiceTests`, `VerifiedGraphPeerRelayTests`)
+- `IronShroud.Infrastructure.Windows.Tests`: **177 / 177 passed** (including `WindowsPipeCallerPeerTests`, `PipeServer` & firewall tests)
+- `IronShroud.Service.Tests`: **164 / 164 passed** (including `ThreatBridgeRelayClientTests`, `ThreatBridgePushClientTests`, `ThreatShareTests`, `PrivacyShield` & `Enforcement` tests)
+- `IronShroud.Contracts.Tests` (`EnforcementPolicyProvisionerTests` & `OpenDkgRelayClient`): **8 / 8 passed**
 - **Release Builds (`net10.0-windows` & `net10.0` Unix `ironshroudd`):** **0 Warnings, 0 Errors**.

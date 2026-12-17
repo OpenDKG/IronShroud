@@ -45,7 +45,7 @@ public sealed class AgentLayoutAndIndicatorTests
             noServiceTask.GetAwaiter().GetResult();
 
             Assert.DoesNotContain("Loading the indicator preview", withoutService.ThreatShareQueueText, StringComparison.Ordinal);
-            Assert.Equal("Indicator preview needs the local Ironshroud service.", withoutService.ThreatShareQueueText);
+            Assert.Equal("Indicator preview needs the local IronShroud service.", withoutService.ThreatShareQueueText);
 
             using var withService = new AgentsPageViewModel(
                 security,

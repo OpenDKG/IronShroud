@@ -100,7 +100,7 @@ public sealed partial class AiAnalystPageViewModel
             return;
         }
 
-        await dkgClient.EnsureContextGraphAsync(graphId, graphId, "Ironshroud agent security memory", accessPolicy: 1)
+        await dkgClient.EnsureContextGraphAsync(graphId, graphId, "IronShroud agent security memory", accessPolicy: 1)
             .ConfigureAwait(false);
 
         var finding = new DkgThreatFinding(

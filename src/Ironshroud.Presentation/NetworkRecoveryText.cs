@@ -51,7 +51,7 @@ public static class NetworkRecoveryText
 
             NetworkRecoveryStatus.Succeeded =>
                 $"Restored and verified {result.AdaptersRestored} adapter(s); " +
-                $"removed {result.RulesRemoved} Ironshroud-owned rule(s).",
+                $"removed {result.RulesRemoved} IronShroud-owned rule(s).",
 
             NetworkRecoveryStatus.PartialFailure =>
                 $"Restore incomplete: {result.AdaptersRestored} adapter(s) applied, " +

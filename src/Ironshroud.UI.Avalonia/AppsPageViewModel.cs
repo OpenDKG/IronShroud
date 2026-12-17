@@ -221,8 +221,8 @@ public sealed partial class AppsPageViewModel : PageViewModel, IActivatablePage,
     /// only when the filter verified the published rules; otherwise the reason is shown.
     /// </summary>
     public static string UnixWriteStatus(bool canWrite, FilterEnforcementSummary enforcement, string enforcer) => canWrite
-        ? $"Firewall rules are enabled (Ironshroud Shield is on). Blocks are {enforcement.EnforcementClause(enforcer)}."
-        : "Firewall rules are off. Turn on Ironshroud Shield on the Firewall page to create block rules.";
+        ? $"Firewall rules are enabled (IronShroud Shield is on). Blocks are {enforcement.EnforcementClause(enforcer)}."
+        : "Firewall rules are off. Turn on IronShroud Shield on the Firewall page to create block rules.";
 
     private async Task<FilterEnforcementSummary> QueryEnforcementAsync()
     {
@@ -288,15 +288,15 @@ public sealed partial class AppsPageViewModel : PageViewModel, IActivatablePage,
 
         if (ShieldProcessFilter.IsCriticalSystemProcess(app.Name, app.Path))
         {
-            WriteStatusText = $"Block rule refused for {app.Name}: blocking a core system or Ironshroud process can interrupt DNS, DHCP, Windows Update or essential connectivity.";
+            WriteStatusText = $"Block rule refused for {app.Name}: blocking a core system or IronShroud process can interrupt DNS, DHCP, Windows Update or essential connectivity.";
             return;
         }
 
         var directionText = direction == FirewallDirection.Outbound ? "outbound" : "inbound";
         var confirmed = await _ui.ConfirmAsync(
-            "Ironshroud firewall write",
+            "IronShroud firewall write",
             $"Create a {PlatformText.Firewall} block rule for {app.Name} ({directionText})?\n\n" +
-            "The rule is owned by Ironshroud and can be removed from the Firewall page.",
+            "The rule is owned by IronShroud and can be removed from the Firewall page.",
             "Create rule",
             destructive: true,
             CancellationToken.None).ConfigureAwait(true);
@@ -387,7 +387,7 @@ public sealed partial class AppsPageViewModel : PageViewModel, IActivatablePage,
             RemoteAddresses = addresses,
             RemotePorts = string.IsNullOrWhiteSpace(RemotePortsText) ? null : RemotePortsText.Trim(),
             CreatedBy = Environment.UserName,
-            Description = $"Ironshroud block for {app.Name}",
+            Description = $"IronShroud block for {app.Name}",
         };
     }
 

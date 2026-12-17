@@ -25,7 +25,7 @@
         <Button Grid.Column="0" Content="{Binding ShieldButtonText}" Command="{Binding ToggleShieldCommand}"
                 Classes.primary="{Binding Firewall.ShieldEnabled}"
                 Padding="8,7" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                ToolTip.Tip="Toggle Ironshroud OS Firewall Shield (Ask / Enforce)" />
+                ToolTip.Tip="Toggle IronShroud OS Firewall Shield (Ask / Enforce)" />
         <Button Grid.Column="2" Content="{Binding PrivacyButtonText}" Command="{Binding TogglePrivacyCommand}"
                 IsEnabled="{Binding CanTogglePrivacy}"
                 Classes.primary="{Binding PrivacyShield.Enabled}"
@@ -282,7 +282,7 @@
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
         <Button Grid.Column="0" Command="{Binding OpenWebsiteCommand}" Classes="website-logo"
                 Cursor="Hand" ToolTip.Tip="Open opendkg.org/ironshroud"
-                AutomationProperties.Name="Open the Ironshroud website">
+                AutomationProperties.Name="Open the IronShroud website">
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Grid Width="26" Height="26">
               <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon.png" Stretch="Uniform"
@@ -291,7 +291,7 @@
                       RenderOptions.BitmapInterpolationMode="HighQuality" />
             </Grid>
             <StackPanel VerticalAlignment="Center" Spacing="0">
-              <TextBlock Text="Ironshroud" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <TextBlock Text="IronShroud" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
               <TextBlock Text="{Binding VersionText}" FontSize="9.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
             </StackPanel>
           </StackPanel>

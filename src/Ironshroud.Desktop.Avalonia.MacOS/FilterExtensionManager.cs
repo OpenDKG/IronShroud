@@ -40,15 +40,15 @@ public sealed record FilterExtensionStatus(
     /// <summary>A short, user-facing sentence for the menu and dialogs.</summary>
     public string Summary => State switch
     {
-        _ when NeedsReboot => "Restart the Mac to finish installing the Ironshroud network filter.",
+        _ when NeedsReboot => "Restart the Mac to finish installing the IronShroud network filter.",
         _ when NeedsApproval =>
-            "The Ironshroud network filter is waiting for your approval in " + ApprovalPath +
+            "The IronShroud network filter is waiting for your approval in " + ApprovalPath +
             ". Turn on Ironshroud, enter your password, then allow \"Filter Network Content\".",
-        "running" or "activated" or "enabled" when FilterEnabled => "The Ironshroud network filter is running.",
+        "running" or "activated" or "enabled" when FilterEnabled => "The IronShroud network filter is running.",
         "installed_filter_disabled" or "disabled" =>
-            "The Ironshroud network filter is installed but turned off.",
-        "not_installed" => "The Ironshroud network filter is not installed.",
-        "unavailable" => Message ?? "The Ironshroud network filter helper is not available.",
+            "The IronShroud network filter is installed but turned off.",
+        "not_installed" => "The IronShroud network filter is not installed.",
+        "unavailable" => Message ?? "The IronShroud network filter helper is not available.",
         "timeout" => "macOS did not answer in time. Try again.",
         _ => Message ?? (Ok ? $"Network filter state: {State}." : $"Network filter error ({State})."),
     };

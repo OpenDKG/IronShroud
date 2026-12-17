@@ -20,7 +20,7 @@ claiming an installed service.
 
 ### 1. One host runs as a Windows service and as a console process
 
-`Host.CreateApplicationBuilder` + `AddWindowsService` (service name `Ironshroud`). Outside SCM the
+`Host.CreateApplicationBuilder` + `AddWindowsService` (service name `IronShroud`). Outside SCM the
 host uses the console lifetime, so development and testing need no admin. The same binary is later
 installed by the installer.
 

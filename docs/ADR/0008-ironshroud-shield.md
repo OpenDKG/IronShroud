@@ -1,4 +1,4 @@
-# ADR 0008 — Ironshroud Shield: consented enforcement through Windows Firewall
+# ADR 0008 — IronShroud Shield: consented enforcement through Windows Firewall
 
 - **Status:** accepted
 - **Date:** 2026-11-07
@@ -13,7 +13,7 @@ and show sockets but could not protect the computer, and it could not stop an ag
 internet.
 
 The product now needs real enforcement on a normal Windows PC. The design constraints remain:
-nothing is written without explicit user consent, only Ironshroud-owned rules are ever created or removed,
+nothing is written without explicit user consent, only IronShroud-owned rules are ever created or removed,
 every change is verified by OS read-back and audited, and disabling protection must restore the
 previous state.
 
@@ -22,7 +22,7 @@ previous state.
 ### 1. Enforcement runs only in the Windows service
 
 Windows firewall rules are machine-wide and need elevation. The desktop app therefore stays
-unprivileged. Turning protection on installs and starts `Ironshroud.Service` as a Windows service
+unprivileged. Turning protection on installs and starts `IronShroud.Service` as a Windows service
 (LocalSystem) through a single UAC prompt; removing it is an explicit separate action.
 
 `ProtectionWriteConsent.IsServiceHost` is `!Environment.UserInteractive`, so an interactive process
@@ -31,7 +31,7 @@ write path in the UI process.
 
 ### 2. Consent is persisted, not ambient
 
-Consent lives in `%ProgramData%\Ironshroud\protection.json` together with the decision list and the
+Consent lives in `%ProgramData%\IronShroud\protection.json` together with the decision list and the
 persisted pipe SID. The service loads it at start and the background worker re-reads it every five
 seconds, so a manual edit takes effect without a restart. An absent or corrupt file means "off".
 
@@ -43,8 +43,8 @@ shipped path.
 The default policy is `ask`. New outbound applications are surfaced with path, socket count and
 first-seen time. The operator chooses:
 
-- **Block** — creates `Ironshroud::{id}::OUT` for that executable path, all profiles, any protocol.
-- **Allow** — records the decision and removes an existing Ironshroud block for that path.
+- **Block** — creates `IronShroud::{id}::OUT` for that executable path, all profiles, any protocol.
+- **Allow** — records the decision and removes an existing IronShroud block for that path.
 
 A decision is persisted, so the same application is not asked again. Loopback and inbound traffic
 are out of scope in 0.7.0.

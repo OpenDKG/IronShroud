@@ -31,16 +31,16 @@ cooperating code in the process that runs the command.
 
 ## What is achievable and worth building
 
-### A. Containment for Ironshroud-owned runners (where the policy can be applied)
+### A. Containment for IronShroud-owned runners (where the policy can be applied)
 
-If Ironshroud starts the process that executes a tool command (its own runner or a future sandbox host),
+If IronShroud starts the process that executes a tool command (its own runner or a future sandbox host),
 that runner can enable `NoChildProcessCreation` **before** handing control to a single command.
 This is useful only for commands that legitimately need no children; the runner needs an allowlist
 and a fallback ("cannot sandbox, run normally/ask").
 
 ### B. Process-creation audit and response (detection, not prevention)
 
-Ironshroud Service can subscribe to process-creation events (ETW `Microsoft-Windows-Kernel-Process` or a
+IronShroud Service can subscribe to process-creation events (ETW `Microsoft-Windows-Kernel-Process` or a
 WMI `Win32_ProcessStartTrace` watcher), match the parent chain against known agent processes, and:
 
 - record "agent spawned <path>" as a protected event and a graph finding;
@@ -52,7 +52,7 @@ be recorded, unlike today.
 
 ### C. Per-process egress control (the highest-value control)
 
-Ironshroud already owns firewall rules. A WFP filter keyed to the agent/tool process (app ID or process
+IronShroud already owns firewall rules. A WFP filter keyed to the agent/tool process (app ID or process
 path) can block outbound traffic for processes spawned by the agent, except an allowlist. Even if a
 dropper runs, its C2 cannot connect. This works for IP-based C2, which the DNS shield cannot see.
 
@@ -64,8 +64,8 @@ a downloaded file is executed.
 
 ## Recommended scope for the F-19 release
 
-Ship **B + C** first; they are implementable in Ironshroud's own service and provide real protection for
-the ElectroRAT scenario. Add **A** only for Ironshroud-owned runners and with an allowlist. Do not market
+Ship **B + C** first; they are implementable in IronShroud's own service and provide real protection for
+the ElectroRAT scenario. Add **A** only for IronShroud-owned runners and with an allowlist. Do not market
 any of this as a kernel sandbox; report it as `HostHook`/`Audit` plus per-process egress.
 
 ## Test plan (after the owner installs a build)

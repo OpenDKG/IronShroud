@@ -62,7 +62,7 @@ internal static class SetupProcessCloser
             return true;
         }
 
-        report?.Invoke($"Closing {running.Length} running Ironshroud desktop process(es)...");
+        report?.Invoke($"Closing {running.Length} running IronShroud desktop process(es)...");
         TerminateAll(running, gracefulWaitMs);
 
         for (var attempt = 0; attempt < 20; attempt++)
@@ -86,7 +86,7 @@ internal static class SetupProcessCloser
             Thread.Sleep(250);
         }
 
-        report?.Invoke("Ironshroud could not be closed automatically. Exit Ironshroud from its tray icon and run Setup again.");
+        report?.Invoke("IronShroud could not be closed automatically. Exit IronShroud from its tray icon and run Setup again.");
         return false;
     }
 

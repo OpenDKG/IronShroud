@@ -26,7 +26,7 @@ public sealed class FirstRunDialog : Window
 
     private readonly CheckBox _dkg = new() { Content = "OriginTrail DKG testnet (npm package, local node)", Foreground = ForegroundBrush };
     private readonly CheckBox _blackbox = new() { Content = "Blackbox (Umanitek official installer; large third-party download)", Foreground = ForegroundBrush };
-    private readonly CheckBox _community = new() { Content = "Ironshroud starter community feed (bundled, offline)", IsChecked = true, Foreground = ForegroundBrush };
+    private readonly CheckBox _community = new() { Content = "IronShroud starter community feed (bundled, offline)", IsChecked = true, Foreground = ForegroundBrush };
     private readonly CheckBox _automaticSharing = new() { Content = "Enable Blackbox automatic community threat sharing (opt-in; Reporter Terms apply; toggle anytime on Agents)", IsChecked = false, Foreground = ForegroundBrush };
     private readonly CheckBox _accept = new()
     {
@@ -50,7 +50,7 @@ public sealed class FirstRunDialog : Window
     public FirstRunDialog(IApiKeyProtector protector)
     {
         _protector = protector ?? throw new ArgumentNullException(nameof(protector));
-        Title = "Set up Ironshroud";
+        Title = "Set up IronShroud";
         Width = 720;
         Height = 680;
         MinWidth = 520;
@@ -191,14 +191,14 @@ public sealed class FirstRunDialog : Window
         });
         panel.Children.Add(new SelectableTextBlock
         {
-            Text = "Set up Ironshroud",
+            Text = "Set up IronShroud",
             FontSize = 22,
             FontWeight = FontWeight.SemiBold,
             Foreground = ForegroundBrush,
         });
         panel.Children.Add(new SelectableTextBlock
         {
-            Text = "Ironshroud core is already installed. Choose optional components below. Nothing is downloaded or installed until you click Apply and accept the terms.",
+            Text = "IronShroud core is already installed. Choose optional components below. Nothing is downloaded or installed until you click Apply and accept the terms.",
             Foreground = MutedBrush,
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
@@ -218,10 +218,10 @@ public sealed class FirstRunDialog : Window
                 Text = OperatingSystem.IsWindows()
                     ? "Selected installers run in a visible PowerShell window. They may download hundreds of MB, " +
                       "create a local testnet wallet/config and a scheduled task, and may ask for UAC or third-party terms. " +
-                      "Ironshroud does not hide, bundle or vouch for third-party code."
+                      "IronShroud does not hide, bundle or vouch for third-party code."
                     : "Selected installers run in a visible terminal window. They may download hundreds of MB " +
                       "and create a local testnet wallet/config, and may ask for package manager or third-party terms. " +
-                      "Ironshroud does not hide, bundle or vouch for third-party code.",
+                      "IronShroud does not hide, bundle or vouch for third-party code.",
                 Foreground = MutedBrush,
                 FontSize = 11,
                 TextWrapping = TextWrapping.Wrap,
