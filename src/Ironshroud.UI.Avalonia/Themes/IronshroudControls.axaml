@@ -1021,4 +1021,82 @@
   <Style Selector="Grid#RootLayout ProgressBar">
     <Setter Property="CornerRadius" Value="6" />
   </Style>
+
+  <!-- Sovereign Platinum: Italian Quiet Luxury (Milanese Architectural Minimalism) -->
+  <Style Selector="Grid#RootLayout.sovereign Border.card">
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="#1CECEAE4" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign Button">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="#131317" />
+    <Setter Property="BorderBrush" Value="#2CECEAE4" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="#ECEAE4" />
+    <Setter Property="LetterSpacing" Value="0.35" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign Button /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign Button:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#1C1C22" />
+    <Setter Property="BorderBrush" Value="#55ECEAE4" />
+    <Setter Property="Foreground" Value="#F6F3EC" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign Button.primary">
+    <Setter Property="Background" Value="#ECEAE4" />
+    <Setter Property="BorderBrush" Value="#ECEAE4" />
+    <Setter Property="Foreground" Value="#0A0A0D" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#F7F5F0" />
+    <Setter Property="BorderBrush" Value="#F7F5F0" />
+    <Setter Property="Foreground" Value="#0A0A0D" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign Border.segmented-control">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="#24ECEAE4" />
+    <Setter Property="Background" Value="#0E0E12" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign Button.segment">
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign ListBox.nav-list > ListBoxItem Border.nav-item">
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Padding" Value="12,8,10,8" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign ListBox.nav-list > ListBoxItem:pointerover Border.nav-item">
+    <Setter Property="Background" Value="#0AECEAE4" />
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="BorderBrush" Value="#44ECEAE4" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign ListBox.nav-list > ListBoxItem:selected Border.nav-item">
+    <Setter Property="Background" Value="#12ECEAE4" />
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="BorderBrush" Value="#ECEAE4" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign ListBox.nav-list > ListBoxItem:selected PathIcon.nav-icon">
+    <Setter Property="Foreground" Value="#ECEAE4" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign ListBox.data-list > ListBoxItem">
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign ListBox.data-list > ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign ListBox.data-list > ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign TextBox, Grid#RootLayout.sovereign ComboBox, Grid#RootLayout.sovereign ProgressBar">
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign TextBox /template/ Border#PART_BorderElement, Grid#RootLayout.sovereign ComboBox /template/ Border#Background">
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
 </Styles>

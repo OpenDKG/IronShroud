@@ -5,54 +5,42 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="26,18,26,26" Spacing="14">
 
-      <!-- Hero overall status card with horological brushed-platinum emblem bezel -->
-      <Border Classes="card" Padding="22">
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
-          <!-- Precision Platinum Circular Bezel around dynamic Emerald/Ruby Emblem -->
-          <Border Grid.Column="0" Width="80" Height="80" CornerRadius="40" BorderThickness="2" VerticalAlignment="Center">
-            <Border.Background>
-              <RadialGradientBrush Center="50%,35%" GradientOrigin="50%,35%" RadiusX="65%" RadiusY="65%">
-                <GradientStop Color="#FF1A1E26" Offset="0" />
-                <GradientStop Color="#FF0A0C10" Offset="0.72" />
-                <GradientStop Color="#FF050608" Offset="1" />
-              </RadialGradientBrush>
-            </Border.Background>
-            <Border.BorderBrush>
-              <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                <GradientStop Color="#DCE2E8F0" Offset="0" />
-                <GradientStop Color="#4A94A3B8" Offset="0.45" />
-                <GradientStop Color="#B8CBD5E1" Offset="1" />
-              </LinearGradientBrush>
-            </Border.BorderBrush>
-            <Border Margin="4" CornerRadius="36" BorderThickness="1" BorderBrush="#33E2E8F0">
+      <!-- Hero overall status card with Milanese architectural platinum bezel -->
+      <Border Classes="card" Padding="26,24">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="24">
+          <!-- Whisper-thin Architectural Platinum Bezel around dynamic Emerald/Ruby Emblem -->
+          <Border Grid.Column="0" Width="76" Height="76" CornerRadius="38" BorderThickness="1" VerticalAlignment="Center"
+                  Background="#FF0B0B0E" BorderBrush="#44ECEAE4">
+            <Border Margin="4" CornerRadius="34" BorderThickness="1" BorderBrush="#1AECEAE4">
               <Grid>
                 <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-active.png"
                        IsVisible="{Binding IsFullyProtected}"
-                       Width="48" Height="48" Stretch="Uniform"
+                       Width="46" Height="46" Stretch="Uniform"
                        RenderOptions.BitmapInterpolationMode="HighQuality" />
                 <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-inactive.png"
                        IsVisible="{Binding !IsFullyProtected}"
-                       Width="48" Height="48" Stretch="Uniform"
+                       Width="46" Height="46" Stretch="Uniform"
                        RenderOptions.BitmapInterpolationMode="HighQuality" />
               </Grid>
             </Border>
           </Border>
-          <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="12" Padding="10,4" VerticalAlignment="Center">
+          <StackPanel Grid.Column="1" Spacing="7" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="2" Padding="9,3" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                  <PathIcon Width="12" Height="12" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.ShieldCheck}" />
+                  <PathIcon Width="11" Height="11" Foreground="{DynamicResource Ironshroud.Success}" Data="{DynamicResource Ironshroud.Icon.ShieldCheck}" />
                   <controls:IronshroudSelectableTextBlock Text="{Binding HeroBadgeText}"
-                                                     Foreground="{DynamicResource Ironshroud.Accent}"
-                                                     FontSize="10" FontWeight="Bold" VerticalAlignment="Center" />
+                                                     Foreground="{DynamicResource Ironshroud.TextPrimary}"
+                                                     FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.4" VerticalAlignment="Center" />
                 </StackPanel>
               </Border>
-              <controls:IronshroudSelectableTextBlock Text="Simple Mode"
+              <controls:IronshroudSelectableTextBlock Text="SIMPLE MODE"
                                                  Foreground="{DynamicResource Ironshroud.TextMuted}"
-                                                 FontSize="11" VerticalAlignment="Center" />
+                                                 FontSize="9.5" LetterSpacing="1.4" VerticalAlignment="Center" />
             </StackPanel>
             <controls:IronshroudSelectableTextBlock Text="{Binding HeroHeadlineText}"
-                                               FontSize="20" FontWeight="SemiBold"
+                                               FontFamily="Georgia, 'Bodoni MT', 'Times New Roman', serif"
+                                               FontSize="22" FontWeight="Normal"
                                                Foreground="{DynamicResource Ironshroud.TextPrimary}" />
             <controls:IronshroudSelectableTextBlock Text="{Binding HeroSummaryText}"
                                                FontSize="12" Foreground="{DynamicResource Ironshroud.TextSecondary}"

@@ -417,57 +417,57 @@
       <SolidColorBrush x:Key="Ironshroud.AmbientWash" Color="#00000000" />
     </ResourceDictionary>
 
-    <!-- 9. SOVEREIGN PLATINUM — Bespoke Piano-Obsidian, Brushed Cold Platinum & Emerald Jewel -->
+    <!-- 9. SOVEREIGN PLATINUM — Italian Quiet Luxury (Milanese Architectural Obsidian, Warm Alabaster-Platinum & Mineral Emerald) -->
     <ResourceDictionary x:Key="{x:Static themes:IronshroudThemeVariants.SovereignPlatinum}">
       <LinearGradientBrush x:Key="Ironshroud.Window" StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#06070A" Offset="0" />
-        <GradientStop Color="#0B0D12" Offset="0.48" />
-        <GradientStop Color="#050608" Offset="1" />
+        <GradientStop Color="#09090B" Offset="0" />
+        <GradientStop Color="#0C0C0F" Offset="0.52" />
+        <GradientStop Color="#08080A" Offset="1" />
       </LinearGradientBrush>
       <LinearGradientBrush x:Key="Ironshroud.Nav" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#F20A0C10" Offset="0" />
-        <GradientStop Color="#F807090C" Offset="1" />
+        <GradientStop Color="#FA0B0B0E" Offset="0" />
+        <GradientStop Color="#FA09090B" Offset="1" />
       </LinearGradientBrush>
       <LinearGradientBrush x:Key="Ironshroud.Header" StartPoint="0%,0%" EndPoint="100%,0%">
-        <GradientStop Color="#F50B0D12" Offset="0" />
-        <GradientStop Color="#F5080A0E" Offset="1" />
+        <GradientStop Color="#FA0B0B0E" Offset="0" />
+        <GradientStop Color="#FA09090C" Offset="1" />
       </LinearGradientBrush>
-      <SolidColorBrush x:Key="Ironshroud.StatusBar" Color="#F507090C" />
+      <SolidColorBrush x:Key="Ironshroud.StatusBar" Color="#FA08080B" />
       <LinearGradientBrush x:Key="Ironshroud.Surface" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#E814171E" Offset="0" />
-        <GradientStop Color="#F20D1016" Offset="0.55" />
-        <GradientStop Color="#F8090B10" Offset="1" />
+        <GradientStop Color="#F5121216" Offset="0" />
+        <GradientStop Color="#F80F0F13" Offset="0.6" />
+        <GradientStop Color="#FA0D0D11" Offset="1" />
       </LinearGradientBrush>
-      <SolidColorBrush x:Key="Ironshroud.SurfaceAlt" Color="#E6161A22" />
+      <SolidColorBrush x:Key="Ironshroud.SurfaceAlt" Color="#F217171C" />
       <LinearGradientBrush x:Key="Ironshroud.GlassControl" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#FF1E222B" Offset="0" />
-        <GradientStop Color="#FF13161D" Offset="1" />
+        <GradientStop Color="#FF18181D" Offset="0" />
+        <GradientStop Color="#FF121216" Offset="1" />
       </LinearGradientBrush>
       <LinearGradientBrush x:Key="Ironshroud.GlassControlHover" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#FF2A303C" Offset="0" />
-        <GradientStop Color="#FF1B2029" Offset="1" />
+        <GradientStop Color="#FF222228" Offset="0" />
+        <GradientStop Color="#FF1A1A20" Offset="1" />
       </LinearGradientBrush>
-      <SolidColorBrush x:Key="Ironshroud.GlassInput" Color="#FF0A0C10" />
-      <SolidColorBrush x:Key="Ironshroud.PopupSurface" Color="#FA101319" />
-      <SolidColorBrush x:Key="Ironshroud.Border" Color="#28E2E8F0" />
-      <SolidColorBrush x:Key="Ironshroud.BorderStrong" Color="#52E2E8F0" />
-      <SolidColorBrush x:Key="Ironshroud.TextPrimary" Color="#F4F6F9" />
-      <SolidColorBrush x:Key="Ironshroud.TextSecondary" Color="#CBD5E1" />
-      <SolidColorBrush x:Key="Ironshroud.TextMuted" Color="#8A96A8" />
-      <SolidColorBrush x:Key="Ironshroud.Accent" Color="#10B981" />
-      <SolidColorBrush x:Key="Ironshroud.AccentSoft" Color="#2410B981" />
-      <SolidColorBrush x:Key="Ironshroud.AccentStrong" Color="#34D399" />
-      <SolidColorBrush x:Key="Ironshroud.AccentContrast" Color="#04150F" />
-      <SolidColorBrush x:Key="Ironshroud.Upload" Color="#CBD5E1" />
-      <SolidColorBrush x:Key="Ironshroud.Download" Color="#10B981" />
-      <SolidColorBrush x:Key="Ironshroud.Success" Color="#10B981" />
-      <SolidColorBrush x:Key="Ironshroud.Warning" Color="#EAB308" />
-      <SolidColorBrush x:Key="Ironshroud.Critical" Color="#DC2626" />
-      <SolidColorBrush x:Key="Ironshroud.NavHover" Color="#14E2E8F0" />
-      <SolidColorBrush x:Key="Ironshroud.NavSelected" Color="#24E2E8F0" />
-      <SolidColorBrush x:Key="Ironshroud.GridLine" Color="#1AE2E8F0" />
-      <SolidColorBrush x:Key="Ironshroud.DangerBackground" Color="#DC2626" />
-      <SolidColorBrush x:Key="Ironshroud.GlassTint" Color="#12151C" />
+      <SolidColorBrush x:Key="Ironshroud.GlassInput" Color="#FF0B0B0E" />
+      <SolidColorBrush x:Key="Ironshroud.PopupSurface" Color="#FC111115" />
+      <SolidColorBrush x:Key="Ironshroud.Border" Color="#1CECEAE4" />
+      <SolidColorBrush x:Key="Ironshroud.BorderStrong" Color="#3AECEAE4" />
+      <SolidColorBrush x:Key="Ironshroud.TextPrimary" Color="#ECEAE4" />
+      <SolidColorBrush x:Key="Ironshroud.TextSecondary" Color="#A6A39B" />
+      <SolidColorBrush x:Key="Ironshroud.TextMuted" Color="#6F6C66" />
+      <SolidColorBrush x:Key="Ironshroud.Accent" Color="#E6E2D8" />
+      <SolidColorBrush x:Key="Ironshroud.AccentSoft" Color="#16ECEAE4" />
+      <SolidColorBrush x:Key="Ironshroud.AccentStrong" Color="#F6F3EC" />
+      <SolidColorBrush x:Key="Ironshroud.AccentContrast" Color="#0A0A0D" />
+      <SolidColorBrush x:Key="Ironshroud.Upload" Color="#B8B4AA" />
+      <SolidColorBrush x:Key="Ironshroud.Download" Color="#2D9B70" />
+      <SolidColorBrush x:Key="Ironshroud.Success" Color="#2D9B70" />
+      <SolidColorBrush x:Key="Ironshroud.Warning" Color="#C9A25B" />
+      <SolidColorBrush x:Key="Ironshroud.Critical" Color="#C8414B" />
+      <SolidColorBrush x:Key="Ironshroud.NavHover" Color="#0CECEAE4" />
+      <SolidColorBrush x:Key="Ironshroud.NavSelected" Color="#14ECEAE4" />
+      <SolidColorBrush x:Key="Ironshroud.GridLine" Color="#14ECEAE4" />
+      <SolidColorBrush x:Key="Ironshroud.DangerBackground" Color="#B83640" />
+      <SolidColorBrush x:Key="Ironshroud.GlassTint" Color="#111115" />
       <SolidColorBrush x:Key="Ironshroud.GlassHighlight" Color="#42E2E8F0" />
       <SolidColorBrush x:Key="Ironshroud.GlassBorder" Color="#36E2E8F0" />
       <LinearGradientBrush x:Key="Ironshroud.CardBorder" StartPoint="0%,0%" EndPoint="0%,100%">
