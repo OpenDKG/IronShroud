@@ -116,6 +116,9 @@
     <DataTemplate DataType="local:AboutIronshroudPageViewModel">
       <views:AboutIronshroudView />
     </DataTemplate>
+    <DataTemplate DataType="local:EnterprisePageViewModel">
+      <views:EnterpriseView />
+    </DataTemplate>
     <DataTemplate DataType="local:SettingsPageViewModel">
       <views:SettingsView />
     </DataTemplate>

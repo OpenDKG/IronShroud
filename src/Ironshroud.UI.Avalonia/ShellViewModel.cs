@@ -196,6 +196,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         AgentDashboard = new AgentDashboardPageViewModel(Agents);
         AgentHealth = new AgentHealthPageViewModel(Agents, Security);
         AboutIronshroud = new AboutIronshroudPageViewModel(VersionText);
+        Enterprise = new EnterprisePageViewModel();
         SimpleHome = new SimpleHomePageViewModel(
             Overview,
             Firewall,
@@ -248,6 +249,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             Settings,
             Support,
             AboutIronshroud,
+            Enterprise,
         ];
 
         ApplyNavigationMode(_uiMode.Current, initialSetup: true);
@@ -707,6 +709,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             SimpleHome.GroupLabel = "HOME";
             Firewall.GroupLabel = "PROTECTION";
             Settings.GroupLabel = "GENERAL";
+            Enterprise.GroupLabel = "ENTERPRISE";
             NavigationPages.Add(SimpleHome);
             NavigationPages.Add(Firewall);
             NavigationPages.Add(PrivacyOverview);
@@ -714,6 +717,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             NavigationPages.Add(Settings);
             NavigationPages.Add(Support);
             NavigationPages.Add(AboutIronshroud);
+            NavigationPages.Add(Enterprise);
         }
         else
         {
@@ -721,6 +725,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             Agents.GroupLabel = "AI";
             Firewall.GroupLabel = "NETWORK & PRIVACY";
             Settings.GroupLabel = "GENERAL";
+            Enterprise.GroupLabel = "ENTERPRISE";
             foreach (var page in Pages)
             {
                 NavigationPages.Add(page);
@@ -801,6 +806,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public SupportPageViewModel Support { get; }
 
     public AboutIronshroudPageViewModel AboutIronshroud { get; }
+
+    public EnterprisePageViewModel Enterprise { get; }
 
     public SettingsPageViewModel Settings { get; }
 

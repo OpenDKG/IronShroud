@@ -1029,25 +1029,58 @@
   <Style Selector="Grid#RootLayout.sovereign">
     <Setter Property="TextElement.FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
   </Style>
+  <Style Selector="Grid#RootLayout.sovereign TextBlock,
+                   Grid#RootLayout.sovereign SelectableTextBlock,
+                   Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock,
+                   Grid#RootLayout.sovereign Button,
+                   Grid#RootLayout.sovereign TextBox,
+                   Grid#RootLayout.sovereign ComboBox,
+                   Grid#RootLayout.sovereign CheckBox,
+                   Grid#RootLayout.sovereign RadioButton">
+    <Setter Property="TextElement.FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+  </Style>
   <Style Selector="Grid#RootLayout.sovereign TextBlock.brand-wordmark">
     <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontSize" Value="19" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="LetterSpacing" Value="0.4" />
   </Style>
-  <Style Selector="Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.editorial-title, Grid#RootLayout.sovereign TextBlock.editorial-title">
+  <Style Selector="Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.editorial-title,
+                   Grid#RootLayout.sovereign TextBlock.editorial-title">
     <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontSize" Value="28" />
     <Setter Property="FontWeight" Value="Normal" />
   </Style>
-  <Style Selector="Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.page-title, Grid#RootLayout.sovereign TextBlock.page-title">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
-    <Setter Property="FontSize" Value="26" />
-    <Setter Property="FontWeight" Value="Normal" />
-  </Style>
-  <Style Selector="Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.kpi-value, Grid#RootLayout.sovereign TextBlock.kpi-value">
+  <Style Selector="Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.page-title,
+                   Grid#RootLayout.sovereign TextBlock.page-title,
+                   Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.section-title,
+                   Grid#RootLayout.sovereign TextBlock.section-title,
+                   Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.kpi-value,
+                   Grid#RootLayout.sovereign TextBlock.kpi-value">
     <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign TextBlock[FontSize=15]:not(.mono),
+                   Grid#RootLayout.sovereign TextBlock[FontSize=16]:not(.mono),
+                   Grid#RootLayout.sovereign TextBlock[FontSize=18]:not(.mono),
+                   Grid#RootLayout.sovereign TextBlock[FontSize=20]:not(.mono),
+                   Grid#RootLayout.sovereign TextBlock[FontSize=22]:not(.mono),
+                   Grid#RootLayout.sovereign TextBlock[FontSize=24]:not(.mono),
+                   Grid#RootLayout.sovereign TextBlock[FontSize=26]:not(.mono),
+                   Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock[FontSize=15]:not(.mono),
+                   Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock[FontSize=16]:not(.mono),
+                   Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock[FontSize=18]:not(.mono),
+                   Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock[FontSize=20]:not(.mono),
+                   Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock[FontSize=22]:not(.mono),
+                   Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock[FontSize=24]:not(.mono),
+                   Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock[FontSize=26]:not(.mono)">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereign TextBlock.kpi-label,
+                   Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.kpi-label">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="LetterSpacing" Value="1.4" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereign Border.card">
     <Setter Property="CornerRadius" Value="3" />

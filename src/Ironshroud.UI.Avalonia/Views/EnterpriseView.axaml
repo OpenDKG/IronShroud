@@ -1,0 +1,215 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ironshroud.UI.Avalonia.Controls"
+             x:Class="Ironshroud.UI.Avalonia.Views.EnterpriseView">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="26,20,26,32" Spacing="16">
+
+      <!-- Header & Offline ECDSA License Activation Card -->
+      <Border Classes="card" Padding="24">
+        <StackPanel Spacing="16">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Grid.Column="0" Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <controls:IronshroudSelectableTextBlock Text="IronShroud Enterprise"
+                                                        Classes="page-title"
+                                                        FontSize="22" FontWeight="SemiBold"
+                                                        Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="2" Padding="10,3" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Ellipse Width="6" Height="6" Fill="{DynamicResource Ironshroud.Success}"
+                             IsVisible="{Binding IsEnterpriseUnlocked}" VerticalAlignment="Center" />
+                    <Ellipse Width="6" Height="6" Fill="{DynamicResource Ironshroud.TextMuted}"
+                             IsVisible="{Binding IsCommunityMode}" VerticalAlignment="Center" />
+                    <controls:IronshroudSelectableTextBlock Text="{Binding LicenseBadgeText}"
+                                                            FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.3"
+                                                            Foreground="{DynamicResource Ironshroud.TextPrimary}"
+                                                            VerticalAlignment="Center" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+              <controls:IronshroudSelectableTextBlock Text="Offline ECDSA P-256 license verification (zero phone-home). Activate an organization key to unlock Enterprise Admin controls, 2-Way PII DLP, SIEM/Fleet integration, Managed Policy, and Compliance Evidence export."
+                                                      FontSize="12" Foreground="{DynamicResource Ironshroud.TextSecondary}"
+                                                      TextWrapping="Wrap" MaxWidth="780" HorizontalAlignment="Left" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+              <Button Content="Refresh" Command="{Binding RefreshStatusCommand}" Padding="12,6" FontSize="11" />
+              <Button Content="Remove Key" Command="{Binding RemoveLicenseCommand}"
+                      IsVisible="{Binding IsEnterpriseUnlocked}" Padding="12,6" FontSize="11" />
+            </StackPanel>
+          </Grid>
+
+          <!-- License Metadata Strip -->
+          <Grid ColumnDefinitions="*,14,*,14,*,14,*">
+            <Border Grid.Column="0" Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="2" Padding="12,10">
+              <StackPanel Spacing="3">
+                <controls:IronshroudSelectableTextBlock Text="ORGANIZATION" Classes="kpi-label" />
+                <controls:IronshroudSelectableTextBlock Text="{Binding OrganizationText}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="2" Padding="12,10">
+              <StackPanel Spacing="3">
+                <controls:IronshroudSelectableTextBlock Text="TIER &amp; SEATS" Classes="kpi-label" />
+                <controls:IronshroudSelectableTextBlock FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}">
+                  <Run Text="{Binding TierText}" />
+                  <Run Text=" · " />
+                  <Run Text="{Binding SeatsText}" />
+                </controls:IronshroudSelectableTextBlock>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="4" Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="2" Padding="12,10">
+              <StackPanel Spacing="3">
+                <controls:IronshroudSelectableTextBlock Text="VALID UNTIL (UTC)" Classes="kpi-label" />
+                <controls:IronshroudSelectableTextBlock Text="{Binding ExpiresText}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="6" Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="2" Padding="12,10">
+              <StackPanel Spacing="3">
+                <controls:IronshroudSelectableTextBlock Text="MANAGED POLICY" Classes="kpi-label" />
+                <controls:IronshroudSelectableTextBlock Text="{Binding ManagedPolicyBadgeText}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <!-- License Key Input Row -->
+          <StackPanel Spacing="6">
+            <controls:IronshroudSelectableTextBlock Text="ENTERPRISE LICENSE KEY (ISLIC1.)" Classes="kpi-label" />
+            <Grid ColumnDefinitions="*,10,Auto">
+              <TextBox Grid.Column="0"
+                       Text="{Binding LicenseKeyInput, Mode=TwoWay}"
+                       PlaceholderText="Paste islic1.&lt;payload&gt;.&lt;signature&gt; key here..."
+                       FontFamily="Consolas, Cascadia Mono, monospace"
+                       FontSize="11.5" />
+              <Button Grid.Column="2"
+                      Content="Activate License"
+                      Command="{Binding ActivateLicenseCommand}"
+                      Classes="primary"
+                      Padding="18,7" FontSize="11.5" />
+            </Grid>
+            <controls:IronshroudSelectableTextBlock Text="{Binding FeaturesSummaryText, StringFormat=Active entitlements: {0}}"
+                                                    FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+          </StackPanel>
+
+          <!-- Feedback Banner -->
+          <Border IsVisible="{Binding HasFeedback}"
+                  Background="{DynamicResource Ironshroud.SurfaceAlt}"
+                  BorderBrush="{DynamicResource Ironshroud.BorderStrong}"
+                  BorderThickness="1" CornerRadius="2" Padding="12,8">
+            <controls:IronshroudSelectableTextBlock Text="{Binding FeedbackText}"
+                                                    FontSize="11.5"
+                                                    Foreground="{DynamicResource Ironshroud.TextPrimary}"
+                                                    TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Locked Notice when in Community Mode -->
+      <Border IsVisible="{Binding IsCommunityMode}"
+              Classes="card" Padding="18,16">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+          <PathIcon Grid.Column="0" Width="18" Height="18"
+                    Foreground="{DynamicResource Ironshroud.Warning}"
+                    Data="{DynamicResource Ironshroud.Icon.ShieldCheck}"
+                    VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Spacing="3">
+            <controls:IronshroudSelectableTextBlock Text="Enterprise Admin Controls Locked"
+                                                    FontSize="14" FontWeight="SemiBold"
+                                                    Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Text="All 9 Community protection layers remain 100% free and active. Activate a signed islic1. organization license above (or deploy via MDM to ProgramData\Ironshroud\license.key) to unlock the Admin controls below."
+                                                    FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}"
+                                                    TextWrapping="Wrap" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Admin Controls Grid (Enabled strictly when Enterprise license is cryptographically verified) -->
+      <Grid ColumnDefinitions="*,16,*" IsEnabled="{Binding IsEnterpriseUnlocked}" Opacity="1">
+
+        <!-- Left Admin Panel: 2-Way PII DLP & Semantic Prompt Shield -->
+        <Border Grid.Column="0" Classes="card" Padding="20">
+          <StackPanel Spacing="12">
+            <StackPanel Spacing="2">
+              <controls:IronshroudSelectableTextBlock Text="AI GATEWAY &amp; DATA LOSS PREVENTION" Classes="kpi-label" />
+              <controls:IronshroudSelectableTextBlock Text="2-Way PII DLP &amp; Circuit Breaker" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            </StackPanel>
+            <controls:IronshroudSelectableTextBlock Text="Redacts payment cards, IBANs, SSNs, and corporate emails in both outbound prompts and inbound tool outputs, combined with offline semantic prompt-injection scoring."
+                                                    FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+
+            <CheckBox Content="Enforce Outbound PII Redaction (AI Gateway)"
+                      IsChecked="{Binding EnforceOutboundDlp, Mode=TwoWay}" FontSize="12" />
+            <CheckBox Content="Enforce Inbound Tool-Output PII Redaction"
+                      IsChecked="{Binding EnforceInboundDlp, Mode=TwoWay}" FontSize="12" />
+            <CheckBox Content="Enable Local Offline Semantic Prompt-Injection Shield"
+                      IsChecked="{Binding EnforceSemanticShield, Mode=TwoWay}" FontSize="12" />
+
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+              <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <controls:IronshroudSelectableTextBlock Text="Per-Run Agent Denial Budget" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="Auto-lockdown agent session after N blocked probes" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+              <NumericUpDown Grid.Column="1" Value="{Binding CircuitBreakerMaxDenials, Mode=TwoWay}" Minimum="1" Maximum="100" Increment="1" Width="110" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Right Admin Panel: SIEM Webhook & Self-Hosted Fleet Console -->
+        <Border Grid.Column="2" Classes="card" Padding="20">
+          <StackPanel Spacing="12">
+            <StackPanel Spacing="2">
+              <controls:IronshroudSelectableTextBlock Text="FLEET TELEMETRY &amp; SIEM" Classes="kpi-label" />
+              <controls:IronshroudSelectableTextBlock Text="SIEM Webhook &amp; Fleet Console" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            </StackPanel>
+            <controls:IronshroudSelectableTextBlock Text="Stream HMAC-verified security events to Splunk, Microsoft Sentinel, Elastic, or your self-hosted IronShroud Fleet Console (strictly HTTPS or loopback)."
+                                                    FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+
+            <StackPanel Spacing="4">
+              <controls:IronshroudSelectableTextBlock Text="SIEM WEBHOOK ENDPOINT (HTTPS)" Classes="kpi-label" />
+              <TextBox Text="{Binding SiemWebhookUrl, Mode=TwoWay}" PlaceholderText="https://siem.company.internal/api/v1/ironshroud" FontSize="11.5" />
+            </StackPanel>
+
+            <StackPanel Spacing="4">
+              <controls:IronshroudSelectableTextBlock Text="SELF-HOSTED FLEET CONSOLE URL" Classes="kpi-label" />
+              <TextBox Text="{Binding FleetConsoleUrl, Mode=TwoWay}" PlaceholderText="https://fleet.company.internal:8443" FontSize="11.5" />
+            </StackPanel>
+
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+              <Button Content="Save Admin Policy" Command="{Binding SaveAdminPolicyCommand}" Classes="primary" Padding="16,7" FontSize="11.5" />
+              <Button Content="Export SOC2 / ISO27001 Evidence" Command="{Binding ExportComplianceEvidenceCommand}" Padding="14,7" FontSize="11.5" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- MDM Silent Deployment & Shadow AI Org Scanner Reference -->
+      <Border Classes="card" Padding="20">
+        <StackPanel Spacing="12">
+          <StackPanel Spacing="2">
+            <controls:IronshroudSelectableTextBlock Text="IT OPERATIONS &amp; MASS DEPLOYMENT" Classes="kpi-label" />
+            <controls:IronshroudSelectableTextBlock Text="MDM Silent Install, Managed Policy &amp; Org Scanner" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+          </StackPanel>
+          <controls:IronshroudSelectableTextBlock Text="{Binding ManagedPolicyStatusText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+
+          <Grid ColumnDefinitions="*,16,*">
+            <StackPanel Grid.Column="0" Spacing="5">
+              <controls:IronshroudSelectableTextBlock Text="INTUNE / SCCM / JAMF SILENT DEPLOY" Classes="kpi-label" />
+              <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
+                <controls:IronshroudSelectableTextBlock Text="{Binding SilentInstallCommandText}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              </Border>
+              <controls:IronshroudSelectableTextBlock Text="{Binding ManagedPolicyPathText, StringFormat=Managed policy path: {0}}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Spacing="5">
+              <controls:IronshroudSelectableTextBlock Text="LOCAL SHADOW AI &amp; MCP ORG SCANNER" Classes="kpi-label" />
+              <Border Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
+                <controls:IronshroudSelectableTextBlock Text="{Binding OrgScannerCommandText}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              </Border>
+              <controls:IronshroudSelectableTextBlock Text="{Binding MachineLicensePathText, StringFormat=Machine-wide license path: {0}}" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
