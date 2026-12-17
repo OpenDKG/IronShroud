@@ -447,13 +447,20 @@ public sealed class IronshroudGatewayEngine : IDisposable
             findings.Add($"Shield: {shieldHit.Reason}");
         }
 
+        // 2b. Zero-bloat local semantic prompt-injection scorer (multilingual / paraphrased intent detection)
+        var semanticHit = LocalSemanticPromptGuard.Evaluate(decodedForScan);
+        if (semanticHit.Flagged)
+        {
+            findings.Add(semanticHit.Reason);
+        }
+
         if (findings.Count == 0)
         {
             return new GatewayInspectionResult(false, "allowed", processed, 0, findings);
         }
 
-        // If secrets were redacted and no Runtime Shield fired, allow the sanitized request through
-        if (redactedCount > 0 && shieldHit is null)
+        // If secrets were redacted and no Runtime/Semantic Shield fired, allow the sanitized request through
+        if (redactedCount > 0 && shieldHit is null && !semanticHit.Flagged)
         {
             return new GatewayInspectionResult(false, "redacted", processed, redactedCount, findings);
         }
@@ -523,6 +530,12 @@ public sealed class IronshroudGatewayEngine : IDisposable
             findings.Add($"Response Shield: {shieldHit.Reason}");
         }
 
+        var semanticRespHit = LocalSemanticPromptGuard.Evaluate(decodedResponseForScan);
+        if (semanticRespHit.Flagged)
+        {
+            findings.Add($"Response {semanticRespHit.Reason}");
+        }
+
         // 2. Check URLs returned by the AI model against ThreatBridge Bloom + local phishing heuristics
         var checkedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (Match match in UrlHostRegex.Matches(processed))
@@ -552,7 +565,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
             return new GatewayInspectionResult(false, "allowed", processed, 0, findings);
         }
 
-        if (redactedCount > 0 && shieldHit is null && findings.Count == dlpHits.Count + enterpriseHitsCount)
+        if (redactedCount > 0 && shieldHit is null && !semanticRespHit.Flagged && findings.Count == dlpHits.Count + enterpriseHitsCount)
         {
             return new GatewayInspectionResult(false, "redacted", processed, redactedCount, findings);
         }

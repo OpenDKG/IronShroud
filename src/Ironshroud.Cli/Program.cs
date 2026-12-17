@@ -32,6 +32,7 @@ internal static class Program
             "breach-check" => await RunBreachCheckAsync(rest),
             "check" => await RunCheckIndicatorAsync(rest),
             "scan-mcp" => await RunScanMcpAsync(rest),
+            "scan-org" => RunScanOrg(rest),
             "scan-extensions" => await RunScanExtensionsAsync(rest),
             "gateway" => await RunGatewayAsync(rest),
             "license-info" => RunLicenseInfo(rest),
@@ -61,6 +62,7 @@ internal static class Program
               breach-check [--secret <val>]     Anonymous HIBP k-anonymity check (sends ONLY 5-char SHA-1 prefix; reads stdin if omitted)
               check <indicator> [--relay <url>] Check a domain, IP, SHA-256 hash, or package against ThreatBridge + heuristics
               scan-mcp [<dir|file>] [--json]    Audit local AI/MCP configs or a specific workspace folder/file (Claude, Cursor, Windsurf, VS Code)
+              scan-org <dir> [--json]           Shadow AI & MCP Organization Scanner (finds hidden AI agents, MCP configs & leaked keys across repos)
               scan-extensions [--json]          Audit installed browser (Chrome/Edge/Brave/Vivaldi/Opera/Firefox/LibreWolf/Zen) & IDE extensions
               gateway --upstream <url> [opts]   Run Ironshroud AI Security Gateway (HTTP reverse proxy for Azure AI / OpenAI / Anthropic)
               license-info [--license <key>]    Verify an offline ECDSA-signed Ironshroud Enterprise license key (or IRONSHROUD_LICENSE_KEY env)
@@ -662,6 +664,108 @@ internal static class Program
         {
             return null;
         }
+    }
+
+    private static int RunScanOrg(string[] args)
+    {
+        var json = args.Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
+        var target = args.FirstOrDefault(a => !a.StartsWith('-'));
+        if (string.IsNullOrWhiteSpace(target) || !Directory.Exists(target))
+        {
+            Console.Error.WriteLine("Usage: ironshroud scan-org <directory> [--json]");
+            return 1;
+        }
+
+        var root = Path.GetFullPath(target);
+        var shadowConfigs = new List<string>();
+        var skipDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { ".git", "node_modules", "bin", "obj", ".vs", ".venv", "venv", "dist", "build" };
+
+        var queue = new Queue<string>();
+        queue.Enqueue(root);
+        var scannedFiles = 0;
+
+        while (queue.Count > 0 && scannedFiles < 50_000)
+        {
+            var dir = queue.Dequeue();
+            try
+            {
+                foreach (var sub in Directory.EnumerateDirectories(dir))
+                {
+                    var name = Path.GetFileName(sub);
+                    if (skipDirs.Contains(name)) continue;
+                    if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;
+                    queue.Enqueue(sub);
+                }
+
+                foreach (var file in Directory.EnumerateFiles(dir))
+                {
+                    scannedFiles++;
+                    var fn = Path.GetFileName(file).ToLowerInvariant();
+                    var norm = file.Replace('\\', '/').ToLowerInvariant();
+                    if (fn is "mcp.json" or "claude_desktop_config.json" or "cline_mcp_settings.json"
+                        or "agents.yaml" or "agents.yml" or "crew.yaml" or "autogen.json"
+                        || norm.Contains("/.cursor/mcp.json")
+                        || norm.Contains("/.claude/settings.json")
+                        || norm.Contains("/.windsurf/mcp_config.json")
+                        || norm.Contains("/.vscode/mcp.json"))
+                    {
+                        shadowConfigs.Add(file);
+                    }
+                }
+            }
+            catch
+            {
+                // Skip unreadable directories safely.
+            }
+        }
+
+        var mcpGuard = new LocalMcpAgentGuard();
+        var mcpFindings = shadowConfigs.Count > 0
+            ? mcpGuard.ScanConfigs(explicitPaths: shadowConfigs)
+            : Array.Empty<McpGuardFinding>();
+
+        var secretFindings = LocalDataProtectionGuard.ScanDirectoryForSecrets(root);
+
+        var totalIssues = mcpFindings.Count + secretFindings.Count;
+
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                scanner = "ironshroud-scan-org",
+                root,
+                scannedFiles,
+                shadowAiConfigCount = shadowConfigs.Count,
+                shadowAiConfigs = shadowConfigs,
+                mcpFindingCount = mcpFindings.Count,
+                mcpFindings,
+                secretFindingCount = secretFindings.Count,
+                secretFindings,
+            }, PrettyJson));
+        }
+        else
+        {
+            Console.WriteLine($"IronShroud Shadow AI & MCP Org Scan: {root}");
+            Console.WriteLine($"  Files walked:         {scannedFiles}");
+            Console.WriteLine($"  AI / MCP configs:     {shadowConfigs.Count}");
+            Console.WriteLine($"  MCP security issues:  {mcpFindings.Count}");
+            Console.WriteLine($"  Exposed secrets:      {secretFindings.Count}");
+            foreach (var cfg in shadowConfigs.Take(20))
+            {
+                Console.WriteLine($"  [AI CONFIG] {cfg}");
+            }
+            foreach (var f in mcpFindings.Take(20))
+            {
+                Console.WriteLine($"  [MCP {f.Severity.ToUpperInvariant()}] {f.Indicator} — {f.Summary} ({f.ConfigPath})");
+            }
+            foreach (var f in secretFindings.Take(20))
+            {
+                Console.WriteLine($"  [SECRET {f.Severity.ToUpperInvariant()}] {f.SecretType} ({f.MaskedPreview}) in {f.Location}");
+            }
+        }
+
+        return totalIssues > 0 ? 2 : 0;
     }
 
     private static HttpClient CreateHttpClient()
