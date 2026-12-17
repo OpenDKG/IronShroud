@@ -64,9 +64,9 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
 
     public string LicenseBadgeText => _license.IsValid
         ? $"{_license.Tier.ToUpperInvariant()} ACTIVE"
-        : "COMMUNITY EDITION";
+        : "FREE EDITION (NO KEY)";
 
-    public string OrganizationText => _license.IsValid ? _license.Organization : "Unlicensed (Community GPL-3.0)";
+    public string OrganizationText => _license.IsValid ? _license.Organization : "No Enterprise key activated";
     public string TierText => _license.IsValid ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(_license.Tier) : "Community";
     public string SeatsText => _license.IsValid ? _license.Seats.ToString(CultureInfo.InvariantCulture) : "1 (Personal)";
     public string ExpiresText => _license.IsValid && _license.ExpiresUtc > DateTimeOffset.MinValue
@@ -160,6 +160,42 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         catch (Exception ex)
         {
             SetFeedback($"Could not remove license key: {ex.Message}", isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenFleetConsole()
+    {
+        var url = string.IsNullOrWhiteSpace(FleetConsoleUrl)
+            ? "http://127.0.0.1:8443/"
+            : FleetConsoleUrl.Trim();
+
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            !(uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
+        {
+            SetFeedback("Fleet Console URL must be HTTPS or loopback HTTP (e.g. http://127.0.0.1:8443/).", isError: true);
+            return;
+        }
+
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                System.Diagnostics.Process.Start("open", uri.AbsoluteUri);
+            }
+            else
+            {
+                System.Diagnostics.Process.Start("xdg-open", uri.AbsoluteUri);
+            }
+            SetFeedback($"Opened IronShroud Fleet Console at {uri.AbsoluteUri}", isError: false);
+        }
+        catch (Exception ex)
+        {
+            SetFeedback($"Could not open browser for Fleet Console: {ex.Message}", isError: true);
         }
     }
 

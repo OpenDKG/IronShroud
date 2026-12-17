@@ -34,6 +34,7 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+              <Button Content="Open Fleet Console" Command="{Binding OpenFleetConsoleCommand}" Classes="primary" Padding="14,6" FontSize="11" />
               <Button Content="Refresh" Command="{Binding RefreshStatusCommand}" Padding="12,6" FontSize="11" />
               <Button Content="Remove Key" Command="{Binding RemoveLicenseCommand}"
                       IsVisible="{Binding IsEnterpriseUnlocked}" Padding="12,6" FontSize="11" />
@@ -174,8 +175,9 @@
             </StackPanel>
 
             <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
-              <Button Content="Save Admin Policy" Command="{Binding SaveAdminPolicyCommand}" Classes="primary" Padding="16,7" FontSize="11.5" />
-              <Button Content="Export SOC2 / ISO27001 Evidence" Command="{Binding ExportComplianceEvidenceCommand}" Padding="14,7" FontSize="11.5" />
+              <Button Content="Save Admin Policy" Command="{Binding SaveAdminPolicyCommand}" Classes="primary" Padding="14,7" FontSize="11" />
+              <Button Content="Open Fleet Console" Command="{Binding OpenFleetConsoleCommand}" Padding="12,7" FontSize="11" />
+              <Button Content="Export SOC2 Evidence" Command="{Binding ExportComplianceEvidenceCommand}" Padding="12,7" FontSize="11" />
             </StackPanel>
           </StackPanel>
         </Border>

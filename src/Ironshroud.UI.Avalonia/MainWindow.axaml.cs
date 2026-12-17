@@ -349,7 +349,20 @@ public partial class MainWindow : Window
 
     private void OnVisualEffectsChanged(object? sender, EventArgs e) => ApplyBackdrop();
 
-    private void OnThemeVariantChanged(object? sender, EventArgs e) => ApplyBackdrop();
+    private static readonly FontFamily SovereignBodyFont = new("avares://Ironshroud.UI.Avalonia/Assets/Fonts#Inter");
+    private static readonly FontFamily DefaultBodyFont = new("Segoe UI Variable Text, Segoe UI, Inter, Noto Sans");
+
+    private void OnThemeVariantChanged(object? sender, EventArgs e)
+    {
+        ApplyThemeTypography();
+        ApplyBackdrop();
+    }
+
+    private void ApplyThemeTypography()
+    {
+        var isSovereign = ActualThemeVariant.Equals(IronshroudThemeVariants.SovereignPlatinum);
+        FontFamily = isSovereign ? SovereignBodyFont : DefaultBodyFont;
+    }
 
     /// <summary>
     /// Requests the strongest backdrop the platform supports for the active theme. The window never
@@ -362,6 +375,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        ApplyThemeTypography();
         _applyingBackdrop = true;
         try
         {
@@ -581,9 +595,9 @@ public partial class MainWindow : Window
         try
         {
             _activeWindowIcon ??= new WindowIcon(AssetLoader.Open(
-                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-active.png")));
+                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-active.png")));
             _inactiveWindowIcon ??= new WindowIcon(AssetLoader.Open(
-                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-inactive.png")));
+                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-inactive.png")));
 
             Icon = allDefensesActive ? _activeWindowIcon : _inactiveWindowIcon;
 
