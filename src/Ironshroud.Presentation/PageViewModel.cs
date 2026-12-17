@@ -39,5 +39,29 @@ public abstract class PageViewModel : ObservableObject
     /// <summary>True when this page starts a navigation group.</summary>
     public bool HasGroupLabel => !string.IsNullOrEmpty(_groupLabel);
 
+    /// <summary>True when the navigation group started by this page is expanded.</summary>
+    public bool IsGroupExpanded
+    {
+        get => _isGroupExpanded;
+        set
+        {
+            if (SetProperty(ref _isGroupExpanded, value))
+            {
+                OnPropertyChanged(nameof(GroupChevron));
+            }
+        }
+    }
+
+    public string GroupChevron => _isGroupExpanded ? "▾" : "▸";
+
+    /// <summary>Controls whether this item's nav row is visible (hidden when its group is collapsed).</summary>
+    public bool IsNavItemVisible
+    {
+        get => _isNavItemVisible;
+        set => SetProperty(ref _isNavItemVisible, value);
+    }
+
     private string? _groupLabel;
+    private bool _isGroupExpanded = true;
+    private bool _isNavItemVisible = true;
 }

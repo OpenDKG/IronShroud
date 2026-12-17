@@ -438,11 +438,21 @@
           <ListBox.ItemTemplate>
             <DataTemplate>
               <StackPanel>
-                <TextBlock Classes="nav-group" Text="{Binding GroupLabel}" IsVisible="{Binding HasGroupLabel}"
-                           FontSize="9.5" FontWeight="SemiBold" LetterSpacing="0.9"
-                           Foreground="{DynamicResource Ironshroud.TextMuted}"
-                           Margin="10,10,0,4" />
-                <Border Classes="nav-item">
+                <Button IsVisible="{Binding HasGroupLabel}"
+                        Command="{Binding #RootLayout.DataContext.ToggleNavGroupCommand}"
+                        CommandParameter="{Binding GroupLabel}"
+                        Background="Transparent" BorderThickness="0" MinHeight="22" Padding="10,8,8,4"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Cursor="Hand"
+                        ToolTip.Tip="Click to expand or collapse section">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Classes="nav-group" Text="{Binding GroupLabel}"
+                               FontSize="9.5" FontWeight="SemiBold" LetterSpacing="0.9"
+                               Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding GroupChevron}"
+                               FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" VerticalAlignment="Center" />
+                  </Grid>
+                </Button>
+                <Border Classes="nav-item" IsVisible="{Binding IsNavItemVisible}">
                   <Grid ColumnDefinitions="20,10,*">
                     <PathIcon Grid.Column="0" Classes="nav-icon" Width="15" Height="15"
                               HorizontalAlignment="Center" VerticalAlignment="Center"

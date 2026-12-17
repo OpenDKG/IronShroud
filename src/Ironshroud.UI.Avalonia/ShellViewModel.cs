@@ -741,7 +741,49 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
 
         _lastNavigationPage = NavigationPages.Contains(SelectedPage) ? SelectedPage : NavigationPages[0];
+        foreach (var page in NavigationPages)
+        {
+            page.IsGroupExpanded = true;
+            page.IsNavItemVisible = true;
+        }
         RaiseNavigationStateChanged();
+    }
+
+    [RelayCommand]
+    private void ToggleNavGroup(string? groupLabel)
+    {
+        if (string.IsNullOrWhiteSpace(groupLabel))
+        {
+            return;
+        }
+
+        var startIndex = -1;
+        for (var i = 0; i < NavigationPages.Count; i++)
+        {
+            if (string.Equals(NavigationPages[i].GroupLabel, groupLabel, StringComparison.Ordinal))
+            {
+                startIndex = i;
+                break;
+            }
+        }
+
+        if (startIndex < 0)
+        {
+            return;
+        }
+
+        var expanded = !NavigationPages[startIndex].IsGroupExpanded;
+        NavigationPages[startIndex].IsGroupExpanded = expanded;
+        NavigationPages[startIndex].IsNavItemVisible = expanded;
+
+        for (var i = startIndex + 1; i < NavigationPages.Count; i++)
+        {
+            if (NavigationPages[i].HasGroupLabel)
+            {
+                break;
+            }
+            NavigationPages[i].IsNavItemVisible = expanded;
+        }
     }
 
     private void OnThemeChanged(object? sender, EventArgs e)
