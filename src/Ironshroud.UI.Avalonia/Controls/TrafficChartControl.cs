@@ -151,10 +151,10 @@ public sealed class TrafficChartControl : Control
         var plotWidth = Math.Max(1, width - paddingLeft - paddingRight);
         var plotHeight = Math.Max(1, height - paddingTop - paddingBottom);
 
-        var gridPen = new Pen(GridLineBrush ?? ResolveBrush("Ironshroud.GridLine", "#2E3A47"), 1);
-        var uploadPen = new Pen(UploadBrush ?? ResolveBrush("Ironshroud.Upload", "#5EEAD4"), 1.6);
-        var downloadPen = new Pen(DownloadBrush ?? ResolveBrush("Ironshroud.Download", "#1F6FEB"), 1.6);
-        _muted = MutedBrush ?? ResolveBrush("Ironshroud.TextMuted", "#8A98A8");
+        var gridPen = new Pen(GridLineBrush ?? ResolveBrush("Ironshroud.GridLine", "#22ECEAE4"), 1);
+        var uploadPen = new Pen(UploadBrush ?? ResolveBrush("Ironshroud.Upload", "#B8B4AA"), 1.6);
+        var downloadPen = new Pen(DownloadBrush ?? ResolveBrush("Ironshroud.Download", "#2D9B70"), 1.6);
+        _muted = MutedBrush ?? ResolveBrush("Ironshroud.TextMuted", "#8A8780");
 
         for (var line = 0; line <= 4; line++)
         {

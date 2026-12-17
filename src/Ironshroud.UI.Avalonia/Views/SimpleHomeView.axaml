@@ -8,15 +8,10 @@
       <!-- Hero overall status card with Milanese architectural platinum bezel -->
       <Border Classes="card" Padding="26,24">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="24">
-          <!-- Whisper-thin Architectural Platinum Bezel around Neutral Master Platinum Emblem -->
-          <Border Grid.Column="0" Width="78" Height="78" CornerRadius="39" BorderThickness="1" VerticalAlignment="Center"
-                  Background="#FF0B0B0E" BorderBrush="#44ECEAE4">
-            <Border Margin="4" CornerRadius="35" BorderThickness="1" BorderBrush="#1AECEAE4">
-              <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-neutral.png"
-                     Width="48" Height="48" Stretch="Uniform"
-                     RenderOptions.BitmapInterpolationMode="HighQuality" />
-            </Border>
-          </Border>
+          <!-- Clean floating Neutral Master Platinum Emblem (zero background box) -->
+          <Image Grid.Column="0" Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-neutral.png"
+                 Width="60" Height="60" Stretch="Uniform" VerticalAlignment="Center"
+                 RenderOptions.BitmapInterpolationMode="HighQuality" />
           <StackPanel Grid.Column="1" Spacing="7" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="12">
               <Border Background="{DynamicResource Ironshroud.AccentSoft}" CornerRadius="2" Padding="9,3" VerticalAlignment="Center">

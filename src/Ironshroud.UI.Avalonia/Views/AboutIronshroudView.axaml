@@ -37,7 +37,7 @@
               <Button Command="{Binding OpenSupportCommand}" Padding="12,5" Margin="0,0,0,6" FontSize="11">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <PathIcon Width="11" Height="11" Foreground="{DynamicResource Ironshroud.Critical}" Data="{DynamicResource Ironshroud.Icon.Heart}" />
-                  <TextBlock Text="Support &amp; Donate" VerticalAlignment="Center" />
+                  <TextBlock Text="Support" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
             </WrapPanel>
