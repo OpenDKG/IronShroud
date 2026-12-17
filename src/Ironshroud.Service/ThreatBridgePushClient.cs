@@ -26,7 +26,7 @@ namespace Ironshroud.Service;
 /// </summary>
 public sealed class ThreatBridgePushClient : IDisposable
 {
-    public const string DefaultBaseUrl = "https://threatbridge-thin-relay.opendkg.workers.dev";
+    public const string DefaultBaseUrl = "https://threatbridge.opendkg.org";
     public const string LocalLoopbackUrl = "http://127.0.0.1:8787";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

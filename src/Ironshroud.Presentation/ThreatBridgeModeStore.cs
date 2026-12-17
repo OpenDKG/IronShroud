@@ -13,7 +13,7 @@ namespace Ironshroud.Presentation;
 /// </summary>
 public sealed class ThreatBridgeModeStore
 {
-    public const string DefaultRelayBaseUrl = "https://threatbridge-thin-relay.opendkg.workers.dev";
+    public const string DefaultRelayBaseUrl = "https://threatbridge.opendkg.org";
     public const string AuditMode = "audit";
     public const string BlockMode = "block";
 

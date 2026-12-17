@@ -75,7 +75,7 @@ internal static class Program
               --auth-token <token>              Bearer/header token required on gateway requests (or set IRONSHROUD_GATEWAY_TOKEN env var)
               --mode <block|audit>              Enforcement mode (default: block)
               --redact                          Automatically mask/redact leaked secrets in outbound prompts instead of blocking
-              --relay <url>                     ThreatBridge relay URL (default: https://threatbridge-thin-relay.opendkg.workers.dev)
+              --relay <url>                     ThreatBridge relay URL (default: https://threatbridge.opendkg.org)
               --license <key>                   Enterprise offline ECDSA license key (or set IRONSHROUD_LICENSE_KEY env var)
               --pii-dlp                         [Enterprise] Enable PII/GDPR/HIPAA DLP (Luhn payment cards, IBAN, SSN, emails)
               --dlp-rules <path.json>           [Enterprise] Load custom organization DLP regex rules from JSON policy file
