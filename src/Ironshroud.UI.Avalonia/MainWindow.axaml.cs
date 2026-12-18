@@ -140,6 +140,7 @@ public partial class MainWindow : Window
             FontPresetStore.Changed += OnFontPresetChanged;
         }
 
+        ApplyThemeTypography();
         ApplyBackdrop();
         SyncUpdatePopupAutoDisplay();
     }
@@ -367,7 +368,22 @@ public partial class MainWindow : Window
         var isSovereign = ActualThemeVariant.Equals(IronshroudThemeVariants.SovereignPlatinum)
             || ActualThemeVariant.Equals(IronshroudThemeVariants.SovereignLight);
         var preset = FontPresetStore.Load();
-        FontFamily = FontPresetStore.ResolveBodyFont(preset, isSovereign);
+        var bodyFont = FontPresetStore.ResolveBodyFont(preset, isSovereign);
+        var headingFont = FontPresetStore.ResolveHeadingFont(preset, isSovereign);
+        FontFamily = bodyFont;
+
+        if (Application.Current is { } application)
+        {
+            application.Resources["Ironshroud.Font.Sans"] = bodyFont;
+            application.Resources["Ironshroud.Font.Editorial"] = headingFont;
+            var isAutoNonSovereign = !isSovereign && string.Equals(preset, FontPresetStore.Auto, StringComparison.Ordinal);
+            application.Resources["Ironshroud.Font.Display"] = isAutoNonSovereign
+                ? new FontFamily("SF Pro Display, Segoe UI Variable Display, Inter, Cantarell, Ubuntu, Segoe UI")
+                : headingFont;
+            application.Resources["Ironshroud.Font.Body"] = isAutoNonSovereign
+                ? DefaultBodyFont
+                : bodyFont;
+        }
     }
 
     /// <summary>

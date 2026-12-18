@@ -45,6 +45,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly ServiceReachabilityClient? _reachability;
     private bool _serviceUnreachable;
     private bool _updatingTheme;
+    private bool _updatingFontPreset;
     private bool _disposed;
     private ProtectionStatus? _protection;
     private readonly HashSet<string> _notifiedPendingApps = new(StringComparer.OrdinalIgnoreCase);
@@ -258,6 +259,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _selectedPage = NavigationPages[0];
         _activePage = NavigationPages[0];
         _selectedTheme = ThemeLabel(_theme.Current);
+        _selectedFontPreset = FontPresetStore.Load();
+        FontPresetStore.Changed += OnFontPresetStoreChanged;
         _theme.Changed += OnThemeChanged;
         _uiMode.Changed += OnUiModeChanged;
         _monitor.Updated += OnMonitorUpdated;
@@ -371,6 +374,21 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public IReadOnlyList<string> Themes { get; } =
         ["Sovereign Platinum", "Sovereign Light", "Glass Dark", "Glass Light", "Dark", "Light", "Dark Midnight", "Light Warm", "Matte Carbon", "Brushed Platinum"];
 
+    public IReadOnlyList<string> FontPresets => FontPresetStore.AllPresets;
+
+    [ObservableProperty]
+    private string _selectedFontPreset = FontPresetStore.Auto;
+
+    partial void OnSelectedFontPresetChanged(string value)
+    {
+        if (_updatingFontPreset || string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+        FontPresetStore.Save(value);
+    }
+
     /// <summary>Visual-effects preference plus the backdrop the host confirmed.</summary>
     public IVisualEffectsService VisualEffects => _visualEffects;
 
@@ -410,8 +428,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// <summary>Concise human-readable status label for the top header protection pill.</summary>
     public string HeaderProtectionStatusText =>
         Firewall.ShieldEnabled || PrivacyShield.IsProtectionOn || Agents.Security.BlackboxModeIsBlock
-            ? "Protection active · Local-first"
-            : "Local-first monitor · Ready";
+            ? "Protected"
+            : "Ready";
 
     [ObservableProperty]
     private string _selectedTheme;
@@ -790,6 +808,19 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void OnFontPresetStoreChanged()
+    {
+        var loaded = FontPresetStore.Load();
+        if (string.Equals(SelectedFontPreset, loaded, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _updatingFontPreset = true;
+        SelectedFontPreset = loaded;
+        _updatingFontPreset = false;
+    }
+
     private void OnThemeChanged(object? sender, EventArgs e)
     {
         _updatingTheme = true;
@@ -1099,6 +1130,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Firewall.PropertyChanged -= OnFirewallStateChanged;
         PrivacyShield.PropertyChanged -= OnDefenseLayerPropertyChanged;
         ThreatShield.PropertyChanged -= OnDefenseLayerPropertyChanged;
+        FontPresetStore.Changed -= OnFontPresetStoreChanged;
         _theme.Changed -= OnThemeChanged;
         _uiMode.Changed -= OnUiModeChanged;
         AlertCenter.Changed -= OnAlertCenterChanged;

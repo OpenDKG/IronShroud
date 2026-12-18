@@ -512,26 +512,28 @@
 
     <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*,Auto">
       <Border Classes="glass-chrome" Grid.Row="0" IsVisible="{Binding !IsMiniMode}" Height="66" Background="{DynamicResource Ironshroud.Header}" BorderBrush="{DynamicResource Ironshroud.Border}" BorderThickness="0,0,0,1">
-        <Grid Margin="24,8,20,8" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+        <Grid Margin="22,8,18,8" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
           <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
             <controls:IronshroudSelectableTextBlock x:Name="HeaderPageTitle" Text="{Binding SelectedPage.Title}" Classes="page-title" TextTrimming="CharacterEllipsis" />
             <controls:IronshroudSelectableTextBlock x:Name="HeaderPageSubtitle" Text="{Binding SelectedPage.Subtitle}" Classes="page-subtitle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedPage.Subtitle}" />
           </StackPanel>
           <Border Grid.Column="1" IsVisible="{Binding IsAdvancedMode}"
                   Background="{DynamicResource Ironshroud.SurfaceAlt}" BorderBrush="{DynamicResource Ironshroud.Border}"
-                  BorderThickness="1" CornerRadius="16" Padding="11,5" VerticalAlignment="Center" MaxWidth="340"
+                  BorderThickness="1" CornerRadius="16" Padding="10,4" VerticalAlignment="Center" MaxWidth="140"
                   ToolTip.Tip="{Binding Overview.StatusText}">
-            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-              <PathIcon Width="13" Height="13" Foreground="{DynamicResource Ironshroud.Success}"
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <PathIcon Width="12" Height="12" Foreground="{DynamicResource Ironshroud.Success}"
                         Data="{DynamicResource Ironshroud.Icon.ShieldCheck}" VerticalAlignment="Center" />
               <TextBlock Text="{Binding HeaderProtectionStatusText}" FontSize="11" FontWeight="Medium"
                          Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis"
-                         MaxWidth="280" VerticalAlignment="Center" />
+                         MaxWidth="105" VerticalAlignment="Center" />
             </StackPanel>
           </Border>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <ComboBox Width="168" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <ComboBox Width="144" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
                       ToolTip.Tip="Switch IronShroud surface theme" />
+            <ComboBox Width="148" ItemsSource="{Binding FontPresets}" SelectedItem="{Binding SelectedFontPreset, Mode=TwoWay}"
+                      ToolTip.Tip="Switch interface font (7 free bundled OFL fonts · saved across updates)" />
           </StackPanel>
         </Grid>
       </Border>

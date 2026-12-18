@@ -23,6 +23,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
     private readonly UpdateCheckService _updateChecker;
     private readonly bool _ownsUpdateChecker;
     private bool _updatingStartup;
+    private bool _updatingFontPreset;
 
     public SettingsPageViewModel(
         ConnectionMonitor monitor,
@@ -66,6 +67,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
             : "LIVE — local socket inventory, no telemetry";
 
         _theme.Changed += OnThemeChanged;
+        FontPresetStore.Changed += OnFontPresetStoreChanged;
         CurrentThemeText = ThemeLabel(_theme.Current);
         _visualEffects.Changed += OnVisualEffectsChanged;
         CurrentVisualEffectsText = VisualEffectsText();
@@ -487,6 +489,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
 
     public void Dispose()
     {
+        FontPresetStore.Changed -= OnFontPresetStoreChanged;
         _theme.Changed -= OnThemeChanged;
         _visualEffects.Changed -= OnVisualEffectsChanged;
         if (_ownsUpdateChecker)
@@ -619,10 +622,23 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
 
     partial void OnSelectedFontPresetChanged(string value)
     {
-        if (!string.IsNullOrWhiteSpace(value))
+        if (!_updatingFontPreset && !string.IsNullOrWhiteSpace(value))
         {
             FontPresetStore.Save(value);
         }
+    }
+
+    private void OnFontPresetStoreChanged()
+    {
+        var loaded = FontPresetStore.Load();
+        if (string.Equals(SelectedFontPreset, loaded, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _updatingFontPreset = true;
+        SelectedFontPreset = loaded;
+        _updatingFontPreset = false;
     }
 
     [RelayCommand]

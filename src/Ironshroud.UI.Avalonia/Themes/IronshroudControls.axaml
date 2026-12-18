@@ -6,6 +6,8 @@
                 Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon.png" Stretch="Uniform" />
     <FontFamily x:Key="Ironshroud.Font.Editorial">avares://Ironshroud.UI.Avalonia/Assets/Fonts#Cormorant Garamond</FontFamily>
     <FontFamily x:Key="Ironshroud.Font.Sans">avares://Ironshroud.UI.Avalonia/Assets/Fonts#Inter</FontFamily>
+    <FontFamily x:Key="Ironshroud.Font.Display">SF Pro Display, Segoe UI Variable Display, Inter, Cantarell, Ubuntu, Segoe UI</FontFamily>
+    <FontFamily x:Key="Ironshroud.Font.Body">SF Pro Text, Segoe UI Variable Text, Inter, Cantarell, Ubuntu, Segoe UI</FontFamily>
   </Styles.Resources>
 
   <Style Selector="Button">
@@ -654,26 +656,26 @@
   <!-- Zero BoxShadowsTransition / zero scale() jitter -> butter-smooth 120fps -->
   <!-- ====================================================================== -->
 
-  <!-- Editorial Cross-Platform Typography (macOS SF Pro / Windows Segoe UI Variable / Linux Inter) -->
+  <!-- Editorial Cross-Platform Typography (macOS SF Pro / Windows Segoe UI Variable / Linux Inter or active FontPresetStore choice) -->
   <Style Selector=":is(TextBlock).page-title">
-    <Setter Property="FontFamily" Value="SF Pro Display, Segoe UI Variable Display, Inter, Cantarell, Ubuntu, Segoe UI" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Display}" />
     <Setter Property="FontSize" Value="23" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="LetterSpacing" Value="-0.4" />
   </Style>
   <Style Selector=":is(TextBlock).page-subtitle">
-    <Setter Property="FontFamily" Value="SF Pro Text, Segoe UI Variable Text, Inter, Cantarell, Ubuntu, Segoe UI" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Body}" />
     <Setter Property="FontSize" Value="12.5" />
     <Setter Property="LetterSpacing" Value="0.05" />
   </Style>
   <Style Selector=":is(TextBlock).section-title">
-    <Setter Property="FontFamily" Value="SF Pro Display, Segoe UI Variable Display, Inter, Cantarell, Ubuntu, Segoe UI" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Display}" />
     <Setter Property="FontSize" Value="15.5" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="LetterSpacing" Value="-0.2" />
   </Style>
   <Style Selector=":is(TextBlock).kpi-value">
-    <Setter Property="FontFamily" Value="SF Pro Display, Segoe UI Variable Display, Inter, Cantarell, Ubuntu, Segoe UI" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Display}" />
     <Setter Property="FontSize" Value="30" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="LetterSpacing" Value="-0.8" />
@@ -788,7 +790,7 @@
   <!-- Unified 2030 zero-lag tactile buttons (fast BrushTransition only on chrome, zero shadow/scale lag) -->
   <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):not(.segment)">
     <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="FontFamily" Value="SF Pro Text, Segoe UI Variable Text, Inter, Cantarell, Ubuntu, Segoe UI" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Body}" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="LetterSpacing" Value="0.05" />
     <Setter Property="Background" Value="{DynamicResource Ironshroud.GlassControl}" />
@@ -1027,7 +1029,7 @@
   <!-- Sovereign Platinum: Italian Quiet Luxury (Milanese Architectural Minimalism) -->
   <!-- Scoped Luxury Typography: Cormorant Garamond + Inter ONLY when Sovereign Platinum is active -->
   <Style Selector="Grid#RootLayout.sovereign">
-    <Setter Property="TextElement.FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="TextElement.FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereign TextBlock,
                    Grid#RootLayout.sovereign SelectableTextBlock,
@@ -1037,17 +1039,17 @@
                    Grid#RootLayout.sovereign ComboBox,
                    Grid#RootLayout.sovereign CheckBox,
                    Grid#RootLayout.sovereign RadioButton">
-    <Setter Property="TextElement.FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="TextElement.FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereign TextBlock.brand-wordmark">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontSize" Value="19" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="LetterSpacing" Value="0.4" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.editorial-title,
                    Grid#RootLayout.sovereign TextBlock.editorial-title">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontSize" Value="28" />
     <Setter Property="FontWeight" Value="Normal" />
   </Style>
@@ -1057,7 +1059,7 @@
                    Grid#RootLayout.sovereign TextBlock.section-title,
                    Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.kpi-value,
                    Grid#RootLayout.sovereign TextBlock.kpi-value">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontWeight" Value="Medium" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereign TextBlock[FontSize=15]:not(.mono),
@@ -1074,12 +1076,12 @@
                    Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock[FontSize=22]:not(.mono),
                    Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock[FontSize=24]:not(.mono),
                    Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock[FontSize=26]:not(.mono)">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontWeight" Value="Medium" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereign TextBlock.kpi-label,
                    Grid#RootLayout.sovereign controls|IronshroudSelectableTextBlock.kpi-label">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
     <Setter Property="LetterSpacing" Value="1.4" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereign Border.card">
@@ -1144,13 +1146,13 @@
     <Setter Property="Foreground" Value="#ECEAE4" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereign ListBox.nav-list TextBlock.nav-label">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontSize" Value="15.5" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="LetterSpacing" Value="0.3" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereign ListBox.nav-list TextBlock.nav-group">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
     <Setter Property="FontSize" Value="9" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="LetterSpacing" Value="1.8" />
@@ -1173,7 +1175,7 @@
 
   <!-- Sovereign Light: Italian Quiet Luxury Warm Travertine & Cashmere Ivory (identical editorial typography & architectural geometry) -->
   <Style Selector="Grid#RootLayout.sovereignlight">
-    <Setter Property="TextElement.FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="TextElement.FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight TextBlock,
                    Grid#RootLayout.sovereignlight SelectableTextBlock,
@@ -1183,17 +1185,17 @@
                    Grid#RootLayout.sovereignlight ComboBox,
                    Grid#RootLayout.sovereignlight CheckBox,
                    Grid#RootLayout.sovereignlight RadioButton">
-    <Setter Property="TextElement.FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="TextElement.FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight TextBlock.brand-wordmark">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontSize" Value="19" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="LetterSpacing" Value="0.4" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock.editorial-title,
                    Grid#RootLayout.sovereignlight TextBlock.editorial-title">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontSize" Value="28" />
     <Setter Property="FontWeight" Value="Normal" />
   </Style>
@@ -1203,7 +1205,7 @@
                    Grid#RootLayout.sovereignlight TextBlock.section-title,
                    Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock.kpi-value,
                    Grid#RootLayout.sovereignlight TextBlock.kpi-value">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontWeight" Value="Medium" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight TextBlock[FontSize=15]:not(.mono),
@@ -1220,12 +1222,12 @@
                    Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock[FontSize=22]:not(.mono),
                    Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock[FontSize=24]:not(.mono),
                    Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock[FontSize=26]:not(.mono)">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontWeight" Value="Medium" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight TextBlock.kpi-label,
                    Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock.kpi-label">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
     <Setter Property="LetterSpacing" Value="1.4" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight Border.card">
@@ -1290,13 +1292,13 @@
     <Setter Property="Foreground" Value="#1C1A17" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight ListBox.nav-list TextBlock.nav-label">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Editorial}" />
     <Setter Property="FontSize" Value="15.5" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="LetterSpacing" Value="0.3" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight ListBox.nav-list TextBlock.nav-group">
-    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
     <Setter Property="FontSize" Value="9" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="LetterSpacing" Value="1.8" />
