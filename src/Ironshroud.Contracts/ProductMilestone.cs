@@ -23,7 +23,7 @@ public static class ProductMilestone
         var version = string.IsNullOrWhiteSpace(informational)
             ? assembly.GetName().Version?.ToString(3) ?? "dev"
             : informational.Split('+')[0];
-        return $"Ironshroud {version}";
+        return $"IronShroud {version}";
     }
 
     /// <summary>True: TCP/UDP inventory comes from the local Windows owner tables.</summary>

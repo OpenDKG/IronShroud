@@ -36,7 +36,7 @@ public sealed class AboutIronshroudTests
             Assert.Equal("OpenDKG Initiative", page.AboutAffiliationLabel);
             Assert.Equal("https://opendkg.org", IronshroudDocuments.AffiliationUrl);
             Assert.Equal("IronShroud is an independent open-source project affiliated with the OpenDKG initiative.", page.AboutAffiliation);
-            Assert.Equal("https://github.com/a-51-50/Ironshroud", page.AboutSource);
+            Assert.Equal("https://github.com/OpenDKG/IronShroud", page.AboutSource);
             Assert.Contains("2026 The IronShroud contributors", page.AboutCopyright, StringComparison.Ordinal);
         }
         finally
@@ -63,7 +63,7 @@ public sealed class AboutIronshroudTests
             Assert.Equal("Third-party notices", interaction.Documents[1].Title);
             Assert.Equal("IronShroud contributors", interaction.Documents[2].Title);
             Assert.Equal(2, interaction.OpenedUrls.Count);
-            Assert.Equal("https://github.com/a-51-50/Ironshroud", interaction.OpenedUrls[0]);
+            Assert.Equal("https://github.com/OpenDKG/IronShroud", interaction.OpenedUrls[0]);
             Assert.Equal("https://opendkg.org", interaction.OpenedUrls[1]);
         }
         finally

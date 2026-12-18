@@ -4,7 +4,7 @@ namespace Ironshroud.Contracts;
 /// <summary>Public destinations for the desktop application.</summary>
 public static class ProjectLinks
 {
-    private const string RepositoryPath = "a-51-50/Ironshroud";
+    private const string RepositoryPath = "OpenDKG/IronShroud";
 
     public const string Website = "https://opendkg.org/ironshroud/";
     public const string Support = "https://opendkg.org/support";

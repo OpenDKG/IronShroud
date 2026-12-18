@@ -242,6 +242,7 @@ internal static class SetupInstaller
 
                 if (options.RequiresWindowsService)
                 {
+                    StopLegacyAxiomServiceIfPresent(Report);
                     serviceRegisteredEarly = SetupDefaults.EnsureServiceRegistered(
                         options.InstallDir,
                         Report,
@@ -1278,7 +1279,7 @@ internal static class SetupInstaller
     {
         var root = Path.GetFullPath(installDir).TrimEnd(Path.DirectorySeparatorChar) +
                    Path.DirectorySeparatorChar;
-        foreach (var name in new[] { "Ironshroud.Service", "Netpetra.Service", "membridged", "membridge-mcp", "Ironshroud.McpGuard" })
+        foreach (var name in new[] { "Ironshroud.Service", "Axiom.Service", "Netpetra.Service", "membridged", "membridge-mcp", "Ironshroud.McpGuard" })
         {
             foreach (var process in Process.GetProcessesByName(name))
             {
@@ -1305,6 +1306,50 @@ internal static class SetupInstaller
                     process.Dispose();
                 }
             }
+        }
+    }
+
+    private static void StopLegacyAxiomServiceIfPresent(Action<string> report)
+    {
+        try
+        {
+            var scPath = Path.Combine(Environment.SystemDirectory, "sc.exe");
+            using var query = Process.Start(new ProcessStartInfo(scPath, "query Axiom")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            if (query is null || !query.WaitForExit(4000) || query.ExitCode != 0)
+            {
+                return;
+            }
+
+            report("Legacy Axiom Windows service detected — stopping and disabling before registering IronShroud.");
+            using var stop = Process.Start(new ProcessStartInfo(scPath, "stop Axiom")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            stop?.WaitForExit(5000);
+
+            using var disable = Process.Start(new ProcessStartInfo(scPath, "config Axiom start= disabled")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            disable?.WaitForExit(4000);
+        }
+        catch (Exception exception) when (exception is
+                     System.ComponentModel.Win32Exception or InvalidOperationException or
+                     IOException or UnauthorizedAccessException)
+        {
+            // Best-effort legacy service cleanup; never block IronShroud installation.
         }
     }
 

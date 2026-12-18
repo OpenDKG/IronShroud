@@ -63,7 +63,7 @@ public sealed class UpdateCheckServiceTests : IDisposable
             draft = false,
             prerelease = false,
             published_at = "2026-11-15T09:00:00Z",
-            html_url = "https://github.com/a-51-50/Ironshroud/releases/tag/v0.46.0",
+            html_url = "https://github.com/OpenDKG/IronShroud/releases/tag/v0.46.0",
             body = "# Ironshroud 0.46.0\n\nFixes startup layout.\n",
         });
 
@@ -75,8 +75,8 @@ public sealed class UpdateCheckServiceTests : IDisposable
         Assert.Equal("0.46.0", service.LatestVersion);
         Assert.Equal("2026-11-15", service.ReleaseDateText);
         Assert.Equal("Ironshroud 0.46.0", service.SummaryText);
-        Assert.Equal("https://github.com/a-51-50/Ironshroud/releases/tag/v0.46.0", service.ReleaseUrl);
-        Assert.Equal(new Uri("https://api.github.com/repos/a-51-50/Ironshroud/releases/latest"), handler.LastRequestUri);
+        Assert.Equal("https://github.com/OpenDKG/IronShroud/releases/tag/v0.46.0", service.ReleaseUrl);
+        Assert.Equal(new Uri("https://api.github.com/repos/OpenDKG/IronShroud/releases/latest"), handler.LastRequestUri);
 
         service.Dismiss();
         Assert.False(service.IsUpdateAvailable);
@@ -89,7 +89,7 @@ public sealed class UpdateCheckServiceTests : IDisposable
             tag_name = "v0.46.0",
             draft = false,
             prerelease = false,
-            html_url = "https://github.com/a-51-50/Ironshroud/releases/tag/v0.46.0",
+            html_url = "https://github.com/OpenDKG/IronShroud/releases/tag/v0.46.0",
             body = "Same release.",
         });
         Assert.False(await service.CheckIfDueAsync());
@@ -102,13 +102,13 @@ public sealed class UpdateCheckServiceTests : IDisposable
             tag_name = "v0.47.0",
             draft = false,
             prerelease = false,
-            html_url = "https://github.com/a-51-50/Ironshroud/releases/tag/v0.47.0",
+            html_url = "https://evil.example/releases/tag/v0.47.0",
             body = "New release summary.",
         });
         Assert.True(await service.CheckIfDueAsync());
         Assert.True(service.IsUpdateAvailable);
         Assert.Equal("0.47.0", service.LatestVersion);
-        Assert.Equal("https://github.com/a-51-50/Ironshroud/releases", service.ReleaseUrl);
+        Assert.Equal("https://github.com/OpenDKG/IronShroud/releases", service.ReleaseUrl);
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public sealed class UpdateCheckServiceTests : IDisposable
             return;
         }
 
-        const string url = "https://github.com/a-51-50/Ironshroud/releases/download/v1.4.5/Ironshroud-Setup.exe";
+        const string url = "https://github.com/OpenDKG/IronShroud/releases/download/v1.4.5/Ironshroud-Setup.exe";
         var expected = new byte[150 * 1024];
         var returned = expected.ToArray();
         if (tampered)
@@ -270,7 +270,7 @@ public sealed class UpdateCheckServiceTests : IDisposable
             draft = false,
             prerelease = false,
             published_at = "2026-11-21T12:00:00Z",
-            html_url = "https://github.com/a-51-50/Ironshroud/releases/tag/v1.4.8",
+            html_url = "https://github.com/OpenDKG/IronShroud/releases/tag/v1.4.8",
             body = "## What's New\n- Fix **OpenChamber** hook registration\n- Add exact dates in findings",
         });
 
@@ -284,7 +284,7 @@ public sealed class UpdateCheckServiceTests : IDisposable
             draft = false,
             prerelease = false,
             published_at = "2026-11-21T12:00:00Z",
-            html_url = "https://github.com/a-51-50/Ironshroud/releases/tag/v1.4.8",
+            html_url = "https://github.com/OpenDKG/IronShroud/releases/tag/v1.4.8",
             body = "## What's New\n- Fix **OpenChamber** hook registration\n- Add exact dates in findings",
         });
 
@@ -349,7 +349,7 @@ public sealed class UpdateCheckServiceTests : IDisposable
             draft = false,
             prerelease = false,
             published_at = "2026-11-23T15:00:00Z",
-            html_url = "https://github.com/a-51-50/Ironshroud/releases/tag/v1.5.0",
+            html_url = "https://github.com/OpenDKG/IronShroud/releases/tag/v1.5.0",
             body = """
                 # Ironshroud 1.5.0
 
@@ -481,7 +481,7 @@ public sealed class UpdateCheckServiceTests : IDisposable
         handler.EnqueueResponse(() =>
         {
             var redirect = new HttpResponseMessage(HttpStatusCode.Found);
-            redirect.Headers.Location = new Uri("https://github.com/a-51-50/Ironshroud/releases/tag/v1.5.9");
+            redirect.Headers.Location = new Uri("https://github.com/OpenDKG/IronShroud/releases/tag/v1.5.9");
             return redirect;
         });
         handler.EnqueueResponse(() => new HttpResponseMessage(HttpStatusCode.OK)
@@ -500,7 +500,7 @@ public sealed class UpdateCheckServiceTests : IDisposable
         Assert.True(service.LastCheckSucceeded);
         Assert.True(service.IsUpdateAvailable);
         Assert.Equal("1.5.9", service.LatestVersion);
-        Assert.Equal("https://github.com/a-51-50/Ironshroud/releases/tag/v1.5.9", service.ReleaseUrl);
+        Assert.Equal("https://github.com/OpenDKG/IronShroud/releases/tag/v1.5.9", service.ReleaseUrl);
         Assert.True(service.HasDirectInstaller);
 
         var downloadedPath = await service.DownloadPlatformInstallerAsync(CancellationToken.None);

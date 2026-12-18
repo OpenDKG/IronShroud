@@ -73,7 +73,7 @@ public sealed class UpdateIndicatorAndContactTests : IDisposable
                 shell.OpenGitHubCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal(
-                    ["https://opendkg.org/ironshroud/", "https://github.com/a-51-50/Ironshroud"],
+                    ["https://opendkg.org/ironshroud/", "https://github.com/OpenDKG/IronShroud"],
                     interaction.OpenedUrls);
             }
             finally
@@ -130,14 +130,14 @@ public sealed class UpdateIndicatorAndContactTests : IDisposable
             draft = false,
             prerelease = false,
             published_at = "2026-11-15T10:00:00Z",
-            html_url = "https://github.com/a-51-50/Ironshroud/releases/tag/v0.99.0",
+            html_url = "https://github.com/OpenDKG/IronShroud/releases/tag/v0.99.0",
             body = "Security hardening release.",
             assets = new[]
             {
                 new
                 {
                     name = "Ironshroud-Setup.exe",
-                    browser_download_url = "https://github.com/a-51-50/Ironshroud/releases/download/v0.99.0/Ironshroud-Setup.exe",
+                    browser_download_url = "https://github.com/OpenDKG/IronShroud/releases/download/v0.99.0/Ironshroud-Setup.exe",
                     size = installer.Length,
                     digest = "sha256:" + Convert.ToHexString(SHA256.HashData(installer)),
                 },
@@ -174,7 +174,7 @@ public sealed class UpdateIndicatorAndContactTests : IDisposable
             shell.OpenReleasePageCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(
-                "https://github.com/a-51-50/Ironshroud/releases/tag/v0.99.0",
+                "https://github.com/OpenDKG/IronShroud/releases/tag/v0.99.0",
                 Assert.Single(interaction.OpenedUrls));
             interaction.OpenedUrls.Clear();
 

@@ -237,19 +237,22 @@ public sealed class IronshroudGatewayEngine : IDisposable
             }
         }
 
-        if (unicodeDecoded.Contains('%', StringComparison.Ordinal))
+        // K102: Decode application/x-www-form-urlencoded (%XX and +) up to 2 passes so percent/plus-encoded
+        // PII, custom tokens, and prompt-injection payloads cannot bypass DLP or Runtime Shields.
+        if (unicodeDecoded.Contains('%', StringComparison.Ordinal) || unicodeDecoded.Contains('+', StringComparison.Ordinal))
         {
-            try
+            var urlPass1 = WebUtility.UrlDecode(unicodeDecoded);
+            if (!string.IsNullOrEmpty(urlPass1) && !string.Equals(urlPass1, unicodeDecoded, StringComparison.Ordinal))
             {
-                var urlDecoded = Uri.UnescapeDataString(unicodeDecoded);
-                if (!string.Equals(urlDecoded, unicodeDecoded, StringComparison.Ordinal))
+                sb.Append('\n').Append(urlPass1);
+                if (urlPass1.Contains('%', StringComparison.Ordinal) || urlPass1.Contains('+', StringComparison.Ordinal))
                 {
-                    sb.Append('\n').Append(urlDecoded);
+                    var urlPass2 = WebUtility.UrlDecode(urlPass1);
+                    if (!string.IsNullOrEmpty(urlPass2) && !string.Equals(urlPass2, urlPass1, StringComparison.Ordinal))
+                    {
+                        sb.Append('\n').Append(urlPass2);
+                    }
                 }
-            }
-            catch
-            {
-                // Ignore malformed percent-escape sequences
             }
         }
 
@@ -459,8 +462,9 @@ public sealed class IronshroudGatewayEngine : IDisposable
             return new GatewayInspectionResult(false, "allowed", processed, 0, findings);
         }
 
-        // If secrets were redacted and no Runtime/Semantic Shield fired, allow the sanitized request through
-        if (redactedCount > 0 && shieldHit is null && !semanticHit.Flagged)
+        // K101: Post-redaction fail-closed verification — if any \uXXXX/URL/Base64/Hex-encoded copy
+        // still survives after in-place redaction, refuse to return "redacted" and block fail-closed.
+        if (redactedCount > 0 && shieldHit is null && !semanticHit.Flagged && !HasResidualSecretOrPii(processed, $"gateway:{pathLabel}"))
         {
             return new GatewayInspectionResult(false, "redacted", processed, redactedCount, findings);
         }
@@ -565,13 +569,39 @@ public sealed class IronshroudGatewayEngine : IDisposable
             return new GatewayInspectionResult(false, "allowed", processed, 0, findings);
         }
 
-        if (redactedCount > 0 && shieldHit is null && !semanticRespHit.Flagged && findings.Count == dlpHits.Count + enterpriseHitsCount)
+        // K101: Re-scan decoded output after in-place redaction so mixed plain + \uXXXX-escaped secrets
+        // cannot leak under HTTP 200 redacted — fail-closed to blocked (502) if any residual finding remains.
+        if (redactedCount > 0 &&
+            shieldHit is null &&
+            !semanticRespHit.Flagged &&
+            findings.Count == dlpHits.Count + enterpriseHitsCount &&
+            !HasResidualSecretOrPii(processed, $"response:{pathLabel}"))
         {
             return new GatewayInspectionResult(false, "redacted", processed, redactedCount, findings);
         }
 
         var blocked = string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase);
         return new GatewayInspectionResult(blocked, blocked ? "blocked" : "audited", processed, redactedCount, findings);
+    }
+
+    private bool HasResidualSecretOrPii(string redactedPayload, string sourceLabel)
+    {
+        var postScanView = BuildNormalizedDlpView(redactedPayload);
+        if (LocalDataProtectionGuard.ScanText(postScanView, sourceLabel).Count > 0)
+        {
+            return true;
+        }
+
+        if (_enablePiiDlp || _customDlpRules.Count > 0)
+        {
+            var residualEnt = EnterpriseDlpEngine.Inspect(redactedPayload, _enablePiiDlp, _customDlpRules, redact: false);
+            if (residualEnt.Findings.Count > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public async Task RunHttpListenerAsync(string listenPrefix, TextWriter logOutput, CancellationToken ct)
