@@ -198,7 +198,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         AgentDashboard = new AgentDashboardPageViewModel(Agents);
         AgentHealth = new AgentHealthPageViewModel(Agents, Security);
         AboutIronshroud = new AboutIronshroudPageViewModel(VersionText);
-        Enterprise = new EnterprisePageViewModel();
+        Enterprise = new EnterprisePageViewModel(() => (
+            Firewall.ShieldEnabled,
+            PrivacyShield.IsProtectionOn,
+            ThreatShield.IsBlockMode,
+            ThreatShield.BlockedHitCount));
         EnterpriseGuide = new EnterpriseGuidePageViewModel();
         SimpleHome = new SimpleHomePageViewModel(
             Overview,

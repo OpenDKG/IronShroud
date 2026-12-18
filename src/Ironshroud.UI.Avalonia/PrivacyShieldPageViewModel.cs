@@ -239,6 +239,25 @@ public sealed class BlockedHistoryAppGroup(
 /// </summary>
 public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivatablePage, IDisposable
 {
+    private static readonly System.Net.Http.HttpClient PrivacyShareHttp = CreatePrivacyShareHttp();
+
+    private static System.Net.Http.HttpClient CreatePrivacyShareHttp()
+    {
+        var handler = new System.Net.Http.SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            ConnectTimeout = TimeSpan.FromSeconds(2),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        };
+        var client = new System.Net.Http.HttpClient(handler, disposeHandler: true)
+        {
+            Timeout = TimeSpan.FromSeconds(4),
+        };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Ironshroud-ThreatBridge/2.2");
+        return client;
+    }
+
     private readonly IServiceRequestClient? _client;
     private readonly IUserInteraction _ui;
     private readonly IDnsAdapterHelper _dnsHelper;
@@ -681,9 +700,8 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         else
         try
         {
-            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(4) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Ironshroud-ThreatBridge/0.1");
-            using var checkResp = await http
+            RefreshCommunitySharingState();
+            using var checkResp = await PrivacyShareHttp
                 .GetAsync($"{relayBase}/v1/check?indicator={Uri.EscapeDataString(indicator)}")
                 .ConfigureAwait(true);
             if (checkResp.IsSuccessStatusCode)
@@ -720,7 +738,7 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
                         },
                     });
                     using var content = new System.Net.Http.StringContent(submitJson, System.Text.Encoding.UTF8, "application/json");
-                    using var subResp = await http.PostAsync($"{relayBase}/v1/submit", content).ConfigureAwait(true);
+                    using var subResp = await PrivacyShareHttp.PostAsync($"{relayBase}/v1/submit", content).ConfigureAwait(true);
                     threatBridgeNote = subResp.IsSuccessStatusCode
                         ? "ThreatBridge: NEW domain submitted as deduplicated privacy FLAG to shared graph."
                         : "ThreatBridge: not present yet (submission skipped).";
@@ -1689,6 +1707,7 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
 
     private void TrySchedulePrivacyCommunityShare(IReadOnlyList<PrivacyShieldBlockedEvent> recentBlocked)
     {
+        RefreshCommunitySharingState();
         if (!IsCommunitySharingEnabled ||
             recentBlocked.Count == 0 ||
             ThreatBridgeModeStore.IsStrictOfflineActive())
@@ -1754,8 +1773,6 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
                 var relayBase = (Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
                     ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
                     ?? ThreatBridgeModeStore.DefaultRelayBaseUrl).Trim().TrimEnd('/');
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(4) };
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("Ironshroud-ThreatBridge/2.2");
                 var payload = System.Text.Json.JsonSerializer.Serialize(new
                 {
                     identifier = $"ioc:domain:{domain}",
@@ -1771,7 +1788,7 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
                     },
                 });
                 using var content = new System.Net.Http.StringContent(payload, System.Text.Encoding.UTF8, "application/json");
-                using var _ = await http.PostAsync($"{relayBase}/v1/submit", content).ConfigureAwait(false);
+                using var _ = await PrivacyShareHttp.PostAsync($"{relayBase}/v1/submit", content).ConfigureAwait(false);
             }
             catch
             {

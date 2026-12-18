@@ -4,9 +4,9 @@
 
 > *Note: **IronShroud Agent Shield** (`a-51-50/Ironshroud`) is an independent endpoint & AI-agent security project — not affiliated with `pry0cc/ironshroud` or `ironshroud.co`.*
 
-[Download Latest Release + SHA256SUMS](https://github.com/a-51-50/Ironshroud/releases/latest)
+[Download Latest Release + SHA256SUMS](https://github.com/OpenDKG/IronShroud/releases/latest)
 · [CLI & AI Gateway Guide](docs/CLI_AND_GATEWAY.md)
-· [Pentest Results](docs/PENTESTING.md)
+· [Security Audit](docs/AUDIT.md)
 · [Optional Integrations (DKG / Blackbox)](docs/INTEGRATIONS.md)
 · [Project Website](https://opendkg.org/ironshroud/)
 · [Privacy Policy](PRIVACY.md)
@@ -168,16 +168,16 @@ signing or network extension activation details.
 
 > **Do not equate a locally connected module with fresh DKG synchronization, or a signed community report with a verified threat.** Agent hooks can fail open when their local guard is unavailable. A DNS fallback can preserve connectivity while bypassing Privacy Shield filtering.
 
-## Pentest results
+## Security audit results
 
-Across **21 red-team, static, fuzzing, and enterprise VM audit rounds (`K1–K113`)** completed through
+Across **22 security, static, fuzzing, and enterprise VM audit rounds (`K1–K113`, `A1–A7`)** completed through
 December 2026 (`1,430+` automated regression tests passing; `0` build warnings/errors), every finding
 across firewall boundary probing, DoH DNS, AI agent runtime canonicalization, gateway streaming DLP,
-Unicode/escape bypass evasion, and offline `islic1.` Enterprise licensing has been remediated and verified.
+Unicode/escape bypass evasion, Fleet Console DoS/SSRF hardening, and offline `islic1.` Enterprise licensing has been remediated and verified.
 The November 2026 controlled VM benchmark also recorded **3,189 blocks** and **810 allows** from
 **3,999 explicit hook decisions** across 11 harness categories (**13 blocks / 2 controls** per harness).
-These are project-reported lab and regression observations. The [results and limits](docs/PENTESTING.md)
-explain what was verified, and the [evidence gallery](https://opendkg.org/ironshroud/pentesting)
+These are project-reported lab and regression observations. The [audit ledger and limits](docs/AUDIT.md)
+explain what was verified, and the [public audit gallery](https://opendkg.org/ironshroud/audit.html)
 publishes the full remediation ledger and captures.
 
 ## What it covers
@@ -473,7 +473,7 @@ For installation and recovery details, see [Installing IronShroud](docs/INSTALL.
 - [Firewall recovery](docs/FIREWALL_RECOVERY.md)
 - [AI Analyst](docs/AI_ANALYST.md)
 - [Release readiness & security validation](docs/validation/RELEASE_READINESS_MATRIX.md)
-- [Pentesting and guard evidence](docs/PENTESTING.md)
+- [Security audit and guard evidence](docs/AUDIT.md)
 - [Historical changelog](docs/CHANGELOG.md)
 - [Licensing](docs/LICENSING.md)
 

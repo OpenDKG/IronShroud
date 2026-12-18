@@ -251,8 +251,10 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
         var handler = new SocketsHttpHandler
         {
+            AllowAutoRedirect = false,
             UseProxy = false,
             ConnectTimeout = TimeSpan.FromSeconds(2),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
         };
         _http = new HttpClient(handler, disposeHandler: true)
         {

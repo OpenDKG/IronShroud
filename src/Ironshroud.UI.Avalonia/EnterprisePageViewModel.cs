@@ -22,7 +22,18 @@ namespace Ironshroud.UI.Avalonia;
 public sealed partial class EnterprisePageViewModel : PageViewModel
 {
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
-    private static readonly HttpClient FleetHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+    private static readonly HttpClient FleetHttp = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        ConnectTimeout = TimeSpan.FromSeconds(3),
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+    }, disposeHandler: true)
+    {
+        Timeout = TimeSpan.FromSeconds(5),
+    };
+
+    private readonly Func<(bool FirewallOn, bool PrivacyOn, bool ThreatBlockOn, int Blocks24h)>? _getLivePosture;
 
     private IronshroudLicenseInfo _license = IronshroudLicenseInfo.Community();
     private EnterpriseManagedPolicy _managedPolicy = EnterpriseManagedPolicy.Inactive();
@@ -57,9 +68,11 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     [ObservableProperty]
     private int _circuitBreakerMaxDenials = 5;
 
-    public EnterprisePageViewModel()
+    public EnterprisePageViewModel(
+        Func<(bool FirewallOn, bool PrivacyOn, bool ThreatBlockOn, int Blocks24h)>? getLivePosture = null)
         : base("License & Admin", "Offline ECDSA license activation, Managed Policy, 2-Way PII DLP, SIEM & Fleet Admin", "K")
     {
+        _getLivePosture = getLivePosture;
         LoadAdminConfig();
         ReloadLicenseState();
     }
@@ -199,18 +212,20 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         try
         {
             var endpoint = new Uri(baseUri, "/api/v1/heartbeat");
+            var posture = _getLivePosture?.Invoke() ?? (FirewallOn: false, PrivacyOn: false, ThreatBlockOn: false, Blocks24h: 0);
+            var appVersion = typeof(EnterprisePageViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.0.4";
             var payload = new
             {
                 nodeId = $"{Environment.MachineName.ToLowerInvariant()}-{Environment.UserName.ToLowerInvariant()}",
                 hostname = Environment.MachineName,
                 os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
-                version = "2.2.2-enterprise",
+                version = $"{appVersion}-enterprise",
                 organization = _license.Organization,
-                firewallOn = true,
-                privacyOn = true,
-                threatBlockOn = true,
+                firewallOn = posture.FirewallOn,
+                privacyOn = posture.PrivacyOn,
+                threatBlockOn = posture.ThreatBlockOn,
                 dlpOn = EnforceOutboundDlp || EnforceInboundDlp,
-                blocks24h = 0,
+                blocks24h = Math.Max(0, posture.Blocks24h),
             };
 
             using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
@@ -310,6 +325,17 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
             if (!string.IsNullOrWhiteSpace(dir))
             {
                 Directory.CreateDirectory(dir);
+                if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
+                {
+                    SetFeedback("Refused to write Enterprise Admin config into a symlinked directory.", isError: true);
+                    return;
+                }
+            }
+
+            if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            {
+                SetFeedback("Refused to overwrite symlinked enterprise-admin.json path.", isError: true);
+                return;
             }
 
             var payload = new EnterpriseAdminConfig(
@@ -320,7 +346,9 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
                 EnforceSemanticShield,
                 clampedDenials);
 
-            File.WriteAllText(path, JsonSerializer.Serialize(payload, IndentedJson));
+            var tmpPath = $"{path}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tmpPath, JsonSerializer.Serialize(payload, IndentedJson), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tmpPath, path, overwrite: true);
             SetFeedback($"Enterprise Admin configuration saved to {path}.", isError: false);
         }
         catch (Exception ex)
