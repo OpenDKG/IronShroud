@@ -18,6 +18,7 @@ public sealed class BlockedActionsChart : Control
 
     private static FontFamily ActiveSansFont =>
         Application.Current?.ActualThemeVariant == IronshroudThemeVariants.SovereignPlatinum
+        || Application.Current?.ActualThemeVariant == IronshroudThemeVariants.SovereignLight
             ? LuxurySansFont
             : DefaultSansFont;
 

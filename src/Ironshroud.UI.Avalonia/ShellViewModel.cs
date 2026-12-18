@@ -369,7 +369,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     }
 
     public IReadOnlyList<string> Themes { get; } =
-        ["Sovereign Platinum", "IronShroud Glass Dark", "IronShroud Glass Light", "Dark", "Light", "Dark Midnight", "Light Warm", "Matte Carbon", "Brushed Platinum"];
+        ["Sovereign Platinum", "Sovereign Light", "Glass Dark", "Glass Light", "Dark", "Light", "Dark Midnight", "Light Warm", "Matte Carbon", "Brushed Platinum"];
 
     /// <summary>Visual-effects preference plus the backdrop the host confirmed.</summary>
     public IVisualEffectsService VisualEffects => _visualEffects;
@@ -404,6 +404,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// <summary>True for the bespoke Sovereign Platinum obsidian/horological luxury theme.</summary>
     public bool IsSovereignPlatinumTheme => _theme.Current == UiTheme.SovereignPlatinum;
 
+    /// <summary>True for the bespoke Sovereign Light warm travertine/cashmere Italian luxury theme.</summary>
+    public bool IsSovereignLightTheme => _theme.Current == UiTheme.SovereignLight;
+
     /// <summary>Concise human-readable status label for the top header protection pill.</summary>
     public string HeaderProtectionStatusText =>
         Firewall.ShieldEnabled || PrivacyShield.IsProtectionOn || Agents.Security.BlackboxModeIsBlock
@@ -425,11 +428,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             "Light" => UiTheme.Light,
             "Dark Midnight" => UiTheme.DarkMidnight,
             "Light Warm" => UiTheme.LightWarm,
-            "IronShroud Glass Light" => UiTheme.GlassLight,
-            "IronShroud Glass Dark" => UiTheme.GlassDark,
+            "Glass Light" or "IronShroud Glass Light" => UiTheme.GlassLight,
+            "Glass Dark" or "IronShroud Glass Dark" => UiTheme.GlassDark,
             "Matte Carbon" => UiTheme.MatteCarbon,
             "Brushed Platinum" => UiTheme.BrushedPlatinum,
             "Sovereign Platinum" => UiTheme.SovereignPlatinum,
+            "Sovereign Light" => UiTheme.SovereignLight,
             _ => UiTheme.Dark,
         });
     }
@@ -801,6 +805,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsMatteCarbonTheme));
         OnPropertyChanged(nameof(IsBrushedPlatinumTheme));
         OnPropertyChanged(nameof(IsSovereignPlatinumTheme));
+        OnPropertyChanged(nameof(IsSovereignLightTheme));
     }
 
     private static string ThemeLabel(UiTheme theme) => theme switch
@@ -808,11 +813,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         UiTheme.Light => "Light",
         UiTheme.DarkMidnight => "Dark Midnight",
         UiTheme.LightWarm => "Light Warm",
-        UiTheme.GlassDark => "IronShroud Glass Dark",
-        UiTheme.GlassLight => "IronShroud Glass Light",
+        UiTheme.GlassDark => "Glass Dark",
+        UiTheme.GlassLight => "Glass Light",
         UiTheme.MatteCarbon => "Matte Carbon",
         UiTheme.BrushedPlatinum => "Brushed Platinum",
         UiTheme.SovereignPlatinum => "Sovereign Platinum",
+        UiTheme.SovereignLight => "Sovereign Light",
         _ => "Dark",
     };
 

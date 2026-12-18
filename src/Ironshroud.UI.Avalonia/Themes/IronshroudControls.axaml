@@ -1167,7 +1167,144 @@
   <Style Selector="Grid#RootLayout.sovereign TextBox, Grid#RootLayout.sovereign ComboBox, Grid#RootLayout.sovereign ProgressBar">
     <Setter Property="CornerRadius" Value="2" />
   </Style>
-  <Style Selector="Grid#RootLayout.sovereign TextBox /template/ Border#PART_BorderElement, Grid#RootLayout.sovereign ComboBox /template/ Border#Background">
+  <Style Selector="Grid#RootLayout.sovereign TextBox:focus /template/ Border#PART_BorderElement, Grid#RootLayout.sovereign ComboBox:focus /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="#ECEAE4" />
+  </Style>
+
+  <!-- Sovereign Light: Italian Quiet Luxury Warm Travertine & Cashmere Ivory (identical editorial typography & architectural geometry) -->
+  <Style Selector="Grid#RootLayout.sovereignlight">
+    <Setter Property="TextElement.FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight TextBlock,
+                   Grid#RootLayout.sovereignlight SelectableTextBlock,
+                   Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock,
+                   Grid#RootLayout.sovereignlight Button,
+                   Grid#RootLayout.sovereignlight TextBox,
+                   Grid#RootLayout.sovereignlight ComboBox,
+                   Grid#RootLayout.sovereignlight CheckBox,
+                   Grid#RootLayout.sovereignlight RadioButton">
+    <Setter Property="TextElement.FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight TextBlock.brand-wordmark">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontSize" Value="19" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="0.4" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock.editorial-title,
+                   Grid#RootLayout.sovereignlight TextBlock.editorial-title">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontSize" Value="28" />
+    <Setter Property="FontWeight" Value="Normal" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock.page-title,
+                   Grid#RootLayout.sovereignlight TextBlock.page-title,
+                   Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock.section-title,
+                   Grid#RootLayout.sovereignlight TextBlock.section-title,
+                   Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock.kpi-value,
+                   Grid#RootLayout.sovereignlight TextBlock.kpi-value">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight TextBlock[FontSize=15]:not(.mono),
+                   Grid#RootLayout.sovereignlight TextBlock[FontSize=16]:not(.mono),
+                   Grid#RootLayout.sovereignlight TextBlock[FontSize=18]:not(.mono),
+                   Grid#RootLayout.sovereignlight TextBlock[FontSize=20]:not(.mono),
+                   Grid#RootLayout.sovereignlight TextBlock[FontSize=22]:not(.mono),
+                   Grid#RootLayout.sovereignlight TextBlock[FontSize=24]:not(.mono),
+                   Grid#RootLayout.sovereignlight TextBlock[FontSize=26]:not(.mono),
+                   Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock[FontSize=15]:not(.mono),
+                   Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock[FontSize=16]:not(.mono),
+                   Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock[FontSize=18]:not(.mono),
+                   Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock[FontSize=20]:not(.mono),
+                   Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock[FontSize=22]:not(.mono),
+                   Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock[FontSize=24]:not(.mono),
+                   Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock[FontSize=26]:not(.mono)">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight TextBlock.kpi-label,
+                   Grid#RootLayout.sovereignlight controls|IronshroudSelectableTextBlock.kpi-label">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="LetterSpacing" Value="1.4" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight Border.card">
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="#241C1A17" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight Button">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="#EFEAE0" />
+    <Setter Property="BorderBrush" Value="#341C1A17" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="#1C1A17" />
+    <Setter Property="LetterSpacing" Value="0.35" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight Button /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight Button:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#E6E0D4" />
+    <Setter Property="BorderBrush" Value="#5C1C1A17" />
+    <Setter Property="Foreground" Value="#12110E" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight Button.primary">
+    <Setter Property="Background" Value="#1F1D1A" />
+    <Setter Property="BorderBrush" Value="#1F1D1A" />
+    <Setter Property="Foreground" Value="#F5F1E9" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#33302B" />
+    <Setter Property="BorderBrush" Value="#33302B" />
+    <Setter Property="Foreground" Value="#FAF7F1" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight Border.segmented-control">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="#2C1C1A17" />
+    <Setter Property="Background" Value="#E5DFD3" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight Button.segment">
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight ListBox.nav-list > ListBoxItem Border.nav-item">
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Padding" Value="12,8,10,8" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight ListBox.nav-list > ListBoxItem:pointerover Border.nav-item">
+    <Setter Property="Background" Value="#0C1C1A17" />
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="BorderBrush" Value="#481C1A17" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight ListBox.nav-list > ListBoxItem:selected Border.nav-item">
+    <Setter Property="Background" Value="#141C1A17" />
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="BorderBrush" Value="#1C1A17" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight ListBox.nav-list > ListBoxItem:selected PathIcon.nav-icon">
+    <Setter Property="Foreground" Value="#1C1A17" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight ListBox.nav-list TextBlock.nav-label">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Editorial}" />
+    <Setter Property="FontSize" Value="15.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="0.3" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight ListBox.nav-list TextBlock.nav-group">
+    <Setter Property="FontFamily" Value="{StaticResource Ironshroud.Font.Sans}" />
+    <Setter Property="FontSize" Value="9" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1.8" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight TextBox, Grid#RootLayout.sovereignlight ComboBox, Grid#RootLayout.sovereignlight ProgressBar">
+    <Setter Property="CornerRadius" Value="2" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight TextBox /template/ Border#PART_BorderElement, Grid#RootLayout.sovereignlight ComboBox /template/ Border#Background">
     <Setter Property="CornerRadius" Value="2" />
   </Style>
 </Styles>

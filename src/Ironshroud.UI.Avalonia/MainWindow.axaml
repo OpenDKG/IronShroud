@@ -138,7 +138,8 @@
         Classes.glasslight="{Binding IsGlassLight}"
         Classes.matte="{Binding IsMatteCarbonTheme}"
         Classes.platinum="{Binding IsBrushedPlatinumTheme}"
-        Classes.sovereign="{Binding IsSovereignPlatinumTheme}">
+        Classes.sovereign="{Binding IsSovereignPlatinumTheme}"
+        Classes.sovereignlight="{Binding IsSovereignLightTheme}">
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Ironshroud.Window}" />
     <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
            Source="avares://Ironshroud.UI.Avalonia/Assets/theme-dark-2030-bg.jpg"

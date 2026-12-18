@@ -32,7 +32,8 @@ public sealed class ThreatGraphControl : Control
     private static readonly FontFamily DefaultSansFont = new("Segoe UI");
 
     private static bool IsSovereignTheme =>
-        Application.Current?.ActualThemeVariant == IronshroudThemeVariants.SovereignPlatinum;
+        Application.Current?.ActualThemeVariant == IronshroudThemeVariants.SovereignPlatinum
+        || Application.Current?.ActualThemeVariant == IronshroudThemeVariants.SovereignLight;
 
     public static readonly StyledProperty<IReadOnlyList<BlackboxGraphThreat>?> ThreatsProperty =
         AvaloniaProperty.Register<ThreatGraphControl, IReadOnlyList<BlackboxGraphThreat>?>(nameof(Threats));

@@ -27,7 +27,8 @@ public sealed class ThreatBridgeMiniGraphControl : Control
     private static readonly FontFamily DefaultSansFont = new("Segoe UI");
 
     private static bool IsSovereignTheme =>
-        Application.Current?.ActualThemeVariant == IronshroudThemeVariants.SovereignPlatinum;
+        Application.Current?.ActualThemeVariant == IronshroudThemeVariants.SovereignPlatinum
+        || Application.Current?.ActualThemeVariant == IronshroudThemeVariants.SovereignLight;
 
     public static readonly StyledProperty<IReadOnlyDictionary<string, int>?> CategoryTotalsProperty =
         AvaloniaProperty.Register<ThreatBridgeMiniGraphControl, IReadOnlyDictionary<string, int>?>(nameof(CategoryTotals));

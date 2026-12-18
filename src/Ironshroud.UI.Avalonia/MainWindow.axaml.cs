@@ -360,7 +360,8 @@ public partial class MainWindow : Window
 
     private void ApplyThemeTypography()
     {
-        var isSovereign = ActualThemeVariant.Equals(IronshroudThemeVariants.SovereignPlatinum);
+        var isSovereign = ActualThemeVariant.Equals(IronshroudThemeVariants.SovereignPlatinum)
+            || ActualThemeVariant.Equals(IronshroudThemeVariants.SovereignLight);
         FontFamily = isSovereign ? SovereignBodyFont : DefaultBodyFont;
     }
 

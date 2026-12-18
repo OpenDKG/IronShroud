@@ -513,6 +513,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
 
     public bool IsSovereignPlatinumTheme => _theme.Current == UiTheme.SovereignPlatinum;
 
+    public bool IsSovereignLightTheme => _theme.Current == UiTheme.SovereignLight;
+
     private UiScale _uiScale = UiScaleSettingsStore.Load();
 
     public event EventHandler<double>? UiScaleChanged;
@@ -610,6 +612,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
     [RelayCommand]
     private void UseSovereignPlatinumTheme() => _theme.Apply(UiTheme.SovereignPlatinum);
 
+    [RelayCommand]
+    private void UseSovereignLightTheme() => _theme.Apply(UiTheme.SovereignLight);
+
     private void OnThemeChanged(object? sender, EventArgs e)
     {
         CurrentThemeText = ThemeLabel(_theme.Current);
@@ -622,6 +627,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
         OnPropertyChanged(nameof(IsMatteCarbonTheme));
         OnPropertyChanged(nameof(IsBrushedPlatinumTheme));
         OnPropertyChanged(nameof(IsSovereignPlatinumTheme));
+        OnPropertyChanged(nameof(IsSovereignLightTheme));
     }
 
     private static string ThemeLabel(UiTheme theme) => theme switch
@@ -629,11 +635,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
         UiTheme.Light => "Light",
         UiTheme.DarkMidnight => "Dark Midnight",
         UiTheme.LightWarm => "Light Warm",
-        UiTheme.GlassDark => "IronShroud Glass Dark",
-        UiTheme.GlassLight => "IronShroud Glass Light",
+        UiTheme.GlassDark => "Glass Dark",
+        UiTheme.GlassLight => "Glass Light",
         UiTheme.MatteCarbon => "Matte Carbon",
         UiTheme.BrushedPlatinum => "Brushed Platinum",
         UiTheme.SovereignPlatinum => "Sovereign Platinum",
+        UiTheme.SovereignLight => "Sovereign Light",
         _ => "Dark",
     };
 

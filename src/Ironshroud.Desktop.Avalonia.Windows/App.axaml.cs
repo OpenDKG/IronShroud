@@ -163,6 +163,7 @@ public partial class App : Application
                 UiTheme.MatteCarbon => IronshroudThemeVariants.MatteCarbon,
                 UiTheme.BrushedPlatinum => IronshroudThemeVariants.BrushedPlatinum,
                 UiTheme.SovereignPlatinum => IronshroudThemeVariants.SovereignPlatinum,
+                UiTheme.SovereignLight => IronshroudThemeVariants.SovereignLight,
                 _ => ThemeVariant.Dark,
             };
             var autostart = new WindowsAutostartService();

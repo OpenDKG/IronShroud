@@ -94,7 +94,7 @@ public sealed class AboutIronshroudTests
         page.UseGlassLightThemeCommand.Execute(null);
         Assert.False(page.IsGlassDarkTheme);
         Assert.True(page.IsGlassLightTheme);
-        Assert.Equal("IronShroud Glass Light", page.CurrentThemeText);
+        Assert.Equal("Glass Light", page.CurrentThemeText);
 
         page.UseDarkMidnightThemeCommand.Execute(null);
         Assert.False(page.IsGlassLightTheme);

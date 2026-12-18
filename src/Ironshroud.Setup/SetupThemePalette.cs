@@ -65,7 +65,7 @@ internal sealed record SetupThemePalette(
         UiTheme.DarkMidnight => CreateDarkMidnight(),
         UiTheme.Light or UiTheme.BrushedPlatinum => CreateLight(),
         UiTheme.GlassLight => CreateGlassLight(),
-        UiTheme.LightWarm => CreateLightWarm(),
+        UiTheme.LightWarm or UiTheme.SovereignLight => CreateLightWarm(),
         _ => CreateGlassDark(),
     };
 

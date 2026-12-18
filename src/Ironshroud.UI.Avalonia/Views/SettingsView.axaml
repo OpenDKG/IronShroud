@@ -19,8 +19,8 @@
             <controls:IronshroudSelectableTextBlock Text="Appearance" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
             <controls:IronshroudSelectableTextBlock Text="{Binding CurrentThemeText, StringFormat=Current theme: {0}}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
             <WrapPanel Orientation="Horizontal">
-              <Button Content="IronShroud Glass Dark" Command="{Binding UseGlassDarkThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsGlassDarkTheme}" />
-              <Button Content="IronShroud Glass Light" Command="{Binding UseGlassLightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsGlassLightTheme}" />
+              <Button Content="Glass Dark" Command="{Binding UseGlassDarkThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsGlassDarkTheme}" />
+              <Button Content="Glass Light" Command="{Binding UseGlassLightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsGlassLightTheme}" />
               <Button Content="Dark" Command="{Binding UseDarkThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsDarkTheme}" />
               <Button Content="Light" Command="{Binding UseLightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsLightTheme}" />
               <Button Content="Dark Midnight" Command="{Binding UseDarkMidnightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsDarkMidnightTheme}" />
@@ -28,6 +28,7 @@
               <Button Content="Matte Carbon" Command="{Binding UseMatteCarbonThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsMatteCarbonTheme}" />
               <Button Content="Brushed Platinum" Command="{Binding UseBrushedPlatinumThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsBrushedPlatinumTheme}" />
               <Button Content="Sovereign Platinum" Command="{Binding UseSovereignPlatinumThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsSovereignPlatinumTheme}" />
+              <Button Content="Sovereign Light" Command="{Binding UseSovereignLightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsSovereignLightTheme}" />
             </WrapPanel>
             <controls:IronshroudSelectableTextBlock Text="Interface scale" FontSize="12"
                                                Foreground="{DynamicResource Ironshroud.TextSecondary}" Margin="0,4,0,0" />
