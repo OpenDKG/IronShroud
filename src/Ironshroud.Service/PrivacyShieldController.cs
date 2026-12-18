@@ -261,8 +261,49 @@ public sealed class PrivacyShieldController : IAsyncDisposable
                 return CreateStatus();
             }
 
-            // Enabled -> enabled: start the candidate before persisting. If the port is unchanged,
-            // the old listener must be stopped first; otherwise both can coexist briefly.
+            // Enabled -> enabled: if listener transport settings (port, upstream, DoH mode) are
+            // unchanged, hot-swap the compiled policy on the running server so query/block counters
+            // and the recent blocked list are NEVER reset to 0 when clicking Allow/Block or toggling
+            // categories, and DNS resolution suffers zero interruption.
+            var listenerUnchanged = previousWasRunning
+                && _server is not null
+                && normalized.Port == previous.Port
+                && string.Equals(normalized.UpstreamDns, previous.UpstreamDns, StringComparison.OrdinalIgnoreCase)
+                && normalized.EncryptDnsViaDoh == previous.EncryptDnsViaDoh;
+
+            if (listenerUnchanged)
+            {
+                if (!_store.Save(normalized))
+                {
+                    lock (_statusGate)
+                    {
+                        _lastError = "Configuration failed; previous resolver restored.";
+                    }
+
+                    return CreateStatus();
+                }
+
+                var updatedPolicy = GetPolicy(normalized);
+                DnsProxyServer? running;
+                lock (_statusGate)
+                {
+                    running = _server;
+                    _settings = normalized;
+                    _lastError = null;
+                }
+
+                running?.UpdatePolicy(updatedPolicy);
+                EnsureConfiguredAdapterDns();
+                if (ShouldAutoUpdateSources())
+                {
+                    SignalSourceSync();
+                }
+
+                return CreateStatus();
+            }
+
+            // Enabled -> enabled (transport changed): start the candidate before persisting. If the
+            // port is unchanged, the old listener must be stopped first; otherwise both can coexist briefly.
             var stoppedOldForSamePort = previousWasRunning && normalized.Port == previous.Port;
             if (stoppedOldForSamePort)
             {

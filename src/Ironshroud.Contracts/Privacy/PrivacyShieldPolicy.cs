@@ -107,11 +107,144 @@ public sealed class PrivacyShieldPolicy
         "mscrl.microsoft.com",
     ];
 
+    /// <summary>
+    /// Major gaming platforms, launchers, multiplayer/matchmaking services, anti-cheat, and voice
+    /// chat domains that third-party ad/tracker catalog lists must never break. Each entry also
+    /// protects its subdomains. User-entered custom block rules still apply if an operator chooses
+    /// to block a gaming domain deliberately.
+    /// </summary>
+    private static readonly string[] ProtectedGamingDomains =
+    [
+        // Steam & Valve
+        "steampowered.com",
+        "steamcommunity.com",
+        "steamcontent.com",
+        "steamstatic.com",
+        "steamserver.net",
+        "steamgames.com",
+        "steam-chat.com",
+        "steamusercontent.com",
+        "valvesoftware.com",
+        "s.team",
+        // Epic Games & Unreal
+        "epicgames.com",
+        "epicgames.dev",
+        "unrealengine.com",
+        "ol.epicgames.com",
+        "fortnite.com",
+        // Battle.net / Blizzard & Activision
+        "battle.net",
+        "blizzard.com",
+        "blizzard.cn",
+        "activision.com",
+        "callofduty.com",
+        "demonware.net",
+        // Riot Games (Valorant, League of Legends, Vanguard)
+        "riotgames.com",
+        "riotcdn.net",
+        "leagueoflegends.com",
+        "playvalorant.com",
+        "pvp.net",
+        // EA / Origin & Ubisoft & GOG
+        "ea.com",
+        "origin.com",
+        "ubisoft.com",
+        "ubi.com",
+        "uplay.com",
+        "gog.com",
+        "gog-statics.com",
+        // Console Ecosystems (Xbox, PlayStation, Nintendo)
+        "xbox.com",
+        "xboxlive.com",
+        "xboxservices.com",
+        "playstation.com",
+        "playstation.net",
+        "sonyentertainmentnetwork.com",
+        "nintendo.com",
+        "nintendo.net",
+        // Gaming Voice, Streaming & Community
+        "discord.com",
+        "discord.gg",
+        "discordapp.com",
+        "discordapp.net",
+        "discord.media",
+        "twitch.tv",
+        "ttvnw.net",
+        "jtvnw.net",
+        // Anti-Cheat & Multiplayer Middleware
+        "easy.ac",
+        "battleye.com",
+        "faceit.com",
+        "playfabapi.com",
+        "photonengine.com",
+        // Major Publishers & Multiplayer Games
+        "minecraft.net",
+        "mojang.com",
+        "roblox.com",
+        "rbxcdn.com",
+        "rockstargames.com",
+        "take2games.com",
+        "2k.com",
+        "bungie.net",
+        "wargaming.net",
+        "worldoftanks.com",
+        "gaijin.net",
+        "warthunder.com",
+        "hoyoverse.com",
+        "mihoyo.com",
+        "bethesda.net",
+        "zenimax.com",
+        "paradoxplaza.com",
+        "paradoxinteractive.com",
+        "square-enix.com",
+        "finalfantasyxiv.com",
+        "capcom.com",
+        "bandainamcoent.com",
+        "sega.com",
+        "cdprojektred.com",
+        "larian.com",
+        "supercell.com",
+        "krafton.com",
+        "pubg.com",
+        "nexon.com",
+        "warframe.com",
+        "pathofexile.com",
+        "grindinggear.com",
+        "runescape.com",
+        "jagex.com",
+        "eveonline.com",
+        "guildwars2.com",
+        "arena.net",
+        "escapefromtarkov.com",
+        "daybreakgames.com",
+        // Modding, Storefronts & Gaming Hardware
+        "curseforge.com",
+        "nexusmods.com",
+        "modrinth.com",
+        "itch.io",
+        "humblebundle.com",
+        "geforce.com",
+        "nvidia.com",
+        "amd.com",
+        "razer.com",
+        "logitechg.com",
+        "corsair.com",
+        "steelseries.com",
+        "chess.com",
+        "lichess.org",
+    ];
+
     private static readonly HashSet<string> ProtectedSecuritySet =
         new(ProtectedSecurityDomains, StringComparer.OrdinalIgnoreCase);
 
+    private static readonly HashSet<string> ProtectedGamingSet =
+        new(ProtectedGamingDomains, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Security-critical domains that catalog blocklists cannot override.</summary>
     public static IReadOnlyList<string> ProtectedSecurityDomainsAll => ProtectedSecurityDomains;
+
+    /// <summary>Gaming platform and multiplayer domains that catalog blocklists cannot break.</summary>
+    public static IReadOnlyList<string> ProtectedGamingDomainsAll => ProtectedGamingDomains;
 
     private readonly record struct PackedRule(PrivacyCategory Category, ushort SourceIndex);
 
@@ -283,9 +416,13 @@ public sealed class PrivacyShieldPolicy
 
         var overlayLookup = _overlayBlocked.GetAlternateLookup<ReadOnlySpan<char>>();
         var catalogLookup = _catalogBlocked.GetAlternateLookup<ReadOnlySpan<char>>();
-        var isProtected = MatchesSuffix(
+        var isProtectedSecurity = MatchesSuffix(
             ProtectedSecuritySet.GetAlternateLookup<ReadOnlySpan<char>>(),
             span);
+        var isProtectedGaming = !isProtectedSecurity && MatchesSuffix(
+            ProtectedGamingSet.GetAlternateLookup<ReadOnlySpan<char>>(),
+            span);
+        var isProtected = isProtectedSecurity || isProtectedGaming;
         var current = span;
         while (true)
         {
@@ -324,7 +461,9 @@ public sealed class PrivacyShieldPolicy
                 false,
                 PrivacyCategory.None,
                 normalized,
-                "Security-critical domain; blocklists cannot block it.");
+                isProtectedGaming
+                    ? "Gaming platform domain; third-party blocklists cannot break it."
+                    : "Security-critical domain; blocklists cannot block it.");
         }
 
         return new DnsPolicyDecision(false, PrivacyCategory.None, null, "No local block rule matched.");
