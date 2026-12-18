@@ -146,6 +146,18 @@ public sealed class PrivacyShieldController : IAsyncDisposable
                 try
                 {
                     await EnsureRulesLoadedAsync().ConfigureAwait(false);
+                    DnsProxyServer? running;
+                    PrivacyShieldSettings currentSettings;
+                    lock (_statusGate)
+                    {
+                        running = _server;
+                        currentSettings = _settings;
+                    }
+
+                    if (running is not null && currentSettings.Enabled)
+                    {
+                        running.UpdatePolicy(GetPolicy(currentSettings));
+                    }
                 }
                 catch
                 {
@@ -514,7 +526,22 @@ public sealed class PrivacyShieldController : IAsyncDisposable
 
                         if (enabled)
                         {
-                            await StartServerLockedAsync(cancellationToken).ConfigureAwait(false);
+                            DnsProxyServer? running;
+                            PrivacyShieldSettings currentSettings;
+                            lock (_statusGate)
+                            {
+                                running = _server;
+                                currentSettings = _settings;
+                            }
+
+                            if (running is not null)
+                            {
+                                running.UpdatePolicy(GetPolicy(currentSettings));
+                            }
+                            else
+                            {
+                                await StartServerLockedAsync(cancellationToken).ConfigureAwait(false);
+                            }
                         }
                     }
                 }

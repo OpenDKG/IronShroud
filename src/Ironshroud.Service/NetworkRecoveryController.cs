@@ -297,6 +297,13 @@ public sealed partial class NetworkRecoveryController : IDisposable
                 }
                 catch (NetworkRecoveryPlatformException exception)
                 {
+                    if (string.Equals(exception.Code, "dns.adapter_missing", StringComparison.OrdinalIgnoreCase) ||
+                        exception.Message.Contains("is no longer present", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Disconnected or removed virtual/USB adapters cannot hold loopback DNS; skip cleanly.
+                        continue;
+                    }
+
                     problems.Add(new NetworkRecoveryProblem
                     {
                         Code = exception.Code,

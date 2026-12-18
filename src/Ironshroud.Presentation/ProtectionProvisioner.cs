@@ -215,10 +215,10 @@ public static class ProtectionProvisioner
         return AgentProtectionSelfTest.TraderShieldChecks().Select(check => runner(check)).ToArray();
     }
 
-    /// <summary>A runner backed by the installed venv Python and the guard bridge, or null.</summary>
+    /// <summary>A runner backed by the resolved Python interpreter and the guard bridge, or null.</summary>
     public static ProtectionCheckRunner? CreateBridgeRunner(string agentRoot)
     {
-        var python = AgentPlatform.VenvPython(agentRoot);
+        var python = AgentPlatform.ResolveHookPython(agentRoot, allowSystemFallback: true);
         if (!File.Exists(python))
         {
             var windowsFallback = Path.Combine(agentRoot, "venv", "Scripts", "python.exe");

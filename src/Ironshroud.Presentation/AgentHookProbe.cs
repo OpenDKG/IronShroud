@@ -439,7 +439,7 @@ public sealed class AgentHookProbe
     private async Task<AgentHookTestResult> TestAntigravityAsync(CancellationToken cancellationToken)
     {
         var root = Path.Combine(_localAppData, "Ironshroud", "modules", "blackbox", "agent-blackbox");
-        var python = Path.Combine(root, "venv", "Scripts", "python.exe");
+        var python = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
         var hook = Path.Combine(root, "ironshroud-antigravity-hook.py");
         if (!File.Exists(python) || !IsManagedScript(hook))
         {

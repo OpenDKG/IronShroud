@@ -33,7 +33,14 @@ public sealed class DnsProxyServer : IAsyncDisposable
 
     private readonly TcpListener? _tcp6;
 
-    private readonly PrivacyShieldPolicy _policy;
+    private volatile PrivacyShieldPolicy _policy;
+
+    /// <summary>Atomically swaps the active DNS filter policy without dropping port 53 listeners.</summary>
+    public void UpdatePolicy(PrivacyShieldPolicy policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        _policy = policy;
+    }
 
     // Swapped as a whole by UpdateTargets; forwarders read it once per query.
     private volatile IReadOnlyList<DnsUpstreamTarget> _targets;

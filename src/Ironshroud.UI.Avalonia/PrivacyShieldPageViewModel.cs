@@ -250,6 +250,7 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
     /// <summary>True while the service reports the resolver as running (Overview wording).</summary>
     public bool IsResolverActive => _resolverActive;
     private bool _statsRefreshing;
+    private int _consecutiveStatsFailures;
     private readonly HashSet<string> _expandedHistoryApps = new(StringComparer.OrdinalIgnoreCase);
     private string? _blockedHistorySignature;
     private DateTimeOffset _lastDohScanUtc = DateTimeOffset.MinValue;
@@ -732,12 +733,17 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
             var status = await _client
                 .SendAsync<PrivacyShieldStatus>(IpcCommandTypes.PrivacyStatus, null, CancellationToken.None)
                 .ConfigureAwait(true);
+            _consecutiveStatsFailures = 0;
             ApplyStats(status);
         }
         catch (ServiceUnavailableException exception)
         {
-            StatusBadge = "UNAVAILABLE";
-            StatusText = exception.Message;
+            _consecutiveStatsFailures++;
+            if (!_resolverActive || _consecutiveStatsFailures >= 2)
+            {
+                StatusBadge = "UNAVAILABLE";
+                StatusText = exception.Message;
+            }
         }
         finally
         {
@@ -1471,7 +1477,30 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
 
     private void ApplyStats(PrivacyShieldStatus status)
     {
+        var previousActive = _resolverActive;
+        var previousEnabled = Enabled;
         _resolverActive = status.Running;
+        if (Enabled != status.Enabled)
+        {
+            _updating = true;
+            try
+            {
+                Enabled = status.Enabled;
+            }
+            finally
+            {
+                _updating = false;
+            }
+        }
+
+        if (previousActive != _resolverActive || previousEnabled != Enabled)
+        {
+            OnPropertyChanged(nameof(IsResolverActive));
+            OnPropertyChanged(nameof(IsProtectionOn));
+            OnPropertyChanged(nameof(ProtectionToggleText));
+            OnPropertyChanged(nameof(ProtectionToggleShortText));
+        }
+
         StatusBadge = status.Running ? "ACTIVE" : status.Enabled ? "ERROR" : "DISABLED";
         StatusText = status.Running
             ? $"Listening on {status.BindAddress}:{status.Port}; upstream {status.Upstream}."

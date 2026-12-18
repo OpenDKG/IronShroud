@@ -183,6 +183,7 @@ public sealed class AntigravityProtection
         // Never wrap paths in double quotes inside the command string; when paths contain
         // spaces or cmd metacharacters, invoke a local .cmd wrapper via caret escaping.
         var command = BuildHookCommand();
+        root.Remove("axiom-guard");
         root[HookName] = new JsonObject
         {
             ["PreToolUse"] = new JsonArray
@@ -290,8 +291,14 @@ public sealed class AntigravityProtection
         return sb.ToString();
     }
 
-    private static string BuildCmdWrapper() =>
-        "@echo off\r\n\"%~dp0venv\\Scripts\\python.exe\" \"%~dp0ironshroud-antigravity-hook.py\" %*\r\n";
+    private string BuildCmdWrapper()
+    {
+        var venvPython = Path.Combine(BlackboxAgentRoot, "venv", "Scripts", "python.exe");
+        var pythonInvocation = string.Equals(PythonPath, venvPython, StringComparison.OrdinalIgnoreCase)
+            ? "%~dp0venv\\Scripts\\python.exe"
+            : PythonPath;
+        return $"@echo off\r\n\"{pythonInvocation}\" \"%~dp0ironshroud-antigravity-hook.py\" %*\r\n";
+    }
 
     private static bool HasUtf8Bom(string path)
     {
