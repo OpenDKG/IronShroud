@@ -13,7 +13,7 @@ IronShroud includes **10 curated desktop themes** and **7 bundled free (OFL) fon
 - **Matte Carbon**
 - **Brushed Platinum**
 
-The **Settings > Appearance** picker switches themes and typography live. Preferences are stored under `%LOCALAPPDATA%\Ironshroud\` (`theme.txt` and `font-preset.txt`) so both your chosen theme and font persist across restarts and application updates.
+The **top header quick-switch bar** (and **Settings > Appearance**) switches **Theme**, **Font preset**, and **Interface scale** (`Compact`, `Comfortable`, `Large`) live with two-way synchronization. Preferences are stored under `%LOCALAPPDATA%\Ironshroud\` (`theme.txt`, `font-preset.txt`, and `ui-scale.txt`) so your chosen theme, typography, and scale persist across restarts and application updates.
 
 ### Bundled Offline Font Presets (OFL — Zero Network Calls)
 

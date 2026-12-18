@@ -46,6 +46,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private bool _serviceUnreachable;
     private bool _updatingTheme;
     private bool _updatingFontPreset;
+    private bool _updatingUiScale;
     private bool _disposed;
     private ProtectionStatus? _protection;
     private readonly HashSet<string> _notifiedPendingApps = new(StringComparer.OrdinalIgnoreCase);
@@ -260,7 +261,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _activePage = NavigationPages[0];
         _selectedTheme = ThemeLabel(_theme.Current);
         _selectedFontPreset = FontPresetStore.Load();
+        _selectedUiScale = Settings.CurrentUiScaleLabel;
         FontPresetStore.Changed += OnFontPresetStoreChanged;
+        Settings.UiScaleChanged += OnSettingsUiScaleChanged;
         _theme.Changed += OnThemeChanged;
         _uiMode.Changed += OnUiModeChanged;
         _monitor.Updated += OnMonitorUpdated;
@@ -387,6 +390,21 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
 
         FontPresetStore.Save(value);
+    }
+
+    public IReadOnlyList<string> UiScales { get; } = ["Compact", "Comfortable", "Large"];
+
+    [ObservableProperty]
+    private string _selectedUiScale = "Comfortable";
+
+    partial void OnSelectedUiScaleChanged(string value)
+    {
+        if (_updatingUiScale || string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+        Settings.ApplyUiScaleLabel(value);
     }
 
     /// <summary>Visual-effects preference plus the backdrop the host confirmed.</summary>
@@ -808,6 +826,19 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void OnSettingsUiScaleChanged(object? sender, double factor)
+    {
+        var label = Settings.CurrentUiScaleLabel;
+        if (string.Equals(SelectedUiScale, label, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _updatingUiScale = true;
+        SelectedUiScale = label;
+        _updatingUiScale = false;
+    }
+
     private void OnFontPresetStoreChanged()
     {
         var loaded = FontPresetStore.Load();
@@ -1130,6 +1161,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Firewall.PropertyChanged -= OnFirewallStateChanged;
         PrivacyShield.PropertyChanged -= OnDefenseLayerPropertyChanged;
         ThreatShield.PropertyChanged -= OnDefenseLayerPropertyChanged;
+        Settings.UiScaleChanged -= OnSettingsUiScaleChanged;
         FontPresetStore.Changed -= OnFontPresetStoreChanged;
         _theme.Changed -= OnThemeChanged;
         _uiMode.Changed -= OnUiModeChanged;

@@ -195,7 +195,7 @@ publishes the full remediation ledger and captures.
   customization across updates — covering **Traffic**, **Connections** (with 100% offline **GEO**
   country-flag lookup), **Apps**, **Events**, **Firewall**, **Privacy Shield**, **Agents**,
   **Agents Live**, **Threat Graph**, **Guard Health**, **AI Analyst**, **License & Admin**,
-  **Deployment Guide**, **Fleet Console**, and **Settings** (10 themes + 7 offline OFL font presets).
+  **Deployment Guide**, **Fleet Console**, and **Settings** (10 themes + 7 offline OFL font presets + `Compact / Comfortable / Large` UI scale — also switchable live from the top header bar).
   Switch instantly from the `Simple | Advanced` pill in the top bar.
 
 ### Per-application network visibility

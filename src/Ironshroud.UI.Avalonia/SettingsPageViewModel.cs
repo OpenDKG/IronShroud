@@ -530,6 +530,20 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
 
     public bool IsLargeScale => _uiScale == UiScale.Large;
 
+    public string CurrentUiScaleLabel => _uiScale switch
+    {
+        UiScale.Compact => "Compact",
+        UiScale.Large => "Large",
+        _ => "Comfortable",
+    };
+
+    public void ApplyUiScaleLabel(string? label) => ApplyUiScale(label switch
+    {
+        "Compact" => UiScale.Compact,
+        "Large" => UiScale.Large,
+        _ => UiScale.Comfortable,
+    });
+
     [RelayCommand]
     private void UseCompactScale() => ApplyUiScale(UiScale.Compact);
 
