@@ -243,6 +243,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         _getEcosystemStatus = getEcosystemStatus;
         _ui = ui;
         _mode = _modeStore.GetMode();
+        RefreshCommunitySharingState();
         _relayBaseUrl = (Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
             ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
             ?? ThreatBridgeModeStore.DefaultRelayBaseUrl).Trim().TrimEnd('/');
@@ -740,11 +741,60 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
     }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCommunitySharingDisabled))]
+    [NotifyPropertyChangedFor(nameof(CommunitySharingBadgeText))]
+    [NotifyPropertyChangedFor(nameof(CommunitySharingDetailText))]
+    private bool _isCommunitySharingEnabled = true;
+
+    private bool _isEnterpriseLicensed;
+
+    public bool IsCommunitySharingDisabled => !IsCommunitySharingEnabled;
+
+    public string CommunitySharingBadgeText => IsCommunitySharingEnabled
+        ? "SHARING ON"
+        : _isEnterpriseLicensed
+            ? "SHARING OFF · ENTERPRISE DEFAULT"
+            : "SHARING OFF";
+
+    public string CommunitySharingDetailText => IsCommunitySharingEnabled
+        ? "Enabled by default in Community Edition to strengthen the shared ThreatBridge graph and protect all users against emerging malware, phishing & AI supply-chain attacks. Only anonymized, non-PII indicators (hashes, domains, package IDs) are shared — zero personal files, IPs, or prompts leave your device."
+        : _isEnterpriseLicensed
+            ? "Automatically disabled by default for Enterprise licenses to enforce strict zero-outbound corporate privacy. Admins may opt in manually or configure a self-hosted ThreatBridge relay."
+            : "Community threat sharing is off. Local Bloom protection & ThreatBridge feed updates remain active, but local heuristic detections are not shared back to the ThreatBridge graph.";
+
+    public void RefreshCommunitySharingState()
+    {
+        _isEnterpriseLicensed = Ironshroud.Core.IronshroudLicenseVerifier.LoadFromMachineOrEnvironment().IsValid;
+        IsCommunitySharingEnabled = ThreatSharingConsent.IsCommunitySharingEnabled(_isEnterpriseLicensed);
+        OnPropertyChanged(nameof(CommunitySharingBadgeText));
+        OnPropertyChanged(nameof(CommunitySharingDetailText));
+    }
+
+    [RelayCommand]
+    private void SetCommunitySharingOn()
+    {
+        if (ThreatSharingConsent.TrySetCommunitySharing(true))
+        {
+            IsCommunitySharingEnabled = true;
+            StatusSummary = "Collective ThreatBridge intelligence sharing enabled (anonymized non-PII indicators only).";
+        }
+    }
+
+    [RelayCommand]
+    private void SetCommunitySharingOff()
+    {
+        if (ThreatSharingConsent.TrySetCommunitySharing(false))
+        {
+            IsCommunitySharingEnabled = false;
+            StatusSummary = "Collective ThreatBridge intelligence sharing disabled (receive-only mode).";
+        }
+    }
+
     private async Task<bool> PushLocalFlagAsync(LocalHeuristicMatch match)
     {
-        // Strict opt-in privacy guarantee: nothing leaves this PC unless the user explicitly enabled
-        // threat sharing (ThreatSharingConsent.HasConsent() == true) and is not in Strict Offline Mode.
-        if (_modeStore.GetOfflineMode() || !ThreatSharingConsent.HasConsent())
+        RefreshCommunitySharingState();
+        if (_modeStore.GetOfflineMode() || !IsCommunitySharingEnabled)
         {
             return false;
         }

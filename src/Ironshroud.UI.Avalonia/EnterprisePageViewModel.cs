@@ -133,8 +133,11 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
 
             File.WriteAllText(path, raw, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             LicenseKeyInput = string.Empty;
+            // Enterprise privacy default: disable outbound community threat sharing automatically
+            // when a valid Enterprise key is activated (admins can still toggle it manually on ThreatShield).
+            _ = ThreatSharingConsent.TrySetCommunitySharing(false);
             ReloadLicenseState();
-            SetFeedback($"Enterprise license activated offline for {verified.Organization} ({verified.Seats} seats, valid until {verified.ExpiresUtc:yyyy-MM-dd}).", isError: false);
+            SetFeedback($"Enterprise license activated offline for {verified.Organization} ({verified.Seats} seats, valid until {verified.ExpiresUtc:yyyy-MM-dd}). Community threat sharing set to OFF by default for Enterprise privacy.", isError: false);
         }
         catch (Exception ex)
         {

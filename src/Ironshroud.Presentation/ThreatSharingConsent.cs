@@ -12,6 +12,74 @@ public static class ThreatSharingConsent
         "Ironshroud",
         "manual-threat-sharing");
 
+    public static string CommunitySharingPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Ironshroud",
+        "community-threat-sharing");
+
+    /// <summary>
+    /// Collective ThreatBridge intelligence sharing preference:
+    /// ON by default in Community Edition to strengthen the shared graph and protect all users;
+    /// OFF by default when an Enterprise license is active for strict corporate privacy.
+    /// An explicit user toggle ("on" / "off") always takes precedence.
+    /// </summary>
+    public static bool IsCommunitySharingEnabled(bool isEnterpriseLicensed, string? path = null)
+    {
+        try
+        {
+            var target = path ?? CommunitySharingPath;
+            if (File.Exists(target))
+            {
+                var value = File.ReadAllText(target).Trim();
+                if (string.Equals(value, "on", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (string.Equals(value, "off", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return !isEnterpriseLicensed;
+    }
+
+    public static bool TrySetCommunitySharing(bool enabled, string? path = null)
+    {
+        var target = path ?? CommunitySharingPath;
+        var temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            if (Path.GetDirectoryName(target) is { Length: > 0 } directory)
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            File.WriteAllText(temporary, enabled ? "on" : "off");
+            File.Move(temporary, target, overwrite: true);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
     public static bool HasConsent(string? path = null)
     {
         try

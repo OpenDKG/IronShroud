@@ -832,8 +832,8 @@ internal sealed class SetupNativeWindow : IDisposable
 
         SetupGdiPlus.DrawText(
             g,
-            "IronShroud is free, local-first software with zero telemetry. Your original DNS is preserved with automatic failsafe and 1-click Restore Default DNS, core OS processes are protected, and Uninstall cleanly removes all IronShroud rules.",
-            _gpSmall, rx, y + S(26), rw, S(30), _palette.TextSecondary, _fmtNear);
+            "Zero telemetry: no personal data, files, IPs, or prompts ever leave your PC. Community Edition shares only anonymized threat indicators (malicious hashes/domains) with ThreatBridge to strengthen defense for all users (1-click toggle; OFF by default in Enterprise). Original DNS is preserved with 1-click restore.",
+            _gpSmall, rx, y + S(26), rw, S(34), _palette.TextSecondary, _fmtNear);
 
         if (_optBlackbox)
         {
