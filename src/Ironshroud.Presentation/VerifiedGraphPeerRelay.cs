@@ -69,7 +69,7 @@ public sealed partial class VerifiedGraphPeerRelay : IDisposable
     private const int MaxThreats = 500;
 
     public const string DefaultSnapshotUrl =
-        "https://github.com/a-51-50/ironshroud-verified-graph/releases/download/verified-graph-latest/verified-graph-snapshot.json";
+        "https://github.com/a-51-50/axiom-verified-graph/releases/download/verified-graph-latest/verified-graph-snapshot.json";
 
     /// <summary>
     /// Curator SPKI ECDSA P-256 public key (Base64 DER) pinned for the official Tier (a)

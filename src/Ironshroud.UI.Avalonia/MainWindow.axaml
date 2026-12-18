@@ -308,7 +308,10 @@
            Placement="BottomEdgeAlignedRight"
            IsLightDismissEnabled="True"
            HorizontalOffset="0" VerticalOffset="4">
-      <Border Classes="floating-card" Width="440" Padding="18,16">
+      <Border Classes="floating-card"
+              Classes.sovereign="{Binding IsSovereignPlatinumTheme}"
+              Classes.sovereignlight="{Binding IsSovereignLightTheme}"
+              Width="440" Padding="18,16">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Grid.Column="0" Text="New version available" FontSize="14" FontWeight="SemiBold"
@@ -370,7 +373,10 @@
            Placement="BottomEdgeAlignedRight"
            IsLightDismissEnabled="True"
            HorizontalOffset="0" VerticalOffset="4">
-      <Border Classes="floating-card" Width="430" MaxHeight="470" Padding="12">
+      <Border Classes="floating-card"
+              Classes.sovereign="{Binding IsSovereignPlatinumTheme}"
+              Classes.sovereignlight="{Binding IsSovereignLightTheme}"
+              Width="430" MaxHeight="470" Padding="12">
         <Grid RowDefinitions="Auto,*,Auto">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -530,11 +536,11 @@
             </StackPanel>
           </Border>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <ComboBox Width="154" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
+            <ComboBox Width="136" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
                       ToolTip.Tip="Switch IronShroud surface theme" />
-            <ComboBox Width="154" ItemsSource="{Binding FontPresets}" SelectedItem="{Binding SelectedFontPreset, Mode=TwoWay}"
+            <ComboBox Width="136" ItemsSource="{Binding FontPresets}" SelectedItem="{Binding SelectedFontPreset, Mode=TwoWay}"
                       ToolTip.Tip="Switch interface font (7 free bundled OFL fonts · saved across updates)" />
-            <ComboBox Width="114" ItemsSource="{Binding UiScales}" SelectedItem="{Binding SelectedUiScale, Mode=TwoWay}"
+            <ComboBox Width="102" ItemsSource="{Binding UiScales}" SelectedItem="{Binding SelectedUiScale, Mode=TwoWay}"
                       ToolTip.Tip="Switch interface scale (Compact / Comfortable / Large · saved across updates)" />
           </StackPanel>
         </Grid>

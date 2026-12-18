@@ -2508,7 +2508,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     {
         var targetUrl = LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 200)
             ? "http://127.0.0.1:9700"
-            : Ironshroud.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl;
+            : "https://threatbridge.opendkg.org/graph";
         try
         {
             await _ui.OpenExternalAsync(targetUrl, CancellationToken.None).ConfigureAwait(true);

@@ -711,6 +711,44 @@
     <Setter Property="CornerRadius" Value="12" />
     <Setter Property="BoxShadow" Value="0 16 40 0 #48000000" />
   </Style>
+  <Style Selector="Border.floating-card.sovereign">
+    <Setter Property="Background" Value="#FF111216" />
+    <Setter Property="BorderBrush" Value="#2CECEAE4" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="TextElement.FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
+    <Setter Property="BoxShadow" Value="0 20 48 0 #90000000" />
+  </Style>
+  <Style Selector="Border.floating-card.sovereign Button">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="#14ECEAE4" />
+    <Setter Property="BorderBrush" Value="#26ECEAE4" />
+    <Setter Property="Foreground" Value="#ECEAE4" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
+  </Style>
+  <Style Selector="Border.floating-card.sovereign Button.primary">
+    <Setter Property="Background" Value="#ECEAE4" />
+    <Setter Property="BorderBrush" Value="#ECEAE4" />
+    <Setter Property="Foreground" Value="#0A0B0E" />
+  </Style>
+  <Style Selector="Border.floating-card.sovereignlight">
+    <Setter Property="Background" Value="#FFFAF7F1" />
+    <Setter Property="BorderBrush" Value="#301C1A17" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="TextElement.FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
+    <Setter Property="BoxShadow" Value="0 16 36 0 #261C1A17" />
+  </Style>
+  <Style Selector="Border.floating-card.sovereignlight Button">
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="#FFEDE7DC" />
+    <Setter Property="BorderBrush" Value="#301C1A17" />
+    <Setter Property="Foreground" Value="#1C1A17" />
+    <Setter Property="FontFamily" Value="{DynamicResource Ironshroud.Font.Sans}" />
+  </Style>
+  <Style Selector="Border.floating-card.sovereignlight Button.primary">
+    <Setter Property="Background" Value="#FF8C6E4B" />
+    <Setter Property="BorderBrush" Value="#FF8C6E4B" />
+    <Setter Property="Foreground" Value="#FFFAF7F1" />
+  </Style>
   <Style Selector="Grid#RootLayout Border.card:pointerover">
     <Setter Property="BorderBrush" Value="{DynamicResource Ironshroud.BorderStrong}" />
   </Style>

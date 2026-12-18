@@ -131,6 +131,10 @@ internal static class ServiceInstaller
         try
         {
             ServiceInstallLog.Write($"install: source={source} target={target} sid={sid}");
+            // Stop & disable any legacy Axiom Windows service (running elevated here!) so it
+            // releases port 53 (127.0.0.1:53 / [::1]:53) before IronShroud starts Privacy Shield DNS.
+            StopAndDisableLegacyAxiomService();
+
             // A crashed service is restarted by its own recovery actions, which re-map the image
             // before the copy can replace it. Clear them first; they are re-applied below.
             ClearRecoveryActions();
@@ -162,7 +166,7 @@ internal static class ServiceInstaller
 
         var create = RunSc(
             $"create {ServiceInfo.ServiceName} binPath= \"\\\"{target}\\\"\" start= auto " +
-            $"DisplayName= \"Ironshroud Service\"");
+            $"DisplayName= \"IronShroud Service\"");
 
         if (create is not 0 and not 1073)
         {
@@ -745,6 +749,63 @@ internal static class ServiceInstaller
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             ServiceInstallLog.Write($"install warning: could not pin DOTNET_BUNDLE_EXTRACT_BASE_DIR: {exception.Message}");
+        }
+    }
+
+    private static void StopAndDisableLegacyAxiomService()
+    {
+        try
+        {
+            if (RunSc("query Axiom") != 0)
+            {
+                return;
+            }
+
+            ServiceInstallLog.Write("install: legacy Axiom Windows service detected — clearing recovery, disabling, and stopping to free port 53.");
+            _ = RunSc("failure Axiom reset= 0 actions= \"\"");
+            _ = RunSc("config Axiom start= disabled");
+            _ = RunSc("stop Axiom");
+
+            try
+            {
+                using var controller = new ServiceController("Axiom");
+                if (controller.Status != ServiceControllerStatus.Stopped)
+                {
+                    controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(12));
+                }
+
+                if (controller.Status == ServiceControllerStatus.Stopped)
+                {
+                    ServiceInstallLog.Write("install: legacy Axiom Windows service stopped cleanly.");
+                    return;
+                }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or System.ServiceProcess.TimeoutException or System.ComponentModel.Win32Exception)
+            {
+                ServiceInstallLog.Write($"install warning: legacy Axiom service stop wait ended: {exception.Message}");
+            }
+
+            // Last-resort termination if the legacy service hung on stop.
+            foreach (var proc in Process.GetProcessesByName("Axiom.Service"))
+            {
+                try
+                {
+                    proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit(3000);
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // Best effort.
+                }
+                finally
+                {
+                    proc.Dispose();
+                }
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+        {
+            ServiceInstallLog.Write($"install warning: legacy Axiom service cleanup error: {exception.Message}");
         }
     }
 

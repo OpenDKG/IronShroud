@@ -213,7 +213,7 @@ public sealed class FilterExtensionStatusTests
         Assert.True(status.IsRunning);
         Assert.True(status.FilterConfigured);
         Assert.False(status.NeedsApproval);
-        Assert.Equal("The Ironshroud network filter is running.", status.Summary);
+        Assert.Equal("The IronShroud network filter is running.", status.Summary);
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public sealed class FilterExtensionStatusTests
             "waiting...\n{\"state\":\"installed_filter_disabled\",\"ok\":true,\"filter\":{\"configured\":true,\"enabled\":false}}\n");
         Assert.Equal("installed_filter_disabled", status.State);
         Assert.False(status.IsRunning);
-        Assert.Equal("The Ironshroud network filter is installed but turned off.", status.Summary);
+        Assert.Equal("The IronShroud network filter is installed but turned off.", status.Summary);
     }
 }
 

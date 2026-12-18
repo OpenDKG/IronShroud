@@ -66,7 +66,9 @@ public sealed class DataDirectoryPermissionsTests
         Assert.Equal(Mode600, File.GetUnixFileMode(wal));
         Assert.Equal(Mode644, File.GetUnixFileMode(rules));
         Assert.Equal(Mode600, File.GetUnixFileMode(managed));
-        Assert.Equal([root, db, wal, managed], changed.Order(StringComparer.Ordinal).ToList().Order(StringComparer.Ordinal));
+        Assert.Equal(
+            new[] { root, db, wal, managed }.Order(StringComparer.Ordinal),
+            changed.Order(StringComparer.Ordinal));
         Assert.Empty(UnixDataDirectoryPermissions.Enforce(root));
     }
 
