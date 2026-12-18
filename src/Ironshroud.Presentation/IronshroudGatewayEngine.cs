@@ -1029,6 +1029,10 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 {
                     Interlocked.Increment(ref _requestsBlocked);
                     await logOutput.WriteLineAsync($"[BLOCKED INBOUND] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", inbound.Findings)}").ConfigureAwait(false);
+                    if (_siemWebhookUri is not null)
+                    {
+                        _ = EnterpriseDlpEngine.TryEmitSiemEventAsync(_upstreamHttp, _siemWebhookUri, _license, "inbound", "blocked", safeLogPath, 0, inbound.Findings);
+                    }
                     var errJson = JsonSerializer.Serialize(new
                     {
                         error = new
@@ -1046,6 +1050,10 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 {
                     Interlocked.Increment(ref _requestsAudited);
                     await logOutput.WriteLineAsync($"[AUDITED INBOUND] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", inbound.Findings)}").ConfigureAwait(false);
+                    if (_siemWebhookUri is not null)
+                    {
+                        _ = EnterpriseDlpEngine.TryEmitSiemEventAsync(_upstreamHttp, _siemWebhookUri, _license, "inbound", "audited", safeLogPath, inbound.SecretsRedacted, inbound.Findings);
+                    }
                 }
 
                 resp.StatusCode = (int)upstreamResp.StatusCode;
