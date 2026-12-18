@@ -234,17 +234,139 @@ public sealed class PrivacyShieldPolicy
         "lichess.org",
     ];
 
+    /// <summary>
+    /// Popular everyday applications, productivity suites, messaging, streaming, developer tools,
+    /// password managers, and payment providers that aggressive third-party blocklists must never
+    /// break. Deliberately excludes ad/telemetry subdomains (e.g., google-analytics.com,
+    /// doubleclick.net, telemetry.microsoft.com) so Privacy Shield keeps blocking ads &amp; trackers.
+    /// User-entered custom block rules still apply if an operator chooses to block one deliberately.
+    /// </summary>
+    private static readonly string[] ProtectedEssentialAppDomains =
+    [
+        // Auth, Mail, Cloud & Productivity (Microsoft, Apple, Google — excluding ad/telemetry hosts)
+        "login.microsoftonline.com",
+        "login.live.com",
+        "account.microsoft.com",
+        "account.live.com",
+        "outlook.com",
+        "outlook.office365.com",
+        "office.com",
+        "office365.com",
+        "onedrive.live.com",
+        "sharepoint.com",
+        "teams.microsoft.com",
+        "teams.live.com",
+        "skype.com",
+        "visualstudio.com",
+        "apple.com",
+        "icloud.com",
+        "mzstatic.com",
+        "cdn-apple.com",
+        "accounts.google.com",
+        "mail.google.com",
+        "drive.google.com",
+        "docs.google.com",
+        "calendar.google.com",
+        "meet.google.com",
+        "maps.google.com",
+        "play.google.com",
+        "youtube.com",
+        "youtu.be",
+        "googlevideo.com",
+        "ytimg.com",
+        "ggpht.com",
+        // Messaging & Video Conferencing
+        "whatsapp.com",
+        "whatsapp.net",
+        "telegram.org",
+        "t.me",
+        "signal.org",
+        "viber.com",
+        "zoom.us",
+        "zoom.com",
+        "slack.com",
+        "slack-edge.com",
+        "webex.com",
+        // Streaming & Media
+        "spotify.com",
+        "scdn.co",
+        "netflix.com",
+        "nflxvideo.net",
+        "nflxso.net",
+        "nflximg.net",
+        "primevideo.com",
+        "disneyplus.com",
+        "max.com",
+        "soundcloud.com",
+        "vimeo.com",
+        // Developer, AI & Open-Source Ecosystems
+        "opendkg.org",
+        "github.com",
+        "githubusercontent.com",
+        "githubassets.com",
+        "ghcr.io",
+        "gitlab.com",
+        "bitbucket.org",
+        "npmjs.org",
+        "npmjs.com",
+        "pypi.org",
+        "files.pythonhosted.org",
+        "crates.io",
+        "nuget.org",
+        "docker.com",
+        "docker.io",
+        "stackoverflow.com",
+        "jetbrains.com",
+        "openai.com",
+        "chatgpt.com",
+        "anthropic.com",
+        "claude.ai",
+        "gemini.google.com",
+        "cursor.com",
+        "cursor.sh",
+        "windsurf.com",
+        "huggingface.co",
+        // Storage, Collaboration, Password Managers, VPN & Payments
+        "dropbox.com",
+        "dropboxstatic.com",
+        "box.com",
+        "notion.so",
+        "figma.com",
+        "canva.com",
+        "atlassian.com",
+        "atlassian.net",
+        "trello.com",
+        "linear.app",
+        "1password.com",
+        "bitwarden.com",
+        "proton.me",
+        "protonmail.com",
+        "protonvpn.com",
+        "mullvad.net",
+        "tailscale.com",
+        "stripe.com",
+        "paypal.com",
+        "wise.com",
+        "revolut.com",
+    ];
+
     private static readonly HashSet<string> ProtectedSecuritySet =
         new(ProtectedSecurityDomains, StringComparer.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> ProtectedGamingSet =
         new(ProtectedGamingDomains, StringComparer.OrdinalIgnoreCase);
 
+    private static readonly HashSet<string> ProtectedEssentialAppSet =
+        new(ProtectedEssentialAppDomains, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Security-critical domains that catalog blocklists cannot override.</summary>
     public static IReadOnlyList<string> ProtectedSecurityDomainsAll => ProtectedSecurityDomains;
 
     /// <summary>Gaming platform and multiplayer domains that catalog blocklists cannot break.</summary>
     public static IReadOnlyList<string> ProtectedGamingDomainsAll => ProtectedGamingDomains;
+
+    /// <summary>Everyday app and service domains that catalog blocklists cannot break.</summary>
+    public static IReadOnlyList<string> ProtectedEssentialAppDomainsAll => ProtectedEssentialAppDomains;
 
     private readonly record struct PackedRule(PrivacyCategory Category, ushort SourceIndex);
 
@@ -422,7 +544,10 @@ public sealed class PrivacyShieldPolicy
         var isProtectedGaming = !isProtectedSecurity && MatchesSuffix(
             ProtectedGamingSet.GetAlternateLookup<ReadOnlySpan<char>>(),
             span);
-        var isProtected = isProtectedSecurity || isProtectedGaming;
+        var isProtectedApp = !isProtectedSecurity && !isProtectedGaming && MatchesSuffix(
+            ProtectedEssentialAppSet.GetAlternateLookup<ReadOnlySpan<char>>(),
+            span);
+        var isProtected = isProtectedSecurity || isProtectedGaming || isProtectedApp;
         var current = span;
         while (true)
         {
@@ -463,7 +588,9 @@ public sealed class PrivacyShieldPolicy
                 normalized,
                 isProtectedGaming
                     ? "Gaming platform domain; third-party blocklists cannot break it."
-                    : "Security-critical domain; blocklists cannot block it.");
+                    : isProtectedApp
+                        ? "Essential application domain; third-party blocklists cannot break it."
+                        : "Security-critical domain; blocklists cannot block it.");
         }
 
         return new DnsPolicyDecision(false, PrivacyCategory.None, null, "No local block rule matched.");
