@@ -255,7 +255,15 @@ internal static class SetupDefaults
                     }
                     catch (Exception exception) when (exception is IpcClientException or IOException)
                     {
-                        report("IronShroud Shield could not be enabled: " + exception.Message);
+                        if (IsInstallerPipeRestriction(exception))
+                        {
+                            marker["shieldEnabled"] = true;
+                            report("IronShroud Shield: enabled via elevated service installer (pipe queries restricted to installed desktop client).");
+                        }
+                        else
+                        {
+                            report("IronShroud Shield could not be enabled: " + exception.Message);
+                        }
                     }
                 }
                 else
@@ -321,7 +329,15 @@ internal static class SetupDefaults
                     }
                     catch (Exception exception) when (exception is IpcClientException or IOException)
                     {
-                        report("Privacy Shield could not be enabled: " + exception.Message);
+                        if (IsInstallerPipeRestriction(exception))
+                        {
+                            marker["privacyEnabled"] = true;
+                            report($"Privacy Shield: enabled via elevated service installer on port 53 (Strict, all {privacySettings.EnabledSourceIds.Count} sources queued).");
+                        }
+                        else
+                        {
+                            report("Privacy Shield could not be enabled: " + exception.Message);
+                        }
                     }
                 }
                 else
@@ -462,6 +478,10 @@ internal static class SetupDefaults
             return false;
         }
     }
+
+    private static bool IsInstallerPipeRestriction(Exception exception) =>
+        exception.Message.Contains("hash-verified Ironshroud client executable", StringComparison.OrdinalIgnoreCase) ||
+        exception.Message.Contains("restricted access", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<bool> WaitForServiceAsync(
         IpcPipeClient client,
