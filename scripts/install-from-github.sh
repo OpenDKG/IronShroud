@@ -5,10 +5,10 @@ set -euo pipefail
 release_url='https://github.com/OpenDKG/IronShroud/releases/latest/download'
 scratch=''
 package=''
-mode='light'
+mode='complete'
 install_blackbox=false
 install_dkg=false
-install_hooks=false
+install_hooks=true
 blackbox_revision='6df9193f8ba1d0a7adb39701d67c59b560408f8d' # blackbox-v1.5.0
 
 fail() {
@@ -19,8 +19,8 @@ fail() {
 usage() {
     printf '%s\n' \
         'Usage: install-from-github.sh [--light|--complete|--optional [--with-blackbox] [--with-dkg] [--with-agent-hooks]]' \
-        '  --light (default)  Install Ironshroud seamlessly without AI agent modules or hooks.' \
-        '  --complete         Install Ironshroud with Firewall Shield, Privacy Shield, AI agent hooks, and lightweight native stack.' \
+        '  --complete (default) Install IronShroud with Firewall Shield, Privacy Shield, AI agent hooks, and lightweight native relay stack (ThreatBridge + DKG Edge Lite + Blackbox relay; no heavy local nodes).' \
+        '  --light              Install IronShroud core firewall & DNS without AI agent hooks.' \
         '  --optional         Customize which AI agent components are installed alongside Ironshroud (--with-*/--no-*).'
 }
 
