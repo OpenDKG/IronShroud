@@ -170,7 +170,7 @@ signing or network extension activation details.
 
 ## Pentest results
 
-Across **20 red-team, static, fuzzing, and enterprise VM audit rounds (`K1–K105`)** completed through
+Across **21 red-team, static, fuzzing, and enterprise VM audit rounds (`K1–K113`)** completed through
 December 2026 (`1,430+` automated regression tests passing; `0` build warnings/errors), every finding
 across firewall boundary probing, DoH DNS, AI agent runtime canonicalization, gateway streaming DLP,
 Unicode/escape bypass evasion, and offline `islic1.` Enterprise licensing has been remediated and verified.

@@ -42,14 +42,18 @@ jobs:
         run: |
           $companionDir = "$PWD/artifacts/publish/companions"
           New-Item -ItemType Directory -Force -Path $companionDir | Out-Null
-          $guardDir = "$env:RUNNER_TEMP/ironshroud-mcp-guard"
-          git clone --depth 1 https://github.com/a-51-50/ironshroud-mcp-guard.git $guardDir
-          if ($LASTEXITCODE -ne 0) { throw 'Failed to clone a-51-50/ironshroud-mcp-guard' }
-          dotnet publish "$guardDir/src/Ironshroud.McpGuard/Ironshroud.McpGuard.csproj" -c Release -r win-x64 --self-contained true `
+          $guardDir = "$env:RUNNER_TEMP/axiom-mcp-guard"
+          git clone --depth 1 https://github.com/a-51-50/axiom-mcp-guard.git $guardDir
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to clone a-51-50/axiom-mcp-guard' }
+          $guardProj = Get-ChildItem -Path $guardDir -Recurse -Filter "*McpGuard.csproj" | Select-Object -First 1
+          if (-not $guardProj) { throw 'McpGuard csproj not found in companion repo' }
+          dotnet publish $guardProj.FullName -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
             -o "$env:RUNNER_TEMP/ironshroud-mcp-guard-out"
           if ($LASTEXITCODE -ne 0) { throw 'Failed to publish Ironshroud.McpGuard' }
-          Copy-Item "$env:RUNNER_TEMP/ironshroud-mcp-guard-out/Ironshroud.McpGuard.exe" "$companionDir/Ironshroud.McpGuard.exe" -Force
+          $guardExe = Get-ChildItem -Path "$env:RUNNER_TEMP/ironshroud-mcp-guard-out" -Filter "*.exe" | Select-Object -First 1
+          if (-not $guardExe) { throw 'Published McpGuard executable not found' }
+          Copy-Item $guardExe.FullName "$companionDir/Ironshroud.McpGuard.exe" -Force
       - name: Build bundled membridged companion (win-x64)
         run: |
           $companionDir = "$PWD/artifacts/publish/companions"

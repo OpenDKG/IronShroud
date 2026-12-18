@@ -52,7 +52,10 @@ public sealed class IronshroudGatewayEngine : IDisposable
         ("PUTTY-PRIVATE-KEY", new Regex(@"PuTTY-User-Key-File-\d+:[^\r\n]*", RegexOptions.Compiled, RegexTimeout)),
         ("AI-API-KEY", new Regex(@"\bsk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{24,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("STRIPE-SECRET", new Regex(@"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
-        ("GITHUB-TOKEN", new Regex(@"\b(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b", RegexOptions.Compiled, RegexTimeout)),
+        ("STRIPE-WEBHOOK-SECRET", new Regex(@"\bwhsec_[A-Za-z0-9]{32,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("GITHUB-TOKEN", new Regex(@"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b", RegexOptions.Compiled, RegexTimeout)),
+        ("NPM-TOKEN", new Regex(@"\bnpm_[A-Za-z0-9]{36}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("PYPI-TOKEN", new Regex(@"\bpypi-[A-Za-z0-9_-]{40,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("GITLAB-TOKEN", new Regex(@"\bglpat-[A-Za-z0-9_-]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("AWS-ACCESS-KEY", new Regex(@"\bAKIA[0-9A-Z]{16}\b", RegexOptions.Compiled, RegexTimeout)),
         ("AWS-SECRET-KEY", new Regex(@"(?i)\baws_secret_access_key\s*[:=]\s*['""]?[A-Za-z0-9/+=]{40}['""]?", RegexOptions.Compiled, RegexTimeout)),
@@ -200,12 +203,24 @@ public sealed class IronshroudGatewayEngine : IDisposable
 
     private static string DecodeJsonUnicodeEscapes(string input)
     {
-        if (string.IsNullOrEmpty(input) || !input.Contains(@"\u", StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(input))
         {
             return input;
         }
 
-        return JsonUnicodeEscapeRegex.Replace(input, m =>
+        var result = input;
+        // K111: Unescape JSON solidus (\/) so DB connection strings like postgres:\/\/user:pass@host cannot bypass DLP.
+        if (result.Contains(@"\/", StringComparison.Ordinal))
+        {
+            result = result.Replace(@"\/", "/", StringComparison.Ordinal);
+        }
+
+        if (!result.Contains(@"\u", StringComparison.Ordinal))
+        {
+            return result;
+        }
+
+        return JsonUnicodeEscapeRegex.Replace(result, m =>
         {
             var code = Convert.ToInt32(m.Groups[1].Value, 16);
             return ((char)code).ToString();

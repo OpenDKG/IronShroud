@@ -128,6 +128,9 @@ public sealed class RuntimeShieldsCatalog
         if (rules.Count == 0) return null;
 
         var lower = content.ToLowerInvariant();
+        // K109: Normalize NFKC (fullwidth -> ASCII), strip zero-width/format chars, map Unicode whitespace
+        // and dashes to ASCII space, and collapse repeated spaces so obfuscated prompt injections cannot bypass shields.
+        var normalizedLower = NormalizeForShieldMatch(content);
         foreach (var rule in rules)
         {
             if (!string.Equals(rule.Target, "mcp_config", StringComparison.OrdinalIgnoreCase))
@@ -137,7 +140,9 @@ public sealed class RuntimeShieldsCatalog
 
             foreach (var needle in rule.MatchSubstrings)
             {
-                if (!string.IsNullOrWhiteSpace(needle) && lower.Contains(needle, StringComparison.Ordinal))
+                if (!string.IsNullOrWhiteSpace(needle) &&
+                    (lower.Contains(needle, StringComparison.Ordinal) ||
+                     normalizedLower.Contains(needle, StringComparison.Ordinal)))
                 {
                     return new LocalHeuristicMatch(
                         Indicator: $"shield:{rule.Id}",
@@ -149,6 +154,42 @@ public sealed class RuntimeShieldsCatalog
         }
 
         return null;
+    }
+
+    private static string NormalizeForShieldMatch(string input)
+    {
+        var nfkc = input.Normalize(NormalizationForm.FormKC);
+        var sb = new StringBuilder(nfkc.Length);
+        var prevSpace = false;
+        foreach (var ch in nfkc)
+        {
+            if (ch is '\u200B' or '\u200C' or '\u200D' or '\u200E' or '\u200F' or '\u2060' or '\uFEFF' or '\u00AD')
+            {
+                continue;
+            }
+
+            if (char.IsWhiteSpace(ch) || ch == '\u00A0')
+            {
+                if (!prevSpace)
+                {
+                    sb.Append(' ');
+                    prevSpace = true;
+                }
+                continue;
+            }
+
+            if (ch is >= '\u2010' and <= '\u2015' || ch == '\u2212' || ch == '\uFE58')
+            {
+                sb.Append('-');
+                prevSpace = false;
+                continue;
+            }
+
+            sb.Append(char.ToLowerInvariant(ch));
+            prevSpace = false;
+        }
+
+        return sb.ToString();
     }
 
     public IReadOnlyList<string> GetRansomwareExtensions()
