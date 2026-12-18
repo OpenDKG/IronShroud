@@ -5,7 +5,17 @@
     <RootNamespace>Ironshroud.Presentation</RootNamespace>
     <AssemblyName>Ironshroud.Presentation</AssemblyName>
     <NoWarn>$(NoWarn);CA1822</NoWarn>
+    <EnterpriseDir Condition="'$(EnterpriseDir)' == '' and '$(IRONSHROUD_ENTERPRISE_DIR)' != ''">$(IRONSHROUD_ENTERPRISE_DIR)</EnterpriseDir>
+    <EnterpriseDir Condition="'$(EnterpriseDir)' == ''">$(MSBuildThisFileDirectory)..\..\enterprise</EnterpriseDir>
+    <HasEnterprisePresentation Condition="Exists('$(EnterpriseDir)\presentation\EnterpriseDlpEngine.cs')">true</HasEnterprisePresentation>
+    <DefineConstants Condition="'$(HasEnterprisePresentation)' == 'true'">$(DefineConstants);IRONSHROUD_ENTERPRISE</DefineConstants>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(HasEnterprisePresentation)' == 'true'">
+    <Compile Remove="EnterpriseDlpEngine.cs;LocalSemanticPromptGuard.cs" />
+    <Compile Include="$(EnterpriseDir)\presentation\EnterpriseDlpEngine.cs" Link="Enterprise\EnterpriseDlpEngine.cs" />
+    <Compile Include="$(EnterpriseDir)\presentation\LocalSemanticPromptGuard.cs" Link="Enterprise\LocalSemanticPromptGuard.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Ironshroud.Contracts\Ironshroud.Contracts.csproj" />

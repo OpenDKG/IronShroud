@@ -3,7 +3,14 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
+    <EnterpriseDir Condition="'$(EnterpriseDir)' == '' and '$(IRONSHROUD_ENTERPRISE_DIR)' != ''">$(IRONSHROUD_ENTERPRISE_DIR)</EnterpriseDir>
+    <EnterpriseDir Condition="'$(EnterpriseDir)' == ''">$(MSBuildThisFileDirectory)..\..\enterprise</EnterpriseDir>
+    <HasEnterpriseTests Condition="Exists('$(EnterpriseDir)\tests\IronshroudEnterpriseLicenseAndGatewayTests.cs')">true</HasEnterpriseTests>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(HasEnterpriseTests)' == 'true'">
+    <Compile Include="$(EnterpriseDir)\tests\IronshroudEnterpriseLicenseAndGatewayTests.cs" Link="Enterprise\IronshroudEnterpriseLicenseAndGatewayTests.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ironshroud.UI.Avalonia\Ironshroud.UI.Avalonia.csproj" />
