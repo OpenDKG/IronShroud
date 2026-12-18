@@ -170,15 +170,14 @@ signing or network extension activation details.
 
 ## Security audit results
 
-Across **22 security, static, fuzzing, and enterprise VM audit rounds (`K1–K113`, `A1–A7`)** completed through
-December 2026 (`1,430+` automated regression tests passing; `0` build warnings/errors), every finding
-across firewall boundary probing, DoH DNS, AI agent runtime canonicalization, gateway streaming DLP,
-Unicode/escape bypass evasion, Fleet Console DoS/SSRF hardening, and offline `islic1.` Enterprise licensing has been remediated and verified.
+Across **22 security, architecture, fuzzing, and Enterprise audit rounds** completed through
+December 2026 (`1,430+` automated regression tests passing; `0` build warnings/errors), every Critical
+and High finding across OS firewall enforcement, DoH DNS, AI agent runtime protection, AI Gateway 2-way DLP,
+Fleet Console hardening, and offline Enterprise licensing has been remediated and verified.
 The November 2026 controlled VM benchmark also recorded **3,189 blocks** and **810 allows** from
-**3,999 explicit hook decisions** across 11 harness categories (**13 blocks / 2 controls** per harness).
-These are project-reported lab and regression observations. The [audit ledger and limits](docs/AUDIT.md)
-explain what was verified, and the [public audit gallery](https://opendkg.org/ironshroud/audit.html)
-publishes the full remediation ledger and captures.
+**3,999 explicit hook decisions** across 11 harness categories.
+The [public audit summary and limits](docs/AUDIT.md) explain the verified security domains, and the
+[public audit gallery](https://opendkg.org/ironshroud/audit.html) publishes the executive overview and benchmark captures.
 
 ## What it covers
 
