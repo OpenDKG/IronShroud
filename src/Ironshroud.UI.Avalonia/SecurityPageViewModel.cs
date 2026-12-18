@@ -198,6 +198,10 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 {
     private readonly OptionalModuleProbe _probe;
 
+    private bool _blackboxRelayEnabled = LoadRelayEnabled("blackbox", defaultValue: true);
+
+    private bool _dkgRelayEnabled = LoadRelayEnabled("dkg", defaultValue: true);
+
     private readonly OptionalModuleInstaller _installer = new();
 
     private readonly OptionalModuleUninstaller _uninstaller = new();
@@ -633,14 +637,32 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             var blackbox = blackboxTask.Result;
 
             var legacyBlackboxConnected = blackbox.IsConnected;
-            if (!legacyBlackboxConnected)
+            if (!_blackboxRelayEnabled)
+            {
+                blackbox = new OptionalModuleStatus
+                {
+                    Status = "Disconnected",
+                    Detail = "Blackbox Light Relay disconnected. Click Connect to reconnect.",
+                    IsConnected = false,
+                };
+            }
+            else if (!legacyBlackboxConnected)
             {
                 blackbox = ResolveNativeGuardModuleStatus(blackbox);
             }
 
             BlackboxModeText = ResolveEffectiveGuardMode(legacyBlackboxConnected);
 
-            if (!dkg.IsConnected)
+            if (!_dkgRelayEnabled)
+            {
+                dkg = new OptionalModuleStatus
+                {
+                    Status = "Disconnected",
+                    Detail = "DKG Light Relay disconnected. Click Connect to reconnect.",
+                    IsConnected = false,
+                };
+            }
+            else if (!dkg.IsConnected)
             {
                 dkg = await ResolveLightweightDkgModuleStatusAsync(dkg, cancellationToken).ConfigureAwait(true);
             }
@@ -1032,6 +1054,40 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             return;
         }
 
+        if (module.Equals("Blackbox", StringComparison.Ordinal))
+        {
+            _blackboxRelayEnabled = !_blackboxRelayEnabled;
+            SaveRelayPreferences(_blackboxRelayEnabled, _dkgRelayEnabled);
+            InstallStatusText = _blackboxRelayEnabled
+                ? "Connecting Blackbox Light Relay..."
+                : "Blackbox Light Relay disconnected.";
+            await RefreshAsync().ConfigureAwait(true);
+            if (_blackboxRelayEnabled)
+            {
+                InstallStatusText = BlackboxConnected
+                    ? "Blackbox Light Relay connected."
+                    : "Blackbox Light Relay enabled (checking connectivity).";
+            }
+            return;
+        }
+
+        if (module.Equals("OriginTrail DKG", StringComparison.Ordinal))
+        {
+            _dkgRelayEnabled = !_dkgRelayEnabled;
+            SaveRelayPreferences(_blackboxRelayEnabled, _dkgRelayEnabled);
+            InstallStatusText = _dkgRelayEnabled
+                ? "Connecting OriginTrail DKG Light Relay..."
+                : "OriginTrail DKG Light Relay disconnected.";
+            await RefreshAsync().ConfigureAwait(true);
+            if (_dkgRelayEnabled)
+            {
+                InstallStatusText = DkgConnected
+                    ? "OriginTrail DKG Light Relay connected."
+                    : "OriginTrail DKG Light Relay enabled (checking connectivity).";
+            }
+            return;
+        }
+
         if (_moduleActionRunning)
         {
             return;
@@ -1322,155 +1378,21 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         }
 
         var isBlackbox = module.Equals("Blackbox", StringComparison.Ordinal);
-        var installed = isBlackbox
-            ? _uninstaller.IsBlackboxRuntimeInstalled
-            : IsDkgRuntimeReady;
-        if (!installed)
+        if (isBlackbox)
         {
-            if (!isBlackbox && _installer.IsDkgAvailable)
-            {
-                await RepairDkgRuntimeAsync(module).ConfigureAwait(true);
-                return;
-            }
-
-            await ActOnModuleAsync(module).ConfigureAwait(true);
-            return;
+            _blackboxRelayEnabled = true;
+        }
+        else
+        {
+            _dkgRelayEnabled = true;
         }
 
-        _moduleActionRunning = true;
-        try
-        {
-            if (!await EnsureModulePrerequisitesAsync(includeVcRedist: isBlackbox, module).ConfigureAwait(true))
-            {
-                return;
-            }
-
-            SetModuleActionLabel(module, "Repairing...");
-            InstallStatusText = $"Repairing {module}: stopping a stale runtime and starting one copy...";
-
-            var restart = isBlackbox ? !BlackboxConnected : !DkgConnected;
-            var ok = await Task.Run(
-                () => _installer.RepairLocalModules(
-                    blackbox: isBlackbox,
-                    dkg: !isBlackbox,
-                    restartBlackbox: isBlackbox && restart,
-                    restartDkg: !isBlackbox && restart),
-                CancellationToken.None).ConfigureAwait(true);
-
-            var token = _disposed ? CancellationToken.None : _lifetime.Token;
-            if (isBlackbox)
-            {
-                await LocalModuleRuntime
-                    .WaitForPortAsync(LocalModuleRuntime.BlackboxPort, TimeSpan.FromSeconds(20), token)
-                    .ConfigureAwait(true);
-            }
-            else
-            {
-                var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
-                while (DateTimeOffset.UtcNow < deadline && !LocalModuleRuntime.AnyDkgPortListening && !_disposed)
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(2), token).ConfigureAwait(true);
-                }
-            }
-
-            if (_disposed)
-            {
-                return;
-            }
-
-            await RefreshAsync().ConfigureAwait(true);
-            var state = Modules.FirstOrDefault(item => item.Name == module);
-            if (state?.IsConnected == true)
-            {
-                InstallStatusText = $"{module} repaired and connected{(ok ? string.Empty : "; review the local log")}.";
-                return;
-            }
-
-            // Self-healing fallback: when fast restart did not bring the service online,
-            // run the full pinned in-place reinstall with live progress before reporting failure.
-            SetModuleActionLabel(module, "Repairing...");
-            InstallStatusText = $"{module} did not start from existing files; running full in-place repair...";
-            string? lastErrorLine = null;
-            IProgress<string> repairProgress = new Progress<string>(line =>
-            {
-                if (_disposed || string.IsNullOrWhiteSpace(line))
-                {
-                    return;
-                }
-
-                lastErrorLine = line;
-                InstallStatusText = line;
-            });
-
-            var reinstalled = await Task.Run(
-                () => isBlackbox
-                    ? _installer.InstallBlackboxAndWait(line => repairProgress.Report(line), forceReinstall: true)
-                    : _installer.InstallDkgAndWait(line => repairProgress.Report(line)),
-                CancellationToken.None).ConfigureAwait(true);
-
-            if (_disposed)
-            {
-                return;
-            }
-
-            if (!reinstalled)
-            {
-                InstallStatusText = _installer.LastError
-                    ?? lastErrorLine
-                    ?? $"{module} full repair failed. Check local logs and internet connection, then try Repair again.";
-                return;
-            }
-
-            InstallStatusText = $"Waiting for {module} to become ready after repair...";
-            if (isBlackbox)
-            {
-                if (!LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort))
-                {
-                    await Task.Run(_installer.StartBlackboxDashboard).ConfigureAwait(true);
-                }
-
-                await LocalModuleRuntime
-                    .WaitForPortAsync(LocalModuleRuntime.BlackboxPort, TimeSpan.FromSeconds(30), token)
-                    .ConfigureAwait(true);
-            }
-            else
-            {
-                if (!LocalModuleRuntime.AnyDkgPortListening)
-                {
-                    await Task.Run(_installer.StartDkg).ConfigureAwait(true);
-                }
-
-                var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(90);
-                while (DateTimeOffset.UtcNow < deadline && !LocalModuleRuntime.AnyDkgPortListening && !_disposed)
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(2), token).ConfigureAwait(true);
-                }
-            }
-
-            if (_disposed)
-            {
-                return;
-            }
-
-            await RefreshAsync().ConfigureAwait(true);
-            state = Modules.FirstOrDefault(item => item.Name == module);
-            InstallStatusText = state?.IsConnected == true
-                ? $"{module} repaired and connected."
-                : _installer.LastError
-                  ?? lastErrorLine
-                  ?? $"{module} did not answer after full repair. Check local logs under %LOCALAPPDATA%\\Ironshroud\\logs.";
-        }
-        catch (OperationCanceledException) when (_disposed)
-        {
-        }
-        finally
-        {
-            _moduleActionRunning = false;
-            if (!_disposed)
-            {
-                await RefreshAsync().ConfigureAwait(true);
-            }
-        }
+        SaveRelayPreferences(_blackboxRelayEnabled, _dkgRelayEnabled);
+        InstallStatusText = $"Reconnecting {module} Light Relay...";
+        await RefreshAsync().ConfigureAwait(true);
+        InstallStatusText = (isBlackbox ? BlackboxConnected : DkgConnected)
+            ? $"{module} Light Relay connected."
+            : $"{module} Light Relay enabled (relay unreachable right now).";
     }
 
     /// <summary>
@@ -1488,40 +1410,17 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         _moduleActionRunning = true;
         try
         {
-            SetModuleActionLabel("OriginTrail DKG", "Starting...");
-            SetModuleActionLabel("Blackbox", "Starting...");
-            InstallStatusText = "Starting local modules: the DKG node first, then the Blackbox dashboard.";
-
-            var token = _disposed ? CancellationToken.None : _lifetime.Token;
-            var dkgUp = DkgConnected || LocalModuleRuntime.IsStandaloneDkgPortListening;
-            if (!dkgUp && IsDkgRuntimeReady)
-            {
-                await Task.Run(_installer.StartDkg).ConfigureAwait(true);
-                var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(90);
-                while (DateTimeOffset.UtcNow < deadline && !LocalModuleRuntime.IsStandaloneDkgPortListening && !_disposed)
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(2), token).ConfigureAwait(true);
-                }
-
-                dkgUp = LocalModuleRuntime.IsStandaloneDkgPortListening;
-            }
-
-            var blackboxUp = BlackboxConnected || LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort);
-            if (!blackboxUp && _uninstaller.IsBlackboxRuntimeInstalled && !_disposed)
-            {
-                await Task.Run(_installer.StartBlackboxDashboard).ConfigureAwait(true);
-                blackboxUp = await LocalModuleRuntime
-                    .WaitForPortAsync(LocalModuleRuntime.BlackboxPort, TimeSpan.FromSeconds(60), token)
-                    .ConfigureAwait(true);
-            }
-
-            if (_disposed)
-            {
-                return;
-            }
+            _blackboxRelayEnabled = true;
+            _dkgRelayEnabled = true;
+            SaveRelayPreferences(_blackboxRelayEnabled, _dkgRelayEnabled);
+            SetModuleActionLabel("OriginTrail DKG", "Connecting...");
+            SetModuleActionLabel("Blackbox", "Connecting...");
+            InstallStatusText = "Reconnecting Blackbox and OriginTrail DKG light relays...";
 
             await RefreshAsync().ConfigureAwait(true);
-            InstallStatusText = StartLocalModulesResultText(dkgUp, blackboxUp);
+            InstallStatusText = DkgConnected && BlackboxConnected
+                ? "Blackbox and OriginTrail DKG light relays connected."
+                : StartLocalModulesResultText(DkgConnected, BlackboxConnected);
         }
         catch (OperationCanceledException) when (_disposed)
         {
@@ -2932,41 +2831,82 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         Modules.Add(CreateReputationModule());
         if (!DistributionContext.IsStorePackage)
         {
-            var blackboxRuntime = _uninstaller.IsBlackboxRuntimeInstalled;
             var blackboxFiles = _uninstaller.HasBlackboxFiles;
-            var blackboxDetail = !blackbox.IsConnected && !blackboxRuntime && blackboxFiles
-                ? $"{blackbox.Detail} Incomplete Blackbox installation detected (venv is missing) — click Repair to reinstall."
-                : blackbox.Detail;
             Modules.Add(new SecurityModule(
                 "Blackbox",
                 blackbox.Status,
-                blackboxDetail,
+                blackbox.Detail,
                 "\uE7BA",
                 blackbox.IsConnected,
-                !blackbox.IsConnected,
-                blackboxRuntime ? "Start" : blackboxFiles ? "Repair" : "Install",
+                true,
+                _blackboxRelayEnabled && blackbox.IsConnected ? "Disconnect" : "Connect",
                 blackboxFiles,
                 _blackboxMode.IsAvailable || LiteModuleRuntime.IsMcpGuardAvailable,
-                blackboxRuntime));
-            var dkgAvailable = _installer.IsDkgAvailable;
+                false));
             var dkgFiles = _uninstaller.HasDkgFiles;
-            var dkgDetail = !dkg.IsConnected && !dkgAvailable && dkgFiles
-                ? $"{dkg.Detail} Incomplete DKG installation detected (DKG CLI is missing) — click Repair to reinstall."
-                : dkg.Detail;
             Modules.Add(new SecurityModule(
                 "OriginTrail DKG",
                 dkg.Status,
-                dkgDetail,
+                dkg.Detail,
                 "\uE968",
                 dkg.IsConnected,
-                !dkg.IsConnected,
-                dkgAvailable && _installer.IsDkgInitialized() ? "Start" : dkgFiles ? "Repair" : "Install",
+                true,
+                _dkgRelayEnabled && dkg.IsConnected ? "Disconnect" : "Connect",
                 dkgFiles,
                 false,
-                dkgAvailable));
+                false));
         }
 
         Modules.Add(CreateCommunityModule());
         Modules.Add(CreateFileScanningModule());
+    }
+
+    private static string RelayPrefsPath() =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Ironshroud",
+            "relay-modules.json");
+
+    private static bool LoadRelayEnabled(string key, bool defaultValue)
+    {
+        try
+        {
+            var path = RelayPrefsPath();
+            if (!File.Exists(path))
+            {
+                return defaultValue;
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.TryGetProperty(key, out var prop) &&
+                prop.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
+            {
+                return prop.GetBoolean();
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+        }
+
+        return defaultValue;
+    }
+
+    private static void SaveRelayPreferences(bool blackboxEnabled, bool dkgEnabled)
+    {
+        try
+        {
+            var path = RelayPrefsPath();
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            var json = System.Text.Json.JsonSerializer.Serialize(new { blackbox = blackboxEnabled, dkg = dkgEnabled });
+            File.WriteAllText(path, json);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 }

@@ -305,15 +305,15 @@
         <StackPanel>
           <Grid ColumnDefinitions="*,Auto" Margin="16,14,16,6">
             <StackPanel Grid.Column="0" Spacing="2">
-              <controls:IronshroudSelectableTextBlock Text="LOCAL MODULES" Classes="kpi-label" />
+              <controls:IronshroudSelectableTextBlock Text="LIGHTWEIGHT RELAY MODULES" Classes="kpi-label" />
               <controls:IronshroudSelectableTextBlock
-                         Text="Each service starts once. Repair stops a stale or duplicated runtime before starting a clean one."
+                         Text="Lightweight relays for Blackbox and OriginTrail DKG (zero heavy local nodes). Connect or disconnect anytime; full self-hosted nodes are optional under Custom Setup."
                          FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
             </StackPanel>
-            <Button Grid.Column="1" Content="Start local modules" Padding="12,5" FontSize="11"
+            <Button Grid.Column="1" Content="Reconnect relays" Padding="12,5" FontSize="11"
                     VerticalAlignment="Center"
                     IsVisible="{Binding IsAgentProtectionAvailable}"
-                    ToolTip.Tip="Starts the DKG node first, then the Blackbox dashboard."
+                    ToolTip.Tip="Reconnects Blackbox and OriginTrail DKG lightweight relays."
                     Command="{Binding Security.StartAllModulesCommand}" />
           </Grid>
           <ItemsControl ItemsSource="{Binding Security.Modules}">
@@ -347,7 +347,7 @@
                           <Button Content="{Binding ActionLabel}" Padding="10,4" FontSize="11"
                                   Classes.primary="{Binding CanAct}"
                                   IsVisible="{Binding CanAct}"
-                                  ToolTip.Tip="Install, repair a missing runtime, or start this service."
+                                  ToolTip.Tip="Connect or disconnect this lightweight relay."
                                   Command="{Binding $parent[ItemsControl].DataContext.Security.ActOnModuleCommand}"
                                   CommandParameter="{Binding Name}" />
                           <Button Content="Repair" Padding="10,4" FontSize="11"
