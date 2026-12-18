@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Ironshroud
-Upstream-Contact: https://github.com/a-51-50/Ironshroud
-Source: https://github.com/a-51-50/Ironshroud
+Upstream-Contact: https://github.com/OpenDKG/IronShroud
+Source: https://github.com/OpenDKG/IronShroud
 
 Files: *
 Copyright: 2026 The Ironshroud contributors

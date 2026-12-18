@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
-release_url='https://github.com/a-51-50/Ironshroud/releases/latest/download'
+release_url='https://github.com/OpenDKG/IronShroud/releases/latest/download'
 scratch=''
 package=''
 mode='light'

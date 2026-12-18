@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 param(
-    [string]$Repo = 'a-51-50/Ironshroud',
+    [string]$Repo = 'OpenDKG/IronShroud',
     [string]$Version = 'latest',
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Ironshroud\bin')
 )

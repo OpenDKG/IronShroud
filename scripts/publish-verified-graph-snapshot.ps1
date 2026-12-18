@@ -9,7 +9,7 @@ param(
     [switch]$InitKey,
     [switch]$ForceKey,
     [switch]$DryRun,
-    [string]$Repo = 'a-51-50/ironshroud-verified-graph',
+    [string]$Repo = 'a-51-50/axiom-verified-graph',
     [string]$Tag = 'verified-graph-latest',
     [string]$KeyPath = $(if ($env:IRONSHROUD_GRAPH_SIGNING_KEY_PATH) { $env:IRONSHROUD_GRAPH_SIGNING_KEY_PATH } else { Join-Path $HOME '.ironshroud\verified-graph-curator.key.pem' }),
     [string]$BlackboxUrl = 'http://127.0.0.1:9700/',

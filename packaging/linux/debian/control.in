@@ -5,7 +5,7 @@ Maintainer: The Ironshroud contributors <51213010+a-51-50@users.noreply.github.c
 Installed-Size: @INSTALLED_SIZE@
 Section: net
 Priority: optional
-Homepage: https://github.com/a-51-50/Ironshroud
+Homepage: https://github.com/OpenDKG/IronShroud
 Depends: @SHLIBS_DEPENDS@, nftables, polkitd | policykit-1, pkexec | policykit-1, systemd
 Conflicts: ironshroud (<< 1000)
 Replaces: ironshroud (<< 1000)

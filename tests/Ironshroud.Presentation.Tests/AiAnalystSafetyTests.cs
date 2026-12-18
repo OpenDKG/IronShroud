@@ -116,7 +116,7 @@ public sealed class AiAnalystSafetyTests
         Assert.Null(finding.Error);
         Assert.Equal("SUSPICIOUS", finding.Status);
         Assert.Equal("Bearer sk-or-v1-test", handler.Authorization);
-        Assert.Equal("https://github.com/a-51-50/Ironshroud", handler.HttpReferer);
+        Assert.Equal("https://github.com/OpenDKG/IronShroud", handler.HttpReferer);
         Assert.Equal("Ironshroud Firewall", handler.XTitle);
     }
 

@@ -52,7 +52,7 @@ internal static class Program
         var ver = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "2.0.0";
         Console.WriteLine($$"""
             Ironshroud CLI v{{ver}} — Cross-Platform Security CLI, Local DLP & AI Security Gateway
-            https://opendkg.org/ironshroud/ | https://github.com/a-51-50/Ironshroud
+            https://opendkg.org/ironshroud/ | https://github.com/OpenDKG/IronShroud
 
             Usage:
               ironshroud <command> [options]

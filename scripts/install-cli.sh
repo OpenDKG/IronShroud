@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
-REPO="${IRONSHROUD_REPO:-a-51-50/Ironshroud}"
+REPO="${IRONSHROUD_REPO:-OpenDKG/IronShroud}"
 VERSION="${IRONSHROUD_VERSION:-latest}"
 
 OS="$(uname -s)"

@@ -201,7 +201,7 @@ public sealed class UpdateIndicatorAndContactTests : IDisposable
             }
             else
             {
-                Assert.Equal("https://github.com/a-51-50/Ironshroud/releases/tag/v0.99.0", Assert.Single(interaction.OpenedUrls));
+                Assert.Equal("https://github.com/OpenDKG/IronShroud/releases/tag/v0.99.0", Assert.Single(interaction.OpenedUrls));
             }
 
             shell!.DismissUpdateCommand.Execute(null);

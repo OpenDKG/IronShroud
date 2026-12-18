@@ -19,7 +19,7 @@ description: |
   as a systemd unit (root-owned image in /usr/libexec/ironshroud, data in /var/lib/ironshroud)
   and enforces rules with nftables and, where available, a connect-time eBPF layer.
 vendor: Ironshroud
-homepage: https://github.com/a-51-50/Ironshroud
+homepage: https://github.com/OpenDKG/IronShroud
 license: GPL-3.0-or-later
 depends:
   - nftables

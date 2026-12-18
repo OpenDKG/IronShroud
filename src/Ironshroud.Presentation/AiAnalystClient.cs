@@ -756,7 +756,7 @@ public sealed class AiAnalystClient : IDisposable
 
         if (provider == AiProviderKind.OpenRouter)
         {
-            request.Headers.TryAddWithoutValidation("HTTP-Referer", "https://github.com/a-51-50/Ironshroud");
+            request.Headers.TryAddWithoutValidation("HTTP-Referer", "https://github.com/OpenDKG/IronShroud");
             request.Headers.TryAddWithoutValidation("X-Title", "Ironshroud Firewall");
         }
 

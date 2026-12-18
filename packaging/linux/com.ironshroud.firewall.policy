@@ -13,7 +13,7 @@
      (XML comments must not contain a double hyphen: polkitd silently drops a file that does.) -->
 <policyconfig>
   <vendor>Ironshroud</vendor>
-  <vendor_url>https://github.com/a-51-50/Ironshroud</vendor_url>
+  <vendor_url>https://github.com/OpenDKG/IronShroud</vendor_url>
   <icon_name>com.ironshroud.firewall</icon_name>
   <action id="com.ironshroud.firewall.install">
     <description>Install or update the Ironshroud background service</description>

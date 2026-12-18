@@ -62,7 +62,7 @@ public static class SystemdUnit
             # Ironshroud firewall daemon. Written by `ironshroudd --install-service`; removed by `ironshroudd --uninstall-service`.
             [Unit]
             Description=Ironshroud firewall daemon
-            Documentation=https://github.com/a-51-50/Ironshroud/blob/main/docs/LINUX_ARCHITECTURE.md
+            Documentation=https://github.com/OpenDKG/IronShroud/blob/main/docs/LINUX_ARCHITECTURE.md
             After=network-pre.target nss-lookup.target systemd-resolved.service NetworkManager.service
             Wants=network-pre.target
             StartLimitIntervalSec={StartLimitIntervalSeconds}

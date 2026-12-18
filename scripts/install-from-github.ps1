@@ -18,20 +18,20 @@
     Install without starting the desktop.
 
 .PARAMETER Repository
-    GitHub repository to install from, as owner/name. Defaults to the public a-51-50/Ironshroud.
+    GitHub repository to install from, as owner/name. Defaults to the public OpenDKG/IronShroud.
 
 .PARAMETER Token
     Optional GitHub token for a private repository. When omitted for a private repository, the
     installer reads IRONSHROUD_GITHUB_TOKEN, NETPETRA_GITHUB_TOKEN, GH_TOKEN or GITHUB_TOKEN. Tokens are
-    never sent to the public a-51-50/Ironshroud endpoints unless you pass -Token explicitly. Never pass a
+    never sent to the public OpenDKG/IronShroud endpoints unless you pass -Token explicitly. Never pass a
     token on a shared command line.
 
 .PARAMETER PublicRelease
     Download from the OpenDKG public releases without using GitHub credentials. Kept for backwards
-    compatibility; it forces the repository to a-51-50/Ironshroud and ignores any token.
+    compatibility; it forces the repository to OpenDKG/IronShroud and ignores any token.
 
 .EXAMPLE
-    irm https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-from-github.ps1 | iex
+    irm https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-from-github.ps1 | iex
 
 .EXAMPLE
     .\install-from-github.ps1 -Version 0.4.0 -NoLaunch
@@ -39,7 +39,7 @@
 .EXAMPLE
     # Private upstream repository: reuse an authenticated GitHub CLI session.
     $env:IRONSHROUD_GITHUB_TOKEN = gh auth token
-    .\install-from-github.ps1 -Repository a-51-50/Ironshroud
+    .\install-from-github.ps1 -Repository OpenDKG/IronShroud
 #>
 param(
     [string]$Version = "",
@@ -48,12 +48,12 @@ param(
     [string]$Token = "",
     [switch]$PublicRelease,
     [ValidatePattern('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')]
-    [string]$Repository = "a-51-50/Ironshroud"
+    [string]$Repository = "OpenDKG/IronShroud"
 )
 
 $ErrorActionPreference = "Stop"
-$repo = if ($PublicRelease) { "a-51-50/Ironshroud" } else { $Repository }
-$isPublicRepository = $repo -eq "a-51-50/Ironshroud"
+$repo = if ($PublicRelease) { "OpenDKG/IronShroud" } else { $Repository }
+$isPublicRepository = $repo -eq "OpenDKG/IronShroud"
 $headers = @{
     "User-Agent" = "Ironshroud-Installer"
     "Accept" = "application/vnd.github+json"
