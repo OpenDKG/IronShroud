@@ -98,6 +98,56 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
     private readonly CancellationTokenSource _lifetime = new();
     private bool _pageActive;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCommunitySharingDisabled))]
+    [NotifyPropertyChangedFor(nameof(CommunitySharingBadgeText))]
+    [NotifyPropertyChangedFor(nameof(CommunitySharingDetailText))]
+    private bool _isCommunitySharingEnabled = true;
+
+    private bool _isEnterpriseLicensed;
+
+    public bool IsCommunitySharingDisabled => !IsCommunitySharingEnabled;
+
+    public string CommunitySharingBadgeText => IsCommunitySharingEnabled
+        ? "SHARING ON"
+        : _isEnterpriseLicensed
+            ? "SHARING OFF · ENTERPRISE DEFAULT"
+            : "SHARING OFF";
+
+    public string CommunitySharingDetailText => IsCommunitySharingEnabled
+        ? "Enabled by default in Community Edition to share anonymized non-PII AI agent & MCP threat sightings with ThreatBridge/OpenDKG Relay (zero prompts, code, or private files ever leave your device). OFF by default for Enterprise licenses."
+        : _isEnterpriseLicensed
+            ? "Automatically disabled by default for Enterprise licenses to enforce strict zero-outbound corporate privacy."
+            : "Community AI agent threat sharing is off. Local agent hooks and MCP Guard remain fully active.";
+
+    public void RefreshCommunitySharingState()
+    {
+        _isEnterpriseLicensed = Ironshroud.Core.IronshroudLicenseVerifier.LoadFromMachineOrEnvironment().IsValid;
+        IsCommunitySharingEnabled = ThreatSharingConsent.IsCommunitySharingEnabled(_isEnterpriseLicensed);
+        OnPropertyChanged(nameof(CommunitySharingBadgeText));
+        OnPropertyChanged(nameof(CommunitySharingDetailText));
+    }
+
+    [RelayCommand]
+    private void SetCommunitySharingOn()
+    {
+        if (ThreatSharingConsent.TrySetCommunitySharing(true))
+        {
+            IsCommunitySharingEnabled = true;
+            UpdateThreatSharingPermission();
+        }
+    }
+
+    [RelayCommand]
+    private void SetCommunitySharingOff()
+    {
+        if (ThreatSharingConsent.TrySetCommunitySharing(false))
+        {
+            IsCommunitySharingEnabled = false;
+            UpdateThreatSharingPermission();
+        }
+    }
     private bool _trayMonitoring;
     private bool _disposed;
 
@@ -519,6 +569,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         }
 
         _pageActive = true;
+        RefreshCommunitySharingState();
         UpdatePollTimer();
         _lastSessionRefresh = DateTimeOffset.MinValue;
         _lastActivityRefresh = DateTimeOffset.MinValue;

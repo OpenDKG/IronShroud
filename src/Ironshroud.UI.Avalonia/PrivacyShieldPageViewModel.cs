@@ -251,6 +251,54 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
     public bool IsResolverActive => _resolverActive;
     private bool _statsRefreshing;
     private int _consecutiveStatsFailures;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCommunitySharingDisabled))]
+    [NotifyPropertyChangedFor(nameof(CommunitySharingBadgeText))]
+    [NotifyPropertyChangedFor(nameof(CommunitySharingDetailText))]
+    private bool _isCommunitySharingEnabled = true;
+
+    private bool _isEnterpriseLicensed;
+
+    public bool IsCommunitySharingDisabled => !IsCommunitySharingEnabled;
+
+    public string CommunitySharingBadgeText => IsCommunitySharingEnabled
+        ? "SHARING ON"
+        : _isEnterpriseLicensed
+            ? "SHARING OFF · ENTERPRISE DEFAULT"
+            : "SHARING OFF";
+
+    public string CommunitySharingDetailText => IsCommunitySharingEnabled
+        ? "Enabled by default in Community Edition to strengthen collective Privacy & ThreatBridge defense (anonymized non-PII blocked threat indicators only; zero browsing history, IPs, or personal data). OFF by default for Enterprise licenses."
+        : _isEnterpriseLicensed
+            ? "Automatically disabled by default for Enterprise licenses to enforce strict zero-outbound corporate privacy."
+            : "Community threat sharing is off. Local DNS filtering and blocklist updates remain fully active.";
+
+    public void RefreshCommunitySharingState()
+    {
+        _isEnterpriseLicensed = Ironshroud.Core.IronshroudLicenseVerifier.LoadFromMachineOrEnvironment().IsValid;
+        IsCommunitySharingEnabled = ThreatSharingConsent.IsCommunitySharingEnabled(_isEnterpriseLicensed);
+        OnPropertyChanged(nameof(CommunitySharingBadgeText));
+        OnPropertyChanged(nameof(CommunitySharingDetailText));
+    }
+
+    [RelayCommand]
+    private void SetCommunitySharingOn()
+    {
+        if (ThreatSharingConsent.TrySetCommunitySharing(true))
+        {
+            IsCommunitySharingEnabled = true;
+        }
+    }
+
+    [RelayCommand]
+    private void SetCommunitySharingOff()
+    {
+        if (ThreatSharingConsent.TrySetCommunitySharing(false))
+        {
+            IsCommunitySharingEnabled = false;
+        }
+    }
     private readonly HashSet<string> _expandedHistoryApps = new(StringComparer.OrdinalIgnoreCase);
     private string? _blockedHistorySignature;
     private DateTimeOffset _lastDohScanUtc = DateTimeOffset.MinValue;
@@ -282,6 +330,7 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         ];
         _selectedProfile = Profiles[2];
         _selectedResolverOption = ResolverOptions[0];
+        RefreshCommunitySharingState();
         ApplyProfileCategories(PrivacyShieldProfile.Strict);
         foreach (var source in Sources)
         {
