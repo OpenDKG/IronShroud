@@ -86,6 +86,7 @@ public sealed class MacThemeService : IThemeService
         UiTheme.MatteCarbon => IronshroudThemeVariants.MatteCarbon,
         UiTheme.BrushedPlatinum => IronshroudThemeVariants.BrushedPlatinum,
         UiTheme.SovereignPlatinum => IronshroudThemeVariants.SovereignPlatinum,
+        UiTheme.SovereignLight => IronshroudThemeVariants.SovereignLight,
         _ => ThemeVariant.Dark,
     };
 

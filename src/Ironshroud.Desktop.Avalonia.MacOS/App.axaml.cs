@@ -419,7 +419,7 @@ public partial class App : Application
         try
         {
             var icon = new WindowIcon(AssetLoader.Open(
-                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon.png")));
+                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-active.png")));
             var tray = new TrayIcon
             {
                 Icon = icon,

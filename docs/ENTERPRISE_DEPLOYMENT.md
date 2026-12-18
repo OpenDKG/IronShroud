@@ -98,13 +98,13 @@ ironshroud gateway \
   --siem-webhook https://siem.internal.corp/ingest/ironshroud \
   --auth-token "$GATEWAY_TOKEN"
 ```
-All SIEM events are secret-free structured JSON — raw prompts, API keys, and PII values are **never** emitted.
+All SIEM events are secret-free structured JSON — raw prompts, API keys, and PII values are **never** emitted, webhook URLs strip query strings (`?sig=`/`?token=`) on log/diagnostic serialization, dispatch uses a bounded 16-slot async queue, and custom `--dlp-rules` patterns compile fail-closed with `RegexOptions.NonBacktracking` (preventing ReDoS).
 
 ---
 
 ## 6. Self-Hosted Enterprise Fleet Console (Optional, Customer VPC Only)
 
-For organizations managing 50–5,000+ endpoints that want a central green/red compliance view **without** sending telemetry to any third-party cloud:
+For organizations managing 50–5,000+ endpoints that want a central green/red compliance view **without** sending telemetry to any third-party cloud (accessible from **Enterprise → Fleet Console** in the desktop UI or in any browser with **Dark Sovereign**, **Light Sovereign Warm**, and **Crisp Light** themes, custom ThreatGraph / ThinRelay node notes, and 1-click SHA-256 SOC2 / ISO 27001 / GDPR compliance export):
 
 ```bash
 docker build -f Dockerfile.fleet -t ironshroud-fleet:latest .

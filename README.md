@@ -42,7 +42,7 @@ ironshroud gateway --upstream https://<your-resource>.openai.azure.com --listen 
 
 Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/a-51-50/Ironshroud/releases/latest)** and verify with `SHA256SUMS.txt`:
 
-- **Windows x64 (Primary):** `IronShroud-Setup.exe` (IronShroud Glass Dark installer) or portable `.zip` — native Windows Filtering Platform (WFP) firewall, local DNS/DoH, 267k+ TUF ECDSA-signed ThreatBridge Bloom & Collective Defense v2, OWASP MCP 10/10 + Shadow MCP guard, 12-browser manifest risk audit, Local DLP, Anti-Ransomware, and 4-shield Mini Mode.
+- **Windows x64 (Primary):** `IronShroud-Setup.exe` (silent-capable MDM & custom-styled Windows installer) or portable `.zip` — native Windows Filtering Platform (WFP) firewall, local DNS/DoH, 267k+ TUF ECDSA-signed ThreatBridge (`threatbridge.opendkg.org`) Bloom & Collective Defense v2, OWASP MCP 10/10 + Shadow MCP guard, 12-browser manifest risk audit, Local 2-Way DLP, offline `GEO` country-flag attribution, and 4-shield Mini Mode.
 - **Ubuntu 24.04 amd64:** `ironshroud-firewall_<version>_amd64.deb` (`nftables`/eBPF firewall + desktop UI).
 - **macOS (Apple Silicon & Intel):** `IronShroud-macOS-*.zip` (ad hoc-signed app archive; Network Extension has separate activation requirements).
 
@@ -132,9 +132,9 @@ IronShroud brings together **nine integrated protection layers** across **Window
 
 - **OS-Level Outbound Firewall Shield** — real-time visibility for TCP/UDP IPv4/IPv6 sockets and applications, enforcing IronShroud-owned firewall rules (`WFP`, `nftables`/`eBPF`, `pf`) with automatic outbound blocking for verified critical threats in **Block** mode.
 - **Privacy Shield (Local DNS Blocker + DoH)** — blocks ads, trackers, telemetry, and malicious domains locally before connections open, encrypts DNS via DNS-over-HTTPS (`1.1.1.1` / `9.9.9.9` or system DNS), and **automatically defers to active VPN tunnels** (Proton VPN, Mullvad, WireGuard, OpenVPN, Tailscale) so your VPN's DNS routing is never hijacked.
-- **ThreatShield Cloud Intelligence (ThreatBridge Thin Relay)** — read-only sync of a compact `~320 KB` SHA-256 & ECDSA-verified Bloom filter (`267,000+` open-license indicators) plus **14 embedded ECDSA P-256 signed Runtime Shields** so 99.9% of clean lookups resolve locally in `~0.01 ms` — with **zero persistent device/node ID**, **zero auto-uploads by default** (community sharing is strictly opt-in), and full **Strict Offline Mode** (`IRONSHROUD_OFFLINE=1` or `"offlineMode": true`).
-- **Local Data Protection (DLP & Secret Guard)** — detects leaked API keys, PEM private keys, and cloud/AI tokens in local MCP configs, command-line exfiltration attempts (`curl`/`wget`/`powershell` targeting `.env`, `id_rsa`, `.aws/credentials`, browser/wallet stores), and one-click local folder/repo audits — plus anonymous HIBP `k-anonymity` password breach checks (sends only the first 5 SHA-1 hex chars).
-- **Headless CLI & AI Security Gateway (`ironshroud gateway`)** — single-file cross-platform CLI (`Windows`, `Linux`, `macOS`) that can sit directly as an HTTP reverse proxy between your application server and cloud AI endpoints (Microsoft Azure OpenAI / Foundry, OpenAI, Anthropic) to block or redact leaked secrets (`--redact`), stop prompt injections, and inspect AI responses in real time.
+- **ThreatShield Cloud Intelligence (ThreatBridge Thin Relay — `https://threatbridge.opendkg.org`)** — read-only sync of a compact `~320 KB` SHA-256 & ECDSA-verified Bloom filter (`267,000+` open-license indicators) plus **14 embedded ECDSA P-256 signed Runtime Shields** so 99.9% of clean lookups resolve locally in `~0.01 ms` — with **zero persistent device/node ID**, **zero auto-uploads by default** (community sharing is strictly opt-in), and full **Strict Offline Mode** (`IRONSHROUD_OFFLINE=1` or `"offlineMode": true`).
+- **Local Data Protection (2-Way DLP, Secret Guard & Organization Scanner)** — detects leaked API keys, PEM private keys, Luhn/IBAN/SSN/GDPR PII, and cloud/AI tokens in local MCP configs, command-line exfiltration attempts (`curl`/`wget`/`powershell` targeting `.env`, `id_rsa`, `.aws/credentials`, browser/wallet stores), custom org JSON regex packs (`NonBacktracking`, fail-closed), and one-click org workspace audits via **`ironshroud scan-org`** — plus anonymous HIBP `k-anonymity` password breach checks (sends only the first 5 SHA-1 hex chars).
+- **Headless CLI & AI Security Gateway (`ironshroud gateway`)** — single-file cross-platform CLI (`Windows`, `Linux`, `macOS`) that sits as an HTTP reverse proxy between your application server and cloud AI endpoints (Microsoft Azure OpenAI / Foundry, OpenAI, Anthropic) to block or redact leaked secrets (`--redact`), stop paraphrased prompt injections locally (`LocalSemanticPromptGuard`, zero cloud calls), and inspect AI responses in real time.
 - **Anti-Ransomware Shield & Command-Line Guard** — watches `Documents` & `Desktop` for 48+ known ransomware extensions, ransom note drops, and rapid mass-rename bursts; monitors high-risk binaries (`vssadmin`, `wbadmin`, `wmic`, `bcdedit`, `powershell`, `mshta`, `certutil`, `curl`, `wget`) for shadow-copy deletion, ClickFix, and credential exfiltration.
 - **Real-Time Downloads Watcher & Safe Quarantine Vault** — checks newly downloaded executables/scripts and Temp/Downloads outbound binaries via SHA-256; isolates confirmed threats into `.quar` (never auto-deleted) with one-click **Restore & Trust** (`SHA-256` local allowlist) and **Revoke**.
 - **Standalone Offline AI Agent, MCP & Browser/IDE Extension Guard** — scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for Hidden Unicode prompt smuggling (`U+E0000–E007F`, BiDi overrides), tool poisoning, silent `SHA-256` rug-pull tampering, and malicious `npx`/`uvx`/`pip` packages, plus scans installed browser extensions (**Chrome, Edge, Brave, Vivaldi, Opera / Opera GX, Chromium, Arc, Firefox, LibreWolf, Waterfox, Zen**) and IDE extensions (**VS Code, Cursor, Windsurf**) — with optional **OriginTrail DKG v10 (WM/SWM)** and **Umanitek Blackbox** integration.
@@ -162,7 +162,7 @@ signing or network extension activation details.
 - [Architecture](docs/ARCHITECTURE.md) — Avalonia UI, local service, Windows Firewall and optional components.
 - [Security model](docs/SECURITY_MODEL.md) — what stays on-device, what can leave and where protection can fail open.
 - [Threat intelligence lifecycle](docs/THREAT_INTELLIGENCE.md) - IronShroud sightings, Blackbox reports, community sharing, verified graph and SWM/VM provenance.
-- [Appearance and IronShroud Glass](docs/APPEARANCE.md) - themes, current glass styling and what is not yet implemented.
+- [Appearance, Themes & Offline Fonts](docs/APPEARANCE.md) - 10 built-in themes (`Sovereign Platinum`, `Sovereign Light`, `Glass Dark`, `Glass Light`, etc.), 7 bundled zero-network OFL font presets, and tray/taskbar defense status icons.
 - [Support](https://opendkg.org/support) — free and open-source software; back ongoing IronShroud and OpenDKG development.
 - [Full historical changelog](docs/CHANGELOG.md) — release-by-release detail from earlier README versions.
 
@@ -170,32 +170,40 @@ signing or network extension activation details.
 
 ## Pentest results
 
-In a controlled Windows VM, the November 2026 lab snapshot recorded **3,189 blocks**
-and **810 allows** from **3,999 explicit hook decisions** across 11 harness categories.
-A separate targeted sweep expected **13 blocks and 2 allowed controls** per harness.
-These are project-reported lab observations. The [results and limits](docs/PENTESTING.md)
-explain what the tests measured, and the [evidence gallery](https://opendkg.org/ironshroud/pentesting)
-shows the charts and captures.
+Across **19 red-team, static, fuzzing, and enterprise VM audit rounds (`K1–K100`)** completed through
+December 2026 (`1,430+` automated regression tests passing; `0` build warnings/errors), every finding
+across firewall boundary probing, DoH DNS, AI agent runtime canonicalization, gateway streaming DLP,
+Unicode/escape bypass evasion, and offline `islic1.` Enterprise licensing has been remediated and verified.
+The November 2026 controlled VM benchmark also recorded **3,189 blocks** and **810 allows** from
+**3,999 explicit hook decisions** across 11 harness categories (**13 blocks / 2 controls** per harness).
+These are project-reported lab and regression observations. The [results and limits](docs/PENTESTING.md)
+explain what was verified, and the [evidence gallery](https://opendkg.org/ironshroud/pentesting)
+publishes the full remediation ledger and captures.
 
 ## What it covers
 
 ### Mini, Simple & Advanced interface modes
 
-- **Mini Mode** shrinks the window into a compact `460×700` monitor (`Min 420×520`) without the sidebar, showing quick Shield / Privacy toggles, pending outbound approvals, and blocked items across **Network**, **AI Agents**, and **Privacy**, plus **♥ Donate**, **GitHub**, **Settings**, and **Expand**.
+- **1-Click Master Defense Toggle & Tray Quick Actions** — top-bar `DEFENSE ACTIVE` / `DEFENSE OFF` pill flips the window header, Windows taskbar icon, and crisp system-tray shield icon between **Emerald Green** (all active protections ON) and **Ruby Red** (any layer OFF), with full theme-matched colors in light themes (`Sovereign Light`, `Glass Light`) and quick right-click actions from the system tray.
+- **Mini Mode** shrinks the window into a compact `460×700` monitor (`Min 420×520`) without the sidebar, showing quick Shield / Privacy toggles, pending outbound approvals, and blocked items across **Network**, **AI Agents**, and **Privacy**, plus **Support**, **GitHub**, **Settings**, and **Expand**.
 - **Simple Mode** (default for everyday users) presents a single streamlined Home dashboard with
   four status cards (**Firewall Shield**, **Ad & Tracker Blocker**, **Internet Activity**, and
   **AI Agent Guard**), one-click outbound Allow/Block approvals, currently online apps, and live
   AI agent activity without technical jargon.
-- **Advanced Mode** exposes all 12 engineering pages (Traffic, Connections, Apps, Events,
-  Firewall, Privacy Shield, Agents, Agents Live, Threat Graph, Guard Health, AI Analyst, and
-  Settings). Switch instantly from the `Simple | Advanced` pill in the top bar.
+- **Advanced Mode** exposes collapsible sidebar sections (**Overview**, **AI & Agents**,
+  **Network & Privacy**, **Enterprise**, **System**) — all expanded by default and persisting user
+  customization across updates — covering **Traffic**, **Connections** (with 100% offline **GEO**
+  country-flag lookup), **Apps**, **Events**, **Firewall**, **Privacy Shield**, **Agents**,
+  **Agents Live**, **Threat Graph**, **Guard Health**, **AI Analyst**, **License & Admin**,
+  **Deployment Guide**, **Fleet Console**, and **Settings** (10 themes + 7 offline OFL font presets).
+  Switch instantly from the `Simple | Advanced` pill in the top bar.
 
 ### Per-application network visibility
 
 - TCP and UDP sockets for IPv4 and IPv6, read from the Windows IP Helper owner tables.
 - Process attribution by PID, executable name and resolved path; unresolved or protected processes
   are marked as partial instead of being guessed.
-- Local and remote endpoints, connection state, direction, loopback detection and the first time a
+- Local and remote endpoints, **100% offline GEO country attribution** (bundled embedded IP-to-country flags with zero network queries), connection state, direction, loopback detection and the first time a
   flow was observed.
 - **Group by app** with cumulative TCP megabytes sent and received per application, the realtime
   rate from the latest poll, and sorting by total, sent or received traffic in either direction.
@@ -435,7 +443,7 @@ Windows Service
 
 ### Installation (core per-user setup; optional modules require additional consent)
 
-The recommended release asset is **`IronShroud-Setup.exe`** (published alongside **`IronShroud-<version>-win-x64.zip`** and **`SHA256SUMS.txt`**). Double-click it, choose the profile (**Complete** or **Light / Partial**) in the installer UI, and click **Install IronShroud** (or **Update IronShroud**). The setup executable embeds the desktop and local service payload; it installs per-user desktop binaries under `%LOCALAPPDATA%\Programs\IronShroud`, creates a Start Menu shortcut, registers Add/Remove Programs uninstall support, and blocks accidental downgrades unless `--allow-downgrade` is specified. Core monitoring needs no external runtime; enabling machine-wide Windows Firewall enforcement or Privacy Shield adapter DNS triggers Windows administrator elevation for the local service.
+The recommended release asset is **`IronShroud-Setup.exe`** (published alongside **`IronShroud-<version>-win-x64.zip`**, **`Dockerfile.fleet`**, and **`SHA256SUMS.txt`**). Double-click it, choose the profile (**Complete** or **Light / Partial**) in the installer UI, and click **Install IronShroud** (or **Update IronShroud**). Enterprise administrators can also run unattended MDM/Intune/SCCM silent deployment (`IronShroud-Setup.exe --silent /S /qn --accept-risk --license-file <path> --policy-file <path>`); see [Enterprise Deployment](docs/ENTERPRISE_DEPLOYMENT.md). The setup executable embeds the desktop and local service payload; it installs per-user desktop binaries under `%LOCALAPPDATA%\Programs\IronShroud`, creates a Start Menu shortcut, registers Add/Remove Programs uninstall support, preserves user theme/font/sidebar preferences across updates, and blocks accidental downgrades unless `--allow-downgrade` is specified. Core monitoring needs no external runtime; enabling machine-wide Windows Firewall enforcement or Privacy Shield adapter DNS triggers Windows administrator elevation for the local service.
 
 The desktop connects to the bundled local service, which provisions the machine-scope default enforcement policy (`%ProgramData%\IronShroud\enforcement-policy.json`) if no operator policy exists yet. VirusTotal remains optional; its API key is configured later on the Security page.
 

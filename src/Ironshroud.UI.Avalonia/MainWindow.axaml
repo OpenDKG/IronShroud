@@ -191,27 +191,27 @@
                   chrome:WindowDecorationProperties.ElementRole="User">
             <Grid>
               <!-- Architectural Milled-Platinum Switch: ACTIVE (Emerald Shield Status Icon) -->
-              <Border IsVisible="{Binding IsAllDefensesActive}"
-                      CornerRadius="2" Height="26" Padding="8,0,10,0" BorderThickness="1"
-                      Background="#FF111216" BorderBrush="#44ECEAE4">
+              <Border Classes="defense-pill active"
+                      IsVisible="{Binding IsAllDefensesActive}"
+                      CornerRadius="2" Height="26" Padding="8,0,10,0" BorderThickness="1">
                 <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                   <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-active.png"
                          Width="15" Height="15" Stretch="Uniform"
                          RenderOptions.BitmapInterpolationMode="HighQuality" />
-                  <TextBlock Text="DEFENSE ACTIVE" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.3"
-                             Foreground="#ECEAE4" VerticalAlignment="Center" />
+                  <TextBlock Classes="defense-label active" Text="DEFENSE ACTIVE" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.3"
+                             VerticalAlignment="Center" />
                 </StackPanel>
               </Border>
               <!-- Architectural Milled-Platinum Switch: INACTIVE (Ruby Shield Status Icon) -->
-              <Border IsVisible="{Binding !IsAllDefensesActive}"
-                      CornerRadius="2" Height="26" Padding="8,0,10,0" BorderThickness="1"
-                      Background="#FF171012" BorderBrush="#77C8414B">
+              <Border Classes="defense-pill off"
+                      IsVisible="{Binding !IsAllDefensesActive}"
+                      CornerRadius="2" Height="26" Padding="8,0,10,0" BorderThickness="1">
                 <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                   <Image Source="avares://Ironshroud.UI.Avalonia/Assets/ironshroud-icon-inactive.png"
                          Width="15" Height="15" Stretch="Uniform"
                          RenderOptions.BitmapInterpolationMode="HighQuality" />
-                  <TextBlock Text="DEFENSE OFF" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.3"
-                             Foreground="#E8A2A8" VerticalAlignment="Center" />
+                  <TextBlock Classes="defense-label off" Text="DEFENSE OFF" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.3"
+                             VerticalAlignment="Center" />
                 </StackPanel>
               </Border>
             </Grid>

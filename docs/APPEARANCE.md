@@ -1,17 +1,30 @@
-# Appearance, navigation names and IronShroud Glass
+# Appearance, Themes & Zero-Network Typography
 
-IronShroud keeps the four original themes and adds two IronShroud Glass palettes:
+IronShroud includes **10 curated desktop themes** and **7 bundled free (OFL) font presets**:
 
-- IronShroud Glass Dark (default for a fresh profile)
-- IronShroud Glass Light
-- Dark
-- Light
-- Dark Midnight
-- Light Warm
+- **Sovereign Platinum** (Italian quiet-luxury piano-obsidian, warm alabaster-platinum & mineral emerald/ruby jewels)
+- **Sovereign Light** (Italian quiet-luxury warm travertine, cashmere ivory & brushed bronze CTAs)
+- **Glass Dark** (default translucent smoked obsidian glass)
+- **Glass Light** (translucent frosted ice-quartz glass)
+- **Dark** (pure matte obsidian & graphite, zero green tint)
+- **Light**
+- **Dark Midnight**
+- **Light Warm**
+- **Matte Carbon**
+- **Brushed Platinum**
 
-The top-bar selector and **Settings > Appearance** switch themes live. The choice is stored in
-`%LOCALAPPDATA%\IronShroud\theme.txt`; an existing saved choice is preserved. Unknown or unreadable
-values fall back to IronShroud Glass Dark.
+The **Settings > Appearance** picker switches themes and typography live. Preferences are stored under `%LOCALAPPDATA%\Ironshroud\` (`theme.txt` and `font-preset.txt`) so both your chosen theme and font persist across restarts and application updates.
+
+### Bundled Offline Font Presets (OFL — Zero Network Calls)
+
+All font weights are embedded directly inside `IronShroud.UI.Avalonia` (`Assets/Fonts/`):
+- `Auto (Theme Default)` — `Cormorant Garamond` + `Inter` on Sovereign themes; system sans (`Segoe UI Variable Text`) on classic themes
+- `Milano Editorial` (`Cormorant Garamond` + `Inter`)
+- `Inter`
+- `Playfair Display`
+- `Space Grotesk`
+- `JetBrains Mono`
+- `System Classic` (`Segoe UI Variable Text` / `Segoe UI`)
 
 ## Navigation names and groups
 
@@ -33,10 +46,7 @@ unchanged.
 | Settings | Settings |
 | Support | Help & Support |
 
-The sidebar groups pages as **MONITORING** (Dashboard, Live Connections, Applications, Network
-Events), **PROTECTION** (Agent Protection, Agent Activity, Network Control, Privacy Shield),
-**INTELLIGENCE** (AI Analyst, Integrations) and **GENERAL** (Settings, Help & Support). The
-Firewall Rules editor stays inside Network Control.
+The sidebar groups pages as **OVERVIEW** (Agent Dashboard, ThreatShield Dashboard, Privacy Dashboard, Network Dashboard), **AI** (Agent Protection, Agent Activity, Agent Health, AI Analyst), **NETWORK & PRIVACY** (Network Control, Privacy Shield, Integrations), **GENERAL** (Settings, How to Use, About IronShroud), and **ENTERPRISE** (License & Admin, Deployment Guide). Groups open expanded by default and collapse/expand on click (`▾ / ▸`). The top title bar includes a **1-click `DEFENSE ACTIVE / DEFENSE OFF` master switch** synchronized with edge-to-edge **Emerald Green / Venetian Ruby** taskbar and system-tray icons (plus right-click tray quick actions for toggling defenses and switching Mini/Simple/Advanced views).
 
 ## Native backdrop: what is actually used
 

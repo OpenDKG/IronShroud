@@ -144,14 +144,18 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 | `ironshroud check <indicator> [--relay <url>]` | Checks a domain, IP, SHA-256 hash, or package (`dep:...`) against local heuristics + ThreatBridge Thin Relay. |
 | `ironshroud scan-mcp [--json]` | Audits local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) using 14 signed Runtime Shields + Local DLP. |
 | `ironshroud scan-extensions [--json]` | Audits installed browser extensions (**Chrome, Edge, Brave, Vivaldi, Opera, Opera GX, Chromium, Arc, Firefox, LibreWolf, Waterfox, Zen**) and IDE extensions (**VS Code, Cursor, Windsurf**) against signed Runtime Shields + 267k+ Bloom index. |
-| `ironshroud gateway --upstream <url> [opts]` | Runs the headless AI Security Gateway reverse proxy (`--listen`, `--mode block\|audit`, `--redact`, `--relay`). |
+| `ironshroud scan-org <dir> [--json]` | Walks local workspaces/repositories (skipping symlinks & build folders) to discover Shadow AI agents, unauthorized MCP servers, and leaked secrets (exit code `2` on findings). |
+| `ironshroud license-info [--license <key>]` | Offline ECDSA P-256 verification of `islic1.` Enterprise keys (0 phone-home). |
+| `ironshroud gateway --upstream <url> [opts]` | Runs the headless AI Security Gateway reverse proxy (`--listen`, `--mode block\|audit`, `--redact`, `--pii-dlp`, `--dlp-rules`, `--siem-webhook`, `--relay`). |
 | `ironshroud version` | Prints the installed IronShroud CLI version. |
 
 ### Gateway Safety & Resource Bounds
-- **4 MiB body inspection cap** (`HTTP 413` on oversized text payloads) to keep gateway memory bounded and predictable.
-- **250 ms Regex timeout** on all DLP and redaction patterns (zero ReDoS risk).
-- **Automatic gzip / deflate / brotli decompression** so upstream AI JSON responses are always inspected in plaintext.
-- **Zero telemetry:** Prompts, responses, and raw secrets are never logged to disk or sent to ThreatBridge.
+- **4 MiB body inspection cap** (`HTTP 413` on oversized payloads across all `Content-Type`s) to keep gateway memory bounded and predictable.
+- **ReDoS-immune custom rules & fail-closed timeout:** custom DLP regexes run under `RegexOptions.NonBacktracking` (`250 ms` fallback timeout triggers a fail-closed block), rule names are control-char sanitized (`K94`), and malformed rule files degrade safely (`K100`).
+- **Unicode & encoding normalization (`K91`/`K92`):** inspects both raw wire payloads and normalized projections (JSON `\uXXXX` unescape, zero-width stripping, NFKC) plus Luhn cards (dotted/spaced/hyphenated), ISO-7064 mod-97 IBANs (compact/spaced/lowercase), SSNs, and 1-char local emails.
+- **Bounded secret-free SIEM telemetry (`K95–K97`):** emits structured JSON across outbound & inbound findings via a 16-slot non-blocking concurrency gate (`5s` timeout) with all query strings stripped from `path`.
+- **Automatic gzip / deflate / brotli decompression** + **`LocalSemanticPromptGuard`** offline intent scoring on both requests and responses.
+- **Zero telemetry:** Prompts, responses, and raw secrets are never logged to disk or emitted to SIEM/ThreatBridge (`https://threatbridge.opendkg.org`).
 
 ---
 

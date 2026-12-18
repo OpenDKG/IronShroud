@@ -1307,4 +1307,50 @@
   <Style Selector="Grid#RootLayout.sovereignlight TextBox /template/ Border#PART_BorderElement, Grid#RootLayout.sovereignlight ComboBox /template/ Border#Background">
     <Setter Property="CornerRadius" Value="2" />
   </Style>
+
+  <!-- Titlebar Master Defense Status Pill (adapts cleanly across Dark and Light themes) -->
+  <Style Selector="Grid#RootLayout Border.defense-pill.active">
+    <Setter Property="Background" Value="#FF111216" />
+    <Setter Property="BorderBrush" Value="#44ECEAE4" />
+  </Style>
+  <Style Selector="Grid#RootLayout TextBlock.defense-label.active">
+    <Setter Property="Foreground" Value="#ECEAE4" />
+  </Style>
+  <Style Selector="Grid#RootLayout Border.defense-pill.off">
+    <Setter Property="Background" Value="#FF171012" />
+    <Setter Property="BorderBrush" Value="#77C8414B" />
+  </Style>
+  <Style Selector="Grid#RootLayout TextBlock.defense-label.off">
+    <Setter Property="Foreground" Value="#E8A2A8" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight Border.defense-pill.active,
+                   Grid#RootLayout.warm Border.defense-pill.active,
+                   Grid#RootLayout.light Border.defense-pill.active,
+                   Grid#RootLayout.glasslight Border.defense-pill.active,
+                   Grid#RootLayout.platinum Border.defense-pill.active">
+    <Setter Property="Background" Value="#FFFAF7F1" />
+    <Setter Property="BorderBrush" Value="#661F7A56" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight TextBlock.defense-label.active,
+                   Grid#RootLayout.warm TextBlock.defense-label.active,
+                   Grid#RootLayout.light TextBlock.defense-label.active,
+                   Grid#RootLayout.glasslight TextBlock.defense-label.active,
+                   Grid#RootLayout.platinum TextBlock.defense-label.active">
+    <Setter Property="Foreground" Value="#1C1A17" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight Border.defense-pill.off,
+                   Grid#RootLayout.warm Border.defense-pill.off,
+                   Grid#RootLayout.light Border.defense-pill.off,
+                   Grid#RootLayout.glasslight Border.defense-pill.off,
+                   Grid#RootLayout.platinum Border.defense-pill.off">
+    <Setter Property="Background" Value="#FFF8ECEE" />
+    <Setter Property="BorderBrush" Value="#88B03540" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight TextBlock.defense-label.off,
+                   Grid#RootLayout.warm TextBlock.defense-label.off,
+                   Grid#RootLayout.light TextBlock.defense-label.off,
+                   Grid#RootLayout.glasslight TextBlock.defense-label.off,
+                   Grid#RootLayout.platinum TextBlock.defense-label.off">
+    <Setter Property="Foreground" Value="#8E222D" />
+  </Style>
 </Styles>
