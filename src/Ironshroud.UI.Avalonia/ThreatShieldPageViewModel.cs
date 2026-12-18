@@ -31,6 +31,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenEndpoints = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _liveCommunityFlags = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _communityFlagCooldown = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte> _pushedFlagsSession = new(StringComparer.OrdinalIgnoreCase);
     private readonly DownloadsThreatWatcher? _downloadsWatcher;
     private readonly AntiRansomwareWatcher? _ransomwareWatcher;
     private readonly LocalMcpAgentGuard _mcpAgentGuard;
@@ -806,6 +807,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 !match.Indicator.StartsWith("ioc:", StringComparison.OrdinalIgnoreCase) &&
                 !match.Indicator.StartsWith("skill:", StringComparison.OrdinalIgnoreCase) &&
                 !match.Indicator.StartsWith("ext:", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!_pushedFlagsSession.TryAdd(match.Indicator, 0))
             {
                 return false;
             }
@@ -1704,6 +1710,12 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             alert.Reason,
             alert.Detail,
             alert.FilePath);
+
+        // Share only generic ransomware family/extension signature (never local filenames or paths).
+        if (alert.Indicator.StartsWith("ioc:ransomware:", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = PushLocalFlagAsync(new LocalHeuristicMatch(alert.Indicator, "security:ransomware", alert.Reason, 0.92));
+        }
     }
 
     private void RunLocalMcpAudit()
@@ -1755,7 +1767,12 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     "Local MCP Agent Guard",
                     f.Summary);
 
-                // Privacy guarantee: local AI/MCP config findings (including local server URLs) stay strictly on this PC.
+                // Share only canonical public package/skill IDs (dep:/skill:); local URLs and DLP secrets stay strictly local.
+                if (f.Indicator.StartsWith("dep:", StringComparison.OrdinalIgnoreCase) ||
+                    f.Indicator.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
+                {
+                    _ = PushLocalFlagAsync(new LocalHeuristicMatch(f.Indicator, f.Category, "Malicious AI/MCP package matched by Local MCP Guard", 0.90));
+                }
             }
         }
         catch
@@ -1793,6 +1810,13 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     "Browser & IDE Extension Guard",
                     f.Summary,
                     f.ExtensionPath);
+
+                // Share only confirmed malicious extension IDs (never informational ext:risk: warnings or local paths).
+                if (f.Indicator.StartsWith("ext:", StringComparison.OrdinalIgnoreCase) &&
+                    !f.Indicator.StartsWith("ext:risk:", StringComparison.OrdinalIgnoreCase))
+                {
+                    _ = PushLocalFlagAsync(new LocalHeuristicMatch(f.Indicator, f.Category, "Malicious browser/IDE extension ID detected", 0.95));
+                }
             }
         }
         catch
@@ -1969,6 +1993,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         IsBlockMode && shouldTerminate ? "BLOCKED" : "FLAGGED",
                         $"Command Guard ({name})",
                         match.Reason + killedNote);
+
+                    // Share only canonical generic attack signature ID (never raw command lines or user paths).
+                    _ = PushLocalFlagAsync(new LocalHeuristicMatch(match.Indicator, match.PolicyCategory, match.Reason, match.Confidence));
 
                 }
             }

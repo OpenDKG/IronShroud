@@ -181,7 +181,7 @@ public sealed record ProtectedAgent(string Kind, string Target, string Status, s
         _ => "Not detected on this machine.",
     };
 
-    public bool CanTest => Kind is "opencode" or "openchamber" or "codex" or "claude" or "cursor" or "copilot" or "gemini" or "windsurf" or "cline" or "zcode" or "deepseek";
+    public bool CanTest => Kind is "opencode" or "openchamber" or "codex" or "claude" or "antigravity" or "cursor" or "copilot" or "gemini" or "windsurf" or "cline" or "zcode" or "deepseek";
 
     public string TestResult { get; init; } = string.Empty;
 

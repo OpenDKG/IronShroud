@@ -106,7 +106,7 @@
             </StackPanel>
             <controls:IronshroudSelectableTextBlock Text="{Binding UpdateCheckStatusText}" FontSize="10.5"
                                                Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
-            <controls:IronshroudSelectableTextBlock Text="Checks a-51-50/IronShroud for newer stable releases on startup and every 15 minutes."
+            <controls:IronshroudSelectableTextBlock Text="Checks OpenDKG/IronShroud for newer stable releases on startup and every 15 minutes."
                        FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
             <Border Height="1" Background="{DynamicResource Ironshroud.Border}" Margin="0,4,0,2" />
             <controls:IronshroudSelectableTextBlock Text="Local data &amp; privacy" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />

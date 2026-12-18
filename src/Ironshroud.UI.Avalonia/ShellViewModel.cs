@@ -219,17 +219,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             Agents,
             VersionText,
             openNetworkOverview: () => NavigateContextual(Overview),
-            openPrivacy: () =>
-            {
-                _uiMode.Apply(UiMode.Simple);
-                SelectedPage = PrivacyOverview;
-            },
+            openPrivacy: () => NavigateContextual(PrivacyOverview),
             openAgents: () => NavigateContextual(Agents),
-            openSettings: () =>
-            {
-                _uiMode.Apply(UiMode.Simple);
-                SelectedPage = Settings;
-            },
+            openSettings: () => NavigateContextual(Settings),
             openSupport: () => OpenSupportCommand.Execute(null),
             openWebsite: () => OpenWebsiteCommand.Execute(null),
             openGitHub: OpenGitHubAsync,
@@ -1561,7 +1553,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
         StatusSourceText = _protection is { Enabled: true }
             ? OperatingSystem.IsWindows()
-                ? "Data source: local service · traffic not filtered"
+                ? "Data source: local service · IronShroud Shield active (WFP)"
                 : Firewall.Enforcement.IsEnforcementVerified
                     ? $"Data source: local service · IronShroud Shield on · {Firewall.Enforcement.VerifiedStatusText}"
                     : "Data source: local service · IronShroud Shield on · blocks not verified"

@@ -251,6 +251,9 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
     public bool IsResolverActive => _resolverActive;
     private bool _statsRefreshing;
     private int _consecutiveStatsFailures;
+    private readonly HashSet<string> _sharedPrivacyDomains = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset _lastPrivacyShareUtc = DateTimeOffset.MinValue;
+    private int _privacyShareInFlight;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCommunitySharingDisabled))]
@@ -693,23 +696,26 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
                 {
                     threatBridgeNote = $"ThreatBridge: ALREADY TRACKED ({verdict.ToUpperInvariant()} · {cat}) — no duplicate submitted.";
                 }
-                else if (!ThreatSharingConsent.HasConsent())
+                else if (!IsCommunitySharingEnabled)
                 {
-                    threatBridgeNote = "ThreatBridge: not listed yet (community sharing is opt-in and currently off — nothing submitted).";
+                    threatBridgeNote = "ThreatBridge: not listed yet (community sharing is currently off — nothing submitted).";
                 }
                 else
                 {
+                    var isAd = row.CategoryText.Contains("ad", StringComparison.OrdinalIgnoreCase);
+                    var policyCat = isAd ? "privacy:adblock" : "privacy:tracker";
+                    var kind = isAd ? "adblock" : "tracker";
                     var submitJson = System.Text.Json.JsonSerializer.Serialize(new
                     {
                         identifier = indicator,
                         source_id = "ironshroud",
-                        kind = "tracker",
-                        policy_category = "privacy:tracker",
+                        kind,
+                        policy_category = policyCat,
                         severity = "low",
                         evidence = new
                         {
                             detector = "ironshroud-privacy-shield",
-                            blocked_category = "privacy:tracker",
+                            blocked_category = policyCat,
                             observed_utc = DateTimeOffset.UtcNow.ToString("O"),
                         },
                     });
@@ -1599,6 +1605,8 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
             RecentBlocked.Add(new BlockedEventRow(blocked, allowedDomains.Contains(blocked.Domain)));
         }
 
+        TrySchedulePrivacyCommunityShare(status.RecentBlocked);
+
         // Viber and similar apps can emit dozens of blocks a minute. Group by domain and app so the
         // page shows what is happening instead of a growing wall of identical rows.
         _recentGroups = RecentBlocked
@@ -1677,6 +1685,103 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         BlockedHistorySummary = historyRows.Count == 0
             ? "No blocked query history yet."
             : $"{historyRows.Count} blocks from {BlockedHistoryGroups.Count} apps; open an app to see its domains.";
+    }
+
+    private void TrySchedulePrivacyCommunityShare(IReadOnlyList<PrivacyShieldBlockedEvent> recentBlocked)
+    {
+        if (!IsCommunitySharingEnabled ||
+            recentBlocked.Count == 0 ||
+            ThreatBridgeModeStore.IsStrictOfflineActive())
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (now - _lastPrivacyShareUtc < TimeSpan.FromSeconds(20))
+        {
+            return;
+        }
+
+        PrivacyShieldBlockedEvent? candidate = null;
+        foreach (var item in recentBlocked)
+        {
+            if (string.IsNullOrWhiteSpace(item.Domain) || !item.Domain.Contains('.', StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (_sharedPrivacyDomains.Count >= 500)
+            {
+                _sharedPrivacyDomains.Clear();
+            }
+
+            if (_sharedPrivacyDomains.Add(item.Domain))
+            {
+                candidate = item;
+                break;
+            }
+        }
+
+        if (candidate is null || Interlocked.CompareExchange(ref _privacyShareInFlight, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _lastPrivacyShareUtc = now;
+        var domain = candidate.Domain.Trim().ToLowerInvariant();
+        var isAd = (candidate.Category & PrivacyCategory.Ads) != 0;
+        var isMalware = (candidate.Category & PrivacyCategory.Malware) != 0;
+        var isPhishing = (candidate.Category & PrivacyCategory.Phishing) != 0;
+        var policyCat = isMalware
+            ? "security:malware"
+            : isPhishing
+                ? "security:phishing"
+                : isAd
+                    ? "privacy:adblock"
+                    : "privacy:tracker";
+        var kind = isMalware
+            ? "ioc"
+            : isPhishing
+                ? "phishing"
+                : isAd
+                    ? "adblock"
+                    : "tracker";
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var relayBase = (Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
+                    ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
+                    ?? ThreatBridgeModeStore.DefaultRelayBaseUrl).Trim().TrimEnd('/');
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("Ironshroud-ThreatBridge/2.2");
+                var payload = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    identifier = $"ioc:domain:{domain}",
+                    source_id = "ironshroud",
+                    kind,
+                    policy_category = policyCat,
+                    severity = isMalware || isPhishing ? "high" : "low",
+                    evidence = new
+                    {
+                        detector = "ironshroud-privacy-shield",
+                        blocked_category = policyCat,
+                        observed_utc = DateTimeOffset.UtcNow.ToString("O"),
+                    },
+                });
+                using var content = new System.Net.Http.StringContent(payload, System.Text.Encoding.UTF8, "application/json");
+                using var _ = await http.PostAsync($"{relayBase}/v1/submit", content).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Best-effort fail-open; never impacts DNS filtering or UI.
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _privacyShareInFlight, 0);
+            }
+        });
     }
 
     private void ClearBlockedHistoryGroups()

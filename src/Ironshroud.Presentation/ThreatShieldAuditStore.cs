@@ -35,7 +35,7 @@ public sealed record ThreatShieldSnapshot(
 /// </summary>
 public sealed class ThreatShieldAuditStore
 {
-    private const int MaxInMemoryHits = 200;
+    private const int MaxInMemoryHits = 2000;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly object _gate = new();
