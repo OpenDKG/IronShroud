@@ -1250,15 +1250,15 @@
     <Setter Property="Foreground" Value="#12110E" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight Button.primary">
-    <Setter Property="Background" Value="#1F1D1A" />
-    <Setter Property="BorderBrush" Value="#1F1D1A" />
-    <Setter Property="Foreground" Value="#F5F1E9" />
+    <Setter Property="Background" Value="#7A6855" />
+    <Setter Property="BorderBrush" Value="#6B5B4A" />
+    <Setter Property="Foreground" Value="#FAF7F1" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight Button.primary:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#33302B" />
-    <Setter Property="BorderBrush" Value="#33302B" />
-    <Setter Property="Foreground" Value="#FAF7F1" />
+    <Setter Property="Background" Value="#8E7963" />
+    <Setter Property="BorderBrush" Value="#7A6855" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
     <Setter Property="Opacity" Value="1" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight Border.segmented-control">

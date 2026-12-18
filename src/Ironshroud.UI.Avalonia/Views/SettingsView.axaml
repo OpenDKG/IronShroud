@@ -30,6 +30,11 @@
               <Button Content="Sovereign Platinum" Command="{Binding UseSovereignPlatinumThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsSovereignPlatinumTheme}" />
               <Button Content="Sovereign Light" Command="{Binding UseSovereignLightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsSovereignLightTheme}" />
             </WrapPanel>
+            <controls:IronshroudSelectableTextBlock Text="Typography (free bundled fonts · persisted across updates)" FontSize="12"
+                                               Foreground="{DynamicResource Ironshroud.TextSecondary}" Margin="0,4,0,0" />
+            <ComboBox ItemsSource="{Binding FontPresets}"
+                      SelectedItem="{Binding SelectedFontPreset, Mode=TwoWay}"
+                      MinWidth="240" HorizontalAlignment="Left" />
             <controls:IronshroudSelectableTextBlock Text="Interface scale" FontSize="12"
                                                Foreground="{DynamicResource Ironshroud.TextSecondary}" Margin="0,4,0,0" />
             <Border Classes="segmented-control" HorizontalAlignment="Left">

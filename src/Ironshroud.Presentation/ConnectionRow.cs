@@ -2,6 +2,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ironshroud.Contracts.Monitoring;
+using Ironshroud.Core;
 using Ironshroud.Presentation;
 
 namespace Ironshroud.Presentation;
@@ -71,10 +72,12 @@ public sealed class ConnectionRow : ObservableObject
     public string PathText => _source.AppPath.Length == 0 ? "—" : _source.AppPath;
 
     /// <summary>
-    /// No GeoIP database is loaded, so the country is explicitly unknown. A flag is never guessed
-    /// from an IP address.
+    /// 100% offline, zero-telemetry Geo-Origin (flag + country/region code) resolved locally
+    /// via IANA RIR &amp; cloud CIDR prefixes with zero outbound network lookups.
     /// </summary>
-    public string CountryText => "—";
+    public string CountryText => OfflineGeoIpResolver.Resolve(_source.RemoteEndpoint).ShortLabel;
+
+    public string CountryFullText => OfflineGeoIpResolver.Resolve(_source.RemoteEndpoint).FullLabel;
 
     public DateTimeOffset FirstObservedUtc => _source.FirstObservedUtc;
 

@@ -520,10 +520,10 @@
       <SolidColorBrush x:Key="Ironshroud.TextPrimary" Color="#1C1A17" />
       <SolidColorBrush x:Key="Ironshroud.TextSecondary" Color="#544F47" />
       <SolidColorBrush x:Key="Ironshroud.TextMuted" Color="#7D776C" />
-      <SolidColorBrush x:Key="Ironshroud.Accent" Color="#1F1D1A" />
-      <SolidColorBrush x:Key="Ironshroud.AccentSoft" Color="#141C1A17" />
-      <SolidColorBrush x:Key="Ironshroud.AccentStrong" Color="#33302B" />
-      <SolidColorBrush x:Key="Ironshroud.AccentContrast" Color="#F5F1E9" />
+      <SolidColorBrush x:Key="Ironshroud.Accent" Color="#7A6855" />
+      <SolidColorBrush x:Key="Ironshroud.AccentSoft" Color="#187A6855" />
+      <SolidColorBrush x:Key="Ironshroud.AccentStrong" Color="#8E7963" />
+      <SolidColorBrush x:Key="Ironshroud.AccentContrast" Color="#FAF7F1" />
       <SolidColorBrush x:Key="Ironshroud.Upload" Color="#6B655B" />
       <SolidColorBrush x:Key="Ironshroud.Download" Color="#1F7A56" />
       <SolidColorBrush x:Key="Ironshroud.Success" Color="#1F7A56" />

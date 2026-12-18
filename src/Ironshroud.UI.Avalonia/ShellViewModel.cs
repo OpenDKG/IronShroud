@@ -747,8 +747,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _lastNavigationPage = NavigationPages.Contains(SelectedPage) ? SelectedPage : NavigationPages[0];
         foreach (var page in NavigationPages)
         {
-            page.IsGroupExpanded = false;
-            page.IsNavItemVisible = false;
+            page.IsGroupExpanded = true;
+            page.IsNavItemVisible = true;
         }
         RaiseNavigationStateChanged();
     }

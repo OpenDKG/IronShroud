@@ -137,6 +137,7 @@ public partial class MainWindow : Window
         if (Application.Current is { } application)
         {
             application.ActualThemeVariantChanged += OnThemeVariantChanged;
+            FontPresetStore.Changed += OnFontPresetChanged;
         }
 
         ApplyBackdrop();
@@ -165,6 +166,7 @@ public partial class MainWindow : Window
         if (Application.Current is { } application)
         {
             application.ActualThemeVariantChanged -= OnThemeVariantChanged;
+            FontPresetStore.Changed -= OnFontPresetChanged;
         }
 
         base.OnClosed(e);
@@ -358,11 +360,14 @@ public partial class MainWindow : Window
         ApplyBackdrop();
     }
 
+    private void OnFontPresetChanged() => ApplyThemeTypography();
+
     private void ApplyThemeTypography()
     {
         var isSovereign = ActualThemeVariant.Equals(IronshroudThemeVariants.SovereignPlatinum)
             || ActualThemeVariant.Equals(IronshroudThemeVariants.SovereignLight);
-        FontFamily = isSovereign ? SovereignBodyFont : DefaultBodyFont;
+        var preset = FontPresetStore.Load();
+        FontFamily = FontPresetStore.ResolveBodyFont(preset, isSovereign);
     }
 
     /// <summary>

@@ -612,6 +612,28 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
     [RelayCommand]
     private void UseSovereignPlatinumTheme() => _theme.Apply(UiTheme.SovereignPlatinum);
 
+    public IReadOnlyList<string> FontPresets => FontPresetStore.AllPresets;
+
+    [ObservableProperty]
+    private string _selectedFontPreset = FontPresetStore.Load();
+
+    partial void OnSelectedFontPresetChanged(string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            FontPresetStore.Save(value);
+        }
+    }
+
+    [RelayCommand]
+    private void SelectFontPreset(string? preset)
+    {
+        if (!string.IsNullOrWhiteSpace(preset))
+        {
+            SelectedFontPreset = preset;
+        }
+    }
+
     [RelayCommand]
     private void UseSovereignLightTheme() => _theme.Apply(UiTheme.SovereignLight);
 

@@ -49,17 +49,18 @@
                     Padding="10,4" ToolTip.Tip="Switch between highest and lowest first" />
           </StackPanel>
         </Grid>
-        <Grid Grid.Row="1" ColumnDefinitions="1.4*,62,62,1.15*,1.15*,44,86,76,1*" Margin="8,0,8,6"
+        <Grid Grid.Row="1" ColumnDefinitions="1.3*,58,56,1.05*,1.05*,72,42,84,72,1*" Margin="8,0,8,6"
               IsVisible="{Binding !IsGroupedByApp}">
           <controls:IronshroudSelectableTextBlock Grid.Column="0" Text="APPLICATION" Classes="table-header" />
           <controls:IronshroudSelectableTextBlock Grid.Column="1" Text="PID" Classes="table-header" />
           <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="PROTO" Classes="table-header" />
           <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="LOCAL" Classes="table-header" />
           <controls:IronshroudSelectableTextBlock Grid.Column="4" Text="REMOTE" Classes="table-header" />
-          <controls:IronshroudSelectableTextBlock Grid.Column="5" Text="DIR" Classes="table-header" />
-          <controls:IronshroudSelectableTextBlock Grid.Column="6" Text="STATE" Classes="table-header" />
-          <controls:IronshroudSelectableTextBlock Grid.Column="7" Text="QUALITY" Classes="table-header" />
-          <controls:IronshroudSelectableTextBlock Grid.Column="8" Text="RULE" Classes="table-header" />
+          <controls:IronshroudSelectableTextBlock Grid.Column="5" Text="GEO" Classes="table-header" />
+          <controls:IronshroudSelectableTextBlock Grid.Column="6" Text="DIR" Classes="table-header" />
+          <controls:IronshroudSelectableTextBlock Grid.Column="7" Text="STATE" Classes="table-header" />
+          <controls:IronshroudSelectableTextBlock Grid.Column="8" Text="QUALITY" Classes="table-header" />
+          <controls:IronshroudSelectableTextBlock Grid.Column="9" Text="RULE" Classes="table-header" />
         </Grid>
         <ListBox Grid.Row="2" Classes="data-list" ItemsSource="{Binding VisibleConnections}"
                  SelectedItem="{Binding SelectedConnection}" Background="Transparent" BorderThickness="0"
@@ -67,7 +68,7 @@
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate>
-              <Grid ColumnDefinitions="1.4*,62,62,1.15*,1.15*,44,86,76,1*" Margin="0,2"
+              <Grid ColumnDefinitions="1.3*,58,56,1.05*,1.05*,72,42,84,72,1*" Margin="0,2"
                     Background="Transparent"
                     ToolTip.Tip="{Binding RowTooltip}"
                     Tag="{Binding $parent[ListBox].DataContext}">
@@ -104,10 +105,11 @@
                 <controls:IronshroudSelectableTextBlock Grid.Column="2" Text="{Binding ProtocolText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
                 <controls:IronshroudSelectableTextBlock Grid.Column="3" Text="{Binding LocalEndpoint}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
                 <controls:IronshroudSelectableTextBlock Grid.Column="4" Text="{Binding RemoteEndpoint}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
-                <controls:IronshroudSelectableTextBlock Grid.Column="5" Text="{Binding DirectionText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
-                <controls:IronshroudSelectableTextBlock Grid.Column="6" Text="{Binding State}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
-                <controls:IronshroudSelectableTextBlock Grid.Column="7" Text="{Binding QualityText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
-                <controls:IronshroudSelectableTextBlock Grid.Column="8" Text="{Binding RuleStatusText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="5" Text="{Binding CountryText}" ToolTip.Tip="{Binding CountryFullText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="6" Text="{Binding DirectionText}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="7" Text="{Binding State}" FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="8" Text="{Binding QualityText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <controls:IronshroudSelectableTextBlock Grid.Column="9" Text="{Binding RuleStatusText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextTrimming="CharacterEllipsis" />
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>
