@@ -911,6 +911,8 @@ public sealed class IronshroudGatewayEngine : IDisposable
             }
 
             string? reqBody = null;
+            var outboundAction = "allowed";
+            var outboundFindingsCount = 0;
             var contentType = req.ContentType ?? string.Empty;
             var reqContentEncoding = (req.Headers["Content-Encoding"] ?? string.Empty).Trim().ToLowerInvariant();
             var isCompressedRequest = reqContentEncoding is "gzip" or "deflate" or "br";
@@ -1010,6 +1012,8 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 }
 
                 reqBody = outbound.ProcessedBody;
+                outboundAction = outbound.Action;
+                outboundFindingsCount = outbound.Findings.Count;
             }
 
             var targetUri = BuildUpstreamUri(_upstreamBaseUri, rawPath);
@@ -1101,11 +1105,15 @@ public sealed class IronshroudGatewayEngine : IDisposable
                     }
                 }
 
+                var combinedAction = !string.Equals(inbound.Action, "allowed", StringComparison.OrdinalIgnoreCase)
+                    ? inbound.Action
+                    : outboundAction;
+                var combinedFindings = outboundFindingsCount + inbound.Findings.Count + respHeaderFindings.Count;
                 resp.StatusCode = (int)upstreamResp.StatusCode;
                 CopyResponseHeaders(upstreamResp, resp, redactedRespHeaders);
-                resp.Headers["X-Ironshroud-Gateway"] = "2.2.2";
-                resp.Headers["X-Ironshroud-Action"] = inbound.Action;
-                resp.Headers["X-Ironshroud-Findings"] = (inbound.Findings.Count + respHeaderFindings.Count).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                resp.Headers["X-Ironshroud-Gateway"] = typeof(IronshroudGatewayEngine).Assembly.GetName().Version?.ToString(3) ?? "1.0.5";
+                resp.Headers["X-Ironshroud-Action"] = combinedAction;
+                resp.Headers["X-Ironshroud-Findings"] = combinedFindings.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
                 var bytes = Encoding.UTF8.GetBytes(inbound.ProcessedBody);
                 resp.ContentLength64 = bytes.Length;

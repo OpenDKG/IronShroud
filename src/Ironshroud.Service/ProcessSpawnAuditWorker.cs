@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Globalization;
 using System.Management;
+using System.Runtime.InteropServices;
+using System.Text;
 using Ironshroud.Core.Enforcement;
 using Ironshroud.Infrastructure.Windows.ProcessIdentity;
 using Microsoft.Extensions.Hosting;
@@ -99,23 +101,47 @@ public sealed partial class ProcessSpawnAuditWorker : BackgroundService
 
     private static string? ResolveImagePath(int processId)
     {
+        if (processId <= 4)
+        {
+            return null;
+        }
+
+        // Direct Win32 QueryFullProcessImageNameW avoids per-process WMI ManagementObjectSearcher
+        // allocations that otherwise bloat Service CPU and native COM heap over multi-hour runs.
+        const uint ProcessQueryLimitedInformation = 0x1000;
+        var handle = OpenProcessNative(ProcessQueryLimitedInformation, false, processId);
+        if (handle == IntPtr.Zero)
+        {
+            return null;
+        }
+
         try
         {
-            var query = string.Create(
-                CultureInfo.InvariantCulture,
-                $"SELECT ExecutablePath FROM Win32_Process WHERE ProcessId = {processId}");
-            using var searcher = new ManagementObjectSearcher(query);
-            using var results = searcher.Get();
-            foreach (var item in results)
+            var buffer = new char[1024];
+            var capacity = buffer.Length;
+            if (QueryFullProcessImageNameNative(handle, 0, buffer, ref capacity) && capacity > 0)
             {
-                using var process = item as ManagementObject;
-                return process?["ExecutablePath"] as string;
+                return new string(buffer, 0, capacity);
             }
         }
-        catch (ManagementException)
+        finally
         {
+            CloseHandleNative(handle);
         }
 
         return null;
     }
+
+    [DllImport("kernel32.dll", EntryPoint = "OpenProcess", SetLastError = true)]
+    private static extern IntPtr OpenProcessNative(uint desiredAccess, bool inheritHandle, int processId);
+
+    [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool QueryFullProcessImageNameNative(
+        IntPtr processHandle,
+        int flags,
+        [Out] char[] exeName,
+        ref int size);
+
+    [DllImport("kernel32.dll", EntryPoint = "CloseHandle", SetLastError = true)]
+    private static extern bool CloseHandleNative(IntPtr handle);
 }

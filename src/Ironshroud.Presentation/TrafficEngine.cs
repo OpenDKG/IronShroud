@@ -254,7 +254,7 @@ public sealed class TrafficEngine : IDisposable
         long received = 0;
         var matched = 0;
 
-        if (elapsed > 0 && elapsed < 1.5)
+        if (elapsed >= 0.4 && elapsed < 1.5)
         {
             foreach (var (id, counters) in current)
             {
@@ -322,7 +322,8 @@ public sealed class TrafficEngine : IDisposable
 
     private static Dictionary<string, (long Sent, long Received)> ReadCounters()
     {
-        var counters = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
+        var physical = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
+        var fallback = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
         try
         {
             foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
@@ -336,7 +337,12 @@ public sealed class TrafficEngine : IDisposable
                 try
                 {
                     var stats = adapter.GetIPStatistics();
-                    counters[adapter.Id] = (stats.BytesSent, stats.BytesReceived);
+                    var entry = (stats.BytesSent, stats.BytesReceived);
+                    fallback[adapter.Id] = entry;
+                    if (!IsVirtualOrOverlayAdapter(adapter))
+                    {
+                        physical[adapter.Id] = entry;
+                    }
                 }
                 catch (NetworkInformationException)
                 {
@@ -346,9 +352,30 @@ public sealed class TrafficEngine : IDisposable
         }
         catch (NetworkInformationException)
         {
-            return counters;
+            return physical;
         }
 
-        return counters;
+        // Prefer physical NICs only so Hyper-V / WSL / VirtualBox / VPN virtual switches never
+        // double- or triple-count the same packets alongside the physical adapter.
+        return physical.Count > 0 ? physical : fallback;
+    }
+
+    private static bool IsVirtualOrOverlayAdapter(NetworkInterface adapter)
+    {
+        var text = $"{adapter.Name} {adapter.Description}";
+        return text.Contains("vEthernet", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("VMware", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("WSL", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Wintun", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("WireGuard", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Tailscale", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Npcap", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("ZeroTier", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Filter", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Pseudo", StringComparison.OrdinalIgnoreCase);
     }
 }

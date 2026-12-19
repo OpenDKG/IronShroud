@@ -158,9 +158,10 @@ public sealed class LocalMcpAgentGuard
                 continue;
             }
 
-            // Skip general IDE settings.json files that do not define any MCP servers
+            // Skip general IDE settings.json files that do not define any MCP server objects
             if (Path.GetFileName(path).Equals("settings.json", StringComparison.OrdinalIgnoreCase) &&
-                !content.Contains("mcp", StringComparison.OrdinalIgnoreCase))
+                !content.Contains("\"mcpServers\"", StringComparison.OrdinalIgnoreCase) &&
+                !content.Contains("\"servers\"", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -307,7 +308,13 @@ public sealed class LocalMcpAgentGuard
         insecureRemoteUrls = new List<string>();
         try
         {
-            using var doc = JsonDocument.Parse(rawJson);
+            using var doc = JsonDocument.Parse(
+                rawJson,
+                new JsonDocumentOptions
+                {
+                    CommentHandling = JsonCommentHandling.Skip,
+                    AllowTrailingCommas = true,
+                });
             isValidJson = true;
             var lines = new List<string>();
             CollectCommandLines(doc.RootElement, lines, insecureRemoteUrls);

@@ -152,12 +152,12 @@ public sealed class UpdateCheckServiceTests : IDisposable
         Assert.False(service.IsUpdateAvailable);
         Assert.Equal(1, handler.RequestCount);
 
-        // Cooldown prevents repeating network calls within 15 minutes.
-        clock.Advance(TimeSpan.FromMinutes(10));
+        // Cooldown prevents repeating network calls within the minimum check interval.
+        clock.Advance(UpdateCheckService.MinimumCheckInterval - TimeSpan.FromMinutes(5));
         Assert.False(await service.CheckIfDueAsync());
         Assert.Equal(1, handler.RequestCount);
 
-        // Next check after 15 minutes handles HTTP 404 silently.
+        // Next check after the minimum check interval handles HTTP 404 silently.
         clock.Advance(TimeSpan.FromMinutes(6));
         Assert.False(await service.CheckIfDueAsync());
         Assert.False(service.IsUpdateAvailable);
@@ -419,7 +419,7 @@ public sealed class UpdateCheckServiceTests : IDisposable
         Assert.True(service.IsUpdateAvailable);
         Assert.Equal("1.5.0", service.LatestVersion);
 
-        clock.Advance(TimeSpan.FromMinutes(16));
+        clock.Advance(UpdateCheckService.MinimumCheckInterval + TimeSpan.FromMinutes(1));
         Assert.True(await service.CheckIfDueAsync());
         Assert.True(service.LastCheckSucceeded);
         Assert.True(service.IsUpdateAvailable);
@@ -454,7 +454,7 @@ public sealed class UpdateCheckServiceTests : IDisposable
         Assert.False(service.IsUpdateAvailable);
 
         service.SetCheckForUpdatesEnabled(true);
-        clock.Advance(TimeSpan.FromMinutes(16));
+        clock.Advance(UpdateCheckService.MinimumCheckInterval + TimeSpan.FromMinutes(1));
         Assert.True(await service.CheckIfDueAsync());
         Assert.Null(handler.LastIfNoneMatch);
         Assert.True(service.IsUpdateAvailable);

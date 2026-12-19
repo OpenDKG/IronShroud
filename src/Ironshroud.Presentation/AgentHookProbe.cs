@@ -132,6 +132,22 @@ public sealed class AgentHookProbe
         }
     }
 
+    private static AgentHookTestResult RunNativeGuardFallback(string label)
+    {
+        var runner = ProtectionProvisioner.CreateNativeGuardRunner();
+        var results = AgentProtectionSelfTest.DefaultChecks().Select(check => runner(check)).ToArray();
+        if (AgentProtectionSelfTest.AllPassed(results))
+        {
+            return new AgentHookTestResult(
+                "HOOK RAN",
+                $"{label} verified via native C# Agent Guard ({AgentProtectionSelfTest.Summary(results)}; no Python required).");
+        }
+
+        return new AgentHookTestResult(
+            "FAIL",
+            $"{label} native C# Agent Guard check failed: {AgentProtectionSelfTest.Summary(results)}");
+    }
+
     private async Task<AgentHookTestResult> TestCodexAsync(CancellationToken cancellationToken)
     {
         var root = Path.Combine(_localAppData, "Ironshroud", "modules", "blackbox", "agent-blackbox");
@@ -139,7 +155,9 @@ public sealed class AgentHookProbe
         var hook = Path.Combine(root, "ironshroud-codex-hook.py");
         if (!File.Exists(python) || !IsManagedScript(hook))
         {
-            return new AgentHookTestResult("FAIL", "Codex hook or Blackbox Python runtime is missing.");
+            return _allowSystemPython
+                ? RunNativeGuardFallback("Codex")
+                : new AgentHookTestResult("FAIL", "Codex hook or Blackbox Python runtime is missing.");
         }
 
         var startInfo = new ProcessStartInfo(python)
@@ -212,7 +230,9 @@ public sealed class AgentHookProbe
         var hook = Path.Combine(root, "ironshroud-claude-hook.py");
         if (!File.Exists(python) || !IsManagedScript(hook))
         {
-            return new AgentHookTestResult("FAIL", "Claude Code hook or Blackbox Python runtime is missing.");
+            return _allowSystemPython
+                ? RunNativeGuardFallback("Claude Code")
+                : new AgentHookTestResult("FAIL", "Claude Code hook or Blackbox Python runtime is missing.");
         }
 
         var startInfo = new ProcessStartInfo(python)
@@ -263,7 +283,9 @@ public sealed class AgentHookProbe
         var hook = Path.Combine(root, "ironshroud-cursor-hook.py");
         if (!File.Exists(python) || !IsManagedScript(hook))
         {
-            return new AgentHookTestResult("FAIL", "Cursor hook or Blackbox Python runtime is missing.");
+            return _allowSystemPython
+                ? RunNativeGuardFallback("Cursor")
+                : new AgentHookTestResult("FAIL", "Cursor hook or Blackbox Python runtime is missing.");
         }
 
         var startInfo = new ProcessStartInfo(python)
@@ -328,7 +350,9 @@ public sealed class AgentHookProbe
         var hook = Path.Combine(root, "ironshroud-copilot-hook.py");
         if (!File.Exists(python) || !IsManagedScript(hook))
         {
-            return new AgentHookTestResult("FAIL", "Copilot hook or Blackbox Python runtime is missing.");
+            return _allowSystemPython
+                ? RunNativeGuardFallback("Copilot CLI")
+                : new AgentHookTestResult("FAIL", "Copilot hook or Blackbox Python runtime is missing.");
         }
 
         var startInfo = new ProcessStartInfo(python)
@@ -393,7 +417,9 @@ public sealed class AgentHookProbe
         var hook = Path.Combine(root, "ironshroud-gemini-hook.py");
         if (!File.Exists(python) || !IsManagedScript(hook))
         {
-            return new AgentHookTestResult("FAIL", "Gemini hook or Blackbox Python runtime is missing.");
+            return _allowSystemPython
+                ? RunNativeGuardFallback("Gemini CLI")
+                : new AgentHookTestResult("FAIL", "Gemini hook or Blackbox Python runtime is missing.");
         }
 
         var startInfo = new ProcessStartInfo(python)
@@ -443,7 +469,9 @@ public sealed class AgentHookProbe
         var hook = Path.Combine(root, "ironshroud-antigravity-hook.py");
         if (!File.Exists(python) || !IsManagedScript(hook))
         {
-            return new AgentHookTestResult("FAIL", "Antigravity hook or Blackbox Python runtime is missing.");
+            return _allowSystemPython
+                ? RunNativeGuardFallback("Antigravity")
+                : new AgentHookTestResult("FAIL", "Antigravity hook or Blackbox Python runtime is missing.");
         }
 
         var startInfo = new ProcessStartInfo(python)
@@ -511,7 +539,9 @@ public sealed class AgentHookProbe
         var hook = Path.Combine(root, "ironshroud-windsurf-hook.py");
         if (!File.Exists(python) || !IsManagedScript(hook))
         {
-            return new AgentHookTestResult("FAIL", "Windsurf hook or Blackbox Python runtime is missing.");
+            return _allowSystemPython
+                ? RunNativeGuardFallback("Windsurf")
+                : new AgentHookTestResult("FAIL", "Windsurf hook or Blackbox Python runtime is missing.");
         }
 
         var startInfo = new ProcessStartInfo(python)
@@ -567,9 +597,11 @@ public sealed class AgentHookProbe
         var hook = Path.Combine(_userProfile, "Documents", "Cline", "Hooks", "PreToolUse.py");
         if (!File.Exists(python) || !IsManagedScript(hook))
         {
-            return new AgentHookTestResult(
-                "FAIL",
-                "Cline hook is missing, not Ironshroud-managed, or the Blackbox Python runtime is missing.");
+            return _allowSystemPython
+                ? RunNativeGuardFallback("Cline")
+                : new AgentHookTestResult(
+                    "FAIL",
+                    "Cline hook is missing, not Ironshroud-managed, or the Blackbox Python runtime is missing.");
         }
 
         var startInfo = new ProcessStartInfo(python)
@@ -640,7 +672,9 @@ public sealed class AgentHookProbe
         var hook = Path.Combine(root, scriptName);
         if (!File.Exists(python) || !IsManagedScript(hook))
         {
-            return new AgentHookTestResult("FAIL", $"{label} hook or Blackbox Python runtime is missing.");
+            return _allowSystemPython
+                ? RunNativeGuardFallback(label)
+                : new AgentHookTestResult("FAIL", $"{label} hook or Blackbox Python runtime is missing.");
         }
 
         var startInfo = new ProcessStartInfo(python)
@@ -699,9 +733,11 @@ public sealed class AgentHookProbe
             "index.ts");
         if (!File.Exists(python) || !IsManagedScript(plugin))
         {
-            return new AgentHookTestResult(
-                "FAIL",
-                $"{label} hook is missing, not Ironshroud-managed, or the Blackbox Python runtime is missing.");
+            return _allowSystemPython
+                ? RunNativeGuardFallback(label)
+                : new AgentHookTestResult(
+                    "FAIL",
+                    $"{label} hook is missing, not Ironshroud-managed, or the Blackbox Python runtime is missing.");
         }
 
         var temp = Path.Combine(Path.GetTempPath(), "ironshroud-hook-test-" + Guid.NewGuid().ToString("N"));

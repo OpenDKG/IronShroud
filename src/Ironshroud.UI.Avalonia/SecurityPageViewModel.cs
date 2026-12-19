@@ -627,8 +627,29 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 return;
             }
 
-            var dkgTask = _probe.ProbeDkgAsync(cancellationToken);
-            var blackboxTask = _probe.ProbeBlackboxAsync(cancellationToken);
+            // Avoid blind TCP SynSent loops to 127.0.0.1:9200/9320/9700 when heavy local nodes are not installed.
+            var dkgTask = _installer.IsDkgAvailable
+                ? _probe.ProbeDkgAsync(cancellationToken)
+                : Task.FromResult(new OptionalModuleStatus
+                {
+                    Status = "NOT RUNNING",
+                    Detail = "Local heavy DKG node is not installed.",
+                    IsConnected = false,
+                });
+            var blackboxDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Ironshroud",
+                "modules",
+                "blackbox",
+                "agent-blackbox");
+            var blackboxTask = Directory.Exists(blackboxDir)
+                ? _probe.ProbeBlackboxAsync(cancellationToken)
+                : Task.FromResult(new OptionalModuleStatus
+                {
+                    Status = "NOT RUNNING",
+                    Detail = "Local heavy Blackbox node is not installed.",
+                    IsConnected = false,
+                });
 
             await Task.WhenAll(dkgTask, blackboxTask).ConfigureAwait(true);
 

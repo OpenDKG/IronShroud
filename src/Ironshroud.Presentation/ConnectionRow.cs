@@ -138,7 +138,7 @@ public sealed class ConnectionRow : ObservableObject
 
     public string RowTooltip =>
         $"Path: {PathText}\nQuality: {QualityText} · Rule: {RuleStatusText}\n" +
-        $"Country: unknown (no GeoIP database loaded)\n" +
+        $"Geo: {CountryFullText} (offline RIR/CIDR)\n" +
         $"First observed: {FirstSeenText} · State: {State}";
 
     public string SearchBlob => _searchBlob;

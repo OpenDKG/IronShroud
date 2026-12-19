@@ -15,7 +15,12 @@
     <AssemblyTitle>Ironshroud</AssemblyTitle>
     <UseAppHost>true</UseAppHost>
     <ApplicationId>com.ironshroud.firewall</ApplicationId>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -86,6 +87,14 @@ public static class IronshroudAlertService
             return false;
         }
 
+        // Never pop up a topmost toast while the user is in a fullscreen game, borderless
+        // fullscreen app, or Windows Focus Assist / Presentation Mode — prevents kicking players
+        // out of games while still logging the alert quietly in the in-app bell history.
+        if (IsUserInFullscreenOrGamingMode())
+        {
+            return false;
+        }
+
         var window = _windowProvider?.Invoke();
         if (window is null)
         {
@@ -96,6 +105,98 @@ public static class IronshroudAlertService
                window.WindowState == WindowState.Minimized ||
                !window.IsActive;
     }
+
+    private static bool IsUserInFullscreenOrGamingMode()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        try
+        {
+            // 1. Native Windows check: Direct3D exclusive fullscreen (3), Busy/Fullscreen (2),
+            //    Presentation Mode (4), or Quiet Time / Focus Assist (6).
+            if (SHQueryUserNotificationState(out var state) == 0 && state is 2 or 3 or 4 or 6)
+            {
+                return true;
+            }
+
+            // 2. Borderless-fullscreen game check: if the active foreground window covers the full
+            //    monitor bounds (excluding desktop shell/explorer), suppress popups so we never
+            //    steal focus or cover a borderless fullscreen game.
+            var hwnd = GetForegroundWindow();
+            if (hwnd == IntPtr.Zero || hwnd == GetDesktopWindow() || hwnd == GetShellWindow())
+            {
+                return false;
+            }
+
+            var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+            if (monitor == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            var monitorInfo = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            if (!GetMonitorInfo(monitor, ref monitorInfo) || !GetWindowRect(hwnd, out var rect))
+            {
+                return false;
+            }
+
+            var m = monitorInfo.Monitor;
+            var coversMonitor =
+                rect.Left <= m.Left &&
+                rect.Top <= m.Top &&
+                rect.Right >= m.Right &&
+                rect.Bottom >= m.Bottom;
+            return coversMonitor;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private const uint MonitorDefaultToNearest = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public NativeRect Monitor;
+        public NativeRect Work;
+        public uint Flags;
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int pquns);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDesktopWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetShellWindow();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo lpmi);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect lpRect);
 
     private static void ShowNext()
     {

@@ -172,9 +172,10 @@ public sealed class OpenDkgRelayClient : IDisposable
             return new OpenDkgRelayHealthResult { Ok = false };
         }
 
+        var version = typeof(OpenDkgRelayClient).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
         using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, "/v1/health"));
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        message.Headers.UserAgent.ParseAdd("Ironshroud/1.7");
+        message.Headers.UserAgent.ParseAdd($"IronShroud/{version}");
 
         using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseContentRead, cancellationToken)
             .ConfigureAwait(false);
@@ -198,9 +199,10 @@ public sealed class OpenDkgRelayClient : IDisposable
         }
 
         var bounded = Math.Clamp(limit, 1, 500);
+        var version = typeof(OpenDkgRelayClient).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
         using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, $"/v1/findings?limit={bounded}"));
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        message.Headers.UserAgent.ParseAdd("Ironshroud/1.7");
+        message.Headers.UserAgent.ParseAdd($"IronShroud/{version}");
 
         using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseContentRead, cancellationToken)
             .ConfigureAwait(false);

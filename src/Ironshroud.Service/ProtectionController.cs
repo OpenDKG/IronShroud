@@ -157,13 +157,13 @@ public sealed partial class ProtectionController(
                 }
             }
 
+            // Preserve the user's saved Allow/Block decisions and dismissals when Shield is paused
+            // or updated so re-enabling Shield never forces the user to re-approve every app.
             var disabled = settings with
             {
                 Enabled = false,
                 AgentLockdown = false,
-                Decisions = [],
                 Pending = [],
-                Dismissals = [],
                 EnabledUtc = null,
             };
 

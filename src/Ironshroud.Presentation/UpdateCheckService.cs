@@ -11,7 +11,7 @@ using Ironshroud.Contracts;
 namespace Ironshroud.Presentation;
 
 /// <summary>
-/// Checks GitHub Releases on startup and at most once every 15 minutes when opted in, and exposes
+/// Checks GitHub Releases on startup and at most once every 6 hours when opted in, and exposes
 /// whether a newer stable release is available. Installer downloads require an explicit user action.
 /// </summary>
 public sealed class UpdateCheckService : IDisposable
@@ -20,7 +20,7 @@ public sealed class UpdateCheckService : IDisposable
     private const string RepositoryWebPrefix = DefaultReleasesPageUrl + "/tag/";
     private const string WindowsInstallerName = "Ironshroud-Setup.exe";
     private const long MaxInstallerBytes = 512L * 1024 * 1024;
-    public static readonly TimeSpan MinimumCheckInterval = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan MinimumCheckInterval = TimeSpan.FromHours(6);
 
     private readonly Version _currentVersion;
     private readonly UpdateSettingsStore _settingsStore;

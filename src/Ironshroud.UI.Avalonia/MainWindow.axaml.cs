@@ -634,10 +634,7 @@ public partial class MainWindow : Window
 
             if (Application.Current is { } app && TrayIcon.GetIcons(app) is { Count: > 0 } trayIcons)
             {
-                var trayUri = allDefensesActive
-                    ? new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-active.png")
-                    : new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-inactive.png");
-                var trayIcon = new WindowIcon(AssetLoader.Open(trayUri));
+                var trayIcon = allDefensesActive ? _activeWindowIcon : _inactiveWindowIcon;
                 var tooltip = allDefensesActive
                     ? "IronShroud — All Defenses Active"
                     : "IronShroud — Defense Off / Incomplete";

@@ -1,3 +1,24 @@
+## What's in 1.0.6
+
+- **Cross-Platform Phase 2 Policy Engine, Command Deobfuscator & OS Hardening (Windows, Linux, macOS & CLI):** Added `CommandDeobfuscator` (PowerShell `-enc` UTF-16LE Base64 decoding, backtick/concat deobfuscation, Unix `base64 -d | bash`, reverse-shell & order-independent LOLBin detection), `AgentPolicyEngine` (`Allow/Ask/Block` native evaluator), `OsHardeningAuditor`, and new CLI commands `ironshroud policy-check` and `ironshroud harden`.
+- **Fresh-PC RAM/CPU Optimization & TUF Verification:** Replaced per-process WMI queries in `ProcessSpawnAuditWorker` with Win32 `QueryFullProcessImageNameW`, replaced `wmic.exe`/`powershell.exe` child spawns in `ThreatShieldPageViewModel` with `NtQueryInformationProcess`, collapsed 10× process enumerations into a single 25s pass, cached tray icons, added low-RAM GC settings across Windows/Linux/macOS + periodic 15-minute tray working-set trimming, and added ECDSA P-256 TUF manifest verification to `ThreatBridgeRelayClient.RefreshBloomAsync`.
+- **Zero-Python Native Agent Hooks & Honest `protection-status.json`:** `AgentHookProbe` and `ProtectionProvisioner` now execute native C# self-checks without requiring Python or a legacy `hermes\config.yaml`; stopped dead loopback polling to `127.0.0.1:9200/9320/9700` when heavy local nodes are not installed.
+- **Local-First & Installer Hygiene:** Strict opt-in default for Community ThreatBridge sharing (`ThreatSharingConsent`), 6-hour GitHub update check interval, removed the 101 MB duplicate `Ironshroud-Setup.exe` from the install folder in favor of a lightweight `uninstall-ironshroud.ps1`, aligned `OpenDkgRelayClient` `User-Agent` to the active `1.0.x` assembly version, and fixed Mini Mode top-button alignment and `AGENT DASHBOARD` navigation.
+- **Part 22 False-Positive Hardening & Persistence:** Filtered benign docs/placeholders, Microsoft 365 SSO domains, JSONC configs, short plaintext dev files, and non-PII Enterprise DLP tokens (`K114/K115/K117/K119/K120/K121`); preserved Allow/Block rules and settings across updates; excluded virtual/overlay NICs from throughput; added `GEO` labels and fullscreen game alert suppression.
+
+## What's in 1.0.5
+
+- **Privacy Shield Hot-Swap & Gaming Allowlists:** Fixed Privacy Shield Allow/Block resets and added safe default allowlists for Steam, Epic, EA, Blizzard, and everyday desktop apps.
+- **Community GPL-3.0 / Commercial Enterprise Split:** Separated commercial Enterprise modules into the private overlay while keeping `OpenDKG/IronShroud` 100% GPL-3.0.
+
+## What's in 1.0.0 – 1.0.4
+
+- **IronShroud 1.0 Launch (Successor to Axiom):** Rebranded under `OpenDKG/IronShroud`, unified cross-platform builds (Windows, Linux, macOS, CLI), hardened IPC/audit controls (`A1–A7`), and defaulted desktop installs to the lightweight native stack (`Ironshroud.McpGuard` + `membridged`).
+
+---
+
+## Legacy Pre-1.0 History (Axiom 1.7.x Archive)
+
 ## What's in 1.7.7
 
 - **Fixed Windows Setup protection-defaults activation (`IronShroud-Setup.exe`):** Updated `PipeClientIdentity` and `WindowsPipeCaller.ForPeer` to recognize elevated Administrator tokens (`TokenElevation` + `WindowsBuiltInRole.Administrator`), so `IronShroud-Setup.exe` running from `Downloads` or `%TEMP%` can enable Firewall Shield and Privacy Shield defaults on install/update while non-elevated same-user processes (including AI agents) remain strictly read-only on the service pipe.

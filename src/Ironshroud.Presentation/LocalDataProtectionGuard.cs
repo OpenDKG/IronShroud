@@ -127,18 +127,89 @@ public static class LocalDataProtectionGuard
 
         foreach (var (name, severity, regex) in SecretPatterns)
         {
-            var match = regex.Match(content);
-            if (!match.Success) continue;
-            var masked = MaskSecret(match.Value);
-            findings.Add(new DataProtectionFinding(
-                name,
-                severity,
-                masked,
-                sourceLabel,
-                $"Exposed {name} ({masked}) detected in {sourceLabel}."));
+            foreach (Match match in regex.Matches(content))
+            {
+                if (!match.Success) continue;
+                if (IsKnownPlaceholderOrDocExample(name, match.Value, content, match.Index))
+                {
+                    continue;
+                }
+
+                var masked = MaskSecret(match.Value);
+                findings.Add(new DataProtectionFinding(
+                    name,
+                    severity,
+                    masked,
+                    sourceLabel,
+                    $"Exposed {name} ({masked}) detected in {sourceLabel}."));
+                break;
+            }
         }
 
         return findings;
+    }
+
+    /// <summary>
+    /// Filters unambiguous documentation samples and placeholder values (K114/K117) so real
+    /// developer READMEs, Docker Compose localhost files, and tutorial snippets do not trigger
+    /// false-positive Critical alerts while keeping real secret detection intact.
+    /// </summary>
+    internal static bool IsKnownPlaceholderOrDocExample(string secretType, string rawMatch, string fullContent, int matchIndex)
+    {
+        if (string.IsNullOrWhiteSpace(rawMatch)) return true;
+
+        var lower = rawMatch.ToLowerInvariant();
+
+        // 1. Official public documentation examples (AWS docs, jwt.io sample)
+        if (rawMatch.Equals("AKIAIOSFODNN7EXAMPLE", StringComparison.Ordinal) ||
+            rawMatch.Contains("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", StringComparison.Ordinal) ||
+            rawMatch.StartsWith("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkw", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        // 2. Explicit placeholder words / repeated dummy runs
+        if (lower.Contains("xxxxxxxx", StringComparison.Ordinal) ||
+            lower.Contains("00000000", StringComparison.Ordinal) ||
+            lower.Contains("placeholder", StringComparison.Ordinal) ||
+            lower.Contains("exampleplaceholder", StringComparison.Ordinal) ||
+            lower.Contains("your_access_token", StringComparison.Ordinal) ||
+            lower.Contains("your-bot-token", StringComparison.Ordinal) ||
+            lower.Contains("your_api_key", StringComparison.Ordinal) ||
+            lower.Contains("your-api-key", StringComparison.Ordinal) ||
+            lower.Contains("changeme", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        // 3. Local-dev database connection strings (localhost / 127.0.0.1 / example.com)
+        if (string.Equals(secretType, "Database Connection String", StringComparison.Ordinal) &&
+            (lower.Contains("@localhost", StringComparison.Ordinal) ||
+             lower.Contains("@127.0.0.1", StringComparison.Ordinal) ||
+             lower.Contains("@example.com", StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        // 4. PEM / PGP header mentioned inline in prose/docs (e.g. "files start with -----BEGIN PRIVATE KEY----- and end")
+        //    A real key block always has the header alone on its own line.
+        if (secretType is "PEM Private Key" or "PGP Private Key Block")
+        {
+            var lineStart = matchIndex == 0 ? 0 : fullContent.LastIndexOf('\n', matchIndex - 1) + 1;
+            var before = fullContent.AsSpan(lineStart, matchIndex - lineStart).Trim();
+            var afterStart = matchIndex + rawMatch.Length;
+            var lineEnd = fullContent.IndexOf('\n', afterStart);
+            if (lineEnd < 0) lineEnd = fullContent.Length;
+            var after = fullContent.AsSpan(afterStart, lineEnd - afterStart).Trim();
+            var hasFollowingLine = lineEnd < fullContent.Length;
+
+            if (before.Length > 0 || after.Length > 0 || !hasFollowingLine)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static LocalHeuristicMatch? EvaluateCommandLineForDataLeak(string? commandLine, string processName)

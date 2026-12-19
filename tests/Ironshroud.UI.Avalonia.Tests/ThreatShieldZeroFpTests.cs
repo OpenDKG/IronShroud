@@ -195,11 +195,12 @@ public sealed class ThreatShieldZeroFpTests
             Assert.Contains(singleHits, f => f.SecretType == "GitLab Personal Access Token");
             Assert.Contains(singleHits, f => f.SecretType == "Database Connection String");
 
-            // C14: JWT, Bearer, AWS Secret, DB_PASSWORD
+            // C14: JWT, Bearer, AWS Secret, DB_PASSWORD (non-documentation values; the public AWS docs
+            // sample and jwt.io sample are intentionally treated as non-secrets per K114/K117).
             var c14Text = string.Join("\n", [
-                "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4ifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
+                "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5ODc2NTQzMjEwIiwibmFtZSI6Ik1hcmEifQ.Qm9yZ1N0cm9uZ1NpZ25hdHVyZVZhbHVlXzk4NzY1",
                 "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456",
-                "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+                "aws_secret_access_key = Zq8vN3pR7tK2mL9xW4bH6jD1fG5sA0cE8yU3iO7k",
                 "DB_PASSWORD=MyProdPassword99!",
             ]);
             var textHits = LocalDataProtectionGuard.ScanText(c14Text, "c14.conf");

@@ -1200,6 +1200,12 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
             return;
         }
 
+        // Do not attempt loopback POSTs to 127.0.0.1:9700 when running in lightweight native mode without a local Blackbox node.
+        if (_useLightweightFallback && !LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 100))
+        {
+            return;
+        }
+
         if (IsVerifiedSyncRunning ||
             string.Equals(VerifiedSyncState, "SYNCING", StringComparison.Ordinal) ||
             string.Equals(VerifiedSyncState, "NODE OFFLINE", StringComparison.Ordinal) ||

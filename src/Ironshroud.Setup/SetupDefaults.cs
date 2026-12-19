@@ -588,42 +588,65 @@ internal static class SetupDefaults
             var enabledParts = new List<string>();
             if (privacySettings is not null)
             {
-                File.WriteAllText(
-                    Path.Combine(directory, "privacy-shield.json"),
-                    JsonSerializer.Serialize(privacySettings, WebJsonOptions));
-                enabledParts.Add("Privacy Shield Strict preset");
+                var privacyPath = Path.Combine(directory, "privacy-shield.json");
+                if (!File.Exists(privacyPath))
+                {
+                    File.WriteAllText(
+                        privacyPath,
+                        JsonSerializer.Serialize(privacySettings, WebJsonOptions));
+                    enabledParts.Add("Privacy Shield Strict preset");
+                }
+                else
+                {
+                    enabledParts.Add("Existing Privacy Shield settings preserved");
+                }
             }
 
             if (enableAutostartAndFeed)
             {
-                File.WriteAllText(Path.Combine(directory, "notifications.txt"), "enabled");
-                File.WriteAllText(Path.Combine(directory, "tray-notifications.txt"), "enabled");
-                File.WriteAllText(Path.Combine(directory, "hide-background-windows.txt"), "enabled");
-                File.WriteAllText(
-                    Path.Combine(directory, "community-feed.json"),
-                    JsonSerializer.Serialize(
-                        new
-                        {
-                            enabled = true,
-                            url = CommunityFeedCatalog.RecommendedBundleUrl,
-                            autoSync = true,
-                            tokenProtected = string.Empty,
-                        },
-                        WebJsonOptions));
+                var notifPath = Path.Combine(directory, "notifications.txt");
+                if (!File.Exists(notifPath)) File.WriteAllText(notifPath, "enabled");
+
+                var trayNotifPath = Path.Combine(directory, "tray-notifications.txt");
+                if (!File.Exists(trayNotifPath)) File.WriteAllText(trayNotifPath, "enabled");
+
+                var hideBgPath = Path.Combine(directory, "hide-background-windows.txt");
+                if (!File.Exists(hideBgPath)) File.WriteAllText(hideBgPath, "enabled");
+
+                var feedPath = Path.Combine(directory, "community-feed.json");
+                if (!File.Exists(feedPath))
+                {
+                    File.WriteAllText(
+                        feedPath,
+                        JsonSerializer.Serialize(
+                            new
+                            {
+                                enabled = true,
+                                url = CommunityFeedCatalog.RecommendedBundleUrl,
+                                autoSync = true,
+                                tokenProtected = string.Empty,
+                            },
+                            WebJsonOptions));
+                }
 
                 var desktop = Path.Combine(installDir, "Ironshroud.Desktop.exe");
-                File.WriteAllText(
-                    Path.Combine(directory, "startup.json"),
-                    JsonSerializer.Serialize(new
-                    {
-                        startWithWindows = true,
-                        startMinimized = true,
-                        lastKnownExecutablePath = desktop,
-                        updatedUtc = DateTimeOffset.UtcNow,
-                    }));
+                var startupPath = Path.Combine(directory, "startup.json");
+                if (!File.Exists(startupPath))
+                {
+                    File.WriteAllText(
+                        startupPath,
+                        JsonSerializer.Serialize(new
+                        {
+                            startWithWindows = true,
+                            startMinimized = true,
+                            lastKnownExecutablePath = desktop,
+                            updatedUtc = DateTimeOffset.UtcNow,
+                        }));
 
-                using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true);
-                key?.SetValue(AutostartValueName, $"\"{desktop}\" --autostart", RegistryValueKind.String);
+                    using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true);
+                    key?.SetValue(AutostartValueName, $"\"{desktop}\" --autostart", RegistryValueKind.String);
+                }
+
                 marker["autostartEnabled"] = true;
                 enabledParts.Add("Community Feed bundle, notifications, tray, background-window hiding and start with Windows");
             }

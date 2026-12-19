@@ -34,6 +34,8 @@ internal static class Program
             "scan-mcp" => await RunScanMcpAsync(rest),
             "scan-org" => RunScanOrg(rest),
             "scan-extensions" => await RunScanExtensionsAsync(rest),
+            "policy-check" => RunPolicyCheck(rest),
+            "harden" => RunHardenAudit(rest),
             "gateway" => await RunGatewayAsync(rest),
             "license-info" => RunLicenseInfo(rest),
             _ => UnknownCommand(args[0]),
@@ -42,14 +44,14 @@ internal static class Program
 
     private static int PrintVersion()
     {
-        var ver = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "2.0.0";
+        var ver = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.6";
         Console.WriteLine($"ironshroud {ver} (cross-platform CLI & AI Security Gateway)");
         return 0;
     }
 
     private static void PrintUsage()
     {
-        var ver = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "2.0.0";
+        var ver = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.6";
         Console.WriteLine($$"""
             Ironshroud CLI v{{ver}} — Cross-Platform Security CLI, Local DLP & AI Security Gateway
             https://opendkg.org/ironshroud/ | https://github.com/OpenDKG/IronShroud
@@ -64,6 +66,8 @@ internal static class Program
               scan-mcp [<dir|file>] [--json]    Audit local AI/MCP configs or a specific workspace folder/file (Claude, Cursor, Windsurf, VS Code)
               scan-org <dir> [--json]           Shadow AI & MCP Organization Scanner (finds hidden AI agents, MCP configs & leaked keys across repos)
               scan-extensions [--json]          Audit installed browser (Chrome/Edge/Brave/Vivaldi/Opera/Firefox/LibreWolf/Zen) & IDE extensions
+              policy-check [opts] [--json]      Evaluate an AI agent tool call (--tool, --cmd, --path, --content) via native Policy Engine
+              harden [--json]                   Cross-platform OS security posture audit (Defender/CFA/LSA, ufw/nftables, SIP/FileVault)
               gateway --upstream <url> [opts]   Run Ironshroud AI Security Gateway (HTTP reverse proxy for Azure AI / OpenAI / Anthropic)
               license-info [--license <key>]    Verify an offline ECDSA-signed Ironshroud Enterprise license key (or IRONSHROUD_LICENSE_KEY env)
               version                           Print CLI version
@@ -92,6 +96,77 @@ internal static class Program
     {
         Console.Error.WriteLine($"Unknown command: '{raw}'. Run 'ironshroud --help' for usage.");
         return 1;
+    }
+
+    private static int RunPolicyCheck(string[] args)
+    {
+        var jsonOut = args.Any(a => a is "--json" or "-j");
+        string tool = "shell";
+        string? cmdLine = null;
+        string? targetPath = null;
+        string? content = null;
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--tool" && i + 1 < args.Length) tool = args[++i];
+            else if (args[i] == "--cmd" && i + 1 < args.Length) cmdLine = args[++i];
+            else if (args[i] == "--path" && i + 1 < args.Length) targetPath = args[++i];
+            else if (args[i] == "--content" && i + 1 < args.Length) content = args[++i];
+        }
+
+        if (string.IsNullOrWhiteSpace(cmdLine) &&
+            string.IsNullOrWhiteSpace(targetPath) &&
+            string.IsNullOrWhiteSpace(content))
+        {
+            Console.Error.WriteLine("Usage: ironshroud policy-check --tool <shell|read|write> [--cmd <cmd>] [--path <path>] [--content <text>] [--json]");
+            return 1;
+        }
+
+        var result = AgentPolicyEngine.Evaluate(new AgentToolCallRequest(
+            ToolName: tool,
+            CommandLine: cmdLine,
+            TargetPath: targetPath,
+            Content: content));
+
+        if (jsonOut)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                decision = result.Decision.ToString().ToLowerInvariant(),
+                ruleId = result.RuleId,
+                reason = result.Reason,
+            }, PrettyJson));
+        }
+        else
+        {
+            Console.WriteLine($"[{result.Decision.ToString().ToUpperInvariant()}] {result.RuleId} — {result.Reason}");
+        }
+
+        return result.Decision == AgentPolicyDecision.Block ? 2 : 0;
+    }
+
+    private static int RunHardenAudit(string[] args)
+    {
+        var jsonOut = args.Any(a => a is "--json" or "-j");
+        var checks = OsHardeningAuditor.RunAudit();
+        if (jsonOut)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(checks, PrettyJson));
+        }
+        else
+        {
+            Console.WriteLine("IronShroud OS Security Posture Audit:");
+            foreach (var item in checks)
+            {
+                Console.WriteLine($"  [{item.Status,-4}] {item.Title}: {item.Detail}");
+                if (!string.Equals(item.Status, "PASS", StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine($"         Fix: {item.Remediation}");
+                }
+            }
+        }
+
+        return checks.Any(c => string.Equals(c.Status, "WARN", StringComparison.OrdinalIgnoreCase)) ? 2 : 0;
     }
 
     private static int RunScanSecrets(string[] args)

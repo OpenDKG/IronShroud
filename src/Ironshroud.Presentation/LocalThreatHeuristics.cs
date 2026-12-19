@@ -36,7 +36,7 @@ public static class LocalThreatHeuristics
         ("trustwallet", ["trustwallet.com"]),
         ("uniswap", ["uniswap.org"]),
         ("paypal", ["paypal.com"]),
-        ("microsoft", ["microsoft.com", "live.com", "office.com", "azure.com"]),
+        ("microsoft", ["microsoft.com", "microsoftonline.com", "microsoftonline.us", "partner.microsoftonline.cn", "microsoftonline.de", "live.com", "office.com", "azure.com", "sharepoint.com", "onedrive.com"]),
     ];
 
     private static readonly string[] PhishKeywords =
@@ -129,8 +129,15 @@ public static class LocalThreatHeuristics
             return null;
         }
 
-        var lower = cmd.ToLowerInvariant();
+        var lower = CommandDeobfuscator.NormalizeAndDecode(cmd);
         var proc = (processName ?? string.Empty).Trim().ToLowerInvariant();
+
+        // Phase 2: Cross-platform deobfuscated LOLBin, reverse-shell & PowerShell IEX detection
+        var deobfMatch = CommandDeobfuscator.EvaluateNormalized(lower, proc);
+        if (deobfMatch is not null)
+        {
+            return deobfMatch;
+        }
 
         // ClickFix / encoded PowerShell / LOLBins
         if ((lower.Contains("powershell", StringComparison.Ordinal) || proc.Contains("powershell", StringComparison.Ordinal) || proc == "pwsh") &&
@@ -357,7 +364,7 @@ public static class LocalThreatHeuristics
     private static readonly string[] ProtectedDomains =
     [
         "opendkg.org", "github.com", "githubusercontent.com", "ghcr.io",
-        "microsoft.com", "windowsupdate.com", "windows.com", "msftncsi.com", "msedge.net",
+        "microsoft.com", "microsoftonline.com", "microsoftonline.us", "partner.microsoftonline.cn", "windowsupdate.com", "windows.com", "msftncsi.com", "msedge.net",
         "live.com", "office.com", "office365.com", "visualstudio.com", "nuget.org", "azure.com",
         "apple.com", "icloud.com", "mzstatic.com", "cdn-apple.com",
         "ubuntu.com", "canonical.com", "debian.org", "fedoraproject.org", "archlinux.org", "kernel.org",

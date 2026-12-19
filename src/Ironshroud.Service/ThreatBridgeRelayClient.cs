@@ -2,6 +2,7 @@
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Ironshroud.Contracts.Threat;
 
@@ -85,6 +86,9 @@ public sealed class ThreatBridgeRelayClient : IDisposable
                string.Equals(env, "true", StringComparison.OrdinalIgnoreCase);
     }
 
+    private const string PinnedFeedSpkiBase64 =
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErYEzEoZDVWkcoho4W1QsmIYFFKQ3xxb5+oraqkYezPRkOMSy32PWNzkrzhvaZwsjsFn+Oi6X4/OjmE1T8xQVjQ==";
+
     public async Task<bool> RefreshBloomAsync(CancellationToken cancellationToken = default)
     {
         if (!IsConfigured)
@@ -95,9 +99,29 @@ public sealed class ThreatBridgeRelayClient : IDisposable
         try
         {
             string? expectedSha256 = null;
-            using (var metaReq = BuildGet("/v1/index/index.json"))
-            using (var metaResp = await _http.SendAsync(metaReq, cancellationToken).ConfigureAwait(false))
+
+            // Prefer the ECDSA P-256 signed TUF trust manifest (/v1/trust/manifest.json) as the
+            // authoritative bloom.bin hash so the service does not rely solely on unsigned index.json.
+            using (var trustReq = BuildGet("/v1/trust/manifest.json"))
+            using (var trustResp = await _http.SendAsync(trustReq, cancellationToken).ConfigureAwait(false))
             {
+                if (trustResp.IsSuccessStatusCode)
+                {
+                    var trustJson = await trustResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                    if (!TryVerifyTufBloomSha256(trustJson, out var tufBloomSha))
+                    {
+                        // Trust manifest was served but failed signature/expiry verification -> fail closed.
+                        return false;
+                    }
+
+                    expectedSha256 = tufBloomSha;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(expectedSha256))
+            {
+                using var metaReq = BuildGet("/v1/index/index.json");
+                using var metaResp = await _http.SendAsync(metaReq, cancellationToken).ConfigureAwait(false);
                 if (metaResp.IsSuccessStatusCode)
                 {
                     var metaJson = await metaResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -133,6 +157,83 @@ public sealed class ThreatBridgeRelayClient : IDisposable
         catch
         {
             return false;
+        }
+    }
+
+    private static bool TryVerifyTufBloomSha256(string rawJson, out string? bloomSha256)
+    {
+        bloomSha256 = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("payload", out var payloadEl) || payloadEl.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("signature_b64", out var sigEl) || sigEl.ValueKind != JsonValueKind.String)
+            {
+                return false;
+            }
+
+            var sigBytes = Convert.FromBase64String(sigEl.GetString() ?? string.Empty);
+            var canonical = CanonicalizeJsonElement(payloadEl);
+            using var ecdsa = ECDsa.Create();
+            ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(PinnedFeedSpkiBase64), out _);
+            if (!ecdsa.VerifyData(Encoding.UTF8.GetBytes(canonical), sigBytes, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence))
+            {
+                return false;
+            }
+
+            if (payloadEl.TryGetProperty("expires_utc", out var expEl) &&
+                DateTimeOffset.TryParse(expEl.GetString(), out var expUtc) &&
+                expUtc < DateTimeOffset.UtcNow)
+            {
+                return false;
+            }
+
+            if (payloadEl.TryGetProperty("targets", out var targets) &&
+                targets.ValueKind == JsonValueKind.Object &&
+                targets.TryGetProperty("bloom.bin", out var bloomTarget) &&
+                bloomTarget.TryGetProperty("sha256", out var shaEl))
+            {
+                bloomSha256 = shaEl.GetString();
+                return !string.IsNullOrWhiteSpace(bloomSha256);
+            }
+
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string CanonicalizeJsonElement(JsonElement el)
+    {
+        switch (el.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var props = el.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal).ToList();
+                var sb = new StringBuilder("{");
+                for (var i = 0; i < props.Count; i++)
+                {
+                    if (i > 0) sb.Append(',');
+                    sb.Append(JsonSerializer.Serialize(props[i].Name));
+                    sb.Append(':');
+                    sb.Append(CanonicalizeJsonElement(props[i].Value));
+                }
+                sb.Append('}');
+                return sb.ToString();
+            case JsonValueKind.Array:
+                var arr = new StringBuilder("[");
+                var idx = 0;
+                foreach (var item in el.EnumerateArray())
+                {
+                    if (idx++ > 0) arr.Append(',');
+                    arr.Append(CanonicalizeJsonElement(item));
+                }
+                arr.Append(']');
+                return arr.ToString();
+            default:
+                return el.GetRawText();
         }
     }
 

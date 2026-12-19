@@ -22,24 +22,24 @@
     <!-- Quick protection toggles (all 4 shields + Expand) -->
     <StackPanel Grid.Row="0" Spacing="4">
       <Grid ColumnDefinitions="*,6,*,6,*,6,*,6,Auto">
-        <Button Grid.Column="0" Content="{Binding ShieldButtonText}" Command="{Binding ToggleShieldCommand}"
-                Classes.primary="{Binding Firewall.ShieldEnabled}"
+        <Button Grid.Column="0" Content="{Binding AgentGuardButtonText}" Command="{Binding ToggleAgentGuardModeCommand}"
+                Classes.primary="{Binding IsAgentGuardBlock}"
                 Padding="8,7" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                ToolTip.Tip="Toggle IronShroud OS Firewall Shield (Ask / Enforce)" />
-        <Button Grid.Column="2" Content="{Binding PrivacyButtonText}" Command="{Binding TogglePrivacyCommand}"
-                IsEnabled="{Binding CanTogglePrivacy}"
-                Classes.primary="{Binding PrivacyShield.Enabled}"
-                Padding="8,7" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                ToolTip.Tip="Toggle local Privacy DNS &amp; DoH Blocker" />
-        <Button Grid.Column="4" Content="{Binding ThreatShieldButtonText}" Command="{Binding ToggleThreatShieldModeCommand}"
+                ToolTip.Tip="Switch AI Agent &amp; MCP Guard between BLOCK and AUDIT" />
+        <Button Grid.Column="2" Content="{Binding ThreatShieldButtonText}" Command="{Binding ToggleThreatShieldModeCommand}"
                 IsEnabled="{Binding HasThreatShield}"
                 Classes.primary="{Binding IsThreatShieldBlock}"
                 Padding="8,7" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                 ToolTip.Tip="Switch ThreatShield (267k+ Bloom, DLP, Anti-Ransomware) between BLOCK and AUDIT" />
-        <Button Grid.Column="6" Content="{Binding AgentGuardButtonText}" Command="{Binding ToggleAgentGuardModeCommand}"
-                Classes.primary="{Binding IsAgentGuardBlock}"
+        <Button Grid.Column="4" Content="{Binding ShieldButtonText}" Command="{Binding ToggleShieldCommand}"
+                Classes.primary="{Binding Firewall.ShieldEnabled}"
                 Padding="8,7" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                ToolTip.Tip="Switch AI Agent &amp; MCP Guard between BLOCK and AUDIT" />
+                ToolTip.Tip="Toggle IronShroud OS Firewall Shield (Ask / Enforce)" />
+        <Button Grid.Column="6" Content="{Binding PrivacyButtonText}" Command="{Binding TogglePrivacyCommand}"
+                IsEnabled="{Binding CanTogglePrivacy}"
+                Classes.primary="{Binding PrivacyShield.Enabled}"
+                Padding="8,7" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                ToolTip.Tip="Toggle local Privacy DNS &amp; DoH Blocker" />
         <Button Grid.Column="8" Content="Expand" Command="{Binding ExpandCommand}"
                 Padding="10,7" FontSize="11" ToolTip.Tip="Open full dashboard" />
       </Grid>

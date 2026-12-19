@@ -96,7 +96,7 @@ public sealed class RuntimeShieldsCatalog
         var rules = _rules;
         if (rules.Count == 0) return null;
 
-        var lower = commandLine.ToLowerInvariant();
+        var lower = CommandDeobfuscator.NormalizeAndDecode(commandLine);
         foreach (var rule in rules)
         {
             if (!string.Equals(rule.Target, "process_cmdline", StringComparison.OrdinalIgnoreCase))
@@ -106,20 +106,46 @@ public sealed class RuntimeShieldsCatalog
 
             foreach (var needle in rule.MatchSubstrings)
             {
-                if (!string.IsNullOrWhiteSpace(needle) && lower.Contains(needle, StringComparison.Ordinal))
+                if (string.IsNullOrWhiteSpace(needle) || !lower.Contains(needle, StringComparison.Ordinal))
                 {
-                    shouldTerminate = string.Equals(rule.Action, "block", StringComparison.OrdinalIgnoreCase);
-                    return new LocalHeuristicMatch(
-                        Indicator: $"shield:{rule.Id}:{processName.ToLowerInvariant()}",
-                        PolicyCategory: rule.Category,
-                        Reason: $"Runtime Shield [{rule.Title}] matched '{needle}' in {processName}.",
-                        Confidence: string.Equals(rule.Severity, "critical", StringComparison.OrdinalIgnoreCase) ? 0.98 : 0.90);
+                    continue;
                 }
+
+                // Guard against false-positive process termination on benign scripts that merely decode Base64:
+                // require a corroborating execution/download/evasion indicator alongside "frombase64string".
+                if (string.Equals(needle, "frombase64string", StringComparison.OrdinalIgnoreCase) &&
+                    !HasCorroboratingPayloadExecutionIndicator(lower))
+                {
+                    continue;
+                }
+
+                shouldTerminate = string.Equals(rule.Action, "block", StringComparison.OrdinalIgnoreCase);
+                return new LocalHeuristicMatch(
+                    Indicator: $"shield:{rule.Id}:{processName.ToLowerInvariant()}",
+                    PolicyCategory: rule.Category,
+                    Reason: $"Runtime Shield [{rule.Title}] matched '{needle}' in {processName}.",
+                    Confidence: string.Equals(rule.Severity, "critical", StringComparison.OrdinalIgnoreCase) ? 0.98 : 0.90);
             }
         }
 
         return null;
     }
+
+    private static bool HasCorroboratingPayloadExecutionIndicator(string lowerCmdLine) =>
+        lowerCmdLine.Contains("iex", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("invoke-expression", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("downloadstring", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("downloadfile", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("invoke-webrequest", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("invoke-restmethod", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("iwr ", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("irm ", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("-enc ", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("-encodedcommand", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("http://", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("https://", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("-w hidden", StringComparison.Ordinal) ||
+        lowerCmdLine.Contains("windowstyle hidden", StringComparison.Ordinal);
 
     public LocalHeuristicMatch? EvaluateMcpContent(string content, string sourceLabel)
     {

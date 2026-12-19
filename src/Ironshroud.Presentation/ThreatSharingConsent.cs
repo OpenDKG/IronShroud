@@ -19,8 +19,7 @@ public static class ThreatSharingConsent
 
     /// <summary>
     /// Collective ThreatBridge intelligence sharing preference:
-    /// ON by default in Community Edition to strengthen the shared graph and protect all users;
-    /// OFF by default when an Enterprise license is active for strict corporate privacy.
+    /// Strict opt-in (OFF by default across Community and Enterprise for true local-first privacy).
     /// An explicit user toggle ("on" / "off") always takes precedence.
     /// </summary>
     public static bool IsCommunitySharingEnabled(bool isEnterpriseLicensed, string? path = null)
@@ -46,7 +45,8 @@ public static class ThreatSharingConsent
         {
         }
 
-        return !isEnterpriseLicensed;
+        _ = isEnterpriseLicensed;
+        return false;
     }
 
     public static bool TrySetCommunitySharing(bool enabled, string? path = null)

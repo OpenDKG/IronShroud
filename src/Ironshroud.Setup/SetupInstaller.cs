@@ -1720,26 +1720,28 @@ internal static class SetupInstaller
     {
         try
         {
-            var setupCopy = Path.Combine(installDir, "Ironshroud-Setup.exe");
+            // Remove any legacy 100 MB copy of Ironshroud-Setup.exe left in the install folder by older
+            // releases; use a lightweight uninstall script instead of duplicating the full installer payload.
+            var legacySetupCopy = Path.Combine(installDir, "Ironshroud-Setup.exe");
             var currentExe = Environment.ProcessPath;
-            if (!string.IsNullOrWhiteSpace(currentExe) &&
-                File.Exists(currentExe) &&
-                !string.Equals(Path.GetFullPath(currentExe), Path.GetFullPath(setupCopy), StringComparison.OrdinalIgnoreCase))
+            if (File.Exists(legacySetupCopy) &&
+                (string.IsNullOrWhiteSpace(currentExe) ||
+                 !string.Equals(Path.GetFullPath(currentExe), Path.GetFullPath(legacySetupCopy), StringComparison.OrdinalIgnoreCase)))
             {
                 try
                 {
-                    File.Copy(currentExe, setupCopy, overwrite: true);
+                    File.Delete(legacySetupCopy);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
                 }
             }
 
-            var uninstallerExe = File.Exists(setupCopy) ? setupCopy : currentExe;
-            if (string.IsNullOrWhiteSpace(uninstallerExe))
-            {
-                return;
-            }
+            var uninstallDir = Path.EndsInDirectorySeparator(installDir) && installDir.Length > 3
+                ? Path.TrimEndingDirectorySeparator(installDir)
+                : installDir;
+            var uninstallScript = Path.Combine(uninstallDir, "uninstall-ironshroud.ps1");
+            WriteUninstallScript(uninstallScript, uninstallDir);
 
             using var key = Registry.CurrentUser.CreateSubKey(UninstallRegistryKey, writable: true);
             if (key is null)
@@ -1747,16 +1749,14 @@ internal static class SetupInstaller
                 return;
             }
 
-            var uninstallDir = Path.EndsInDirectorySeparator(installDir) && installDir.Length > 3
-                ? Path.TrimEndingDirectorySeparator(installDir)
-                : installDir;
-            key.SetValue("DisplayName", "Ironshroud", RegistryValueKind.String);
+            var uninstallCmd = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{uninstallScript}\"";
+            key.SetValue("DisplayName", "IronShroud", RegistryValueKind.String);
             key.SetValue("DisplayVersion", NormalizeVersionString(version) ?? version, RegistryValueKind.String);
-            key.SetValue("Publisher", "OpenDKG", RegistryValueKind.String);
+            key.SetValue("Publisher", "IronShroud (OpenDKG)", RegistryValueKind.String);
             key.SetValue("InstallLocation", uninstallDir, RegistryValueKind.String);
             key.SetValue("DisplayIcon", Path.Combine(uninstallDir, "Ironshroud.Desktop.exe"), RegistryValueKind.String);
-            key.SetValue("UninstallString", $"\"{uninstallerExe}\" --uninstall --install-dir \"{uninstallDir}\"", RegistryValueKind.String);
-            key.SetValue("QuietUninstallString", $"\"{uninstallerExe}\" --uninstall --silent --install-dir \"{uninstallDir}\"", RegistryValueKind.String);
+            key.SetValue("UninstallString", uninstallCmd, RegistryValueKind.String);
+            key.SetValue("QuietUninstallString", uninstallCmd + " -Silent", RegistryValueKind.String);
             key.SetValue("NoModify", 1, RegistryValueKind.DWord);
             key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             report("Registered IronShroud in Windows Apps & Features.");
@@ -1765,6 +1765,31 @@ internal static class SetupInstaller
         {
             report("Could not register Windows Apps & Features entry: " + exception.Message);
         }
+    }
+
+    private static void WriteUninstallScript(string scriptPath, string installDir)
+    {
+        var escapedDir = installDir.Replace("'", "''", StringComparison.Ordinal);
+        var script = $$"""
+            param([switch]$Silent)
+            $ErrorActionPreference = 'SilentlyContinue'
+            $installDir = '{{escapedDir}}'
+            Get-Process -Name 'Ironshroud.Desktop','Ironshroud.McpGuard','membridged','membridge-mcp' | Stop-Process -Force
+            Start-Sleep -Milliseconds 400
+            $svc = Get-Service -Name 'Ironshroud'
+            if ($svc) {
+                Stop-Service -Name 'Ironshroud' -Force
+                & sc.exe delete 'Ironshroud' | Out-Null
+            }
+            Remove-Item -Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Ironshroud.lnk') -Force
+            Remove-Item -Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'IronShroud.lnk') -Force
+            Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Ironshroud'
+            Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Ironshroud' -Recurse -Force
+            if (Test-Path $installDir) {
+                Start-Process -FilePath 'cmd.exe' -WindowStyle Hidden -ArgumentList "/c timeout /t 2 /nobreak >nul & rmdir /s /q `"$installDir`""
+            }
+            """;
+        File.WriteAllText(scriptPath, script, System.Text.Encoding.UTF8);
     }
 
     private static void UnregisterUninstallEntry(Action<string> report)

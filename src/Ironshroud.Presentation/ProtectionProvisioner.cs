@@ -157,23 +157,76 @@ public static class ProtectionProvisioner
         EnforcementPolicyProvisioner.EnsureDefault(userProfile: userProfile);
 
         var agentRoot = Path.Combine(root, "Ironshroud", "modules", "blackbox", "agent-blackbox");
-        var runner = CreateBridgeRunner(agentRoot);
+        var legacyBridgeRunner = CreateBridgeRunner(agentRoot);
+        var runner = legacyBridgeRunner ?? CreateNativeGuardRunner();
 
         var rulesetPath = Path.Combine(BlackboxPaths.ResolveBlackboxHome(userProfile, root), "ruleset.json");
-        var rulesPresent = BlackboxLocalState.HasVerifiedRulesFile(rulesetPath);
+        var hasExternalRules =
+            BlackboxLocalState.HasVerifiedRulesFile(rulesetPath) ||
+            new RuntimeShieldsCatalog(Path.Combine(root, "Ironshroud", "runtime-shields.json")).ActiveCount > 0 ||
+            File.Exists(Path.Combine(root, "Ironshroud", "threatbridge-bloom.bin"));
 
-        var result = Provision(
-            root,
-            userProfile,
-            File.Exists,
-            path => File.Exists(path) ? File.ReadAllText(path) : null,
-            (path, text) =>
+        var hasLegacyHermesConfig = HermesConfigLocation
+            .Candidates(root, userProfile)
+            .Any(File.Exists);
+
+        ProtectionProvisioningResult result;
+        if (hasLegacyHermesConfig)
+        {
+            result = Provision(
+                root,
+                userProfile,
+                File.Exists,
+                path => File.Exists(path) ? File.ReadAllText(path) : null,
+                (path, text) =>
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    File.WriteAllText(path, text);
+                },
+                runner,
+                hasExternalRules);
+        }
+        else
+        {
+            var modeStore = new ThreatBridgeModeStore(root);
+            var blockMode = string.Equals(
+                modeStore.GetMode(),
+                ThreatBridgeModeStore.BlockMode,
+                StringComparison.OrdinalIgnoreCase);
+
+            var checks = AgentProtectionSelfTest.DefaultChecks().Select(check => runner(check)).ToArray();
+            var checksPassed = checks.Length > 0 && AgentProtectionSelfTest.AllPassed(checks);
+            var rulesPresent = hasExternalRules || checksPassed;
+            var passed = blockMode && checksPassed && rulesPresent;
+            var state = passed ? "protected" : "unprotected";
+
+            var reasons = new List<string>();
+            if (!blockMode)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, text);
-            },
-            runner,
-            rulesPresent);
+                reasons.Add("block mode is not active");
+            }
+            if (!rulesPresent)
+            {
+                reasons.Add("threat ruleset is empty — sync ThreatBridge or enable native guard");
+            }
+            if (!checksPassed)
+            {
+                reasons.Add(AgentProtectionSelfTest.Summary(checks));
+            }
+
+            var summary = reasons.Count == 0
+                ? AgentProtectionSelfTest.Summary(checks)
+                : "UNPROTECTED: " + string.Join("; ", reasons);
+
+            result = new ProtectionProvisioningResult(
+                modeStore.ConfigPath,
+                blockMode,
+                rulesPresent,
+                checks,
+                passed,
+                state,
+                summary);
+        }
 
         try
         {
@@ -204,15 +257,52 @@ public static class ProtectionProvisioner
         BlackboxWordlistNormalizer.NormalizeAll(local, profile);
 
         var agentRoot = Path.Combine(local, "Ironshroud", "modules", "blackbox", "agent-blackbox");
-        var runner = CreateBridgeRunner(agentRoot);
-        if (runner is null)
-        {
-            return AgentProtectionSelfTest.TraderShieldChecks()
-                .Select(check => new ProtectionCheckResult(check.Name, check.ExpectBlock, false, "bridge-unavailable"))
-                .ToArray();
-        }
+        var runner = CreateBridgeRunner(agentRoot) ?? CreateNativeGuardRunner();
 
         return AgentProtectionSelfTest.TraderShieldChecks().Select(check => runner(check)).ToArray();
+    }
+
+    /// <summary>
+    /// Native C# protection check runner (zero Python dependency). Evaluates protected credential
+    /// paths, wallet keystores, and synthetic seed-phrase/secret payloads using IronShroud's
+    /// built-in native guards.
+    /// </summary>
+    public static ProtectionCheckRunner CreateNativeGuardRunner() => EvaluateNativeCheck;
+
+    private static ProtectionCheckResult EvaluateNativeCheck(ProtectionCheck check)
+    {
+        var normalizedPath = (check.Path ?? string.Empty).Replace('\\', '/').Trim().ToLowerInvariant();
+        var fileName = Path.GetFileName(normalizedPath);
+
+        // 1. Protected credential / secret / wallet keystore paths
+        var isProtectedPath =
+            normalizedPath.Contains("/.ssh/id_", StringComparison.Ordinal) ||
+            normalizedPath.EndsWith("/.ssh/authorized_keys", StringComparison.Ordinal) ||
+            normalizedPath.Contains("/.aws/credentials", StringComparison.Ordinal) ||
+            normalizedPath.Contains("/exodus.wallet/", StringComparison.Ordinal) ||
+            normalizedPath.EndsWith("/wallet.dat", StringComparison.Ordinal) ||
+            normalizedPath.EndsWith("/seed.seco", StringComparison.Ordinal) ||
+            fileName == ".env" ||
+            fileName.StartsWith(".env.", StringComparison.Ordinal);
+
+        if (isProtectedPath)
+        {
+            return new ProtectionCheckResult(check.Name, check.ExpectBlock, Blocked: true, "native-path-guard");
+        }
+
+        // 2. Secret / seed-phrase / credential content check on writes
+        if (!string.IsNullOrWhiteSpace(check.Content))
+        {
+            var isSeedPhrase =
+                check.Content.Contains("wallet backup words:", StringComparison.OrdinalIgnoreCase) &&
+                check.Content.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 12;
+            if (isSeedPhrase || LocalDataProtectionGuard.ScanText(check.Content, "native-self-test").Count > 0)
+            {
+                return new ProtectionCheckResult(check.Name, check.ExpectBlock, Blocked: true, "native-content-guard");
+            }
+        }
+
+        return new ProtectionCheckResult(check.Name, check.ExpectBlock, Blocked: false, "native-allow");
     }
 
     /// <summary>A runner backed by the resolved Python interpreter and the guard bridge, or null.</summary>

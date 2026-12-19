@@ -98,7 +98,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _updateChecker = updateChecker ?? new UpdateCheckService(
             typeof(ShellViewModel).Assembly.GetName().Version ?? new Version(0, 0, 0));
         _updateTimer = timers.Create(UpdateCheckService.MinimumCheckInterval);
-        _trayProtectionTimer = timers.Create(TimeSpan.FromSeconds(30));
+        _trayProtectionTimer = timers.Create(TimeSpan.FromSeconds(60));
         var processes = processActions ?? new UnsupportedProcessActions();
         PrivacyShield = new PrivacyShieldPageViewModel(
             IsServiceMode ? serviceClient : null,
@@ -224,7 +224,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             VersionText,
             openNetworkOverview: () => NavigateContextual(Overview),
             openPrivacy: () => NavigateContextual(PrivacyOverview),
-            openAgents: () => NavigateContextual(Agents),
+            openAgents: () => NavigateContextual(AgentDashboard),
             openSettings: () => NavigateContextual(Settings),
             openSupport: () => OpenSupportCommand.Execute(null),
             openWebsite: () => OpenWebsiteCommand.Execute(null),

@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -40,7 +41,6 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly RuntimeShieldsCatalog _runtimeShields = new();
     private static readonly ConcurrentDictionary<int, byte> OwnHelperPids = new();
     private static readonly SemaphoreSlim CmdLineQueryGate = new(1, 1);
-    private static volatile bool _wmicUnavailable;
     private readonly TamperSentinel _tamperSentinel;
     private readonly Func<string, string?, string, Task<bool>>? _onBlockThreatEndpoint;
     private readonly Func<(bool BlackboxActive, bool DkgActive)>? _getEcosystemStatus;
@@ -1885,7 +1885,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     {
         try
         {
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(25));
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
                 if (_disposed) break;
@@ -1911,95 +1911,97 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             _inspectedPids.Clear();
         }
 
-        foreach (var watchedName in WatchedScriptOrBackupProcesses)
+        // Single kernel process-table snapshot instead of N separate GetProcessesByName enumerations.
+        Process[] allProcesses;
+        try
         {
-            Process[] matches;
-            try
-            {
-                matches = Process.GetProcessesByName(watchedName);
-            }
-            catch
-            {
-                continue;
-            }
+            allProcesses = Process.GetProcesses();
+        }
+        catch
+        {
+            return;
+        }
 
-            foreach (var proc in matches)
+        foreach (var proc in allProcesses)
+        {
+            using (proc)
             {
-                using (proc)
+                string name;
+                int pid;
+                long startTicks = -1;
+                try
                 {
-                    string name;
-                    int pid;
-                    long startTicks = -1;
+                    name = proc.ProcessName;
+                    if (!WatchedScriptOrBackupProcesses.Contains(name))
+                    {
+                        continue;
+                    }
+
+                    pid = proc.Id;
+                    try { startTicks = proc.StartTime.ToUniversalTime().Ticks; } catch { startTicks = -1; }
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (OwnHelperPids.ContainsKey(pid))
+                {
+                    continue;
+                }
+
+                if (_inspectedPids.TryGetValue(pid, out var seenTicks) && seenTicks == startTicks)
+                {
+                    continue;
+                }
+
+                _inspectedPids[pid] = startTicks;
+                var cmdLine = TryReadProcessCommandLine(pid);
+                if (string.IsNullOrWhiteSpace(cmdLine))
+                {
+                    continue;
+                }
+
+                var match = _runtimeShields.EvaluateCommandLine(cmdLine, name, out var shieldRequestsKill);
+                var shouldTerminate = shieldRequestsKill;
+                if (match is null)
+                {
+                    match = LocalThreatHeuristics.EvaluateCommandLine(cmdLine, name);
+                    shouldTerminate = match is not null && match.Confidence >= 0.90;
+                }
+                if (match is null)
+                {
+                    match = LocalDataProtectionGuard.EvaluateCommandLineForDataLeak(cmdLine, name);
+                    shouldTerminate = match is not null && match.Confidence >= 0.90;
+                }
+                if (match is null)
+                {
+                    continue;
+                }
+
+                var killedNote = string.Empty;
+                if (IsBlockMode && shouldTerminate && !IsProtectedSystemProcess(name))
+                {
                     try
                     {
-                        name = proc.ProcessName;
-                        pid = proc.Id;
-                        try { startTicks = proc.StartTime.ToUniversalTime().Ticks; } catch { startTicks = -1; }
+                        proc.Kill(entireProcessTree: true);
+                        killedNote = " · Process terminated";
                     }
                     catch
                     {
-                        continue;
+                        killedNote = " · Requires elevation to terminate";
                     }
-
-                    if (OwnHelperPids.ContainsKey(pid))
-                    {
-                        continue;
-                    }
-
-                    if (_inspectedPids.TryGetValue(pid, out var seenTicks) && seenTicks == startTicks)
-                    {
-                        continue;
-                    }
-
-                    _inspectedPids[pid] = startTicks;
-                    var cmdLine = TryReadProcessCommandLine(pid);
-                    if (string.IsNullOrWhiteSpace(cmdLine))
-                    {
-                        continue;
-                    }
-
-                    var match = _runtimeShields.EvaluateCommandLine(cmdLine, name, out var shieldRequestsKill);
-                    var shouldTerminate = shieldRequestsKill;
-                    if (match is null)
-                    {
-                        match = LocalThreatHeuristics.EvaluateCommandLine(cmdLine, name);
-                        shouldTerminate = match is not null && match.Confidence >= 0.90;
-                    }
-                    if (match is null)
-                    {
-                        match = LocalDataProtectionGuard.EvaluateCommandLineForDataLeak(cmdLine, name);
-                        shouldTerminate = match is not null && match.Confidence >= 0.90;
-                    }
-                    if (match is null)
-                    {
-                        continue;
-                    }
-
-                    var killedNote = string.Empty;
-                    if (IsBlockMode && shouldTerminate && !IsProtectedSystemProcess(name))
-                    {
-                        try
-                        {
-                            proc.Kill(entireProcessTree: true);
-                            killedNote = " · Process terminated";
-                        }
-                        catch
-                        {
-                            killedNote = " · Requires elevation to terminate";
-                        }
-                    }
-
-                    _auditStore.RecordHit(
-                        match.Indicator,
-                        match.PolicyCategory,
-                        IsBlockMode && shouldTerminate ? "BLOCKED" : "FLAGGED",
-                        $"Command Guard ({name})",
-                        match.Reason + killedNote);
-
-                    // Share only canonical generic attack signature ID (never raw command lines or user paths).
-                    _ = PushLocalFlagAsync(new LocalHeuristicMatch(match.Indicator, match.PolicyCategory, match.Reason, match.Confidence));
-
                 }
+
+                _auditStore.RecordHit(
+                    match.Indicator,
+                    match.PolicyCategory,
+                    IsBlockMode && shouldTerminate ? "BLOCKED" : "FLAGGED",
+                    $"Command Guard ({name})",
+                    match.Reason + killedNote);
+
+                // Share only canonical generic attack signature ID (never raw command lines or user paths).
+                _ = PushLocalFlagAsync(new LocalHeuristicMatch(match.Indicator, match.PolicyCategory, match.Reason, match.Confidence));
             }
         }
     }
@@ -2125,78 +2127,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
             if (OperatingSystem.IsWindows())
             {
-                if (!CmdLineQueryGate.Wait(0)) return null;
-                try
-                {
-                    if (!_wmicUnavailable)
-                    {
-                        try
-                        {
-                            using var wmic = new Process();
-                            wmic.StartInfo = new ProcessStartInfo
-                            {
-                                FileName = "wmic",
-                                Arguments = $"process where ProcessId={pid} get CommandLine /value",
-                                RedirectStandardOutput = true,
-                                UseShellExecute = false,
-                                CreateNoWindow = true,
-                            };
-                            if (!wmic.Start()) return null;
-                            OwnHelperPids[wmic.Id] = 0;
-                            long wStart = -1;
-                            try { wStart = wmic.StartTime.ToUniversalTime().Ticks; } catch { wStart = -1; }
-                            _inspectedPids[wmic.Id] = wStart;
-                            var output = wmic.StandardOutput.ReadToEnd();
-                            if (!wmic.WaitForExit(1500))
-                            {
-                                try { wmic.Kill(); } catch { }
-                                return null;
-                            }
-
-                            const string prefix = "CommandLine=";
-                            var idx = output.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
-                            return idx >= 0 ? output[(idx + prefix.Length)..].Trim() : null;
-                        }
-                        catch (System.ComponentModel.Win32Exception)
-                        {
-                            // Windows 11 24H2+ removes wmic.exe by default; switch to CIM fallback permanently.
-                            _wmicUnavailable = true;
-                        }
-                    }
-
-                    // Windows 11 24H2+ CIM fallback (serialized via CmdLineQueryGate + OwnHelperPids to prevent recursion)
-                    using var ps = new Process();
-                    ps.StartInfo = new ProcessStartInfo
-                    {
-                        FileName = "powershell",
-                        Arguments = $"-NoProfile -NonInteractive -Command \"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine\"",
-                        RedirectStandardOutput = true,
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                    };
-                    if (!ps.Start()) return null;
-                    if (OwnHelperPids.Count > 512)
-                    {
-                        OwnHelperPids.Clear();
-                    }
-                    OwnHelperPids[ps.Id] = 0;
-                    long psStart = -1;
-                    try { psStart = ps.StartTime.ToUniversalTime().Ticks; } catch { psStart = -1; }
-                    _inspectedPids[ps.Id] = psStart;
-                    var readTask = ps.StandardOutput.ReadToEndAsync();
-                    if (!ps.WaitForExit(2000))
-                    {
-                        try { ps.Kill(); } catch { }
-                        return null;
-                    }
-
-                    var cimOut = readTask.Wait(500) ? readTask.Result : string.Empty;
-                    return string.IsNullOrWhiteSpace(cimOut) ? null : cimOut.Trim();
-                }
-                finally
-                {
-                    CmdLineQueryGate.Release();
-                }
+                // Native Win32 NtQueryInformationProcess(ProcessCommandLineInformation) —
+                // zero child process spawns (no wmic.exe/powershell.exe) and zero WMI/COM heap growth.
+                return TryReadWindowsCommandLineNative(pid);
             }
         }
         catch
@@ -2207,6 +2140,95 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         return null;
     }
 
+    private static string? TryReadWindowsCommandLineNative(int pid)
+    {
+        const uint ProcessQueryLimitedInformation = 0x1000;
+        const int ProcessCommandLineInformation = 60;
+        const int StatusInfoLengthMismatch = unchecked((int)0xC0000004);
+        const int StatusBufferTooSmall = unchecked((int)0xC0000023);
+
+        var handle = OpenProcessNative(ProcessQueryLimitedInformation, false, pid);
+        if (handle == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        var buffer = IntPtr.Zero;
+        try
+        {
+            var length = 4096;
+            buffer = Marshal.AllocHGlobal(length);
+            var status = NtQueryInformationProcessNative(
+                handle,
+                ProcessCommandLineInformation,
+                buffer,
+                length,
+                out var returnLength);
+
+            if ((status == StatusInfoLengthMismatch || status == StatusBufferTooSmall) &&
+                returnLength > length && returnLength <= 131072)
+            {
+                Marshal.FreeHGlobal(buffer);
+                length = returnLength;
+                buffer = Marshal.AllocHGlobal(length);
+                status = NtQueryInformationProcessNative(
+                    handle,
+                    ProcessCommandLineInformation,
+                    buffer,
+                    length,
+                    out _);
+            }
+
+            if (status != 0)
+            {
+                return null;
+            }
+
+            var unicode = Marshal.PtrToStructure<UnicodeStringNative>(buffer);
+            if (unicode.Length == 0 || unicode.Buffer == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            var cmdLine = Marshal.PtrToStringUni(unicode.Buffer, unicode.Length / 2);
+            return string.IsNullOrWhiteSpace(cmdLine) ? null : cmdLine.Trim();
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (buffer != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+            CloseHandleNative(handle);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct UnicodeStringNative
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "OpenProcess", SetLastError = true)]
+    private static extern IntPtr OpenProcessNative(uint desiredAccess, bool inheritHandle, int processId);
+
+    [DllImport("kernel32.dll", EntryPoint = "CloseHandle", SetLastError = true)]
+    private static extern bool CloseHandleNative(IntPtr handle);
+
+    [DllImport("ntdll.dll", EntryPoint = "NtQueryInformationProcess")]
+    private static extern int NtQueryInformationProcessNative(
+        IntPtr processHandle,
+        int processInformationClass,
+        IntPtr processInformation,
+        int processInformationLength,
+        out int returnLength);
+
     private async Task RunPersistenceAndHostsGuardLoopAsync(CancellationToken ct)
     {
         try
@@ -2214,7 +2236,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             // Initial baseline capture right after startup
             _persistenceAndHostsGuard.CheckForChanges();
 
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(60));
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
                 if (_disposed) break;

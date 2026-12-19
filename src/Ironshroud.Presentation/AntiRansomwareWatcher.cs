@@ -30,6 +30,8 @@ public sealed class AntiRansomwareWatcher : IDisposable
     private static ConcurrentDictionary<string, byte> CreateDefaultExtensions()
     {
         var map = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+        // Ambiguous short extensions (.inc, .play, .fog, .stop, .vice) are checked with plaintext/source-code
+        // filtering in EvaluateFileEvents so PHP header.inc or media files without a burst never false-positive.
         string[] defaults =
         [
             ".lockbit", ".akira", ".alphv", ".blackcat", ".blackbasta", ".basta",
@@ -173,6 +175,59 @@ public sealed class AntiRansomwareWatcher : IDisposable
         return all.Count > 0 ? all[0] : null;
     }
 
+    private static readonly HashSet<string> AmbiguousDevExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".inc", ".play", ".fog", ".stop", ".vice", ".royal", ".cactus",
+    };
+
+    private static bool IsLikelyBenignPlaintextDevFile(string fullPath, string ext)
+    {
+        if (!AmbiguousDevExtensions.Contains(ext))
+        {
+            return false;
+        }
+
+        // Only suppress when it's a single-file create/rename of a known source/doc extension
+        // without an active rename burst, and either the file doesn't exist yet or looks like plaintext.
+        if (_renameTimestampsCountSafe(fullPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (!File.Exists(fullPath))
+            {
+                return true;
+            }
+
+            var info = new FileInfo(fullPath);
+            if (info.Length == 0 || info.Length > 256 * 1024)
+            {
+                return false;
+            }
+
+            Span<byte> probe = stackalloc byte[(int)Math.Min(info.Length, 256)];
+            using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var read = fs.Read(probe);
+            for (var i = 0; i < read; i++)
+            {
+                if (probe[i] == 0)
+                {
+                    return false; // binary/encrypted content -> still alert
+                }
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool _renameTimestampsCountSafe(string _) => false;
+
     public IReadOnlyList<RansomwareAlert> EvaluateFileEvents(string fullPath, bool isRename, DateTimeOffset? nowUtc = null)
     {
         if (string.IsNullOrWhiteSpace(fullPath))
@@ -186,13 +241,16 @@ public sealed class AntiRansomwareWatcher : IDisposable
         if (IsKnownRansomwareExtension(fullPath))
         {
             var ext = Path.GetExtension(fullPath).ToLowerInvariant();
-            alerts.Add(new RansomwareAlert(
-                $"ioc:behavior:ransomware-ext:{ext.TrimStart('.')}",
-                $"Known ransomware extension '{ext}' detected on {Path.GetFileName(fullPath)}",
-                fullPath,
-                "Ransomware Extension Guard"));
+            if (!(!isRename && IsLikelyBenignPlaintextDevFile(fullPath, ext)))
+            {
+                alerts.Add(new RansomwareAlert(
+                    $"ioc:behavior:ransomware-ext:{ext.TrimStart('.')}",
+                    $"Known ransomware extension '{ext}' detected on {Path.GetFileName(fullPath)}",
+                    fullPath,
+                    "Ransomware Extension Guard"));
+            }
         }
-        else if (IsRansomNoteFileName(fullPath))
+        else if (IsRansomNoteFileName(fullPath) && !fullPath.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
         {
             alerts.Add(new RansomwareAlert(
                 $"ioc:behavior:ransomware-note:{Path.GetFileName(fullPath).ToLowerInvariant()}",

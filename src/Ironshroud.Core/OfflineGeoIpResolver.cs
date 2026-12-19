@@ -6,8 +6,32 @@ namespace Ironshroud.Core;
 
 public readonly record struct GeoOrigin(string Code, string Flag, string Name)
 {
-    public string ShortLabel => string.IsNullOrEmpty(Flag) ? Code : $"{Flag} {Code}";
-    public string FullLabel => string.IsNullOrEmpty(Flag) ? Name : $"{Flag} {Name} ({Code})";
+    public string ShortLabel =>
+        string.Equals(Code, "—", StringComparison.Ordinal) ? "—"
+        : string.Equals(Code, "LAN", StringComparison.Ordinal) ? "LAN · Local"
+        : $"{Code} · {CompactName(Name)}";
+
+    public string FullLabel =>
+        string.Equals(Code, "—", StringComparison.Ordinal) ? "Unknown"
+        : $"{Name} ({Code})";
+
+    private static string CompactName(string fullName)
+    {
+        var paren = fullName.IndexOf('(', StringComparison.Ordinal);
+        var baseName = (paren > 0 ? fullName[..paren] : fullName).Trim();
+        return baseName switch
+        {
+            "United States" => "USA",
+            "United Kingdom" => "UK",
+            "North America" => "USA/NA",
+            "Europe" => "Europe",
+            "Asia-Pacific" => "Asia-Pac",
+            "Latin America" => "LatAm",
+            "Bosnia & Herzegovina" => "BiH",
+            "United Arab Emirates" => "UAE",
+            _ => baseName,
+        };
+    }
 }
 
 /// <summary>
@@ -23,7 +47,7 @@ public static class OfflineGeoIpResolver
 
     private static readonly (uint Network, uint Mask, GeoOrigin Origin)[] ExactCidrs =
     [
-        // Well-known DNS / CDN / Cloud / AI providers
+        // Well-known DNS / CDN / Cloud / Gaming / AI providers
         Cidr(1, 1, 1, 0, 24, "AU", "🇦🇺", "Australia (Cloudflare)"),
         Cidr(1, 0, 0, 0, 24, "AU", "🇦🇺", "Australia (Cloudflare)"),
         Cidr(8, 8, 8, 0, 24, "US", "🇺🇸", "United States (Google)"),
@@ -34,6 +58,7 @@ public static class OfflineGeoIpResolver
         Cidr(18, 184, 0, 0, 15, "DE", "🇩🇪", "Germany (AWS Frankfurt)"),
         Cidr(18, 192, 0, 0, 14, "DE", "🇩🇪", "Germany (AWS Frankfurt)"),
         Cidr(20, 0, 0, 0, 8, "US", "🇺🇸", "United States (Azure)"),
+        Cidr(23, 0, 0, 0, 8, "US", "🇺🇸", "United States (Akamai CDN)"),
         Cidr(34, 0, 0, 0, 8, "US", "🇺🇸", "United States (Google Cloud)"),
         Cidr(35, 184, 0, 0, 13, "US", "🇺🇸", "United States (Google Cloud)"),
         Cidr(35, 198, 64, 0, 18, "DE", "🇩🇪", "Germany (Google Cloud)"),
@@ -50,21 +75,26 @@ public static class OfflineGeoIpResolver
         Cidr(91, 198, 174, 0, 24, "NL", "🇳🇱", "Netherlands (Wikimedia)"),
         Cidr(95, 216, 0, 0, 15, "FI", "🇫🇮", "Finland (Hetzner)"),
         Cidr(104, 16, 0, 0, 12, "US", "🇺🇸", "United States (Cloudflare)"),
+        Cidr(104, 64, 0, 0, 10, "US", "🇺🇸", "United States (Akamai CDN)"),
         Cidr(116, 202, 0, 0, 15, "DE", "🇩🇪", "Germany (Hetzner)"),
         Cidr(138, 201, 0, 0, 16, "DE", "🇩🇪", "Germany (Hetzner)"),
         Cidr(140, 82, 112, 0, 20, "US", "🇺🇸", "United States (GitHub)"),
         Cidr(142, 250, 0, 0, 15, "US", "🇺🇸", "United States (Google)"),
         Cidr(148, 251, 0, 0, 16, "DE", "🇩🇪", "Germany (Hetzner)"),
         Cidr(151, 101, 0, 0, 16, "US", "🇺🇸", "United States (Fastly)"),
+        Cidr(155, 133, 224, 0, 19, "US", "🇺🇸", "United States (Valve / Steam)"),
         Cidr(160, 79, 104, 0, 23, "US", "🇺🇸", "United States (Anthropic)"),
         Cidr(162, 159, 0, 0, 16, "US", "🇺🇸", "United States (Cloudflare)"),
+        Cidr(162, 254, 192, 0, 21, "US", "🇺🇸", "United States (Valve / Steam)"),
         Cidr(172, 64, 0, 0, 13, "US", "🇺🇸", "United States (Cloudflare)"),
         Cidr(172, 217, 0, 0, 16, "US", "🇺🇸", "United States (Google)"),
         Cidr(178, 63, 0, 0, 16, "DE", "🇩🇪", "Germany (Hetzner)"),
+        Cidr(185, 25, 180, 0, 22, "NL", "🇳🇱", "Netherlands (Valve / Steam EU)"),
         Cidr(185, 199, 108, 0, 22, "US", "🇺🇸", "United States (GitHub)"),
         Cidr(188, 114, 96, 0, 22, "US", "🇺🇸", "United States (Cloudflare)"),
         Cidr(192, 30, 252, 0, 22, "US", "🇺🇸", "United States (GitHub)"),
         Cidr(195, 201, 0, 0, 16, "DE", "🇩🇪", "Germany (Hetzner)"),
+        Cidr(199, 232, 0, 0, 16, "US", "🇺🇸", "United States (Fastly CDN)"),
         Cidr(216, 58, 192, 0, 19, "US", "🇺🇸", "United States (Google)"),
         Cidr(216, 239, 32, 0, 19, "US", "🇺🇸", "United States (Google)"),
     ];

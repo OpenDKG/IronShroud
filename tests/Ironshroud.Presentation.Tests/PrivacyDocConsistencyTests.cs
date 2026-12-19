@@ -92,7 +92,7 @@ public sealed class PrivacyDocConsistencyTests
     {
         var missing = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Assert.True(new UpdateSettingsStore(missing).Load().CheckForUpdates);
-        var minutes = (int)UpdateCheckService.MinimumCheckInterval.TotalMinutes;
+        var hours = (int)UpdateCheckService.MinimumCheckInterval.TotalHours;
         // The desktop shell's timer uses that same interval.
         Assert.Contains(
             "_updateTimer = timers.Create(UpdateCheckService.MinimumCheckInterval);",
@@ -100,10 +100,10 @@ public sealed class PrivacyDocConsistencyTests
             StringComparison.Ordinal);
 
         var item = Section(Privacy, "Release Update Checks (On by Default, Toggleable)**");
-        Assert.Contains($"on startup, every {minutes} minutes", item, StringComparison.Ordinal);
+        Assert.Contains($"on startup, every {hours} hours", item, StringComparison.Ordinal);
         var row = Row(SecurityModel, "| Release update check |");
         Assert.Contains("Enabled by default", row, StringComparison.Ordinal);
-        Assert.Contains($"on startup & every {minutes} min ", row, StringComparison.Ordinal);
+        Assert.Contains($"on startup & every {hours} h ", row, StringComparison.Ordinal);
     }
 
     [Fact]

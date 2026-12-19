@@ -43,6 +43,42 @@ public partial class App : Application
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetProcessWorkingSetSize(nint hProcess, nint dwMinimumWorkingSetSize, nint dwMaximumWorkingSetSize);
 
+    private void StartPeriodicTrayMemoryTrim()
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
+                while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
+                {
+                    if (_exiting) return;
+                    if (_window is not null && (!_window.IsVisible || _window.WindowState == WindowState.Minimized))
+                    {
+                        TrimWorkingSetNow();
+                    }
+                }
+            }
+            catch
+            {
+                // Best-effort periodic memory trim while hidden in tray.
+            }
+        });
+    }
+
+    private void TrimWorkingSetNow()
+    {
+        if (_exiting) return;
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Aggressive, blocking: false, compacting: true);
+        GC.WaitForPendingFinalizers();
+        if (OperatingSystem.IsWindows())
+        {
+            using var current = Process.GetCurrentProcess();
+            _ = SetProcessWorkingSetSize(current.Handle, (nint)(-1), (nint)(-1));
+        }
+    }
+
     private void ScheduleTrayMemoryTrim()
     {
         var nowTicks = DateTimeOffset.UtcNow.Ticks;
@@ -62,15 +98,7 @@ public partial class App : Application
             try
             {
                 await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-                if (_exiting) return;
-                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-                GC.Collect(2, GCCollectionMode.Aggressive, blocking: false, compacting: true);
-                GC.WaitForPendingFinalizers();
-                if (OperatingSystem.IsWindows())
-                {
-                    using var current = Process.GetCurrentProcess();
-                    _ = SetProcessWorkingSetSize(current.Handle, (nint)(-1), (nint)(-1));
-                }
+                TrimWorkingSetNow();
             }
             catch
             {
@@ -117,7 +145,11 @@ public partial class App : Application
                             .GetAwaiter()
                             .GetResult();
                         _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
-                        TraderShieldProvisioner.ApplyToFile(Path.Combine(localAppData, "hermes", "config.yaml"));
+                        var legacyHermesConfig = Path.Combine(localAppData, "hermes", "config.yaml");
+                        if (File.Exists(legacyHermesConfig))
+                        {
+                            TraderShieldProvisioner.ApplyToFile(legacyHermesConfig);
+                        }
                         HermesPluginSettings.ApplyToFile(Path.Combine(localAppData, "hermes", "config.yaml"));
                     }
                 }
@@ -246,6 +278,7 @@ public partial class App : Application
             _moduleWindowHider = new ModuleWindowHider();
             _moduleWindowHider.Start();
             _storageMaintenance = ModuleStorageMaintenance.StartPeriodic();
+            StartPeriodicTrayMemoryTrim();
 
             if (_tray is null)
             {

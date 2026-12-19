@@ -109,9 +109,9 @@ public sealed partial class ThroughputRecorderWorker(
         var elapsed = (timestamp - _lastTimestamp) / (double)Stopwatch.Frequency;
         _lastTimestamp = timestamp;
 
-        if (elapsed <= 0 || elapsed >= 1.5)
+        if (elapsed < 0.4 || elapsed >= 1.5)
         {
-            // A long pause is a gap, not a burst. Skip it and resynchronise the counters.
+            // A short timer jitter or long pause is not a valid 1-second sample. Resynchronise.
             ReplacePrevious(current);
             return;
         }
@@ -188,7 +188,8 @@ public sealed partial class ThroughputRecorderWorker(
 
     private static Dictionary<string, (long Sent, long Received)> ReadCounters()
     {
-        var counters = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
+        var physical = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
+        var fallback = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
         try
         {
             foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
@@ -202,7 +203,12 @@ public sealed partial class ThroughputRecorderWorker(
                 try
                 {
                     var stats = adapter.GetIPStatistics();
-                    counters[adapter.Id] = (stats.BytesSent, stats.BytesReceived);
+                    var entry = (stats.BytesSent, stats.BytesReceived);
+                    fallback[adapter.Id] = entry;
+                    if (!IsVirtualOrOverlayAdapter(adapter))
+                    {
+                        physical[adapter.Id] = entry;
+                    }
                 }
                 catch (NetworkInformationException)
                 {
@@ -212,9 +218,28 @@ public sealed partial class ThroughputRecorderWorker(
         }
         catch (NetworkInformationException)
         {
-            return counters;
+            return physical;
         }
 
-        return counters;
+        return physical.Count > 0 ? physical : fallback;
+    }
+
+    private static bool IsVirtualOrOverlayAdapter(NetworkInterface adapter)
+    {
+        var text = $"{adapter.Name} {adapter.Description}";
+        return text.Contains("vEthernet", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("VMware", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("WSL", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Wintun", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("WireGuard", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Tailscale", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Npcap", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("ZeroTier", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Filter", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Pseudo", StringComparison.OrdinalIgnoreCase);
     }
 }

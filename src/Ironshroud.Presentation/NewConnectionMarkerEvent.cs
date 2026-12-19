@@ -24,5 +24,5 @@ public sealed record NewConnectionMarkerEvent(
         $"{FirstSeenUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss} · {App} (PID {ProcessId})" +
         $"\n{Protocol} {Direction}: {Local} → {Remote}" +
         $"\nState: {State} · Executable: {(string.IsNullOrEmpty(AppPath) ? "unresolved" : AppPath)}" +
-        "\nCountry: unknown (GeoIP not configured) · Security: not assessed";
+        $"\nGeo: {Ironshroud.Core.OfflineGeoIpResolver.Resolve(Remote).FullLabel} (offline RIR/CIDR)";
 }
