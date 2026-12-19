@@ -81,7 +81,7 @@ public sealed class SimpleMiniNavigationTests
             Assert.False(shell.HasContextualReturn);
 
             shell.MiniHome.OpenAgentsCommand.Execute(null);
-            Assert.Same(shell.Agents, shell.SelectedPage);
+            Assert.Same(shell.AgentDashboard, shell.SelectedPage);
             Assert.Equal(UiMode.Mini, mode.Current);
             shell.GoBackCommand.Execute(null);
             Assert.Same(shell.MiniHome, shell.SelectedPage);

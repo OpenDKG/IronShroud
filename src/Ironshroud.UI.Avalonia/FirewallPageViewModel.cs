@@ -527,10 +527,10 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
         ShieldEnabled,
         VerifiedByOs);
 
-    /// <summary>What disabling does besides removing rules; the service also clears saved decisions.</summary>
+    /// <summary>What disabling does besides removing active OS rules; saved decisions are preserved.</summary>
     internal const string DisableShieldEffect =
-        "Other firewall rules are not touched. Your saved Allow and Block decisions are removed, " +
-        "so you will have to choose again after turning Shield back on.";
+        "Other firewall rules are not touched. Your saved Allow and Block decisions are preserved " +
+        "and will apply again when you turn Shield back on.";
 
     public string ShieldActionText => !ProtectionKnown
         ? "Check protection"

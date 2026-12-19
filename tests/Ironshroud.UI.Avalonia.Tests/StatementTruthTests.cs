@@ -32,12 +32,12 @@ public sealed class StatementTruthTests
     }
 
     [Fact]
-    public void Disable_dialog_says_saved_decisions_are_removed_because_disabling_removes_them()
+    public void Disable_dialog_says_saved_decisions_are_preserved_because_disabling_preserves_them()
     {
-        Assert.Contains("Decisions = [],", Read("src", "Ironshroud.Service", "ProtectionController.cs"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Decisions = [],", Read("src", "Ironshroud.Service", "ProtectionController.cs"), StringComparison.Ordinal);
 
-        Assert.DoesNotContain("applies them again", FirewallPageViewModel.DisableShieldEffect, StringComparison.Ordinal);
-        Assert.Contains("decisions are removed", FirewallPageViewModel.DisableShieldEffect, StringComparison.Ordinal);
+        Assert.Contains("decisions are preserved", FirewallPageViewModel.DisableShieldEffect, StringComparison.Ordinal);
+        Assert.DoesNotContain("decisions are removed", FirewallPageViewModel.DisableShieldEffect, StringComparison.Ordinal);
     }
 
     [Fact]
