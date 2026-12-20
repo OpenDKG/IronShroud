@@ -28,9 +28,9 @@ public sealed class IpcPipeClient(
     TimeSpan? connectTimeout = null,
     TimeSpan? requestTimeout = null)
 {
-    private static readonly TimeSpan DefaultConnectTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan DefaultConnectTimeout = TimeSpan.FromSeconds(5);
 
-    private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(12);
 
     public async Task<T> SendAsync<T>(string command, object? payload, CancellationToken cancellationToken)
     {

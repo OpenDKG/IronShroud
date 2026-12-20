@@ -40,8 +40,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private string? _announcedUpdateVersion;
     private DateTimeOffset _lastProbeUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastProtectionProbeUtc = DateTimeOffset.MinValue;
+    private const int TransientProbeFailureThreshold = 3;
     private bool _isProbing;
     private bool _isProbingProtection;
+    private int _consecutiveProtectionFailures;
+    private int _consecutiveServiceFailures;
     private readonly ServiceReachabilityClient? _reachability;
     private bool _serviceUnreachable;
     private bool _updatingTheme;
@@ -1376,6 +1379,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            _consecutiveProtectionFailures = 0;
             _protection = protection;
             RefreshStatus();
             NotifyNewPendingApps(_protection);
@@ -1391,22 +1395,34 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
         catch (ServiceUnavailableException)
         {
-            _protection = null;
-            Firewall.ApplyProtectionUnavailable("Protection status unknown: the local service did not answer.");
-            RefreshStatus();
+            HandleProtectionProbeFailure(force);
         }
 #pragma warning disable CA1031 // An older service build simply does not expose the shield yet.
         catch (Exception)
 #pragma warning restore CA1031
         {
-            _protection = null;
-            Firewall.ApplyProtectionUnavailable("Protection status unknown: the local service did not answer.");
-            RefreshStatus();
+            HandleProtectionProbeFailure(force);
         }
         finally
         {
             _isProbingProtection = false;
         }
+    }
+
+    private void HandleProtectionProbeFailure(bool force)
+    {
+        _consecutiveProtectionFailures++;
+        // On loaded or slower machines a single transient IPC timeout must not flip an active
+        // shield to UNKNOWN/OFF and back on the next poll; hold the last confirmed state until
+        // consecutive polls fail (or a manual forced check fails).
+        if (!force && _protection is not null && _consecutiveProtectionFailures < TransientProbeFailureThreshold)
+        {
+            return;
+        }
+
+        _protection = null;
+        Firewall.ApplyProtectionUnavailable("Protection status unknown: the local service did not answer.");
+        RefreshStatus();
     }
 
     /// <summary>
@@ -1718,6 +1734,19 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             if (_disposed)
             {
                 return;
+            }
+
+            if (status.IsConnected)
+            {
+                _consecutiveServiceFailures = 0;
+            }
+            else if (!force && ServiceStatus is { IsConnected: true } && !status.ServiceResponded)
+            {
+                _consecutiveServiceFailures++;
+                if (_consecutiveServiceFailures < TransientProbeFailureThreshold)
+                {
+                    return;
+                }
             }
 
             if (_reachability is not null && IsServiceMode && !status.IsConnected)

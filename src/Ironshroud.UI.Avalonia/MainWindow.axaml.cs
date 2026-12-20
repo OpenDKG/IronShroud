@@ -623,49 +623,27 @@ public partial class MainWindow : Window
         }
     }
 
-    private static bool IsSystemTaskbarLight()
+    private bool IsAppLightTheme()
     {
-        try
-        {
-            if (OperatingSystem.IsWindows())
-            {
-                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                    writable: false);
-                var val = key?.GetValue("SystemUsesLightTheme");
-                if (val is int i)
-                {
-                    return i == 1;
-                }
-            }
-
-            if (Application.Current is { } app)
-            {
-                return app.ActualThemeVariant == global::Avalonia.Styling.ThemeVariant.Light;
-            }
-        }
-        catch
-        {
-            // Fallback to dark taskbar styling
-        }
-
-        return false;
+        var variant = Application.Current?.ActualThemeVariant ?? ActualThemeVariant;
+        return variant == global::Avalonia.Styling.ThemeVariant.Light
+            || variant.InheritVariant == global::Avalonia.Styling.ThemeVariant.Light;
     }
 
     private void UpdateWindowDefenseIcon(int defenseVisualState)
     {
-        var isLightTaskbar = IsSystemTaskbarLight();
-        if (_lastDefenseVisualState == defenseVisualState && _lastTaskbarLight == isLightTaskbar)
+        var isLightTheme = IsAppLightTheme();
+        if (_lastDefenseVisualState == defenseVisualState && _lastTaskbarLight == isLightTheme)
         {
             return;
         }
 
         _lastDefenseVisualState = defenseVisualState;
-        _lastTaskbarLight = isLightTaskbar;
+        _lastTaskbarLight = isLightTheme;
         try
         {
             WindowIcon selectedIcon;
-            if (isLightTaskbar)
+            if (isLightTheme)
             {
                 _lightActiveWindowIcon ??= new WindowIcon(AssetLoader.Open(
                     new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-light-active.ico")));

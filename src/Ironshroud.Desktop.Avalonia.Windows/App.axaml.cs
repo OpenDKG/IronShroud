@@ -390,20 +390,11 @@ public partial class App : Application
         try
         {
             var visualState = _shell?.DefenseVisualState ?? 0;
-            var isLightTaskbar = false;
-            try
-            {
-                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                    writable: false);
-                isLightTaskbar = key?.GetValue("SystemUsesLightTheme") is int i && i == 1;
-            }
-            catch
-            {
-                // Default to dark taskbar icon
-            }
+            var variant = ActualThemeVariant;
+            var isLightTheme = variant == ThemeVariant.Light
+                || variant.InheritVariant == ThemeVariant.Light;
 
-            var iconUri = (isLightTaskbar, visualState) switch
+            var iconUri = (isLightTheme, visualState) switch
             {
                 (true, 2) => new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-light-active.ico"),
                 (true, 1) => new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-light-partial.ico"),

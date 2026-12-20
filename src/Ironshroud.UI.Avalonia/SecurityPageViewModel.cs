@@ -352,6 +352,12 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     [NotifyPropertyChangedFor(nameof(BlackboxDisconnected))]
     private string _blackboxBrandLabel = "Umanitek Blackbox · checking";
 
+    private const int ModuleTransientFailureThreshold = 3;
+    private int _consecutiveDkgFailures;
+    private int _consecutiveBlackboxFailures;
+    private OptionalModuleStatus? _lastConnectedDkg;
+    private OptionalModuleStatus? _lastConnectedBlackbox;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DkgHealthLabel))]
     [NotifyPropertyChangedFor(nameof(DkgChecking))]
@@ -660,6 +666,8 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             var legacyBlackboxConnected = blackbox.IsConnected;
             if (!_blackboxRelayEnabled)
             {
+                _consecutiveBlackboxFailures = 0;
+                _lastConnectedBlackbox = null;
                 blackbox = new OptionalModuleStatus
                 {
                     Status = "Disconnected",
@@ -672,10 +680,29 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 blackbox = ResolveNativeGuardModuleStatus(blackbox);
             }
 
+            if (_blackboxRelayEnabled)
+            {
+                if (blackbox.IsConnected)
+                {
+                    _consecutiveBlackboxFailures = 0;
+                    _lastConnectedBlackbox = blackbox;
+                }
+                else if (_lastConnectedBlackbox is not null && ++_consecutiveBlackboxFailures < ModuleTransientFailureThreshold)
+                {
+                    blackbox = _lastConnectedBlackbox;
+                }
+                else if (!blackbox.IsConnected)
+                {
+                    _lastConnectedBlackbox = null;
+                }
+            }
+
             BlackboxModeText = ResolveEffectiveGuardMode(legacyBlackboxConnected);
 
             if (!_dkgRelayEnabled)
             {
+                _consecutiveDkgFailures = 0;
+                _lastConnectedDkg = null;
                 dkg = new OptionalModuleStatus
                 {
                     Status = "Disconnected",
@@ -686,6 +713,23 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             else if (!dkg.IsConnected)
             {
                 dkg = await ResolveLightweightDkgModuleStatusAsync(dkg, cancellationToken).ConfigureAwait(true);
+            }
+
+            if (_dkgRelayEnabled)
+            {
+                if (dkg.IsConnected)
+                {
+                    _consecutiveDkgFailures = 0;
+                    _lastConnectedDkg = dkg;
+                }
+                else if (_lastConnectedDkg is not null && ++_consecutiveDkgFailures < ModuleTransientFailureThreshold)
+                {
+                    dkg = _lastConnectedDkg;
+                }
+                else if (!dkg.IsConnected)
+                {
+                    _lastConnectedDkg = null;
+                }
             }
 
             Rebuild(dkg, blackbox);
@@ -752,11 +796,11 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         OptionalModuleStatus fallback,
         CancellationToken cancellationToken)
     {
-        var membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 200);
+        var membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 1000);
         if (!membridgeUp)
         {
             _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
-            membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 250);
+            membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 1000);
         }
 
         try
@@ -860,7 +904,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
     public async Task<bool> TryEnsureBlackboxDashboardRunningAsync(CancellationToken cancellationToken = default)
     {
-        if (LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 250))
+        if (LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 1000))
         {
             return true;
         }
@@ -874,13 +918,13 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         for (var i = 0; i < 15 && !cancellationToken.IsCancellationRequested; i++)
         {
             await Task.Delay(250, cancellationToken).ConfigureAwait(true);
-            if (LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 200))
+            if (LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 1000))
             {
                 return true;
             }
         }
 
-        return LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 250);
+        return LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 1000);
     }
 
     private void AppendHealthSample(bool dkgConnected, bool blackboxConnected)

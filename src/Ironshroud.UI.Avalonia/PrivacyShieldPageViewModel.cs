@@ -781,9 +781,13 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         }
         catch (ServiceUnavailableException exception)
         {
-            StatusBadge = "UNAVAILABLE";
-            StatusText = exception.Message;
-            DetailText = "No DNS query is observed while the service is unavailable.";
+            _consecutiveStatsFailures++;
+            if (!_resolverActive || _consecutiveStatsFailures >= 4)
+            {
+                StatusBadge = "UNAVAILABLE";
+                StatusText = exception.Message;
+                DetailText = "No DNS query is observed while the service is unavailable.";
+            }
         }
         finally
         {
@@ -812,7 +816,7 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         catch (ServiceUnavailableException exception)
         {
             _consecutiveStatsFailures++;
-            if (!_resolverActive || _consecutiveStatsFailures >= 2)
+            if (!_resolverActive || _consecutiveStatsFailures >= 4)
             {
                 StatusBadge = "UNAVAILABLE";
                 StatusText = exception.Message;

@@ -378,6 +378,7 @@ public partial class App : Application
 
             TrayIcon.SetIcons(this, new TrayIcons { tray });
             _tray = tray;
+            _window?.ForceSyncWindowAndTrayIcon();
         }
 #pragma warning disable CA1031 // A missing menu-bar icon must not prevent the monitor from opening.
         catch (Exception exception)
