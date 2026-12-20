@@ -44,6 +44,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly TamperSentinel _tamperSentinel;
     private readonly Func<string, string?, string, Task<bool>>? _onBlockThreatEndpoint;
     private readonly Func<(bool BlackboxActive, bool DkgActive)>? _getEcosystemStatus;
+    private readonly Func<int>? _getDetectedAgentCount;
     private readonly object _ecosystemHeaderGate = new();
     private readonly IUserInteraction? _ui;
     private readonly CancellationTokenSource _backgroundCts = new();
@@ -234,7 +235,8 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         LocalQuarantineStore? quarantineStore = null,
         Func<string, string?, string, Task<bool>>? onBlockThreatEndpoint = null,
         IUserInteraction? ui = null,
-        Func<(bool BlackboxActive, bool DkgActive)>? getEcosystemStatus = null)
+        Func<(bool BlackboxActive, bool DkgActive)>? getEcosystemStatus = null,
+        Func<int>? getDetectedAgentCount = null)
         : base("ThreatShield Dashboard", "Cloud threat shield, verified sync & live hit dashboard", "T")
     {
         _modeStore = modeStore ?? new ThreatBridgeModeStore();
@@ -242,6 +244,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         _quarantineStore = quarantineStore ?? new LocalQuarantineStore();
         _onBlockThreatEndpoint = onBlockThreatEndpoint;
         _getEcosystemStatus = getEcosystemStatus;
+        _getDetectedAgentCount = getDetectedAgentCount;
         _ui = ui;
         _mode = _modeStore.GetMode();
         RefreshCommunitySharingState();
@@ -289,6 +292,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             _ = RunPeriodicSyncLoopAsync(_backgroundCts.Token);
             _ = RunProcessCommandGuardLoopAsync(_backgroundCts.Token);
             _ = RunPersistenceAndHostsGuardLoopAsync(_backgroundCts.Token);
+            _ = RunClipboardClickFixGuardLoopAsync(_backgroundCts.Token);
         }
     }
 
@@ -305,8 +309,116 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     public bool IsDownloadsWatching => _downloadsWatcher?.IsWatching ?? false;
 
     public string RealtimeGuardBadge => IsDownloadsWatching
-        ? "REALTIME: CONNECTIONS + DOWNLOADS"
+        ? "REALTIME: CONNECTIONS + DOWNLOADS + CLIPBOARD"
         : "REALTIME: CONNECTIONS";
+
+    /// <summary>
+    /// Layer 10: Ultra-lightweight background Clipboard &amp; ClickFix watcher.
+    /// On Windows checks GetClipboardSequenceNumber() (zero allocations when unchanged).
+    /// Clears confirmed ClickFix / Crypto-Clipper hijacks in Block mode and auto-clears copied API secrets after 45s.
+    /// </summary>
+    private async Task RunClipboardClickFixGuardLoopAsync(CancellationToken ct)
+    {
+        uint lastSeq = OperatingSystem.IsWindows() ? ClipboardClickFixGuard.GetWindowsClipboardSequenceNumber() : 0u;
+        string? lastText = null;
+        string? lastCryptoAddress = null;
+        var lastCryptoAt = DateTimeOffset.MinValue;
+        var pollDelay = OperatingSystem.IsWindows() ? TimeSpan.FromSeconds(2) : TimeSpan.FromSeconds(5);
+
+        while (!ct.IsCancellationRequested && !_disposed)
+        {
+            try
+            {
+                await Task.Delay(pollDelay, ct).ConfigureAwait(false);
+                if (_disposed || ct.IsCancellationRequested) break;
+
+                if (OperatingSystem.IsWindows())
+                {
+                    var seq = ClipboardClickFixGuard.GetWindowsClipboardSequenceNumber();
+                    if (seq == lastSeq) continue;
+                    lastSeq = seq;
+                }
+
+                var current = ClipboardClickFixGuard.TryReadOsClipboardText();
+                if (string.IsNullOrWhiteSpace(current) || string.Equals(current, lastText, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                lastText = current;
+                var elapsedSinceCrypto = lastCryptoAddress is not null
+                    ? DateTimeOffset.UtcNow - lastCryptoAt
+                    : (TimeSpan?)null;
+
+                var result = ClipboardClickFixGuard.Inspect(current, lastCryptoAddress, elapsedSinceCrypto);
+                if (result.DetectedAddressType is not null && result.Verdict == ClipboardVerdict.Clean)
+                {
+                    lastCryptoAddress = current.Trim();
+                    lastCryptoAt = DateTimeOffset.UtcNow;
+                    continue;
+                }
+
+                if (result.Verdict == ClipboardVerdict.Block)
+                {
+                    var enforced = IsBlockMode;
+                    if (enforced)
+                    {
+                        _ = ClipboardClickFixGuard.TryClearOsClipboard();
+                        lastText = null;
+                        if (OperatingSystem.IsWindows())
+                        {
+                            lastSeq = ClipboardClickFixGuard.GetWindowsClipboardSequenceNumber();
+                        }
+                    }
+
+                    _auditStore.RecordHit(
+                        indicator: result.RuleId,
+                        category: result.Category,
+                        decision: enforced ? "BLOCKED" : "AUDITED",
+                        processOrSource: "IronShroud Clipboard Shield (Layer 10)",
+                        detail: enforced
+                            ? $"{result.Summary} Clipboard cleared automatically."
+                            : result.Summary);
+                }
+                else if (result.Verdict == ClipboardVerdict.Warn && result.ShouldAutoClear && result.RecommendedClearSeconds > 0)
+                {
+                    var secretSnapshot = current;
+                    var capturedSeq = lastSeq;
+                    var clearDelay = TimeSpan.FromSeconds(result.RecommendedClearSeconds);
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await Task.Delay(clearDelay, ct).ConfigureAwait(false);
+                            if (ct.IsCancellationRequested || _disposed) return;
+                            if (OperatingSystem.IsWindows())
+                            {
+                                if (ClipboardClickFixGuard.GetWindowsClipboardSequenceNumber() != capturedSeq) return;
+                            }
+                            else
+                            {
+                                var nowText = ClipboardClickFixGuard.TryReadOsClipboardText();
+                                if (!string.Equals(nowText, secretSnapshot, StringComparison.Ordinal)) return;
+                            }
+                            _ = ClipboardClickFixGuard.TryClearOsClipboard();
+                        }
+                        catch
+                        {
+                            // Best-effort auto-clear
+                        }
+                    }, ct);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch
+            {
+                // Keep background watcher resilient
+            }
+        }
+    }
 
     public ObservableCollection<ThreatShieldHitRecord> LiveHits { get; } = new();
 
@@ -410,8 +522,25 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     private void ApplyEcosystemHeaders()
     {
-        // Privacy guarantee: read-only feed syncs must not broadcast which optional local tools
-        // (Blackbox/DKG) are installed on this machine.
+        lock (_ecosystemHeaderGate)
+        {
+            _http.DefaultRequestHeaders.Remove("X-Client-App");
+            _http.DefaultRequestHeaders.Remove("X-Client-Users");
+            _http.DefaultRequestHeaders.Remove("X-Client-Agents");
+
+            // Privacy guarantee: only send anonymous station counts when opt-in Community Sharing is ON.
+            if (!IsCommunitySharingEnabled)
+            {
+                return;
+            }
+
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Client-App", "ironshroud");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Client-Users", "1");
+            var agentCount = Math.Clamp(_getDetectedAgentCount?.Invoke() ?? 0, 0, 500);
+            _http.DefaultRequestHeaders.TryAddWithoutValidation(
+                "X-Client-Agents",
+                agentCount.ToString(CultureInfo.InvariantCulture));
+        }
     }
 
     [RelayCommand]

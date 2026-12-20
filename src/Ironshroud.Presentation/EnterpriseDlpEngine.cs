@@ -23,6 +23,8 @@ public static class EnterpriseDlpEngine
 {
     public const int MaxCustomRules = 64;
 
+    public static long SiemDroppedEvents => 0;
+
     public static bool PassesLuhnCheck(string candidate) => false;
 
     public static bool PassesIbanMod97Check(string candidate) => false;
@@ -30,8 +32,20 @@ public static class EnterpriseDlpEngine
     public static IReadOnlyList<CustomDlpRule> LoadCustomRulesFromFile(string filePath) =>
         Array.Empty<CustomDlpRule>();
 
+    public static IReadOnlyList<CustomDlpRule> LoadCustomRulesFromFile(string filePath, out string? error)
+    {
+        error = null;
+        return Array.Empty<CustomDlpRule>();
+    }
+
     public static IReadOnlyList<CustomDlpRule> ParseCustomRulesJson(string json) =>
         Array.Empty<CustomDlpRule>();
+
+    public static IReadOnlyList<CustomDlpRule> ParseCustomRulesJson(string json, out string? error)
+    {
+        error = null;
+        return Array.Empty<CustomDlpRule>();
+    }
 
     public static EnterpriseDlpScanResult Inspect(
         string text,

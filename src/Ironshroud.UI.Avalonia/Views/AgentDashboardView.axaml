@@ -97,32 +97,20 @@
         <Border Grid.Column="0" Classes="card" Padding="16,12">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
-              <controls:IronshroudSelectableTextBlock Text="SESSIONS" Classes="kpi-label" />
-              <controls:IronshroudSelectableTextBlock Text="{Binding AgentActivity.SessionCount}" Classes="kpi-value" FontSize="26" />
-              <controls:IronshroudSelectableTextBlock Text="recorded agent sessions" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11" />
+              <controls:IronshroudSelectableTextBlock Text="TOOL CALLS" Classes="kpi-label" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding AgentActivity.ToolCallCount}" Classes="kpi-value" FontSize="26" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding AgentActivity.SessionCount, StringFormat={}{0} sessions · observed by guard}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.AccentSoft}" VerticalAlignment="Top">
-              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.Agents}" />
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.AgentStats}" />
             </Border>
           </Grid>
         </Border>
         <Border Grid.Column="2" Classes="card" Padding="16,12">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
-              <controls:IronshroudSelectableTextBlock Text="TOOL CALLS" Classes="kpi-label" />
-              <controls:IronshroudSelectableTextBlock Text="{Binding AgentActivity.ToolCallCount}" Classes="kpi-value" FontSize="26" />
-              <controls:IronshroudSelectableTextBlock Text="observed by the guard" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11" />
-            </StackPanel>
-            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.SurfaceAlt}" VerticalAlignment="Top">
-              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Download}" Data="{DynamicResource Ironshroud.Icon.AgentStats}" />
-            </Border>
-          </Grid>
-        </Border>
-        <Border Grid.Column="4" Classes="card" Padding="16,12">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="3">
               <controls:IronshroudSelectableTextBlock Text="BLOCKED FINDINGS" Classes="kpi-label" />
-              <controls:IronshroudSelectableTextBlock Text="{Binding AgentActivity.BlockedFindingCount}" Classes="kpi-value" FontSize="26" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding AgentActivity.BlockedFindingCount}" Classes="kpi-value" FontSize="26" Foreground="{DynamicResource Ironshroud.Critical}" />
               <controls:IronshroudSelectableTextBlock Text="explicit block decisions in the audit" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11" />
             </StackPanel>
             <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.SurfaceAlt}" VerticalAlignment="Top">
@@ -130,15 +118,27 @@
             </Border>
           </Grid>
         </Border>
-        <Border Grid.Column="6" Classes="card" Padding="16,12">
+        <Border Grid.Column="4" Classes="card" Padding="16,12">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
               <controls:IronshroudSelectableTextBlock Text="FLAGGED" Classes="kpi-label" />
-              <controls:IronshroudSelectableTextBlock Text="{Binding AgentActivity.FlaggedFindingCount}" Classes="kpi-value" FontSize="26" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding AgentActivity.FlaggedFindingCount}" Classes="kpi-value" FontSize="26" Foreground="{DynamicResource Ironshroud.Warning}" />
               <controls:IronshroudSelectableTextBlock Text="signals without a block" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="11" />
             </StackPanel>
             <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.SurfaceAlt}" VerticalAlignment="Top">
               <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Warning}" Data="{DynamicResource Ironshroud.Icon.Bell}" />
+            </Border>
+          </Grid>
+        </Border>
+        <Border Grid.Column="6" Classes="card" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <controls:IronshroudSelectableTextBlock Text="ACTIVE RULES" Classes="kpi-label" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding AgentActivity.ActiveRulesCountText}" Classes="kpi-value" FontSize="26" />
+              <controls:IronshroudSelectableTextBlock Text="{Binding AgentActivity.SyncedIndicatorsSubtext}" Foreground="{DynamicResource Ironshroud.TextSecondary}" FontSize="10.5" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Ironshroud.SurfaceAlt}" VerticalAlignment="Top">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Ironshroud.Success}" Data="{DynamicResource Ironshroud.Icon.Agents}" />
             </Border>
           </Grid>
         </Border>

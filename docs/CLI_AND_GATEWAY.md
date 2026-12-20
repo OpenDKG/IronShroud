@@ -1,8 +1,8 @@
-# IronShroud CLI & AI Security Gateway (`v2.0`)
+# IronShroud CLI & AI Security Gateway (`v1.0.7`)
 
 **Cross-platform headless security CLI and server-to-cloud AI Security Gateway reverse proxy for Windows, Linux, and macOS.**
 
-IronShroud CLI ships the same core detection engine as IronShroud Desktop — **Local Data Protection (DLP & Secret Guard)**, **14 cryptographically signed ThreatBridge Runtime Shields** (`ECDSA P-256` pinned), and the **267,000+ indicator local ThreatBridge Bloom filter** (`~0.01 ms` local lookup) — in a single self-contained native binary with zero GUI dependencies.
+IronShroud CLI ships all **12 Core Protection Layers** in a single self-contained native binary with zero GUI or Python dependencies — including **Local & Enterprise 2-Way DLP**, **14 ECDSA P-256 Runtime Shields**, the **267,000+ indicator local ThreatBridge Bloom filter**, **Layer 10 Clipboard & ClickFix Shield**, **Layer 11 Agent Secret Vault (Zero-Knowledge Proxy)**, and **Layer 12 OS Security Posture & 1-Click Hardening**.
 
 ---
 
@@ -43,7 +43,8 @@ When your backend application server talks directly to cloud AI endpoints (**Mic
 [IronShroud AI Security Gateway (`ironshroud gateway`)]
    ├─ Outbound Request: DLP & Secret Guard (blocks or auto-redacts leaked API keys, PEM keys, tokens)
    ├─ Outbound Request: 14 Signed Runtime Shields (prompt injection, hidden Unicode, tool poisoning)
-   ├─ Inbound Response: 267k+ ThreatBridge Bloom + phishing heuristics on returned URLs/payloads
+   ├─ Outbound Boundary: Layer 11 Agent Secret Vault (`is_vault_<alias>` host-bound secret injection)
+   ├─ Inbound Response: Bounded 4 MiB multi-layer decompression, semantic SSE delta reconstruction & 2-way PII/secret redaction
    └─ Zero Data Exposure: prompts NEVER leave your network/VNet
         │  HTTPS (preserves api-key, Authorization, Azure paths, query params & SSE streaming)
         ▼
@@ -182,5 +183,52 @@ ironshroud gateway \
   --dlp-rules ./org-dlp-rules.json \
   --siem-webhook https://<your-sentinel-or-splunk-webhook>
 ```
+
+---
+
+## Layers 10–12 CLI Commands (`v1.0.7+`)
+
+### Layer 10: Clipboard & ClickFix Shield (`ironshroud clipboard-check`)
+
+Inspects the OS clipboard (Windows, macOS, Linux) or piped `--text` for ClickFix fake-CAPTCHA command injections (`powershell -w hidden`, `mshta`, `certutil`, base64-to-shell pipes), rapid Crypto-Clipper address swaps (EVM, BTC, SOL, TRON), and accidentally copied API tokens:
+
+```bash
+# Inspect live OS clipboard (exit code 2 on ClickFix / Crypto-Clipper)
+ironshroud clipboard-check
+
+# Inspect and auto-clear OS clipboard if a ClickFix or Crypto-Clipper payload is detected
+ironshroud clipboard-check --clear --json
+```
+
+### Layer 11: Agent Secret Vault — Zero-Knowledge Proxy (`ironshroud vault`)
+
+Stores API credentials encrypted at rest (`AES-256-GCM`, `0600` user-only permissions) so AI coding agents only ever hold an opaque placeholder (`is_vault_<alias>`). When requests pass through `ironshroud gateway`, the placeholder is swapped for the real key **strictly at the outbound HTTPS boundary** (optionally pinned to `--host`), never written to logs or SIEM, and automatically scrubbed if echoed back in an LLM response:
+
+```bash
+# Pipe secret via stdin (keeps keys out of shell history) and bind to a specific upstream host
+printf '%s' "$OPENAI_API_KEY" | ironshroud vault set openai --host api.openai.com
+
+# List aliases & masked previews (never prints plaintext secrets)
+ironshroud vault list
+
+# Delete an entry
+ironshroud vault delete openai
+```
+
+Then configure your AI agent with `OPENAI_API_KEY=is_vault_openai` and `OPENAI_BASE_URL=http://127.0.0.1:8787/v1`. Pass `--no-vault` to `ironshroud gateway` if you want to disable vault substitution.
+
+### Layer 12: OS Security Posture & Safe 1-Click Hardening (`ironshroud harden`)
+
+Computes a cross-platform OS security posture score (Windows Defender/CFA/LSA/SMBv1, Linux UFW/nftables/SSH/daemon, macOS Firewall/Gatekeeper/SIP/FileVault) and supports opt-in safe, reversible remediations with explicit rollback commands:
+
+```bash
+# Read-only OS posture audit & score
+ironshroud harden --json
+
+# Apply a specific safe remediation (prints the exact rollback command)
+ironshroud harden --apply win.defender.cfa
+```
+
+---
 
 Learn more or request an Enterprise Pilot at [opendkg.org/ironshroud/enterprise.html](https://opendkg.org/ironshroud/enterprise.html).

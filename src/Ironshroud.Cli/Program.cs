@@ -35,6 +35,8 @@ internal static class Program
             "scan-org" => RunScanOrg(rest),
             "scan-extensions" => await RunScanExtensionsAsync(rest),
             "policy-check" => RunPolicyCheck(rest),
+            "clipboard-check" => RunClipboardCheck(rest),
+            "vault" => RunVaultCommand(rest),
             "harden" => RunHardenAudit(rest),
             "gateway" => await RunGatewayAsync(rest),
             "license-info" => RunLicenseInfo(rest),
@@ -67,7 +69,9 @@ internal static class Program
               scan-org <dir> [--json]           Shadow AI & MCP Organization Scanner (finds hidden AI agents, MCP configs & leaked keys across repos)
               scan-extensions [--json]          Audit installed browser (Chrome/Edge/Brave/Vivaldi/Opera/Firefox/LibreWolf/Zen) & IDE extensions
               policy-check [opts] [--json]      Evaluate an AI agent tool call (--tool, --cmd, --path, --content) via native Policy Engine
-              harden [--json]                   Cross-platform OS security posture audit (Defender/CFA/LSA, ufw/nftables, SIP/FileVault)
+              clipboard-check [--text <v>]      Layer 10: Inspect clipboard (or --text) for ClickFix lures, crypto-clippers & exposed secrets
+              vault <set|list|delete> [opts]    Layer 11: Manage encrypted Agent Secret Vault placeholders (is_vault_<alias>) for Zero-Knowledge Gateway
+              harden [--apply <id>] [--json]    Layer 12: Cross-platform OS security posture score & safe 1-click hardening with rollback
               gateway --upstream <url> [opts]   Run Ironshroud AI Security Gateway (HTTP reverse proxy for Azure AI / OpenAI / Anthropic)
               license-info [--license <key>]    Verify an offline ECDSA-signed Ironshroud Enterprise license key (or IRONSHROUD_LICENSE_KEY env)
               version                           Print CLI version
@@ -145,20 +149,211 @@ internal static class Program
         return result.Decision == AgentPolicyDecision.Block ? 2 : 0;
     }
 
-    private static int RunHardenAudit(string[] args)
+    private static int RunClipboardCheck(string[] args)
     {
         var jsonOut = args.Any(a => a is "--json" or "-j");
-        var checks = OsHardeningAuditor.RunAudit();
+        var clearOnBlock = args.Any(a => string.Equals(a, "--clear", StringComparison.OrdinalIgnoreCase));
+        string? text = null;
+        string? prevText = null;
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--text" && i + 1 < args.Length) text = args[++i];
+            else if (args[i] == "--prev" && i + 1 < args.Length) prevText = args[++i];
+        }
+
+        var fromOsClipboard = text is null;
+        if (text is null)
+        {
+            text = Console.IsInputRedirected
+                ? Console.In.ReadToEnd()
+                : ClipboardClickFixGuard.TryReadOsClipboardText();
+        }
+
+        var result = ClipboardClickFixGuard.Inspect(text, prevText, prevText is not null ? TimeSpan.FromSeconds(1) : null);
+        var cleared = false;
+        if (clearOnBlock && fromOsClipboard && result.Verdict == ClipboardVerdict.Block)
+        {
+            cleared = ClipboardClickFixGuard.TryClearOsClipboard();
+        }
+
         if (jsonOut)
         {
-            Console.WriteLine(JsonSerializer.Serialize(checks, PrettyJson));
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                verdict = result.Verdict.ToString().ToLowerInvariant(),
+                category = result.Category,
+                rule_id = result.RuleId,
+                summary = result.Summary,
+                should_auto_clear = result.ShouldAutoClear,
+                recommended_clear_seconds = result.RecommendedClearSeconds,
+                detected_address_type = result.DetectedAddressType,
+                cleared,
+            }, PrettyJson));
         }
         else
         {
-            Console.WriteLine("IronShroud OS Security Posture Audit:");
-            foreach (var item in checks)
+            Console.WriteLine($"[{result.Verdict.ToString().ToUpperInvariant()}] ({result.RuleId}) {result.Summary}");
+            if (result.ShouldAutoClear)
             {
-                Console.WriteLine($"  [{item.Status,-4}] {item.Title}: {item.Detail}");
+                Console.WriteLine(cleared
+                    ? "  Action: OS clipboard cleared."
+                    : result.RecommendedClearSeconds > 0
+                        ? $"  Advice: Auto-clear clipboard within {result.RecommendedClearSeconds}s."
+                        : "  Advice: Clear clipboard immediately (or pass --clear).");
+            }
+        }
+
+        return result.Verdict == ClipboardVerdict.Block ? 2 : 0;
+    }
+
+    private static int RunVaultCommand(string[] args)
+    {
+        if (args.Length == 0 || args[0] is "-h" or "--help")
+        {
+            Console.WriteLine("""
+                Usage:
+                  ironshroud vault set <alias> [--value <secret>] [--host <allowed-host>] [--vault-dir <dir>]
+                  ironshroud vault list [--json] [--vault-dir <dir>]
+                  ironshroud vault delete <alias> [--vault-dir <dir>]
+
+                Tip: Omit --value to pipe the secret safely via stdin (keeps secrets out of shell history).
+                Use placeholder `is_vault_<alias>` in your AI agent headers/prompts; `ironshroud gateway` swaps it at the HTTPS boundary.
+                """);
+            return 0;
+        }
+
+        var sub = args[0].Trim().ToLowerInvariant();
+        var rest = args.Skip(1).ToArray();
+        var jsonOut = rest.Any(a => a is "--json" or "-j");
+        string? vaultDir = null;
+        string? secretValue = null;
+        string? allowedHost = null;
+        string? alias = null;
+
+        for (var i = 0; i < rest.Length; i++)
+        {
+            if (rest[i] == "--vault-dir" && i + 1 < rest.Length) vaultDir = rest[++i];
+            else if (rest[i] == "--value" && i + 1 < rest.Length) secretValue = rest[++i];
+            else if (rest[i] == "--host" && i + 1 < rest.Length) allowedHost = rest[++i];
+            else if (!rest[i].StartsWith('-') && alias is null) alias = rest[i];
+        }
+
+        var vault = new AgentSecretVault(vaultDir);
+        try
+        {
+            switch (sub)
+            {
+                case "set":
+                    if (string.IsNullOrWhiteSpace(alias))
+                    {
+                        Console.Error.WriteLine("Usage: ironshroud vault set <alias> [--value <secret>] [--host <allowed-host>]");
+                        return 1;
+                    }
+                    if (string.IsNullOrWhiteSpace(secretValue) && Console.IsInputRedirected)
+                    {
+                        secretValue = Console.In.ReadToEnd().TrimEnd('\r', '\n');
+                    }
+                    if (string.IsNullOrWhiteSpace(secretValue))
+                    {
+                        Console.Error.WriteLine("Provide --value <secret> or pipe the secret via stdin.");
+                        return 1;
+                    }
+                    var meta = vault.SetSecret(alias, secretValue, allowedHost);
+                    if (jsonOut)
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(meta, PrettyJson));
+                    }
+                    else
+                    {
+                        var hostNote = string.IsNullOrWhiteSpace(meta.AllowedHost) ? "any upstream host" : $"host={meta.AllowedHost}";
+                        Console.WriteLine($"[VAULT SAVED] alias={meta.Alias} placeholder={meta.Placeholder} preview={meta.MaskedPreview} ({hostNote})");
+                    }
+                    return 0;
+
+                case "list":
+                    var items = vault.ListSecrets();
+                    if (jsonOut)
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(new { count = items.Count, secrets = items }, PrettyJson));
+                    }
+                    else if (items.Count == 0)
+                    {
+                        Console.WriteLine("Agent Secret Vault is empty. Add a secret with: ironshroud vault set <alias>");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"Agent Secret Vault ({items.Count} secret(s)):");
+                        foreach (var item in items)
+                        {
+                            var hostNote = string.IsNullOrWhiteSpace(item.AllowedHost) ? "*" : item.AllowedHost;
+                            Console.WriteLine($"  - {item.Placeholder,-26} {item.MaskedPreview,-10} host={hostNote}");
+                        }
+                    }
+                    return 0;
+
+                case "delete" or "rm" or "remove":
+                    if (string.IsNullOrWhiteSpace(alias))
+                    {
+                        Console.Error.WriteLine("Usage: ironshroud vault delete <alias>");
+                        return 1;
+                    }
+                    var deleted = vault.DeleteSecret(alias);
+                    Console.WriteLine(deleted ? $"[VAULT DELETED] {alias}" : $"[VAULT NOT FOUND] {alias}");
+                    return deleted ? 0 : 1;
+
+                default:
+                    Console.Error.WriteLine($"Unknown vault subcommand: '{sub}'. Use set, list, or delete.");
+                    return 1;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[VAULT ERROR] {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static int RunHardenAudit(string[] args)
+    {
+        var jsonOut = args.Any(a => a is "--json" or "-j");
+        string? applyId = null;
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--apply" && i + 1 < args.Length)
+            {
+                applyId = args[++i];
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(applyId))
+        {
+            var rem = OsHardeningAuditor.ApplySafeRemediation(applyId);
+            if (jsonOut)
+            {
+                Console.WriteLine(JsonSerializer.Serialize(rem, PrettyJson));
+            }
+            else
+            {
+                Console.WriteLine($"[{(rem.Applied ? "APPLIED" : "FAILED")}] {rem.CheckId}: {rem.Message}");
+                if (!string.IsNullOrWhiteSpace(rem.RollbackCommand))
+                {
+                    Console.WriteLine($"  Rollback: {rem.RollbackCommand}");
+                }
+            }
+            return rem.Applied ? 0 : 1;
+        }
+
+        var summary = OsHardeningAuditor.RunAuditWithScore();
+        if (jsonOut)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(summary, PrettyJson));
+        }
+        else
+        {
+            Console.WriteLine($"IronShroud OS Security Posture Audit (Score: {summary.ScorePercent}% · {summary.PassedCount}/{summary.TotalCount} passed):");
+            foreach (var item in summary.Checks)
+            {
+                Console.WriteLine($"  [{item.Status,-4}] {item.Title} ({item.Id}): {item.Detail}");
                 if (!string.Equals(item.Status, "PASS", StringComparison.OrdinalIgnoreCase))
                 {
                     Console.WriteLine($"         Fix: {item.Remediation}");
@@ -166,7 +361,7 @@ internal static class Program
             }
         }
 
-        return checks.Any(c => string.Equals(c.Status, "WARN", StringComparison.OrdinalIgnoreCase)) ? 2 : 0;
+        return summary.WarningCount > 0 ? 2 : 0;
     }
 
     private static int RunScanSecrets(string[] args)
@@ -502,7 +697,39 @@ internal static class Program
 
     private static int RunLicenseInfo(string[] args)
     {
-        var explicitKey = GetOptionValue(args, "--license");
+        string? explicitKey = null;
+        var hasExplicitFlag = false;
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (string.Equals(args[i], "--license", StringComparison.OrdinalIgnoreCase))
+            {
+                hasExplicitFlag = true;
+                if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
+                {
+                    Console.Error.WriteLine("[ERROR] --license requires a non-empty license key value.");
+                    return 1;
+                }
+                explicitKey = args[++i];
+            }
+            else
+            {
+                Console.Error.WriteLine($"[ERROR] Unknown option for license-info: '{args[i]}'. Usage: ironshroud license-info [--license <key>]");
+                return 1;
+            }
+        }
+
+        var envKey = Environment.GetEnvironmentVariable("IRONSHROUD_LICENSE_KEY");
+        var machinePath = IronshroudLicenseVerifier.DefaultMachineLicensePath();
+        var userPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Ironshroud",
+            "license.key");
+        var keySuppliedFromAnySource =
+            hasExplicitFlag ||
+            !string.IsNullOrWhiteSpace(envKey) ||
+            File.Exists(machinePath) ||
+            File.Exists(userPath);
+
         var info = IronshroudLicenseVerifier.LoadFromMachineOrEnvironment(explicitKey);
         Console.WriteLine(info.IsValid ? $"[VALID] {info.StatusMessage}" : $"[COMMUNITY] {info.StatusMessage}");
         if (info.IsValid)
@@ -513,11 +740,17 @@ internal static class Program
             }
             Console.WriteLine($"  Features:   {string.Join(", ", info.Features)}");
             var managedPolicy = EnterpriseManagedPolicy.Load(info);
-            Console.WriteLine($"  MDM Policy: {managedPolicy.StatusMessage}");
+            Console.WriteLine($"  MDM Policy: policy_loaded={managedPolicy.IsEnforced.ToString().ToLowerInvariant()} — {managedPolicy.StatusMessage}");
         }
 
-        // Community (no key supplied) is a valid state -> exit 0. Only an explicitly supplied invalid key returns exit 1.
-        return string.IsNullOrWhiteSpace(explicitKey) || info.IsValid ? 0 : 1;
+        // K123: Consistent exit codes across all sources: no key -> Community exit 0;
+        // any supplied key (CLI, env, or machine/user file) that fails verification -> exit 1.
+        if (!info.IsValid && keySuppliedFromAnySource)
+        {
+            return 1;
+        }
+
+        return 0;
     }
 
     private static async Task<int> RunGatewayAsync(string[] args)
@@ -573,10 +806,17 @@ internal static class Program
         var license = IronshroudLicenseVerifier.LoadFromMachineOrEnvironment(rawLicense);
         Console.Error.WriteLine($"[IronShroud License] {license.StatusMessage}");
 
+        var managedPolicyPath = EnterpriseManagedPolicy.DefaultPolicyPath();
         var managedPolicy = EnterpriseManagedPolicy.Load(license);
+        Console.Error.WriteLine($"[IronShroud Enterprise] policy_loaded={managedPolicy.IsEnforced.ToString().ToLowerInvariant()} ({managedPolicy.StatusMessage})");
+        if (!managedPolicy.IsEnforced && File.Exists(managedPolicyPath))
+        {
+            // K122: Fail-closed when a machine-wide managed-policy.json is deployed on disk but could not be enforced.
+            Console.Error.WriteLine($"[ERROR] Managed policy file '{managedPolicyPath}' is present on disk but could not be enforced: {managedPolicy.StatusMessage}");
+            return 1;
+        }
         if (managedPolicy.IsEnforced)
         {
-            Console.Error.WriteLine($"[IronShroud Enterprise] {managedPolicy.StatusMessage}");
             if (managedPolicy.RequireGatewayAuth && string.IsNullOrWhiteSpace(authToken))
             {
                 Console.Error.WriteLine("[ERROR] Enterprise managed policy requires --auth-token (or IRONSHROUD_GATEWAY_TOKEN) on AI Gateway.");
@@ -597,7 +837,13 @@ internal static class Program
         {
             if (license.HasFeature("custom-rules"))
             {
-                customRules = EnterpriseDlpEngine.LoadCustomRulesFromFile(customRulesPath);
+                customRules = EnterpriseDlpEngine.LoadCustomRulesFromFile(customRulesPath, out var rulesError);
+                if (!string.IsNullOrWhiteSpace(rulesError))
+                {
+                    // K126: Fail-closed on missing, malformed, invalid-regex, or >64 custom DLP rules.
+                    Console.Error.WriteLine($"[ERROR] Failed to load --dlp-rules '{customRulesPath}': {rulesError}");
+                    return 1;
+                }
                 Console.Error.WriteLine($"[IronShroud Enterprise] Loaded {customRules.Count} custom DLP rule(s) from '{customRulesPath}'.");
             }
             else
@@ -656,6 +902,17 @@ internal static class Program
             cts.Cancel();
         };
 
+        var noVault = args.Any(a => string.Equals(a, "--no-vault", StringComparison.OrdinalIgnoreCase));
+        var secretVault = noVault ? null : new AgentSecretVault();
+        if (secretVault is not null)
+        {
+            var vaultCount = secretVault.ListSecrets().Count;
+            if (vaultCount > 0)
+            {
+                Console.Error.WriteLine($"[IronShroud Vault] Layer 11 Zero-Knowledge Proxy active ({vaultCount} encrypted placeholder(s) ready).");
+            }
+        }
+
         using var gateway = new IronshroudGatewayEngine(
             upstreamUri,
             mode,
@@ -666,7 +923,8 @@ internal static class Program
             enablePiiDlp: wantPiiDlp,
             customDlpRules: customRules,
             siemWebhookUri: siemUri,
-            gatewayAuthToken: authToken);
+            gatewayAuthToken: authToken,
+            secretVault: secretVault);
         await gateway.RunHttpListenerAsync(listen, Console.Error, cts.Token);
         return 0;
     }

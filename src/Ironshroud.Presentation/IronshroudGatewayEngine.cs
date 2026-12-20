@@ -7,6 +7,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Ironshroud.Contracts.Threat;
 using Ironshroud.Core;
@@ -111,12 +112,14 @@ public sealed class IronshroudGatewayEngine : IDisposable
     private readonly IReadOnlyList<CustomDlpRule> _customDlpRules;
     private readonly Uri? _siemWebhookUri;
     private readonly string? _gatewayAuthToken;
+    private readonly AgentSecretVault? _secretVault;
     private readonly HttpClient _upstreamHttp;
     private readonly bool _ownsHttp;
     private long _requestsInspected;
     private long _requestsBlocked;
     private long _requestsAudited;
     private long _secretsRedacted;
+    private long _vaultSecretsInjected;
     private bool _disposed;
 
     public IronshroudGatewayEngine(
@@ -130,7 +133,8 @@ public sealed class IronshroudGatewayEngine : IDisposable
         bool enablePiiDlp = false,
         IReadOnlyList<CustomDlpRule>? customDlpRules = null,
         Uri? siemWebhookUri = null,
-        string? gatewayAuthToken = null)
+        string? gatewayAuthToken = null,
+        AgentSecretVault? secretVault = null)
     {
         _upstreamBaseUri = upstreamBaseUri ?? throw new ArgumentNullException(nameof(upstreamBaseUri));
         _mode = string.Equals(mode, "audit", StringComparison.OrdinalIgnoreCase) ? "audit" : "block";
@@ -144,12 +148,15 @@ public sealed class IronshroudGatewayEngine : IDisposable
             : Array.Empty<CustomDlpRule>();
         _siemWebhookUri = _license.HasFeature("siem-export") ? siemWebhookUri : null;
         _gatewayAuthToken = string.IsNullOrWhiteSpace(gatewayAuthToken) ? null : gatewayAuthToken.Trim();
+        _secretVault = secretVault;
         _ownsHttp = upstreamHttp is null;
         _upstreamHttp = upstreamHttp ?? new HttpClient(new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+            // K128/K129: Decompress inbound responses explicitly with a strict 4 MiB decompressed cap
+            // and multi-layer Content-Encoding validation so gzip bombs cannot exhaust RAM or timeout regexes.
+            AutomaticDecompression = DecompressionMethods.None,
         })
         {
             Timeout = TimeSpan.FromMinutes(5),
@@ -169,6 +176,10 @@ public sealed class IronshroudGatewayEngine : IDisposable
     public int ActiveCustomRuleCount => _customDlpRules.Count;
 
     public bool IsSiemExportActive => _siemWebhookUri is not null;
+
+    public bool IsSecretVaultActive => _secretVault is not null;
+
+    public long VaultSecretsInjected => Interlocked.Read(ref _vaultSecretsInjected);
 
     public static Uri BuildUpstreamUri(Uri upstreamBaseUri, string rawPathAndQuery)
     {
@@ -692,6 +703,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
                     service = "ironshroud-ai-gateway",
                     mode = _mode,
                     stats,
+                    siem_dropped_events = EnterpriseDlpEngine.SiemDroppedEvents,
                 });
                 await WriteJsonResponseAsync(
                     resp,
@@ -835,6 +847,21 @@ public sealed class IronshroudGatewayEngine : IDisposable
 
                 var val = req.Headers[headerName];
                 if (val is null) continue;
+
+                // K125: Never forward the gateway's own shared auth token to the upstream AI provider
+                // when a client authenticates via Authorization: Bearer <gateway-token>.
+                if (string.Equals(headerName, "Authorization", StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(_gatewayAuthToken) &&
+                    val.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                {
+                    var bearer = val[7..].Trim();
+                    if (CryptographicOperations.FixedTimeEquals(
+                        Encoding.UTF8.GetBytes(bearer),
+                        Encoding.UTF8.GetBytes(_gatewayAuthToken)))
+                    {
+                        continue;
+                    }
+                }
 
                 var isUpstreamAuth = UpstreamAuthHeaderNames.Contains(headerName);
                 var hdrHits = LocalDataProtectionGuard.ScanText(BuildNormalizedDlpView(val), $"header:{headerName}");
@@ -1019,6 +1046,11 @@ public sealed class IronshroudGatewayEngine : IDisposable
             var targetUri = BuildUpstreamUri(_upstreamBaseUri, rawPath);
             using var upstreamReq = new HttpRequestMessage(new HttpMethod(req.HttpMethod), targetUri);
 
+            // Layer 11 (Agent Secret Vault): substitute `is_vault_<alias>` placeholders ONLY at the
+            // outbound HTTPS boundary (after DLP/SIEM/logging), scoped to targetUri.Host.
+            var injectedSecrets = _secretVault is not null ? new List<string>() : null;
+            var vaultInjectedCount = 0;
+
             foreach (var (headerName, val) in sanitizedHeaders)
             {
                 if (isCompressedRequest && string.Equals(headerName, "Content-Encoding", StringComparison.OrdinalIgnoreCase))
@@ -1026,15 +1058,29 @@ public sealed class IronshroudGatewayEngine : IDisposable
                     continue;
                 }
 
-                upstreamReq.Headers.TryAddWithoutValidation(headerName, val);
+                var wireVal = val;
+                if (_secretVault is not null && wireVal.Contains(AgentSecretVault.PlaceholderPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    wireVal = _secretVault.SubstitutePlaceholders(wireVal, targetUri.Host, injectedSecrets, out var hdrInjected);
+                    vaultInjectedCount += hdrInjected;
+                }
+
+                upstreamReq.Headers.TryAddWithoutValidation(headerName, wireVal);
             }
 
             if (reqBody is not null)
             {
+                var wireBody = reqBody;
+                if (_secretVault is not null && wireBody.Contains(AgentSecretVault.PlaceholderPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    wireBody = _secretVault.SubstitutePlaceholders(wireBody, targetUri.Host, injectedSecrets, out var bodyInjected);
+                    vaultInjectedCount += bodyInjected;
+                }
+
                 var mediaType = string.IsNullOrWhiteSpace(contentType)
                     ? "application/json"
                     : contentType.Split(';')[0].Trim();
-                upstreamReq.Content = new StringContent(reqBody, Encoding.UTF8, mediaType);
+                upstreamReq.Content = new StringContent(wireBody, Encoding.UTF8, mediaType);
             }
             else if (req.HasEntityBody)
             {
@@ -1043,6 +1089,11 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 {
                     upstreamReq.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
                 }
+            }
+
+            if (vaultInjectedCount > 0)
+            {
+                Interlocked.Add(ref _vaultSecretsInjected, vaultInjectedCount);
             }
 
             using var upstreamResp = await _upstreamHttp.SendAsync(upstreamReq, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
@@ -1072,7 +1123,24 @@ public sealed class IronshroudGatewayEngine : IDisposable
             var respLen = upstreamResp.Content.Headers.ContentLength;
             if (!isStreaming && IsTextLikeContentType(upstreamCt) && (!respLen.HasValue || respLen.Value <= MaxInspectedBodyBytes))
             {
-                var respText = await upstreamResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                var readInbound = await TryReadBoundedInboundResponseAsync(upstreamResp, ct).ConfigureAwait(false);
+                if (!readInbound.Success)
+                {
+                    Interlocked.Increment(ref _requestsBlocked);
+                    await logOutput.WriteLineAsync($"[BLOCKED INBOUND] {req.HttpMethod} {safeLogPath} :: {readInbound.ErrorCode}: {readInbound.ErrorMessage}").ConfigureAwait(false);
+                    var errJson = JsonSerializer.Serialize(new
+                    {
+                        error = new
+                        {
+                            code = readInbound.ErrorCode,
+                            message = readInbound.ErrorMessage,
+                        },
+                    });
+                    await WriteJsonResponseAsync(resp, 502, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                    return;
+                }
+
+                var respText = readInbound.Text;
                 var inbound = InspectInboundResponse(respText, rawPath);
                 if (inbound.Blocked)
                 {
@@ -1111,34 +1179,86 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 var combinedFindings = outboundFindingsCount + inbound.Findings.Count + respHeaderFindings.Count;
                 resp.StatusCode = (int)upstreamResp.StatusCode;
                 CopyResponseHeaders(upstreamResp, resp, redactedRespHeaders);
-                resp.Headers["X-Ironshroud-Gateway"] = typeof(IronshroudGatewayEngine).Assembly.GetName().Version?.ToString(3) ?? "1.0.5";
+                resp.Headers["X-Ironshroud-Gateway"] = typeof(IronshroudGatewayEngine).Assembly.GetName().Version?.ToString(3) ?? "1.0.7";
                 resp.Headers["X-Ironshroud-Action"] = combinedAction;
                 resp.Headers["X-Ironshroud-Findings"] = combinedFindings.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-                var bytes = Encoding.UTF8.GetBytes(inbound.ProcessedBody);
+                var finalBody = injectedSecrets is { Count: > 0 }
+                    ? AgentSecretVault.ScrubInjectedSecrets(inbound.ProcessedBody, injectedSecrets)
+                    : inbound.ProcessedBody;
+                var bytes = Encoding.UTF8.GetBytes(finalBody);
                 resp.ContentLength64 = bytes.Length;
                 await resp.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false);
                 resp.Close();
                 return;
             }
 
-            // H3: Streaming SSE inspection with cross-chunk sliding overlap window so secrets split across
-            // two SSE chunks are still caught in block or redact mode.
+            // H3 + K127 + K130: Streaming SSE inspection with semantic delta reconstruction (OpenAI/Anthropic)
+            // and full Secret + Enterprise PII + Custom DLP redaction across multi-delta streams.
             if (isStreaming)
             {
                 resp.StatusCode = (int)upstreamResp.StatusCode;
                 CopyResponseHeaders(upstreamResp, resp, redactedRespHeaders);
-                resp.Headers["X-Ironshroud-Gateway"] = "2.2.2";
+                resp.Headers["X-Ironshroud-Gateway"] = typeof(IronshroudGatewayEngine).Assembly.GetName().Version?.ToString(3) ?? "1.0.7";
                 resp.Headers["X-Ironshroud-Action"] = "streamed-inspected";
                 await using var sseStream = await upstreamResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 using var sseReader = new StreamReader(sseStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
                 var slidingTail = string.Empty;
+                var semanticBuffer = string.Empty;
                 while (!ct.IsCancellationRequested)
                 {
                     var line = await sseReader.ReadLineAsync(ct).ConfigureAwait(false);
                     if (line is null) break;
 
-                    var window = slidingTail + "\n" + line;
+                    var outLine = line;
+                    var deltaRedactedInPlace = false;
+                    var extractedDelta = ExtractAndOptionallyRedactSseDelta(
+                        line,
+                        redact: _redactSecrets,
+                        rawPath,
+                        out var rewrittenLine,
+                        out var deltaHadFindings,
+                        out var deltaSecretsRedacted);
+
+                    if (!string.IsNullOrEmpty(extractedDelta))
+                    {
+                        semanticBuffer += extractedDelta;
+                        if (semanticBuffer.Length > 4096)
+                        {
+                            semanticBuffer = semanticBuffer[^4096..];
+                        }
+                    }
+
+                    if (_redactSecrets && deltaHadFindings && rewrittenLine is not null)
+                    {
+                        outLine = rewrittenLine;
+                        deltaRedactedInPlace = true;
+                        if (deltaSecretsRedacted > 0)
+                        {
+                            Interlocked.Add(ref _secretsRedacted, deltaSecretsRedacted);
+                        }
+                    }
+
+                    // Check reconstructed semantic delta stream (K127)
+                    if (!string.IsNullOrEmpty(semanticBuffer))
+                    {
+                        var semanticCheck = InspectInboundResponse(semanticBuffer, $"sse-semantic:{rawPath}");
+                        var semanticHit = semanticCheck.Blocked ||
+                            (_redactSecrets && !deltaRedactedInPlace && semanticCheck.Findings.Count > 0);
+                        if (semanticHit)
+                        {
+                            Interlocked.Increment(ref _requestsBlocked);
+                            await logOutput.WriteLineAsync($"[BLOCKED SSE SPLIT] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", semanticCheck.Findings)}").ConfigureAwait(false);
+                            var errEvent = Encoding.UTF8.GetBytes("event: error\ndata: {\"error\":{\"code\":\"ironshroud_gateway_response_blocked\",\"message\":\"SSE stream terminated by Ironshroud AI Security Gateway (DLP policy).\"}}\n\n");
+                            await resp.OutputStream.WriteAsync(errEvent, ct).ConfigureAwait(false);
+                            await resp.OutputStream.FlushAsync(ct).ConfigureAwait(false);
+                            resp.Close();
+                            return;
+                        }
+                    }
+
+                    // Also inspect raw line + overlap tail for non-JSON SSE streams
+                    var window = slidingTail + "\n" + outLine;
                     var chunkCheck = InspectInboundResponse(window, $"sse:{rawPath}");
                     if (chunkCheck.Blocked)
                     {
@@ -1151,10 +1271,15 @@ public sealed class IronshroudGatewayEngine : IDisposable
                         return;
                     }
 
-                    var outLine = line;
-                    if (_redactSecrets && chunkCheck.SecretsRedacted > 0)
+                    if (_redactSecrets && !deltaRedactedInPlace && chunkCheck.SecretsRedacted > 0)
                     {
-                        outLine = RedactSecretText(line, out _);
+                        var lineCheck = InspectInboundResponse(outLine, $"sse-line:{rawPath}");
+                        outLine = lineCheck.ProcessedBody;
+                    }
+
+                    if (injectedSecrets is { Count: > 0 })
+                    {
+                        outLine = AgentSecretVault.ScrubInjectedSecrets(outLine, injectedSecrets);
                     }
 
                     var lineBytes = Encoding.UTF8.GetBytes(outLine + "\n");
@@ -1162,9 +1287,9 @@ public sealed class IronshroudGatewayEngine : IDisposable
                     await resp.OutputStream.FlushAsync(ct).ConfigureAwait(false);
 
                     // Keep a 512-char overlap tail (stripped of "data: " prefixes so split secrets reassemble).
-                    var stripped = line.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
-                        ? line[5..].TrimStart()
-                        : line;
+                    var stripped = outLine.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+                        ? outLine[5..].TrimStart()
+                        : outLine;
                     slidingTail = (slidingTail + stripped);
                     if (slidingTail.Length > 512)
                     {
@@ -1179,7 +1304,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
             // Binary pass-through after outbound & header inspection succeeded
             resp.StatusCode = (int)upstreamResp.StatusCode;
             CopyResponseHeaders(upstreamResp, resp, redactedRespHeaders);
-            resp.Headers["X-Ironshroud-Gateway"] = "2.2.2";
+            resp.Headers["X-Ironshroud-Gateway"] = typeof(IronshroudGatewayEngine).Assembly.GetName().Version?.ToString(3) ?? "1.0.7";
             resp.Headers["X-Ironshroud-Action"] = "streamed";
             await using var stream = await upstreamResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             await stream.CopyToAsync(resp.OutputStream, ct).ConfigureAwait(false);
@@ -1477,6 +1602,326 @@ public sealed class IronshroudGatewayEngine : IDisposable
         }
 
         return uri.IsLoopback;
+    }
+
+    private sealed record BoundedInboundReadResult(
+        bool Success,
+        string Text,
+        string ErrorCode,
+        string ErrorMessage);
+
+    /// <summary>
+    /// K128 &amp; K129: Reads and explicitly decodes inbound HTTP response bodies layer-by-layer
+    /// (gzip, deflate, br, identity) in reverse RFC 9110 order with a strict 4 MiB cap on every
+    /// decompressed layer so gzip bombs cannot exhaust RAM or trigger regex timeouts, and layered
+    /// or corrupt Content-Encoding headers fail closed instead of corrupting binary bytes into UTF-8.
+    /// </summary>
+    private static async Task<BoundedInboundReadResult> TryReadBoundedInboundResponseAsync(
+        HttpResponseMessage upstreamResp,
+        CancellationToken ct)
+    {
+        const int maxEncodingLayers = 4;
+
+        await using var rawStream = await upstreamResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        var (rawOk, currentBytes) = await TryReadBoundedBytesAsync(rawStream, MaxInspectedBodyBytes, ct).ConfigureAwait(false);
+        if (!rawOk)
+        {
+            return new BoundedInboundReadResult(
+                false,
+                string.Empty,
+                "ironshroud_gateway_response_too_large",
+                $"Upstream response exceeds Ironshroud Gateway inspection cap ({MaxInspectedBodyBytes / (1024 * 1024)} MiB).");
+        }
+
+        // Parse all Content-Encoding tokens across all header values in order, then decode in reverse.
+        var encodings = new List<string>();
+        foreach (var enc in upstreamResp.Content.Headers.ContentEncoding)
+        {
+            if (string.IsNullOrWhiteSpace(enc)) continue;
+            foreach (var part in enc.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var token = part.Trim().ToLowerInvariant();
+                if (!string.IsNullOrEmpty(token))
+                {
+                    encodings.Add(token);
+                }
+            }
+        }
+
+        if (encodings.Count > maxEncodingLayers)
+        {
+            return new BoundedInboundReadResult(
+                false,
+                string.Empty,
+                "ironshroud_gateway_encoding_error",
+                $"Upstream response exceeds maximum supported Content-Encoding layers ({maxEncodingLayers}).");
+        }
+
+        for (var i = encodings.Count - 1; i >= 0; i--)
+        {
+            var token = encodings[i];
+            if (token == "identity")
+            {
+                continue;
+            }
+
+            if (token is not ("gzip" or "x-gzip" or "deflate" or "br"))
+            {
+                return new BoundedInboundReadResult(
+                    false,
+                    string.Empty,
+                    "ironshroud_gateway_encoding_error",
+                    $"Unsupported upstream Content-Encoding token '{token}'.");
+            }
+
+            try
+            {
+                using var inputMs = new MemoryStream(currentBytes, writable: false);
+                using Stream decompressor = token switch
+                {
+                    "gzip" or "x-gzip" => new GZipStream(inputMs, CompressionMode.Decompress, leaveOpen: false),
+                    "deflate" => new DeflateStream(inputMs, CompressionMode.Decompress, leaveOpen: false),
+                    "br" => new BrotliStream(inputMs, CompressionMode.Decompress, leaveOpen: false),
+                    _ => throw new NotSupportedException(token),
+                };
+
+                var (layerOk, decodedBytes) = await TryReadBoundedBytesAsync(decompressor, MaxInspectedBodyBytes, ct).ConfigureAwait(false);
+                if (!layerOk)
+                {
+                    return new BoundedInboundReadResult(
+                        false,
+                        string.Empty,
+                        "ironshroud_gateway_response_too_large",
+                        $"Decompressed upstream response exceeds Ironshroud Gateway inspection cap ({MaxInspectedBodyBytes / (1024 * 1024)} MiB).");
+                }
+
+                currentBytes = decodedBytes;
+            }
+            catch (InvalidDataException)
+            {
+                return new BoundedInboundReadResult(
+                    false,
+                    string.Empty,
+                    "ironshroud_gateway_encoding_error",
+                    $"Corrupt or mismatched upstream '{token}' Content-Encoding payload.");
+            }
+        }
+
+        // K129: If raw gzip magic bytes (1F 8B) remain after decoding all declared layers (e.g.
+        // Content-Encoding: identity or missing layer), fail closed instead of corrupting binary into U+FFFD.
+        if (currentBytes.Length >= 2 && currentBytes[0] == 0x1F && currentBytes[1] == 0x8B)
+        {
+            return new BoundedInboundReadResult(
+                false,
+                string.Empty,
+                "ironshroud_gateway_encoding_error",
+                "Upstream response contains undecoded gzip binary data that does not match its Content-Encoding header.");
+        }
+
+        var text = DecodeTextBytesSafely(currentBytes);
+        return new BoundedInboundReadResult(true, text, string.Empty, string.Empty);
+    }
+
+    private static async Task<(bool Ok, byte[] Bytes)> TryReadBoundedBytesAsync(
+        Stream stream,
+        int maxBytes,
+        CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        var total = 0;
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false);
+            if (read <= 0)
+            {
+                break;
+            }
+
+            total += read;
+            if (total > maxBytes)
+            {
+                return (false, Array.Empty<byte>());
+            }
+
+            ms.Write(buffer, 0, read);
+        }
+
+        return (true, ms.ToArray());
+    }
+
+    private static string DecodeTextBytesSafely(byte[] bytes)
+    {
+        if (bytes.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+        {
+            return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+        {
+            return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+        }
+
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+        {
+            return Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        }
+
+        // Detect BOM-less UTF-16LE/BE (common evasion tested in Part 24)
+        if (bytes.Length >= 4 && bytes.Length % 2 == 0)
+        {
+            var sampleLen = Math.Min(bytes.Length, 128);
+            var evenNulls = 0;
+            var oddNulls = 0;
+            for (var i = 0; i < sampleLen; i += 2)
+            {
+                if (bytes[i] == 0) evenNulls++;
+                if (bytes[i + 1] == 0) oddNulls++;
+            }
+
+            var pairs = sampleLen / 2;
+            if (oddNulls >= pairs * 0.6 && evenNulls == 0)
+            {
+                return Encoding.Unicode.GetString(bytes);
+            }
+
+            if (evenNulls >= pairs * 0.6 && oddNulls == 0)
+            {
+                return Encoding.BigEndianUnicode.GetString(bytes);
+            }
+        }
+
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    /// <summary>
+    /// K127 &amp; K130: Parses OpenAI/Anthropic SSE <c>data: {...}</c> events, extracts semantic delta
+    /// text (content, reasoning_content, tool_calls[].function.arguments, Anthropic delta.text/partial_json),
+    /// and when <paramref name="redact"/> is true applies full Secret + Enterprise PII + Custom DLP
+    /// redaction directly onto the JSON string fields with valid JSON escaping.
+    /// </summary>
+    private string ExtractAndOptionallyRedactSseDelta(
+        string sseLine,
+        bool redact,
+        string rawPath,
+        out string? rewrittenLine,
+        out bool hadFindings,
+        out int secretsRedacted)
+    {
+        rewrittenLine = null;
+        hadFindings = false;
+        secretsRedacted = 0;
+
+        if (!sseLine.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        var payload = sseLine[5..].Trim();
+        if (string.IsNullOrEmpty(payload) ||
+            string.Equals(payload, "[DONE]", StringComparison.OrdinalIgnoreCase) ||
+            !payload.StartsWith('{'))
+        {
+            return string.Empty;
+        }
+
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(payload);
+        }
+        catch
+        {
+            return string.Empty;
+        }
+
+        if (root is not JsonObject obj)
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder();
+        var modified = false;
+        var localFindings = false;
+        var localRedacted = 0;
+
+        void ProcessStringProperty(JsonObject parent, string propName)
+        {
+            if (parent[propName] is not JsonValue jv || !jv.TryGetValue<string>(out var val) || string.IsNullOrEmpty(val))
+            {
+                return;
+            }
+
+            sb.Append(val);
+            if (!redact)
+            {
+                return;
+            }
+
+            var check = InspectInboundResponse(val, $"sse-delta:{rawPath}");
+            if (check.Findings.Count > 0 || check.SecretsRedacted > 0 || !string.Equals(check.ProcessedBody, val, StringComparison.Ordinal))
+            {
+                localFindings = true;
+                localRedacted += Math.Max(check.SecretsRedacted, check.Findings.Count);
+                parent[propName] = check.ProcessedBody;
+                modified = true;
+            }
+        }
+
+        // OpenAI format: choices[*].delta.{content, reasoning_content, tool_calls[*].function.arguments}, choices[*].text
+        if (obj["choices"] is JsonArray choices)
+        {
+            foreach (var choiceNode in choices)
+            {
+                if (choiceNode is not JsonObject choiceObj) continue;
+                ProcessStringProperty(choiceObj, "text");
+
+                if (choiceObj["delta"] is JsonObject deltaObj)
+                {
+                    ProcessStringProperty(deltaObj, "content");
+                    ProcessStringProperty(deltaObj, "reasoning_content");
+                    ProcessStringProperty(deltaObj, "refusal");
+
+                    if (deltaObj["tool_calls"] is JsonArray toolCalls)
+                    {
+                        foreach (var tc in toolCalls)
+                        {
+                            if (tc is JsonObject tcObj && tcObj["function"] is JsonObject fnObj)
+                            {
+                                ProcessStringProperty(fnObj, "arguments");
+                            }
+                        }
+                    }
+
+                    if (deltaObj["function_call"] is JsonObject legacyFn)
+                    {
+                        ProcessStringProperty(legacyFn, "arguments");
+                    }
+                }
+            }
+        }
+
+        // Anthropic format: delta.{text, partial_json, thinking}
+        if (obj["delta"] is JsonObject anthropicDelta)
+        {
+            ProcessStringProperty(anthropicDelta, "text");
+            ProcessStringProperty(anthropicDelta, "partial_json");
+            ProcessStringProperty(anthropicDelta, "thinking");
+        }
+
+        hadFindings = localFindings;
+        secretsRedacted = localRedacted;
+        if (modified)
+        {
+            rewrittenLine = "data: " + obj.ToJsonString();
+        }
+
+        return sb.ToString();
     }
 
     public void Dispose()

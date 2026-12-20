@@ -66,8 +66,8 @@
                         Command="{Binding Agents.Security.SetBlackboxModeCommand}" CommandParameter="audit" Padding="5,1" FontSize="9.5" />
               </StackPanel>
             </Border>
-            <TextBlock Grid.Row="1" Text="Sessions" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
-            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Agents.SessionCount}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Grid.Row="1" Text="Active rules" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Agents.ActiveRulesCountText}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Ironshroud.TextPrimary}" />
             <TextBlock Grid.Row="2" Text="Tool calls" FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" />
             <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Agents.ToolCallCount}" FontSize="12.5" FontWeight="SemiBold"

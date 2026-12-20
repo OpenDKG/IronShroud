@@ -561,6 +561,12 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     [ObservableProperty]
     private string _sessionStatusText = "No host session data loaded.";
 
+    [ObservableProperty]
+    private string _activeRulesCountText = "—";
+
+    [ObservableProperty]
+    private string _syncedIndicatorsSubtext = "synced Blackbox rules";
+
     public void Activate()
     {
         if (!IsAvailable || _disposed)
@@ -2897,6 +2903,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
             : "100% ready · DKG Edge Lite";
         if (relayOk && networkStats is { VerifiedRules: > 0 })
         {
+            ActiveRulesCountText = CountText(networkStats.VerifiedRules);
+            SyncedIndicatorsSubtext = $"{CountText(networkStats.GraphAssets)} assets · {CountText(networkStats.DownloadedTriples)} triples";
             VerifiedSyncCountsText =
                 $"{CountText(networkStats.VerifiedRules)} rules · {CountText(networkStats.DownloadedTriples)} triples · {CountText(networkStats.GraphAssets)} assets · {CountText(communityCount)} relay findings";
             VerifiedSyncStateDetail =
@@ -2904,6 +2912,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         }
         else
         {
+            ActiveRulesCountText = relayOk && communityCount > 0 ? CountText(communityCount) : "—";
+            SyncedIndicatorsSubtext = relayOk ? "synced OpenDKG Relay findings" : "DKG Edge Lite local store";
             VerifiedSyncCountsText = relayOk
                 ? $"{CountText(communityCount)} shared finding(s) · OpenDKG Relay"
                 : $"DKG Edge Lite (127.0.0.1:{LiteModuleRuntime.DefaultMembridgePort}) · local store";
@@ -2924,6 +2934,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     {
         if (sync is null)
         {
+            ActiveRulesCountText = "—";
+            SyncedIndicatorsSubtext = "synced Blackbox rules";
             VerifiedSyncState = "UNAVAILABLE";
             VerifiedSyncStateDetail =
                 "The local Blackbox dashboard did not return verified-sync state. " +
@@ -2951,6 +2963,10 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         VerifiedSyncProgressText = sync.PercentCompiled is { } compiled
             ? $"{compiled.ToString("0.0", CultureInfo.InvariantCulture)}% compiled"
             : "compiled —";
+        ActiveRulesCountText = sync.VerifiedRules > 0 ? CountText(sync.VerifiedRules) : "—";
+        SyncedIndicatorsSubtext = sync.DownloadedTriples > 0
+            ? $"{CountText(sync.GraphAssets)} assets · {CountText(sync.DownloadedTriples)} triples"
+            : "compiled Blackbox rules";
         VerifiedSyncCountsText =
             $"{CountText(sync.DownloadedAssets)} / {CountText(sync.GraphAssets)} downloaded · " +
             $"{CountText(sync.CompiledAssets)} / {CountText(sync.GraphAssets)} compiled · " +

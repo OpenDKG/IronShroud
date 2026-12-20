@@ -11,14 +11,156 @@ public sealed record HardeningCheckItem(
     string Title,
     string Status,
     string Detail,
-    string Remediation);
+    string Remediation,
+    bool CanAutoRemediate = false,
+    string? RollbackCommand = null);
+
+public sealed record HardeningPostureSummary(
+    int ScorePercent,
+    int PassedCount,
+    int WarningCount,
+    int TotalCount,
+    IReadOnlyList<HardeningCheckItem> Checks);
+
+public sealed record HardeningRemediationResult(
+    string CheckId,
+    bool Applied,
+    string Message,
+    string? RollbackCommand = null);
 
 /// <summary>
-/// Cross-platform (Windows, Linux, macOS) read-only OS security posture auditor.
-/// Reports actionable hardening checks without silently mutating system settings.
+/// Layer 12: Cross-platform (Windows, Linux, macOS, CLI) OS security posture auditor
+/// and opt-in safe 1-click hardening engine with explicit rollback commands.
+/// Read-only by default; mutates settings ONLY when ApplySafeRemediation is explicitly invoked.
 /// </summary>
 public static class OsHardeningAuditor
 {
+    public static HardeningPostureSummary RunAuditWithScore()
+    {
+        var checks = RunAudit();
+        var passed = checks.Count(c => string.Equals(c.Status, "PASS", StringComparison.OrdinalIgnoreCase));
+        var warnings = checks.Count(c => string.Equals(c.Status, "WARN", StringComparison.OrdinalIgnoreCase));
+        var total = checks.Count;
+        var score = total > 0 ? (int)Math.Round(100.0 * passed / total) : 100;
+        return new HardeningPostureSummary(score, passed, warnings, total, checks);
+    }
+
+    /// <summary>
+    /// Applies a single safe, reversible OS hardening remediation for <paramref name="checkId"/>
+    /// and returns an explicit rollback command. Never touches fragile kernel/boot settings.
+    /// </summary>
+    public static HardeningRemediationResult ApplySafeRemediation(string checkId)
+    {
+        if (string.IsNullOrWhiteSpace(checkId))
+        {
+            return new HardeningRemediationResult(string.Empty, false, "Check ID cannot be empty.");
+        }
+
+        var id = checkId.Trim().ToLowerInvariant();
+        if (OperatingSystem.IsWindows())
+        {
+            return id switch
+            {
+                "win.defender.cfa" => RunRemediationCommand(
+                    id,
+                    "powershell.exe",
+                    "-NoProfile -NonInteractive -Command \"Set-MpPreference -EnableControlledFolderAccess Enabled\"",
+                    "Enabled Windows Defender Controlled Folder Access.",
+                    "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\""),
+                "win.smb1" => RunRemediationCommand(
+                    id,
+                    "powershell.exe",
+                    "-NoProfile -NonInteractive -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force\"",
+                    "Disabled legacy SMBv1 server protocol.",
+                    "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\""),
+                _ => new HardeningRemediationResult(id, false, $"Check '{id}' requires manual remediation (not auto-applied for safety)."),
+            };
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            return id switch
+            {
+                "linux.firewall" => RunRemediationCommand(
+                    id,
+                    "ufw",
+                    "--force enable",
+                    "Enabled Linux UFW host firewall.",
+                    "sudo ufw disable"),
+                "ironshroud.daemon" => RunRemediationCommand(
+                    id,
+                    "systemctl",
+                    "enable --now ironshroudd",
+                    "Enabled and started ironshroudd systemd service.",
+                    "sudo systemctl disable --now ironshroudd"),
+                _ => new HardeningRemediationResult(id, false, $"Check '{id}' requires manual remediation (not auto-applied for safety)."),
+            };
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return id switch
+            {
+                "macos.firewall" => RunRemediationCommand(
+                    id,
+                    "/usr/libexec/ApplicationFirewall/socketfilterfw",
+                    "--setglobalstate on",
+                    "Enabled macOS Application Firewall.",
+                    "sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate off"),
+                "macos.gatekeeper" => RunRemediationCommand(
+                    id,
+                    "spctl",
+                    "--master-enable",
+                    "Enabled macOS Gatekeeper assessments.",
+                    "sudo spctl --master-disable"),
+                _ => new HardeningRemediationResult(id, false, $"Check '{id}' requires manual remediation (not auto-applied for safety)."),
+            };
+        }
+
+        return new HardeningRemediationResult(id, false, "Safe auto-remediation is not supported on this OS.");
+    }
+
+    private static HardeningRemediationResult RunRemediationCommand(
+        string checkId,
+        string fileName,
+        string arguments,
+        string successMessage,
+        string rollbackCommand)
+    {
+        try
+        {
+            using var proc = new Process();
+            proc.StartInfo = new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            if (!proc.Start())
+            {
+                return new HardeningRemediationResult(checkId, false, $"Failed to start {fileName}.", rollbackCommand);
+            }
+
+            var stderr = proc.StandardError.ReadToEnd();
+            proc.WaitForExit(10_000);
+            if (proc.ExitCode == 0)
+            {
+                return new HardeningRemediationResult(checkId, true, successMessage, rollbackCommand);
+            }
+
+            var detail = string.IsNullOrWhiteSpace(stderr)
+                ? $"Command exited with code {proc.ExitCode} (administrator/sudo privileges may be required)."
+                : stderr.Trim();
+            return new HardeningRemediationResult(checkId, false, detail, rollbackCommand);
+        }
+        catch (Exception ex)
+        {
+            return new HardeningRemediationResult(checkId, false, ex.Message, rollbackCommand);
+        }
+    }
     public static IReadOnlyList<HardeningCheckItem> RunAudit()
     {
         if (OperatingSystem.IsWindows())
@@ -61,8 +203,8 @@ public static class OsHardeningAuditor
         // 2. Controlled Folder Access (Ransomware Protection)
         var cfa = ReadDword(@"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access", "EnableControlledFolderAccess");
         items.Add(cfa == 1
-            ? new HardeningCheckItem("win.defender.cfa", "Controlled Folder Access", "PASS", "Windows Defender Controlled Folder Access is enabled (Block mode).", "None required.")
-            : new HardeningCheckItem("win.defender.cfa", "Controlled Folder Access", "WARN", "Controlled Folder Access is not enabled.", "Enable in Windows Security -> Ransomware protection -> Controlled folder access."));
+            ? new HardeningCheckItem("win.defender.cfa", "Controlled Folder Access", "PASS", "Windows Defender Controlled Folder Access is enabled (Block mode).", "None required.", CanAutoRemediate: true, RollbackCommand: "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\"")
+            : new HardeningCheckItem("win.defender.cfa", "Controlled Folder Access", "WARN", "Controlled Folder Access is not enabled.", "Enable via `ironshroud harden --apply win.defender.cfa` or Windows Security -> Ransomware protection.", CanAutoRemediate: true, RollbackCommand: "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\""));
 
         // 3. LSA Protection (RunAsPPL)
         var ppl = ReadDword(@"SYSTEM\CurrentControlSet\Control\Lsa", "RunAsPPL");
@@ -73,8 +215,8 @@ public static class OsHardeningAuditor
         // 4. SMBv1 Server disabled
         var smb1 = ReadDword(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1");
         items.Add(smb1 == 1
-            ? new HardeningCheckItem("win.smb1", "SMBv1 Protocol", "WARN", "Legacy SMBv1 server protocol is enabled.", "Disable SMBv1 via Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol.")
-            : new HardeningCheckItem("win.smb1", "SMBv1 Protocol", "PASS", "Legacy SMBv1 server is disabled or absent.", "None required."));
+            ? new HardeningCheckItem("win.smb1", "SMBv1 Protocol", "WARN", "Legacy SMBv1 server protocol is enabled.", "Disable via `ironshroud harden --apply win.smb1`.", CanAutoRemediate: true, RollbackCommand: "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\"")
+            : new HardeningCheckItem("win.smb1", "SMBv1 Protocol", "PASS", "Legacy SMBv1 server is disabled or absent.", "None required.", CanAutoRemediate: true, RollbackCommand: "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\""));
 
         // 5. Privacy Shield / IronShroud Local DNS
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

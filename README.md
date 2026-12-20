@@ -34,6 +34,15 @@ ironshroud scan-secrets .
 # Anonymous HIBP k-anonymity password/token breach check (sends ONLY 5-char SHA-1 prefix)
 ironshroud breach-check
 
+# Layer 10: Inspect clipboard for ClickFix lures, crypto-clipper swaps, or exposed secrets
+ironshroud clipboard-check
+
+# Layer 11: Store an API key in the encrypted Agent Secret Vault (agent holds only `is_vault_openai`)
+ironshroud vault set openai --host api.openai.com
+
+# Layer 12: Cross-platform OS security posture score & safe 1-click hardening (with rollback)
+ironshroud harden
+
 # Run IronShroud as a local AI Security Gateway reverse proxy in front of Azure OpenAI / OpenAI / Anthropic
 ironshroud gateway --upstream https://<your-resource>.openai.azure.com --listen http://127.0.0.1:8787/ --mode block --redact
 ```
