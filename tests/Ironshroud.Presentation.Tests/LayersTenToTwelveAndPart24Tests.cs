@@ -302,6 +302,118 @@ public sealed class LayersTenToTwelveAndPart24Tests
         Assert.Contains("ironshroud_gateway_encoding_error", bIdentity, StringComparison.Ordinal);
     }
 
+    // --- Part 25: K131-K138 ---
+
+    [Fact]
+    public void K131_K132_K133_DlpNormalization_CatchesDecoysTripleBase64AndPercentBase64()
+    {
+        var fakeStripe = "sk_" + "live_" + "51H999999999999999999999999";
+        var b1 = Convert.ToBase64String(Encoding.UTF8.GetBytes($"leak key {fakeStripe} end"));
+        var b2 = Convert.ToBase64String(Encoding.UTF8.GetBytes(b1));
+        var b3 = Convert.ToBase64String(Encoding.UTF8.GetBytes(b2));
+        var decoy = Convert.ToBase64String(Encoding.UTF8.GetBytes("harmless decoy token value ok"));
+
+        using var gw = new IronshroudGatewayEngine(new Uri("https://mock.upstream.local"), mode: "block");
+
+        // K131: 40 decoys before target secret must still be caught!
+        var withDecoys = string.Join(' ', Enumerable.Repeat(decoy, 40).Select((d, i) => Convert.ToBase64String(Encoding.UTF8.GetBytes($"harmless decoy number {i:D4}")))) + " " + b1;
+        var r131 = gw.InspectOutboundPayload(withDecoys, "/v1/chat");
+        Assert.True(r131.Blocked);
+
+        // K132: Triple Base64 must be caught in both outbound and inbound!
+        var r132Out = gw.InspectOutboundPayload($"payload: {b3}", "/v1/chat");
+        var r132In = gw.InspectInboundResponse($"payload: {b3}", "/v1/chat");
+        Assert.True(r132Out.Blocked);
+        Assert.True(r132In.Blocked);
+
+        // K133: Percent-encoded Base64 in application/x-www-form-urlencoded must be caught!
+        var formBody = "prompt=" + Uri.EscapeDataString(b1);
+        var r133 = gw.InspectOutboundPayload(formBody, "/v1/chat");
+        Assert.True(r133.Blocked);
+    }
+
+    [Fact]
+    public async Task K134_K135_K138_ContentHeaders_SseToolCallsSplit_AndMultiTokenRequestCe_AreBlocked()
+    {
+        var fakeStripe = "sk_" + "live_" + "51H999999999999999999999999";
+
+        byte[] GzipBytes(byte[] input)
+        {
+            using var ms = new MemoryStream();
+            using (var gz = new GZipStream(ms, CompressionLevel.Fastest, leaveOpen: true))
+            {
+                gz.Write(input, 0, input.Length);
+            }
+            return ms.ToArray();
+        }
+
+        using var upstreamHandler = new StubHttpMessageHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath.Contains("contenthdr", StringComparison.Ordinal))
+            {
+                var r = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"ok\":true}", Encoding.UTF8, "application/json"),
+                };
+                r.Content.Headers.TryAddWithoutValidation("Content-Disposition", $"inline; filename=\"leak_{fakeStripe}.txt\"");
+                return r;
+            }
+
+            if (req.RequestUri!.AbsolutePath.Contains("ssetools", StringComparison.Ordinal))
+            {
+                var sse =
+                    "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"k\\\":\\\"sk_\"}}]}}]}\n" +
+                    "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"live_51H999999999\"}}]}}]}\n" +
+                    "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"999999999999999\\\"}\"}}]}}]}\n" +
+                    "data: [DONE]\n";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(sse, Encoding.UTF8, "text/event-stream"),
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"ok\":true}", Encoding.UTF8, "application/json"),
+            };
+        });
+
+        using var gw = new IronshroudGatewayEngine(
+            new Uri("https://mock.upstream.local"),
+            mode: "block",
+            upstreamHttp: new HttpClient(upstreamHandler));
+
+        var port = GetFreeTcpPort();
+        var prefix = $"http://127.0.0.1:{port}/";
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var serverTask = gw.RunHttpListenerAsync(prefix, TextWriter.Null, cts.Token);
+        await Task.Delay(120);
+
+        using var client = new HttpClient();
+
+        // K134: Content-Disposition secret in Content.Headers -> 502 blocked
+        var r134 = await client.GetAsync(prefix + "contenthdr");
+        Assert.Equal(HttpStatusCode.BadGateway, r134.StatusCode);
+
+        // K135: SSE tool_calls split secret -> event: error
+        var b135 = await client.GetStringAsync(prefix + "ssetools");
+        Assert.Contains("event: error", b135, StringComparison.Ordinal);
+
+        // K138: Multi-token Content-Encoding: gzip, identity on outbound request with secret -> 403 blocked
+        var gzipReqBytes = GzipBytes(Encoding.UTF8.GetBytes($"{{\"prompt\":\"{fakeStripe}\"}}"));
+        using var req138 = new HttpRequestMessage(HttpMethod.Post, prefix + "v1/chat")
+        {
+            Content = new ByteArrayContent(gzipReqBytes),
+        };
+        req138.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        req138.Content.Headers.TryAddWithoutValidation("Content-Encoding", "gzip, identity");
+        var r138 = await client.SendAsync(req138);
+        Assert.Equal(HttpStatusCode.Forbidden, r138.StatusCode);
+
+        cts.Cancel();
+        try { await serverTask; } catch { }
+    }
+
     private static int GetFreeTcpPort()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);

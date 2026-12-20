@@ -92,8 +92,9 @@ public sealed class IronshroudGatewayEngine : IDisposable
         "OpenAI / AI API Key", "AI-API-KEY", "Bearer Token", "BEARER-TOKEN", "JWT Token", "JWT-TOKEN",
     };
 
+    // K133: Exclude '=' from negative lookbehind so form/query key=base64value tokens are matched.
     private static readonly Regex Base64CandidateRegex = new(
-        @"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{24,2048}={0,2}(?![A-Za-z0-9+/=_-])",
+        @"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,2048}={0,2}(?![A-Za-z0-9+/=_-])",
         RegexOptions.Compiled,
         RegexTimeout);
 
@@ -238,21 +239,34 @@ public sealed class IronshroudGatewayEngine : IDisposable
         });
     }
 
-    /// <summary>
-    /// Produces an augmented scan text containing the raw text plus bounded decoded views
-    /// (JSON \uXXXX, HTML entities, URL %XX, Base64/Base64URL up to 2 passes, and Hex) so
-    /// encoded secrets cannot trivially bypass outbound or inbound DLP (H3).
-    /// </summary>
     private static string BuildNormalizedDlpView(string input)
+        => BuildNormalizedDlpView(input, out _);
+
+    /// <summary>
+    /// K131, K132, K133: Unified iterative fixed-point DLP normalization pipeline
+    /// (JSON \uXXXX -> HTML -> URL -> Base64/Hex up to depth 8 across ALL intermediate views)
+    /// with a generous bounded candidate/byte budget (512 Base64, 256 Hex, 1 MiB output) that
+    /// sets <paramref name="budgetExceeded"/> = true for fail-closed handling instead of silently
+    /// skipping remaining tokens.
+    /// </summary>
+    private static string BuildNormalizedDlpView(string input, out bool budgetExceeded)
     {
+        budgetExceeded = false;
         if (string.IsNullOrEmpty(input))
         {
             return string.Empty;
         }
 
-        var sb = new StringBuilder(input.Length + 256);
+        const int maxBase64Candidates = 512;
+        const int maxHexCandidates = 256;
+        const int maxDecodeDepth = 8;
+        const int maxDecodedOutputBytes = 1024 * 1024; // 1 MiB
+
+        var sb = new StringBuilder(Math.Min(input.Length + 256, 65536));
         var unicodeDecoded = DecodeJsonUnicodeEscapes(input);
         sb.Append(unicodeDecoded);
+
+        var viewsToScan = new List<string>(4) { unicodeDecoded };
 
         if (unicodeDecoded.Contains('&', StringComparison.Ordinal))
         {
@@ -260,51 +274,115 @@ public sealed class IronshroudGatewayEngine : IDisposable
             if (!string.Equals(htmlDecoded, unicodeDecoded, StringComparison.Ordinal))
             {
                 sb.Append('\n').Append(htmlDecoded);
+                viewsToScan.Add(htmlDecoded);
             }
         }
 
-        // K102: Decode application/x-www-form-urlencoded (%XX and +) up to 2 passes so percent/plus-encoded
-        // PII, custom tokens, and prompt-injection payloads cannot bypass DLP or Runtime Shields.
+        // K102 + K133: Decode application/x-www-form-urlencoded (%XX and +) up to 2 passes AND
+        // include every URL-decoded view in Base64/Hex candidate scanning.
         if (unicodeDecoded.Contains('%', StringComparison.Ordinal) || unicodeDecoded.Contains('+', StringComparison.Ordinal))
         {
             var urlPass1 = WebUtility.UrlDecode(unicodeDecoded);
             if (!string.IsNullOrEmpty(urlPass1) && !string.Equals(urlPass1, unicodeDecoded, StringComparison.Ordinal))
             {
                 sb.Append('\n').Append(urlPass1);
+                viewsToScan.Add(urlPass1);
                 if (urlPass1.Contains('%', StringComparison.Ordinal) || urlPass1.Contains('+', StringComparison.Ordinal))
                 {
                     var urlPass2 = WebUtility.UrlDecode(urlPass1);
                     if (!string.IsNullOrEmpty(urlPass2) && !string.Equals(urlPass2, urlPass1, StringComparison.Ordinal))
                     {
                         sb.Append('\n').Append(urlPass2);
+                        viewsToScan.Add(urlPass2);
                     }
                 }
             }
         }
 
         var decodedCount = 0;
-        foreach (Match match in Base64CandidateRegex.Matches(unicodeDecoded))
+        var hexCount = 0;
+        var totalDecodedChars = 0;
+        var seenCandidates = new HashSet<string>(StringComparer.Ordinal);
+
+        void AppendDecoded(string decodedText)
         {
-            if (decodedCount >= 32) break;
-            if (TryDecodeBase64Text(match.Value, out var pass1))
-            {
-                decodedCount++;
-                sb.Append('\n').Append(pass1);
-                if (TryDecodeBase64Text(pass1.Trim(), out var pass2))
-                {
-                    sb.Append('\n').Append(pass2);
-                }
-            }
+            totalDecodedChars += decodedText.Length;
+            sb.Append('\n').Append(decodedText);
         }
 
-        var hexCount = 0;
-        foreach (Match match in HexCandidateRegex.Matches(unicodeDecoded))
+        foreach (var view in viewsToScan)
         {
-            if (hexCount >= 16) break;
-            if (TryDecodeHexText(match.Value, out var decodedHex))
+            foreach (Match match in Base64CandidateRegex.Matches(view))
             {
+                var token = match.Value;
+                if (!seenCandidates.Add(token))
+                {
+                    continue;
+                }
+
+                if (!TryDecodeBase64Text(token, out var current))
+                {
+                    continue;
+                }
+
+                decodedCount++;
+                if (decodedCount > maxBase64Candidates || totalDecodedChars + current.Length > maxDecodedOutputBytes)
+                {
+                    budgetExceeded = true;
+                    return sb.ToString();
+                }
+
+                AppendDecoded(current);
+
+                // K132: Iterative Base64 decoding up to depth 8 (catches 3x..8x Base64; fails closed if > 8).
+                var depth = 1;
+                while (TryDecodeBase64Text(current.Trim(), out var nextPass))
+                {
+                    depth++;
+                    if (depth > maxDecodeDepth || totalDecodedChars + nextPass.Length > maxDecodedOutputBytes)
+                    {
+                        budgetExceeded = true;
+                        return sb.ToString();
+                    }
+
+                    AppendDecoded(nextPass);
+                    current = nextPass;
+                }
+            }
+
+            foreach (Match match in HexCandidateRegex.Matches(view))
+            {
+                var token = match.Value;
+                if (!seenCandidates.Add("hex:" + token))
+                {
+                    continue;
+                }
+
+                if (!TryDecodeHexText(token, out var decodedHex))
+                {
+                    continue;
+                }
+
                 hexCount++;
-                sb.Append('\n').Append(decodedHex);
+                if (hexCount > maxHexCandidates || totalDecodedChars + decodedHex.Length > maxDecodedOutputBytes)
+                {
+                    budgetExceeded = true;
+                    return sb.ToString();
+                }
+
+                AppendDecoded(decodedHex);
+
+                // Also decode Base64 nested inside Hex (e.g., hex(b64(secret)))
+                if (TryDecodeBase64Text(decodedHex.Trim(), out var hexB64))
+                {
+                    if (totalDecodedChars + hexB64.Length > maxDecodedOutputBytes)
+                    {
+                        budgetExceeded = true;
+                        return sb.ToString();
+                    }
+
+                    AppendDecoded(hexB64);
+                }
             }
         }
 
@@ -427,7 +505,11 @@ public sealed class IronshroudGatewayEngine : IDisposable
         }
 
         // 1. Local DLP & Secret Guard (inspect raw text plus decoded Unicode/HTML/URL/Base64/Hex views)
-        var decodedForScan = BuildNormalizedDlpView(processed);
+        var decodedForScan = BuildNormalizedDlpView(processed, out var normBudgetExceeded);
+        if (normBudgetExceeded)
+        {
+            findings.Add("DLP: Normalization budget or nesting depth exceeded (fail-closed)");
+        }
         var dlpHits = LocalDataProtectionGuard.ScanText(decodedForScan, $"gateway:{pathLabel}");
         if (dlpHits.Count > 0)
         {
@@ -514,7 +596,11 @@ public sealed class IronshroudGatewayEngine : IDisposable
         }
 
         // 0. Local DLP & Secret Guard on AI response (prevent secret leaks returning from upstream)
-        var decodedResponseForScan = BuildNormalizedDlpView(processed);
+        var decodedResponseForScan = BuildNormalizedDlpView(processed, out var respNormBudgetExceeded);
+        if (respNormBudgetExceeded)
+        {
+            findings.Add("Response DLP: Normalization budget or nesting depth exceeded (fail-closed)");
+        }
         var dlpHits = LocalDataProtectionGuard.ScanText(decodedResponseForScan, $"response:{pathLabel}");
         if (dlpHits.Count > 0)
         {
@@ -864,7 +950,13 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 }
 
                 var isUpstreamAuth = UpstreamAuthHeaderNames.Contains(headerName);
-                var hdrHits = LocalDataProtectionGuard.ScanText(BuildNormalizedDlpView(val), $"header:{headerName}");
+                var hdrNormalized = BuildNormalizedDlpView(val, out var hdrBudgetExceeded);
+                if (hdrBudgetExceeded)
+                {
+                    headerFindings.Add($"Header DLP ({headerName}): Normalization budget exceeded (fail-closed)");
+                }
+
+                var hdrHits = LocalDataProtectionGuard.ScanText(hdrNormalized, $"header:{headerName}");
                 var actionableHits = isUpstreamAuth
                     ? hdrHits.Where(h => !AllowedUpstreamAuthSecretTypes.Contains(h.SecretType)).ToList()
                     : hdrHits.ToList();
@@ -883,6 +975,25 @@ public sealed class IronshroudGatewayEngine : IDisposable
                         {
                             headerRedactedCount += rCount;
                             val = redactedVal;
+                        }
+                    }
+                }
+
+                // K136: Also inspect outbound request headers with Enterprise PII/Custom DLP rules.
+                if (_enablePiiDlp || _customDlpRules.Count > 0)
+                {
+                    var entHdr = EnterpriseDlpEngine.Inspect(val, _enablePiiDlp, _customDlpRules, _redactSecrets);
+                    if (entHdr.Findings.Count > 0)
+                    {
+                        foreach (var ef in entHdr.Findings)
+                        {
+                            headerFindings.Add($"Header {ef} ({headerName})");
+                        }
+
+                        if (_redactSecrets && entHdr.RedactedCount > 0)
+                        {
+                            headerRedactedCount += entHdr.RedactedCount;
+                            val = entHdr.ProcessedText.Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", string.Empty, StringComparison.Ordinal);
                         }
                     }
                 }
@@ -941,11 +1052,11 @@ public sealed class IronshroudGatewayEngine : IDisposable
             var outboundAction = "allowed";
             var outboundFindingsCount = 0;
             var contentType = req.ContentType ?? string.Empty;
-            var reqContentEncoding = (req.Headers["Content-Encoding"] ?? string.Empty).Trim().ToLowerInvariant();
-            var isCompressedRequest = reqContentEncoding is "gzip" or "deflate" or "br";
-            // K81: Enforce the 4 MiB body cap and DLP/Shield inspection on ALL request bodies
-            // (including multipart/form-data, application/x-yaml, and application/octet-stream)
-            // so non-text Content-Type headers can never bypass DLP or stream unbounded payloads.
+            var reqContentEncodingRaw = (req.Headers["Content-Encoding"] ?? string.Empty).Trim();
+            var isCompressedRequest = !string.IsNullOrWhiteSpace(reqContentEncodingRaw);
+            // K81 + K138: Enforce the 4 MiB body cap, multi-layer RFC 9110 Content-Encoding decoding,
+            // and DLP/Shield inspection on ALL request bodies so non-text Content-Type or layered
+            // Content-Encoding headers can never bypass DLP or corrupt bodies.
             if (req.HasEntityBody)
             {
                 if (req.ContentLength64 > MaxInspectedBodyBytes)
@@ -965,41 +1076,31 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 readCts.CancelAfter(TimeSpan.FromSeconds(10));
 
-                (bool readOk, string boundedBody) readResult;
-                if (isCompressedRequest)
-                {
-                    readResult = await TryReadBoundedCompressedTextAsync(
-                        req.InputStream,
-                        reqContentEncoding,
-                        req.ContentEncoding ?? Encoding.UTF8,
-                        MaxInspectedBodyBytes,
-                        readCts.Token).ConfigureAwait(false);
-                }
-                else
-                {
-                    readResult = await TryReadBoundedTextAsync(
-                        req.InputStream,
-                        req.ContentEncoding ?? Encoding.UTF8,
-                        MaxInspectedBodyBytes,
-                        readCts.Token).ConfigureAwait(false);
-                }
+                var readOutbound = await TryReadBoundedOutboundRequestAsync(
+                    req.InputStream,
+                    reqContentEncodingRaw,
+                    req.ContentEncoding ?? Encoding.UTF8,
+                    MaxInspectedBodyBytes,
+                    readCts.Token).ConfigureAwait(false);
 
-                var (readOk, boundedBody) = readResult;
-                if (!readOk)
+                if (!readOutbound.Success)
                 {
+                    var statusCode = string.Equals(readOutbound.ErrorCode, "ironshroud_gateway_payload_too_large", StringComparison.Ordinal)
+                        ? 413
+                        : 415;
                     var errJson = JsonSerializer.Serialize(new
                     {
                         error = new
                         {
-                            code = "ironshroud_gateway_payload_too_large",
-                            message = $"Request body exceeds Ironshroud Gateway inspection cap ({MaxInspectedBodyBytes / (1024 * 1024)} MiB).",
+                            code = readOutbound.ErrorCode,
+                            message = readOutbound.ErrorMessage,
                         },
                     });
-                    await WriteJsonResponseAsync(resp, 413, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                    await WriteJsonResponseAsync(resp, statusCode, errJson, "blocked", 1, ct).ConfigureAwait(false);
                     return;
                 }
 
-                reqBody = boundedBody;
+                reqBody = readOutbound.Text;
 
                 var outbound = InspectOutboundPayload(reqBody, rawPath);
                 if (outbound.SecretsRedacted > 0)
@@ -1418,33 +1519,216 @@ public sealed class IronshroudGatewayEngine : IDisposable
         out Dictionary<string, string> redactedOverrides)
     {
         var findings = new List<string>();
-        redactedOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var h in upstreamResp.Headers)
+        void InspectHeaderCollection(HttpHeaders headers)
         {
-            if (HopByHopHeaders.Contains(h.Key)) continue;
-            var value = string.Join(", ", h.Value);
-            var hits = LocalDataProtectionGuard.ScanText(BuildNormalizedDlpView(value), $"response-header:{h.Key}");
-            if (hits.Count > 0)
+            foreach (var h in headers)
             {
-                foreach (var hit in hits)
+                if (HopByHopHeaders.Contains(h.Key) ||
+                    string.Equals(h.Key, "Content-Length", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(h.Key, "Date", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(h.Key, "Content-Encoding", StringComparison.OrdinalIgnoreCase))
                 {
-                    findings.Add($"Response Header DLP ({h.Key}): {hit.SecretType} ({hit.MaskedPreview})");
+                    continue;
                 }
 
-                if (_redactSecrets)
+                var value = string.Join(", ", h.Value);
+                var currentVal = value;
+                var normalized = BuildNormalizedDlpView(value, out var hdrBudgetExceeded);
+                if (hdrBudgetExceeded)
                 {
-                    var cleaned = RedactSecretText(value, out var count);
-                    if (count > 0)
+                    findings.Add($"Response Header DLP ({h.Key}): Normalization budget exceeded (fail-closed)");
+                }
+
+                var hits = LocalDataProtectionGuard.ScanText(normalized, $"response-header:{h.Key}");
+                if (hits.Count > 0)
+                {
+                    foreach (var hit in hits)
                     {
-                        Interlocked.Add(ref _secretsRedacted, count);
-                        redactedOverrides[h.Key] = cleaned;
+                        findings.Add($"Response Header DLP ({h.Key}): {hit.SecretType} ({hit.MaskedPreview})");
+                    }
+
+                    if (_redactSecrets)
+                    {
+                        var cleaned = RedactSecretText(currentVal, out var count);
+                        if (count > 0)
+                        {
+                            Interlocked.Add(ref _secretsRedacted, count);
+                            currentVal = cleaned.Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", string.Empty, StringComparison.Ordinal);
+                            overrides[h.Key] = currentVal;
+                        }
+                    }
+                }
+
+                // K137: Also inspect response headers (including Content-*) with Enterprise PII/Custom DLP rules.
+                if (_enablePiiDlp || _customDlpRules.Count > 0)
+                {
+                    var entHdr = EnterpriseDlpEngine.Inspect(currentVal, _enablePiiDlp, _customDlpRules, _redactSecrets);
+                    if (entHdr.Findings.Count > 0)
+                    {
+                        foreach (var ef in entHdr.Findings)
+                        {
+                            findings.Add($"Response Header {ef} ({h.Key})");
+                        }
+
+                        if (_redactSecrets && entHdr.RedactedCount > 0)
+                        {
+                            Interlocked.Add(ref _secretsRedacted, entHdr.RedactedCount);
+                            currentVal = entHdr.ProcessedText.Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", string.Empty, StringComparison.Ordinal);
+                            overrides[h.Key] = currentVal;
+                        }
                     }
                 }
             }
         }
 
+        // K134: Inspect BOTH upstreamResp.Headers AND upstreamResp.Content.Headers (Content-Disposition, Content-Location, etc.).
+        InspectHeaderCollection(upstreamResp.Headers);
+        if (upstreamResp.Content is not null)
+        {
+            InspectHeaderCollection(upstreamResp.Content.Headers);
+        }
+
+        redactedOverrides = overrides;
         return findings;
+    }
+
+    /// <summary>
+    /// K138: Parses outbound request Content-Encoding as an RFC 9110 comma-separated list,
+    /// decodes layers in reverse order with a strict 4 MiB cap per layer, and fails closed on
+    /// unsupported tokens or undecoded gzip binary data instead of corrupting into UTF-8.
+    /// </summary>
+    private static async Task<BoundedInboundReadResult> TryReadBoundedOutboundRequestAsync(
+        Stream inputStream,
+        string contentEncodingHeader,
+        Encoding fallbackEncoding,
+        int maxBytes,
+        CancellationToken ct)
+    {
+        const int maxEncodingLayers = 4;
+        var (rawOk, currentBytes) = await TryReadBoundedBytesAsync(inputStream, maxBytes, ct).ConfigureAwait(false);
+        if (!rawOk)
+        {
+            return new BoundedInboundReadResult(
+                false,
+                string.Empty,
+                "ironshroud_gateway_payload_too_large",
+                $"Request body exceeds Ironshroud Gateway inspection cap ({maxBytes / (1024 * 1024)} MiB).");
+        }
+
+        var encodings = new List<string>();
+        if (!string.IsNullOrWhiteSpace(contentEncodingHeader))
+        {
+            foreach (var part in contentEncodingHeader.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var token = part.Trim().ToLowerInvariant();
+                if (!string.IsNullOrEmpty(token))
+                {
+                    encodings.Add(token);
+                }
+            }
+        }
+
+        if (encodings.Count > maxEncodingLayers)
+        {
+            return new BoundedInboundReadResult(
+                false,
+                string.Empty,
+                "ironshroud_gateway_encoding_error",
+                $"Request exceeds maximum supported Content-Encoding layers ({maxEncodingLayers}).");
+        }
+
+        for (var i = encodings.Count - 1; i >= 0; i--)
+        {
+            var token = encodings[i];
+            if (token == "identity")
+            {
+                continue;
+            }
+
+            if (token is not ("gzip" or "x-gzip" or "deflate" or "br"))
+            {
+                return new BoundedInboundReadResult(
+                    false,
+                    string.Empty,
+                    "ironshroud_gateway_encoding_error",
+                    $"Unsupported request Content-Encoding token '{token}'.");
+            }
+
+            try
+            {
+                if (token == "deflate")
+                {
+                    // Support both RFC 1950 zlib and RFC 1951 raw deflate.
+                    try
+                    {
+                        using var zMs = new MemoryStream(currentBytes, writable: false);
+                        using var zStream = new ZLibStream(zMs, CompressionMode.Decompress, leaveOpen: false);
+                        var (zOk, zBytes) = await TryReadBoundedBytesAsync(zStream, maxBytes, ct).ConfigureAwait(false);
+                        if (!zOk)
+                        {
+                            return new BoundedInboundReadResult(
+                                false,
+                                string.Empty,
+                                "ironshroud_gateway_payload_too_large",
+                                $"Decompressed request body exceeds Ironshroud Gateway inspection cap ({maxBytes / (1024 * 1024)} MiB).");
+                        }
+                        currentBytes = zBytes;
+                        continue;
+                    }
+                    catch (InvalidDataException)
+                    {
+                        // Fall back to raw deflate below
+                    }
+                }
+
+                using var inputMs = new MemoryStream(currentBytes, writable: false);
+                using Stream decompressor = token switch
+                {
+                    "gzip" or "x-gzip" => new GZipStream(inputMs, CompressionMode.Decompress, leaveOpen: false),
+                    "deflate" => new DeflateStream(inputMs, CompressionMode.Decompress, leaveOpen: false),
+                    "br" => new BrotliStream(inputMs, CompressionMode.Decompress, leaveOpen: false),
+                    _ => throw new NotSupportedException(token),
+                };
+
+                var (layerOk, decodedBytes) = await TryReadBoundedBytesAsync(decompressor, maxBytes, ct).ConfigureAwait(false);
+                if (!layerOk)
+                {
+                    return new BoundedInboundReadResult(
+                        false,
+                        string.Empty,
+                        "ironshroud_gateway_payload_too_large",
+                        $"Decompressed request body exceeds Ironshroud Gateway inspection cap ({maxBytes / (1024 * 1024)} MiB).");
+                }
+
+                currentBytes = decodedBytes;
+            }
+            catch (InvalidDataException)
+            {
+                return new BoundedInboundReadResult(
+                    false,
+                    string.Empty,
+                    "ironshroud_gateway_encoding_error",
+                    $"Corrupt or mismatched request '{token}' Content-Encoding payload.");
+            }
+        }
+
+        if (currentBytes.Length >= 2 && currentBytes[0] == 0x1F && currentBytes[1] == 0x8B)
+        {
+            return new BoundedInboundReadResult(
+                false,
+                string.Empty,
+                "ironshroud_gateway_encoding_error",
+                "Request contains undecoded gzip binary data that does not match its Content-Encoding header.");
+        }
+
+        var text = currentBytes.Length > 0 && fallbackEncoding != Encoding.UTF8 &&
+                   !(currentBytes.Length >= 2 && ((currentBytes[0] == 0xFF && currentBytes[1] == 0xFE) || (currentBytes[0] == 0xFE && currentBytes[1] == 0xFF)))
+            ? fallbackEncoding.GetString(currentBytes)
+            : DecodeTextBytesSafely(currentBytes);
+
+        return new BoundedInboundReadResult(true, text, string.Empty, string.Empty);
     }
 
     private static async Task<(bool WithinLimit, string Text)> TryReadBoundedCompressedTextAsync(

@@ -1,6 +1,6 @@
 # IronShroud Security Audit & Assurance Summary
 
-This document provides the public executive summary of IronShroud's **24 consecutive security, architecture, fuzzing, and live Enterprise audit rounds** across IronShroud Desktop, IronShroud CLI, AI Security Gateway, Enterprise Fleet Console, and ThreatBridge Edge.
+This document provides the public executive summary of IronShroud's **25 consecutive security, architecture, fuzzing, and live Enterprise audit rounds** across IronShroud Desktop, IronShroud CLI, AI Security Gateway, Enterprise Fleet Console, and ThreatBridge Edge.
 
 > **Responsible Disclosure Policy:** In line with industry security practice, this public summary reports verified scope, security domains, benchmarks, and architectural boundaries without publishing exploit recipes, internal implementation thresholds, or unpatched-version attack blueprints. Full technical remediation dossiers are available to Enterprise security teams under NDA. Report suspected vulnerabilities through [`SECURITY.md`](../SECURITY.md).
 
@@ -10,8 +10,8 @@ This document provides the public executive summary of IronShroud's **24 consecu
 
 | Metric | Verified Result |
 | --- | --- |
-| **Audit Rounds Completed** | **24 / 24** (Nov–Dec 2026) · **0 open Critical or High findings** |
-| **Automated Regression Suite** | **1,460+ tests** passing (`0` build warnings, `0` errors) |
+| **Audit Rounds Completed** | **25 / 25** (Nov–Dec 2026) · **0 open Critical or High findings** |
+| **Automated Regression Suite** | **1,470+ tests** passing (`0` build warnings, `0` errors) |
 | **Live Workstation Capture** | **378,337** outbound flows across **1,265** processes and **17,028** endpoints |
 | **AI Coding-Agent Audit** | **1,923** live tool calls audited (**32.5%** shell executions) |
 | **Public MCP Repo Benchmark** | **64,670** files across 7 public MCP/AI repos (**0.00%** production false positives) |

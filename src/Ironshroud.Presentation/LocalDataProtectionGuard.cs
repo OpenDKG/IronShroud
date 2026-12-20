@@ -37,7 +37,7 @@ public static class LocalDataProtectionGuard
         ("PGP Private Key Block", "critical", new Regex(@"-----BEGIN PGP PRIVATE KEY BLOCK-----", RegexOptions.Compiled, RegexTimeout)),
         ("PuTTY Private Key", "critical", new Regex(@"PuTTY-User-Key-File-\d+:", RegexOptions.Compiled, RegexTimeout)),
         ("OpenAI / Anthropic API Key", "critical", new Regex(@"\bsk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{24,}\b", RegexOptions.Compiled, RegexTimeout)),
-        ("Stripe Live Secret Key", "critical", new Regex(@"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("Stripe Live Secret Key", "critical", new Regex(@"(?<![A-Za-z0-9])(?:sk|rk)_live_[A-Za-z0-9]{20,}(?![A-Za-z0-9])", RegexOptions.Compiled, RegexTimeout)),
         ("Stripe Webhook Secret", "critical", new Regex(@"\bwhsec_[A-Za-z0-9]{32,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("GitHub Personal Access Token", "critical", new Regex(@"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b", RegexOptions.Compiled, RegexTimeout)),
         ("npm Access Token", "critical", new Regex(@"\bnpm_[A-Za-z0-9]{36}\b", RegexOptions.Compiled, RegexTimeout)),
