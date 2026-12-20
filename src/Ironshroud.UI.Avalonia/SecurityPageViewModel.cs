@@ -858,6 +858,31 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         }
     }
 
+    public async Task<bool> TryEnsureBlackboxDashboardRunningAsync(CancellationToken cancellationToken = default)
+    {
+        if (LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 250))
+        {
+            return true;
+        }
+
+        var started = await Task.Run(_installer.StartBlackboxDashboard, cancellationToken).ConfigureAwait(true);
+        if (!started)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < 15 && !cancellationToken.IsCancellationRequested; i++)
+        {
+            await Task.Delay(250, cancellationToken).ConfigureAwait(true);
+            if (LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 200))
+            {
+                return true;
+            }
+        }
+
+        return LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 250);
+    }
+
     private void AppendHealthSample(bool dkgConnected, bool blackboxConnected)
     {
         // Manual refreshes can arrive between timer ticks without adding a second nearby sample.

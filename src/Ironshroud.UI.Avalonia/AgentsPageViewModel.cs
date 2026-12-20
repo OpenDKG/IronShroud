@@ -2569,17 +2569,28 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     [RelayCommand]
     private async Task OpenDashboardAsync()
     {
-        var targetUrl = LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 200)
-            ? "http://127.0.0.1:9700"
-            : "https://threatbridge.opendkg.org/graph";
+        const string blackboxDashboardUrl = "http://127.0.0.1:9700";
+        var isRunning = LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 250);
+        if (!isRunning)
+        {
+            ActivityStatusText = "Starting local Agent Blackbox dashboard (http://127.0.0.1:9700)…";
+            isRunning = await Security.TryEnsureBlackboxDashboardRunningAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+
+        if (!isRunning)
+        {
+            ActivityStatusText = "Local Agent Blackbox dashboard (http://127.0.0.1:9700) is not running. Install or start Agent Blackbox from Optional Modules first.";
+            return;
+        }
+
         try
         {
-            await _ui.OpenExternalAsync(targetUrl, CancellationToken.None).ConfigureAwait(true);
+            await _ui.OpenExternalAsync(blackboxDashboardUrl, CancellationToken.None).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is
                      System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
         {
-            ActivityStatusText = $"Could not open dashboard ({targetUrl}): {exception.Message}";
+            ActivityStatusText = $"Could not open Blackbox dashboard ({blackboxDashboardUrl}): {exception.Message}";
         }
     }
 
