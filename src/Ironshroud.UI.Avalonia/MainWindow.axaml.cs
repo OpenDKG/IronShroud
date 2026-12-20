@@ -30,7 +30,6 @@ public partial class MainWindow : Window
     private ShellViewModel? _shell;
     private WindowIcon? _activeWindowIcon;
     private WindowIcon? _inactiveWindowIcon;
-    private bool? _lastWindowIconActive;
     private bool _applyingBackdrop;
     private bool _isMiniWindowLayout;
     private string? _autoShownUpdateVersion;
@@ -131,7 +130,7 @@ public partial class MainWindow : Window
             _effects.Changed += OnVisualEffectsChanged;
             ApplyUiScale(_shell.Settings.UiScaleFactor);
             ApplyWindowLayoutForMode(shell.IsMiniMode);
-            UpdateWindowDefenseIcon(shell.IsAllDefensesActive);
+            UpdateWindowDefenseIcon(shell.DefenseVisualState);
         }
 
         if (Application.Current is { } application)
@@ -180,9 +179,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.PropertyName is null or nameof(ShellViewModel.IsAllDefensesActive))
+        if (e.PropertyName is null or nameof(ShellViewModel.IsAllDefensesActive) or nameof(ShellViewModel.DefenseVisualState))
         {
-            UpdateWindowDefenseIcon(_shell.IsAllDefensesActive);
+            UpdateWindowDefenseIcon(_shell.DefenseVisualState);
         }
 
         if (e.PropertyName is null or nameof(ShellViewModel.IsMiniMode))
@@ -606,38 +605,66 @@ public partial class MainWindow : Window
             maximized ? "Restore" : "Maximize");
     }
 
+    private WindowIcon? _partialWindowIcon;
+    private WindowIcon? _trayActiveIcon;
+    private WindowIcon? _trayPartialIcon;
+    private WindowIcon? _trayInactiveIcon;
+    private int? _lastDefenseVisualState;
+
     public void ForceSyncWindowAndTrayIcon()
     {
-        _lastWindowIconActive = null;
+        _lastDefenseVisualState = null;
         if (DataContext is ShellViewModel shell)
         {
-            UpdateWindowDefenseIcon(shell.IsAllDefensesActive);
+            UpdateWindowDefenseIcon(shell.DefenseVisualState);
         }
     }
 
-    private void UpdateWindowDefenseIcon(bool allDefensesActive)
+    private void UpdateWindowDefenseIcon(int defenseVisualState)
     {
-        if (_lastWindowIconActive == allDefensesActive)
+        if (_lastDefenseVisualState == defenseVisualState)
         {
             return;
         }
 
-        _lastWindowIconActive = allDefensesActive;
+        _lastDefenseVisualState = defenseVisualState;
         try
         {
             _activeWindowIcon ??= new WindowIcon(AssetLoader.Open(
-                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-active.png")));
+                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-active.ico")));
+            _partialWindowIcon ??= new WindowIcon(AssetLoader.Open(
+                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-partial.ico")));
             _inactiveWindowIcon ??= new WindowIcon(AssetLoader.Open(
-                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-inactive.png")));
+                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-inactive.ico")));
 
-            Icon = allDefensesActive ? _activeWindowIcon : _inactiveWindowIcon;
+            Icon = defenseVisualState switch
+            {
+                2 => _activeWindowIcon,
+                1 => _partialWindowIcon,
+                _ => _inactiveWindowIcon,
+            };
 
             if (Application.Current is { } app && TrayIcon.GetIcons(app) is { Count: > 0 } trayIcons)
             {
-                var trayIcon = allDefensesActive ? _activeWindowIcon : _inactiveWindowIcon;
-                var tooltip = allDefensesActive
-                    ? "IronShroud — All Defenses Active"
-                    : "IronShroud — Defense Off / Incomplete";
+                _trayActiveIcon ??= new WindowIcon(AssetLoader.Open(
+                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-active.png")));
+                _trayPartialIcon ??= new WindowIcon(AssetLoader.Open(
+                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-partial.png")));
+                _trayInactiveIcon ??= new WindowIcon(AssetLoader.Open(
+                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-inactive.png")));
+
+                var trayIcon = defenseVisualState switch
+                {
+                    2 => _trayActiveIcon,
+                    1 => _trayPartialIcon,
+                    _ => _trayInactiveIcon,
+                };
+                var tooltip = defenseVisualState switch
+                {
+                    2 => "IronShroud — All Defenses Active",
+                    1 => "IronShroud — Partial / Degraded Protection",
+                    _ => "IronShroud — All Defenses Off",
+                };
 
                 foreach (var item in trayIcons)
                 {

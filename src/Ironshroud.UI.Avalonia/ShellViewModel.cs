@@ -284,12 +284,30 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// True only when ALL active defense layers (Firewall Shield, Privacy Shield, and Threat Shield Block mode)
     /// are enabled. Turns false (red icon &amp; switch) immediately if any layer is turned off.
     /// </summary>
-    public bool IsAllDefensesActive =>
-        Firewall.ShieldEnabled
-        && PrivacyShield.IsProtectionOn
-        && ThreatShield.IsBlockMode;
+    public int ActiveDefenseLayerCount =>
+        (Firewall.ShieldEnabled ? 1 : 0)
+        + (PrivacyShield.IsProtectionOn ? 1 : 0)
+        + (ThreatShield.IsBlockMode ? 1 : 0);
 
-    public string MasterDefenseLabel => IsAllDefensesActive ? "DEFENSE ON" : "DEFENSE OFF";
+    /// <summary>
+    /// Three-state visual indicator for taskbar and system tray icons:
+    /// 2 = All active (green core), 1 = Partial/degraded (orange core), 0 = Off (red core).
+    /// </summary>
+    public int DefenseVisualState => ActiveDefenseLayerCount switch
+    {
+        3 => 2,
+        > 0 => 1,
+        _ => 0,
+    };
+
+    public bool IsAllDefensesActive => ActiveDefenseLayerCount == 3;
+
+    public string MasterDefenseLabel => DefenseVisualState switch
+    {
+        2 => "DEFENSE ON",
+        1 => "PARTIAL",
+        _ => "DEFENSE OFF",
+    };
 
     public string MasterDefenseTooltip =>
         IsAllDefensesActive
@@ -367,6 +385,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     private void NotifyDefenseVisualStateChanged()
     {
+        OnPropertyChanged(nameof(ActiveDefenseLayerCount));
+        OnPropertyChanged(nameof(DefenseVisualState));
         OnPropertyChanged(nameof(IsAllDefensesActive));
         OnPropertyChanged(nameof(MasterDefenseLabel));
         OnPropertyChanged(nameof(MasterDefenseTooltip));
