@@ -74,4 +74,4 @@ Optional third-party components and services (including Umanitek Blackbox, Origi
 
 - **Email:** contact@opendkg.org
 - **Web privacy policy:** https://opendkg.org/privacy/
-- **Issues:** https://github.com/a-51-50/Ironshroud/issues (avoid posting personal data or private paths; see [SECURITY.md](SECURITY.md))
+- **Issues:** https://github.com/OpenDKG/IronShroud/issues (avoid posting personal data or private paths; see [SECURITY.md](SECURITY.md))

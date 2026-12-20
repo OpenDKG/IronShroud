@@ -2,7 +2,7 @@
 
 **Local-first AI coding-agent shield, zero-privilege CLI scanner, OS firewall, DNS privacy shield, and anti-ransomware guard — by [OpenDKG](https://github.com/OpenDKG).**
 
-> *Note: **IronShroud Agent Shield** (`a-51-50/Ironshroud`) is an independent endpoint & AI-agent security project — not affiliated with `pry0cc/ironshroud` or `ironshroud.co`.*
+> *Note: **IronShroud Agent Shield** (`OpenDKG/IronShroud`) is an independent endpoint & AI-agent security project — not affiliated with `pry0cc/ironshroud` or `ironshroud.co`.*
 
 [Download Latest Release + SHA256SUMS](https://github.com/OpenDKG/IronShroud/releases/latest)
 · [CLI & AI Gateway Guide](docs/CLI_AND_GATEWAY.md)
@@ -18,7 +18,7 @@
 
 ### 1. Zero-Privilege CLI Scanner & AI Security Gateway (`Windows`, `Linux`, `macOS`)
 
-Download the single-file `ironshroud` binary for your platform from [GitHub Releases](https://github.com/a-51-50/Ironshroud/releases/latest) and verify its checksum against `SHA256SUMS.txt`. No admin/root privileges, no background daemon, and no account required:
+Download the single-file `ironshroud` binary for your platform from [GitHub Releases](https://github.com/OpenDKG/IronShroud/releases/latest) and verify its checksum against `SHA256SUMS.txt` (or verify its GitHub SLSA build provenance attestation with `gh attestation verify <file> --owner OpenDKG`). No admin/root privileges, no background daemon, and no account required:
 
 ```bash
 # Audit local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity)
@@ -49,7 +49,7 @@ ironshroud gateway --upstream https://<your-resource>.openai.azure.com --listen 
 
 ### 2. Windows-First Desktop App (also macOS & Linux)
 
-Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/a-51-50/Ironshroud/releases/latest)** and verify with `SHA256SUMS.txt`:
+Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/OpenDKG/IronShroud/releases/latest)** and verify with `SHA256SUMS.txt`:
 
 - **Windows x64 (Primary):** `IronShroud-Setup.exe` (silent-capable MDM & custom-styled Windows installer) or portable `.zip` — native Windows Filtering Platform (WFP) firewall, local DNS/DoH, 267k+ TUF ECDSA-signed ThreatBridge (`threatbridge.opendkg.org`) Bloom & Collective Defense v2, OWASP MCP 10/10 + Shadow MCP guard, 12-browser manifest risk audit, Local 2-Way DLP, offline `GEO` country-flag attribution, and 4-shield Mini Mode.
 - **Ubuntu 24.04 amd64:** `ironshroud-firewall_<version>_amd64.deb` (`nftables`/eBPF firewall + desktop UI).
@@ -62,22 +62,22 @@ If you prefer an automated script installer (inspect the script source before ru
 
 **Desktop App — Windows x64 (PowerShell):**
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-from-github.ps1'))) -PublicRelease
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-from-github.ps1'))) -PublicRelease
 ```
 
 **Desktop App — Ubuntu 24.04 & macOS (Bash):**
 ```bash
-installer="$(curl -fsSL https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-from-github.sh)" && bash -c "$installer"
+installer="$(curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-from-github.sh)" && bash -c "$installer"
 ```
 
 **Headless CLI — Windows x64 (PowerShell):**
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-cli.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.ps1')))
 ```
 
 **Headless CLI — Linux x64 & macOS (Bash):**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-cli.sh | bash
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.sh | bash
 ```
 
 </details>
@@ -116,7 +116,7 @@ development progresses.
 
 - [@hottogo](https://github.com/hottogo) — Community contributor & issue reporting
 
-**Public source, contributions and downloads:** [a-51-50/Ironshroud](https://github.com/a-51-50/Ironshroud)
+**Public source, contributions and downloads:** [OpenDKG/IronShroud](https://github.com/OpenDKG/IronShroud)
 
 **Affiliation:** [OpenDKG](https://github.com/OpenDKG)
 
@@ -156,9 +156,9 @@ agent-level guardrails and signed threat-intelligence context respectively.
 
 | Platform | Published build |
 | --- | --- |
-| Windows x64 | [Latest release](https://github.com/a-51-50/Ironshroud/releases/latest), installer and portable ZIP. |
-| Linux amd64 | [Linux release](https://github.com/a-51-50/Ironshroud/releases/latest), Ubuntu 24.04 Debian package (`ironshroud-firewall_<version>_amd64.deb`). |
-| macOS Intel | [macOS release](https://github.com/a-51-50/Ironshroud/releases/latest), ad hoc-signed app archive. The system extension has separate activation and signing requirements. |
+| Windows x64 | [Latest release](https://github.com/OpenDKG/IronShroud/releases/latest), installer and portable ZIP. |
+| Linux amd64 | [Linux release](https://github.com/OpenDKG/IronShroud/releases/latest), Ubuntu 24.04 Debian package (`ironshroud-firewall_<version>_amd64.deb`). |
+| macOS Intel | [macOS release](https://github.com/OpenDKG/IronShroud/releases/latest), ad hoc-signed app archive. The system extension has separate activation and signing requirements. |
 
 For Windows, choose **IronShroud-Setup.exe** for installation or the ZIP for the portable build.
 Verify the package against its published SHA-256. Check the release notes for platform-specific

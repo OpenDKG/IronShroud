@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: read
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release-packages-${{ github.ref }}
@@ -90,6 +92,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Failed to publish Ironshroud.Cli (win-x64)' }
           Compress-Archive -Path "$env:RUNNER_TEMP/ironshroud-cli-win-x64/ironshroud.exe" -DestinationPath "$PWD/release/ironshroud-cli-win-x64.zip" -Force
           git rev-parse HEAD | Set-Content release/SOURCE-COMMIT.txt -Encoding ascii
+      - name: Attest Windows release artifacts (SLSA Build Provenance)
+        if: ${{ github.repository == 'OpenDKG/IronShroud' }}
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            release/Ironshroud-Setup.exe
+            release/Ironshroud-*-win-x64.zip
+            release/ironshroud-cli-win-x64.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ironshroud-windows-x64
@@ -158,6 +168,13 @@ jobs:
           sha256sum "$(basename "$package")" ironshroud-cli-linux-x64.tar.gz > SHA256SUMS.txt
       - name: Install the package and smoke-test ironshroudd and Ironshroud
         run: scripts/linux/smoke-install.sh build/linux/ironshroud-firewall_*.deb
+      - name: Attest Linux release artifacts (SLSA Build Provenance)
+        if: ${{ github.repository == 'OpenDKG/IronShroud' }}
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            release/*.deb
+            release/ironshroud-cli-linux-x64.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ironshroud-linux-amd64
@@ -245,6 +262,13 @@ jobs:
           tar -czf "release/ironshroud-cli-${{ matrix.rid }}.tar.gz" -C "$RUNNER_TEMP/ironshroud-cli-${{ matrix.rid }}" ironshroud
           cd release
           shasum -a 256 "$package" "ironshroud-cli-${{ matrix.rid }}.tar.gz" > SHA256SUMS.txt
+      - name: Attest macOS release artifacts (SLSA Build Provenance)
+        if: ${{ github.repository == 'OpenDKG/IronShroud' }}
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            release/Ironshroud-*-adhoc.zip
+            release/ironshroud-cli-*.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.artifact }}

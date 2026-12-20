@@ -54,10 +54,10 @@ release and inspect its published SHA-256. The bootstrap downloads the latest
 the app:
 
 ```powershell
-irm https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-from-github.ps1 | iex
+irm https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-from-github.ps1 | iex
 ```
 
-The bootstrap installs from the public `a-51-50/Ironshroud` releases by default; `-PublicRelease` is
+The bootstrap installs from the public `OpenDKG/IronShroud` releases by default; `-PublicRelease` is
 still accepted for backwards compatibility and forces that public source.
 
 This command executes a downloaded script immediately. Use it only if you trust the repository and

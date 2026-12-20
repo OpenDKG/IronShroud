@@ -27,7 +27,7 @@ administration, revenue rights or legal ownership.
 
 ## Ownership boundaries
 
-[a-51-50/Ironshroud](https://github.com/a-51-50/Ironshroud) is the public source, contribution and release repository. Project titles do
+[OpenDKG/IronShroud](https://github.com/OpenDKG/IronShroud) is the public source, contribution and release repository. Project titles do
 not transfer GitHub ownership, copyright, trademarks, signing authority or legal rights, and the
 existing signed founder agreements and contributor obligations are unaffected.
 
@@ -67,7 +67,7 @@ separately and must not prevent a platform maintainer from working on their plat
 
 ## OpenDKG working repository
 
-[a-51-50/Ironshroud](https://github.com/a-51-50/Ironshroud) hosts team development and official public
+[OpenDKG/IronShroud](https://github.com/OpenDKG/IronShroud) hosts team development and official public
 release builds and downloads. Original discussion history stays in the repository where it began.
 
 The upstream importer advances the separate `opendkg/sync-main` review branch from

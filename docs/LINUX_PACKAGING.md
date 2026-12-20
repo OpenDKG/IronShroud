@@ -150,7 +150,7 @@ audited), `/etc/systemd/system/ironshroudd.service`, `/var/lib/ironshroud` 0700,
 
 ```
 Package: ironshroud-firewall   Version: 0.73.0          Architecture: amd64
-Section: net              Priority: optional       Homepage: https://github.com/a-51-50/Ironshroud
+Section: net              Priority: optional       Homepage: https://github.com/OpenDKG/IronShroud
 Depends: <dpkg-shlibdeps: libbpf1 (>= 1:0.0.9), libc6 (>= 2.34), libfontconfig1 (>= 2.12.6),
          libgcc-s1 (>= 3.0), libstdc++6 (>= 6)>,
          libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3, zlib1g,

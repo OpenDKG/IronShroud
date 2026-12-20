@@ -6,7 +6,7 @@ This walkthrough demonstrates IronShroud reading and writing sanitized AI-agent 
 
 ## 1. Prerequisites
 
-1. **IronShroud `v1.5.4+`** (installed from [Releases](https://github.com/a-51-50/Ironshroud/releases) or built from source with `.NET 10`).
+1. **IronShroud `v1.5.4+`** (installed from [Releases](https://github.com/OpenDKG/IronShroud/releases) or built from source with `.NET 10`).
 2. **Node.js (`>= 22.23.5`, `24.22.3`, or `26.13.1` per DKG `10.1.2` `node-security` check)** and a running **OriginTrail DKG v10.1.2+ Edge Node** (`--role edge --store oxigraph`).
    - Standalone IronShroud DKG home listens on `http://127.0.0.1:9200` (`~/.dkg`, `%LOCALAPPDATA%\IronShroud\modules\dkg-home`, or `$DKG_HOME`).
    - Optional Blackbox-bundled DKG home listens on `http://127.0.0.1:9320`.

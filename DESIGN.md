@@ -1,6 +1,6 @@
 # IronShroud DKG v10 Integration Design Brief
 
-**Integration:** IronShroud (`a-51-50/Ironshroud`)  
+**Integration:** IronShroud (`OpenDKG/IronShroud`)  
 **Maintainer:** [@a-51-50](https://github.com/a-51-50) (`51-50`) — committed to at least 6 months of active maintenance and cross-platform support across Windows, Linux, and macOS  
 **License:** `GPL-3.0-or-later` ([`LICENSE`](LICENSE))  
 **Requires DKG Node:** OriginTrail DKG Edge Node `>= 10.1.2` (`--role edge --store oxigraph`)  

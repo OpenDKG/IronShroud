@@ -32,19 +32,23 @@ try {
     Write-Host "[Ironshroud CLI] Downloading $($asset.name) ($($release.tag_name))..." -ForegroundColor Cyan
     Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath -Headers $headers
 
-    if ($sumsAsset) {
-        $sumsPath = Join-Path $tmpDir 'SHA256SUMS.txt'
-        Invoke-WebRequest -Uri $sumsAsset.browser_download_url -OutFile $sumsPath -Headers $headers
-        $expectedLine = Get-Content $sumsPath | Where-Object { $_ -match '\s+ironshroud-cli-win-x64\.zip$' } | Select-Object -First 1
-        if ($expectedLine) {
-            $expectedHash = ($expectedLine -split '\s+')[0].Trim().ToLowerInvariant()
-            $actualHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($actualHash -ne $expectedHash) {
-                throw "SHA-256 mismatch for $($asset.name): expected $expectedHash, got $actualHash"
-            }
-            Write-Host "[Ironshroud CLI] SHA-256 verified." -ForegroundColor Green
-        }
+    if (-not $sumsAsset) {
+        throw "Release $($release.tag_name) is missing SHA256SUMS.txt. Refusing unverified install."
     }
+
+    $sumsPath = Join-Path $tmpDir 'SHA256SUMS.txt'
+    Invoke-WebRequest -Uri $sumsAsset.browser_download_url -OutFile $sumsPath -Headers $headers
+    $expectedLine = Get-Content $sumsPath | Where-Object { $_ -match '\s+ironshroud-cli-win-x64\.zip$' } | Select-Object -First 1
+    if (-not $expectedLine) {
+        throw "SHA256SUMS.txt does not contain a checksum entry for $($asset.name). Refusing unverified install."
+    }
+
+    $expectedHash = ($expectedLine -split '\s+')[0].Trim().ToLowerInvariant()
+    $actualHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualHash -ne $expectedHash) {
+        throw "SHA-256 mismatch for $($asset.name): expected $expectedHash, got $actualHash"
+    }
+    Write-Host "[Ironshroud CLI] SHA-256 verified ($actualHash)." -ForegroundColor Green
 
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
     Expand-Archive -Path $zipPath -DestinationPath $InstallDir -Force

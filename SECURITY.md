@@ -4,8 +4,8 @@
 
 | Version | Status |
 |---|---|
-| Current Windows release (see [Releases](https://github.com/a-51-50/Ironshroud/releases/latest)) | Best-effort security fixes |
-| Current Linux and macOS releases (see [Releases](https://github.com/a-51-50/Ironshroud/releases/latest)) | Best-effort security fixes |
+| Current Windows release (see [Releases](https://github.com/OpenDKG/IronShroud/releases/latest)) | Best-effort security fixes |
+| Current Linux and macOS releases (see [Releases](https://github.com/OpenDKG/IronShroud/releases/latest)) | Best-effort security fixes |
 | Earlier development milestones | Not maintained; upgrade for current fixes |
 
 Interfaces, storage schema and IPC protocol may change between releases.

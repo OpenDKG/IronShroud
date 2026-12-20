@@ -11,16 +11,16 @@ IronShroud CLI ships all **12 Core Protection Layers** in a single self-containe
 ### Linux (x64) & macOS (Apple Silicon + Intel)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-cli.sh | bash
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.sh | bash
 ```
 
 ### Windows (x64 · PowerShell)
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/a-51-50/Ironshroud/main/scripts/install-cli.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.ps1')))
 ```
 
-Both installers download the matching release archive from [a-51-50/Ironshroud Releases](https://github.com/a-51-50/Ironshroud/releases/latest), verify its SHA-256 hash against `SHA256SUMS.txt`, and install `ironshroud` into your `PATH`.
+Both installers download the matching release archive from [OpenDKG/IronShroud Releases](https://github.com/OpenDKG/IronShroud/releases/latest), verify its SHA-256 hash against `SHA256SUMS.txt`, and install `ironshroud` into your `PATH`.
 
 Verify installation:
 

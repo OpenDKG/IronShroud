@@ -18,7 +18,7 @@ IronShroud supports official API keys, local inference, and strictly scoped Open
 | `OpenAi` | `https://api.openai.com/v1/chat/completions` | Official OpenAI Platform API key (`Authorization: Bearer`). |
 | `Anthropic` | `https://api.anthropic.com/v1/messages` | Official Anthropic Console API key (`x-api-key` + `anthropic-version: 2023-06-01`). |
 | `GoogleGemini` | `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | Official Google AI Studio / Gemini Developer API key (`AIza...`, `Authorization: Bearer`). |
-| `OpenRouter` | `https://openrouter.ai/api/v1/chat/completions` | Official OpenRouter BYOK API key (`Authorization: Bearer`, `HTTP-Referer: https://github.com/a-51-50/Ironshroud`, `X-Title: IronShroud Firewall`). |
+| `OpenRouter` | `https://openrouter.ai/api/v1/chat/completions` | Official OpenRouter BYOK API key (`Authorization: Bearer`, `HTTP-Referer: https://github.com/OpenDKG/IronShroud`, `X-Title: IronShroud Firewall`). |
 | `DeepSeek` | `https://api.deepseek.com/chat/completions` | Official DeepSeek API key (`Authorization: Bearer`). |
 | `Zai` | `https://api.z.ai/api/paas/v4/chat/completions` | Official Z.ai GLM API key (`Authorization: Bearer`). |
 | `OpenCodeZen` | `https://opencode.ai/zen/v1/chat/completions` | Official OpenCode Zen API key (`Authorization: Bearer`). |

@@ -1,6 +1,6 @@
 # IronShroud × Agent Blackbox — Offline Runtime Continuity & DKG Independence Audit
 
-**Repository:** `a-51-50/Ironshroud`  
+**Repository:** `OpenDKG/IronShroud`  
 **Related:** Roadmap `#324`, Draft PR `#318` (`fix/agents/module-prerequisite-bootstrap`), [Enforcement Tracker](ENFORCEMENT_TRACKER.md), [Upstream Collaboration RFC](UMANITEK_UPSTREAM_COLLABORATION_RFC.md)  
 **Priority:** P1 — AI Protection Reliability  
 **Audit Date:** 2026-11-14

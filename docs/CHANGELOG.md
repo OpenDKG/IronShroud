@@ -86,7 +86,7 @@
 ## What's in 1.5.10
 
 - **Seamless Privacy Shield across Windows, Linux, and macOS:** Added `PrivacyShieldProvisioner.ApplySeamlessDefaultsIfUnconfigured` and cross-platform `EnsureAppliedIfPendingAsync` on Windows, Linux, and macOS startup, retry logic in `SetupDefaults` and `PrivacyShieldController.StartServerLockedAsync` (preventing transient port-53 bind races from reverting adapter DNS), and automatic full-protection defaults (Strict, all 8 blocklists, DoH, automatic adapter DNS) when enabling Privacy Shield from the UI.
-- **Rate-limit-proof GitHub update checks:** Added automatic fallback in `UpdateCheckService` from `api.github.com` (`403`/`429`) to `HEAD https://github.com/a-51-50/Ironshroud/releases/latest` + `SHA256SUMS.txt` verified downloads.
+- **Rate-limit-proof GitHub update checks:** Added automatic fallback in `UpdateCheckService` from `api.github.com` (`403`/`429`) to `HEAD https://github.com/OpenDKG/IronShroud/releases/latest` + `SHA256SUMS.txt` verified downloads.
 - **Blackbox dashboard client & loopback HTTP hardening:** Disabled automatic HTTP redirects on `OptionalModuleProbe.CreateLoopbackHttpClient` and `BlackboxDashboardClient`, and verified the owning process on `127.0.0.1:9700` via shared `LoopbackListenerVerifier.Verify` before session token fetches and settings writes.
 - **Service-enforced protected-process list:** Moved the protected Windows/IronShroud process list to `IronShroud.Core.Protection.ProtectedProcesses` and enforced it in `IpcRequestDispatcher` so `protection.decide` refuses `Block` decisions for critical system or IronShroud processes over IPC.
 - **Bundled DKG npm overrides:** Patched transitive dependencies in `Resources/dkg/package-lock.json` (`cross-spawn` `7.1.2`, `ws` `8.23.1`, `tar` `7.5.24`).
