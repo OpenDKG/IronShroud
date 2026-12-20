@@ -26,7 +26,7 @@
               </StackPanel>
             </StackPanel>
 
-            <controls:IronshroudSelectableTextBlock Text="IronShroud is a lightweight, cross-platform host firewall, DNS privacy shield, cloud threat shield, anti-ransomware guard, and AI agent security platform. It runs cleanly alongside built-in OS security (such as Windows Defender) and works out of the box in Simple / Light Mode with zero heavy local servers."
+            <controls:IronshroudSelectableTextBlock Text="IronShroud is a local-first, 12-layer endpoint shield, AI agent &amp; MCP guard, ClickFix clipboard shield, Zero-Knowledge Agent Secret Vault, and headless AI Security Gateway. It runs cleanly alongside built-in OS security (such as Windows Defender) with zero telemetry by default."
                                                FontSize="12" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" />
 
             <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -45,7 +45,32 @@
         </Grid>
       </Border>
 
-      <controls:IronshroudSelectableTextBlock Text="CORE PROTECTION LAYERS &amp; HOW IronShroud DEFENDS YOUR PC" Classes="kpi-label" Margin="2,2,0,0" />
+      <controls:IronshroudSelectableTextBlock Text="HOW TO USE IRONSHROUD · QUICK START" Classes="kpi-label" Margin="2,2,0,0" />
+
+      <Border Classes="card" Padding="16">
+        <Grid ColumnDefinitions="*,14,*,14,*">
+          <Border Grid.Column="0" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="4">
+              <controls:IronshroudSelectableTextBlock Text="01 · Watch the Shield Core" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <controls:IronshroudSelectableTextBlock Text="Green core = all active defenses ON · Orange core = Partial protection · Red core = OFF. Click the top Defense pill to toggle all shields at once." FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="2" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="4">
+              <controls:IronshroudSelectableTextBlock Text="02 · Mini, Simple &amp; Advanced" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <controls:IronshroudSelectableTextBlock Text="Use Mini for a compact 4-shield HUD, Simple for everyday toggles, or Advanced for live per-app firewall rules, DNS logs, DLP &amp; OS posture audits." FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="4" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="4">
+              <controls:IronshroudSelectableTextBlock Text="03 · CLI, Vault &amp; AI Gateway" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+              <controls:IronshroudSelectableTextBlock Text="Run `ironshroud vault set`, `ironshroud harden`, `ironshroud clipboard-check`, or `ironshroud gateway` for zero-knowledge AI proxy protection." FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <controls:IronshroudSelectableTextBlock Text="12 CORE PROTECTION LAYERS · LOCAL-FIRST DEFENSE IN DEPTH" Classes="kpi-label" Margin="2,2,0,0" />
 
       <!-- Row 1: Firewall + Privacy Shield -->
       <Grid ColumnDefinitions="*,14,*">
@@ -98,13 +123,13 @@
               </Border>
               <StackPanel VerticalAlignment="Center">
                 <controls:IronshroudSelectableTextBlock Text="ThreatShield Cloud Intelligence" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
-                <controls:IronshroudSelectableTextBlock Text="ThreatBridge Thin Relay · ~319 KB Bloom · 266k+ indicators" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <controls:IronshroudSelectableTextBlock Text="ThreatBridge Thin Relay · ~320 KB TUF-signed Bloom · 267k+ indicators" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
               </StackPanel>
             </StackPanel>
             <StackPanel Spacing="5">
-              <controls:IronshroudSelectableTextBlock Text="• Syncs a SHA-256 verified local Bloom filter covering Malware, Ransomware, AI Supply Chain, Phishing, and Spyware." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Syncs an ECDSA P-256 TUF-verified local Bloom filter covering Malware, Ransomware, AI Supply Chain, Phishing, and Spyware." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
               <controls:IronshroudSelectableTextBlock Text="• Privacy-first (~0.01 ms local lookup): 99.9% of clean checks resolve in local RAM with zero data leaving your PC; only Bloom candidates verify via /v1/check." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
-              <controls:IronshroudSelectableTextBlock Text="• Bidirectional defense: pulls live community flags every 60m and full Bloom updates every 6h while sharing anonymized non-PII sightings back to the Observatory." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Strictly opt-in community sharing (OFF by default): nothing is uploaded unless you explicitly enable Community Sharing." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
         </Border>
@@ -170,7 +195,48 @@
         </Border>
       </Grid>
 
-      <!-- Row 4 (Full Width): Persistence, Hosts & Self-Defense -->
+      <!-- Row 4: 2-Way DLP & AI Gateway + Layers 10-12 (Clipboard, Vault, OS Posture) -->
+      <Grid ColumnDefinitions="*,14,*">
+        <Border Grid.Column="0" Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Ironshroud.AccentSoft}">
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource Ironshroud.Accent}" Data="{DynamicResource Ironshroud.Icon.ShieldCheck}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <controls:IronshroudSelectableTextBlock Text="2-Way Secret &amp; PII DLP · AI Security Gateway" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="Layers 04–05 · Multi-delta SSE · Bounded decompression · Enterprise ready" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <controls:IronshroudSelectableTextBlock Text="• Catches leaked API keys, PEM keys, and Luhn/IBAN/SSN PII across local repos, headers, and bidirectional AI prompts/responses." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Reconstructs OpenAI/Anthropic multi-delta SSE streams (including tool_calls) and enforces a strict 4 MiB decompressed cap." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Headless CLI (`ironshroud gateway`, `scan-org`, `scan-mcp`, `policy-check`) runs identically across Windows, Linux &amp; macOS." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="card" Padding="16">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Ironshroud.SurfaceAlt}">
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource Ironshroud.Success}" Data="{DynamicResource Ironshroud.Icon.AgentHealth}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <controls:IronshroudSelectableTextBlock Text="Clipboard Shield, Agent Vault &amp; OS Hardening" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+                <controls:IronshroudSelectableTextBlock Text="Layers 10–12 · ClickFix · AES-256-GCM Vault · Safe 1-click posture fixes" FontSize="10.5" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <controls:IronshroudSelectableTextBlock Text="• Layer 10 (Clipboard &amp; ClickFix Shield): blocks fake-CAPTCHA command injections, catches EVM/BTC/SOL crypto-clipper swaps, and auto-clears copied API keys after 45s." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Layer 11 (Agent Secret Vault): encrypts API keys locally so AI agents hold only `is_vault_` placeholders swapped strictly at HTTPS egress." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Layer 12 (OS Posture &amp; Hardening): scores Defender/CFA/LSA, SMBv1, UFW &amp; SIP with reversible remediations (available in Security tab &amp; `ironshroud harden`)." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Row 5 (Full Width): Persistence, Hosts & Self-Defense -->
       <Border Classes="card" Padding="16">
         <StackPanel Spacing="10">
           <StackPanel Orientation="Horizontal" Spacing="10">

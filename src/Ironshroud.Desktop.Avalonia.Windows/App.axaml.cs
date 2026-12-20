@@ -389,17 +389,39 @@ public partial class App : Application
     {
         try
         {
-            var allActive = _shell?.IsAllDefensesActive ?? false;
-            var iconUri = allActive
-                ? new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-active.png")
-                : new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-inactive.png");
+            var visualState = _shell?.DefenseVisualState ?? 0;
+            var isLightTaskbar = false;
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    writable: false);
+                isLightTaskbar = key?.GetValue("SystemUsesLightTheme") is int i && i == 1;
+            }
+            catch
+            {
+                // Default to dark taskbar icon
+            }
+
+            var iconUri = (isLightTaskbar, visualState) switch
+            {
+                (true, 2) => new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-light-active.ico"),
+                (true, 1) => new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-light-partial.ico"),
+                (true, _) => new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-light-inactive.ico"),
+                (false, 2) => new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-active.ico"),
+                (false, 1) => new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-partial.ico"),
+                _ => new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-inactive.ico"),
+            };
             var icon = new WindowIcon(AssetLoader.Open(iconUri));
             var tray = new TrayIcon
             {
                 Icon = icon,
-                ToolTipText = allActive
-                    ? "IronShroud — All Defenses Active"
-                    : "IronShroud — Defense Off / Incomplete",
+                ToolTipText = visualState switch
+                {
+                    2 => "IronShroud — All Defenses Active",
+                    1 => "IronShroud — Partial / Degraded Protection",
+                    _ => "IronShroud — All Defenses Off",
+                },
                 IsVisible = true,
             };
 

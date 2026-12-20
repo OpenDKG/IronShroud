@@ -91,19 +91,19 @@ public sealed class MacThemeService : IThemeService
     };
 
     internal static UiTheme FromPlatform(PlatformThemeVariant variant) =>
-        variant == PlatformThemeVariant.Light ? UiTheme.Light : UiTheme.Dark;
+        variant == PlatformThemeVariant.Light ? UiTheme.SovereignLight : UiTheme.SovereignPlatinum;
 
     /// <summary><c>defaults read -g AppleInterfaceStyle</c> prints <c>Dark</c> in dark mode and fails in light mode.</summary>
     internal static UiTheme FromAppleInterfaceStyle(int exitCode, string output) =>
         exitCode == 0 && output.Trim().Equals("Dark", StringComparison.OrdinalIgnoreCase)
-            ? UiTheme.Dark
-            : UiTheme.Light;
+            ? UiTheme.SovereignPlatinum
+            : UiTheme.SovereignLight;
 
     private static UiTheme SystemTheme()
     {
         if (!OperatingSystem.IsMacOS())
         {
-            return UiTheme.Dark;
+            return UiTheme.SovereignPlatinum;
         }
 
         try
@@ -121,7 +121,7 @@ public sealed class MacThemeService : IThemeService
             using var process = Process.Start(startInfo);
             if (process is null)
             {
-                return UiTheme.Dark;
+                return UiTheme.SovereignPlatinum;
             }
 
             var output = process.StandardOutput.ReadToEnd();
@@ -130,7 +130,7 @@ public sealed class MacThemeService : IThemeService
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return UiTheme.Dark;
+            return UiTheme.SovereignPlatinum;
         }
     }
 

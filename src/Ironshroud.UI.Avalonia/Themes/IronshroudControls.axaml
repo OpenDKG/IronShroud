@@ -1356,12 +1356,34 @@
   <Style Selector="Grid#RootLayout TextBlock.defense-label.active">
     <Setter Property="Foreground" Value="#ECEAE4" />
   </Style>
+  <Style Selector="Grid#RootLayout Border.defense-pill.partial">
+    <Setter Property="Background" Value="#FF18140E" />
+    <Setter Property="BorderBrush" Value="#88F59E0B" />
+  </Style>
+  <Style Selector="Grid#RootLayout TextBlock.defense-label.partial">
+    <Setter Property="Foreground" Value="#FCD34D" />
+  </Style>
   <Style Selector="Grid#RootLayout Border.defense-pill.off">
     <Setter Property="Background" Value="#FF171012" />
     <Setter Property="BorderBrush" Value="#77C8414B" />
   </Style>
   <Style Selector="Grid#RootLayout TextBlock.defense-label.off">
     <Setter Property="Foreground" Value="#E8A2A8" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight Border.defense-pill.partial,
+                   Grid#RootLayout.warm Border.defense-pill.partial,
+                   Grid#RootLayout.light Border.defense-pill.partial,
+                   Grid#RootLayout.glasslight Border.defense-pill.partial,
+                   Grid#RootLayout.platinum Border.defense-pill.partial">
+    <Setter Property="Background" Value="#FFFDF6E7" />
+    <Setter Property="BorderBrush" Value="#88B45309" />
+  </Style>
+  <Style Selector="Grid#RootLayout.sovereignlight TextBlock.defense-label.partial,
+                   Grid#RootLayout.warm TextBlock.defense-label.partial,
+                   Grid#RootLayout.light TextBlock.defense-label.partial,
+                   Grid#RootLayout.glasslight TextBlock.defense-label.partial,
+                   Grid#RootLayout.platinum TextBlock.defense-label.partial">
+    <Setter Property="Foreground" Value="#92400E" />
   </Style>
   <Style Selector="Grid#RootLayout.sovereignlight Border.defense-pill.active,
                    Grid#RootLayout.warm Border.defense-pill.active,

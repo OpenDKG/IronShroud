@@ -358,6 +358,7 @@ public partial class MainWindow : Window
     {
         ApplyThemeTypography();
         ApplyBackdrop();
+        ForceSyncWindowAndTrayIcon();
     }
 
     private void OnFontPresetChanged() => ApplyThemeTypography();
@@ -606,59 +607,103 @@ public partial class MainWindow : Window
     }
 
     private WindowIcon? _partialWindowIcon;
-    private WindowIcon? _trayActiveIcon;
-    private WindowIcon? _trayPartialIcon;
-    private WindowIcon? _trayInactiveIcon;
+    private WindowIcon? _lightActiveWindowIcon;
+    private WindowIcon? _lightPartialWindowIcon;
+    private WindowIcon? _lightInactiveWindowIcon;
     private int? _lastDefenseVisualState;
+    private bool? _lastTaskbarLight;
 
     public void ForceSyncWindowAndTrayIcon()
     {
         _lastDefenseVisualState = null;
+        _lastTaskbarLight = null;
         if (DataContext is ShellViewModel shell)
         {
             UpdateWindowDefenseIcon(shell.DefenseVisualState);
         }
     }
 
+    private static bool IsSystemTaskbarLight()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    writable: false);
+                var val = key?.GetValue("SystemUsesLightTheme");
+                if (val is int i)
+                {
+                    return i == 1;
+                }
+            }
+
+            if (Application.Current is { } app)
+            {
+                return app.ActualThemeVariant == global::Avalonia.Styling.ThemeVariant.Light;
+            }
+        }
+        catch
+        {
+            // Fallback to dark taskbar styling
+        }
+
+        return false;
+    }
+
     private void UpdateWindowDefenseIcon(int defenseVisualState)
     {
-        if (_lastDefenseVisualState == defenseVisualState)
+        var isLightTaskbar = IsSystemTaskbarLight();
+        if (_lastDefenseVisualState == defenseVisualState && _lastTaskbarLight == isLightTaskbar)
         {
             return;
         }
 
         _lastDefenseVisualState = defenseVisualState;
+        _lastTaskbarLight = isLightTaskbar;
         try
         {
-            _activeWindowIcon ??= new WindowIcon(AssetLoader.Open(
-                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-active.ico")));
-            _partialWindowIcon ??= new WindowIcon(AssetLoader.Open(
-                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-partial.ico")));
-            _inactiveWindowIcon ??= new WindowIcon(AssetLoader.Open(
-                new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-inactive.ico")));
-
-            Icon = defenseVisualState switch
+            WindowIcon selectedIcon;
+            if (isLightTaskbar)
             {
-                2 => _activeWindowIcon,
-                1 => _partialWindowIcon,
-                _ => _inactiveWindowIcon,
-            };
+                _lightActiveWindowIcon ??= new WindowIcon(AssetLoader.Open(
+                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-light-active.ico")));
+                _lightPartialWindowIcon ??= new WindowIcon(AssetLoader.Open(
+                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-light-partial.ico")));
+                _lightInactiveWindowIcon ??= new WindowIcon(AssetLoader.Open(
+                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-light-inactive.ico")));
+
+                selectedIcon = defenseVisualState switch
+                {
+                    2 => _lightActiveWindowIcon,
+                    1 => _lightPartialWindowIcon,
+                    _ => _lightInactiveWindowIcon,
+                };
+            }
+            else
+            {
+                _activeWindowIcon ??= new WindowIcon(AssetLoader.Open(
+                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-active.ico")));
+                _partialWindowIcon ??= new WindowIcon(AssetLoader.Open(
+                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-partial.ico")));
+                _inactiveWindowIcon ??= new WindowIcon(AssetLoader.Open(
+                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-inactive.ico")));
+
+                selectedIcon = defenseVisualState switch
+                {
+                    2 => _activeWindowIcon,
+                    1 => _partialWindowIcon,
+                    _ => _inactiveWindowIcon,
+                };
+            }
+
+            // Use native multi-frame .ico (16/20/24/32/48/64/128/256) for both Window and TrayIcon
+            // so Windows Shell_NotifyIcon selects the exact DPI-native 16px/20px/24px frame without GDI downscaling.
+            Icon = selectedIcon;
 
             if (Application.Current is { } app && TrayIcon.GetIcons(app) is { Count: > 0 } trayIcons)
             {
-                _trayActiveIcon ??= new WindowIcon(AssetLoader.Open(
-                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-active.png")));
-                _trayPartialIcon ??= new WindowIcon(AssetLoader.Open(
-                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-partial.png")));
-                _trayInactiveIcon ??= new WindowIcon(AssetLoader.Open(
-                    new Uri("avares://Ironshroud.UI.Avalonia/Assets/ironshroud-tray-inactive.png")));
-
-                var trayIcon = defenseVisualState switch
-                {
-                    2 => _trayActiveIcon,
-                    1 => _trayPartialIcon,
-                    _ => _trayInactiveIcon,
-                };
                 var tooltip = defenseVisualState switch
                 {
                     2 => "IronShroud — All Defenses Active",
@@ -668,7 +713,7 @@ public partial class MainWindow : Window
 
                 foreach (var item in trayIcons)
                 {
-                    item.Icon = trayIcon;
+                    item.Icon = selectedIcon;
                     item.ToolTipText = tooltip;
                 }
             }

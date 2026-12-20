@@ -89,34 +89,34 @@ public sealed class LinuxThemeService : IThemeService
     };
 
     internal static UiTheme FromPlatform(PlatformThemeVariant variant) =>
-        variant == PlatformThemeVariant.Light ? UiTheme.Light : UiTheme.Dark;
+        variant == PlatformThemeVariant.Light ? UiTheme.SovereignLight : UiTheme.SovereignPlatinum;
 
     /// <summary>
     /// Parses <c>dbus-send --print-reply</c> output of the portal <c>Read</c> call, e.g.
-    /// <c>variant variant uint32 1</c>. 2 = light; 1, 0 and anything unreadable = dark (Ironshroud's default).
+    /// <c>variant variant uint32 1</c>. 2 = light (Sovereign Light); 1, 0 and anything unreadable = Sovereign Platinum.
     /// </summary>
     internal static UiTheme FromPortalColorScheme(int exitCode, string output)
     {
         if (exitCode != 0)
         {
-            return UiTheme.Dark;
+            return UiTheme.SovereignPlatinum;
         }
 
         var index = output.LastIndexOf("uint32", StringComparison.Ordinal);
         if (index < 0)
         {
-            return UiTheme.Dark;
+            return UiTheme.SovereignPlatinum;
         }
 
         var value = output[(index + "uint32".Length)..].Trim();
-        return value.StartsWith('2') ? UiTheme.Light : UiTheme.Dark;
+        return value.StartsWith('2') ? UiTheme.SovereignLight : UiTheme.SovereignPlatinum;
     }
 
     private static UiTheme SystemTheme()
     {
         if (!OperatingSystem.IsLinux())
         {
-            return UiTheme.Dark;
+            return UiTheme.SovereignPlatinum;
         }
 
         try
@@ -141,21 +141,21 @@ public sealed class LinuxThemeService : IThemeService
             using var process = Process.Start(startInfo);
             if (process is null)
             {
-                return UiTheme.Dark;
+                return UiTheme.SovereignPlatinum;
             }
 
             var output = process.StandardOutput.ReadToEnd();
             if (!process.WaitForExit(3000))
             {
                 process.Kill();
-                return UiTheme.Dark;
+                return UiTheme.SovereignPlatinum;
             }
 
             return FromPortalColorScheme(process.ExitCode, output);
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
-            return UiTheme.Dark;
+            return UiTheme.SovereignPlatinum;
         }
     }
 

@@ -302,6 +302,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public bool IsAllDefensesActive => ActiveDefenseLayerCount == 3;
 
+    public bool IsPartialDefensesActive => DefenseVisualState == 1;
+
+    public bool IsAllDefensesOff => DefenseVisualState == 0;
+
     public string MasterDefenseLabel => DefenseVisualState switch
     {
         2 => "DEFENSE ON",
@@ -388,6 +392,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ActiveDefenseLayerCount));
         OnPropertyChanged(nameof(DefenseVisualState));
         OnPropertyChanged(nameof(IsAllDefensesActive));
+        OnPropertyChanged(nameof(IsPartialDefensesActive));
+        OnPropertyChanged(nameof(IsAllDefensesOff));
         OnPropertyChanged(nameof(MasterDefenseLabel));
         OnPropertyChanged(nameof(MasterDefenseTooltip));
     }

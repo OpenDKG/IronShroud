@@ -36,17 +36,17 @@ public static class ThemeSettingsStore
         {
             if (!File.Exists(SettingsPath))
             {
-                return UiTheme.GlassDark;
+                return UiTheme.SovereignPlatinum;
             }
 
             var value = File.ReadAllText(SettingsPath).Trim();
             return Enum.TryParse<UiTheme>(value, ignoreCase: true, out var theme)
                 ? theme
-                : UiTheme.GlassDark;
+                : UiTheme.SovereignPlatinum;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return UiTheme.GlassDark;
+            return UiTheme.SovereignPlatinum;
         }
     }
 

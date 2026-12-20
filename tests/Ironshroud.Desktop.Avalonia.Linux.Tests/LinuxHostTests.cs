@@ -205,19 +205,19 @@ public sealed class SecretProtectorTests : IDisposable
 public sealed class LinuxThemeServiceTests
 {
     [Theory]
-    [InlineData(0, "method return time=1 sender=:1.1\n   variant       variant          uint32 1\n", UiTheme.Dark)]
-    [InlineData(0, "   variant       variant          uint32 2\n", UiTheme.Light)]
-    [InlineData(0, "   variant       variant          uint32 0\n", UiTheme.Dark)]
-    [InlineData(1, "Error org.freedesktop.DBus.Error.ServiceUnknown", UiTheme.Dark)]
-    [InlineData(0, "", UiTheme.Dark)]
+    [InlineData(0, "method return time=1 sender=:1.1\n   variant       variant          uint32 1\n", UiTheme.SovereignPlatinum)]
+    [InlineData(0, "   variant       variant          uint32 2\n", UiTheme.SovereignLight)]
+    [InlineData(0, "   variant       variant          uint32 0\n", UiTheme.SovereignPlatinum)]
+    [InlineData(1, "Error org.freedesktop.DBus.Error.ServiceUnknown", UiTheme.SovereignPlatinum)]
+    [InlineData(0, "", UiTheme.SovereignPlatinum)]
     public void Portal_color_scheme_maps_to_theme(int exitCode, string output, UiTheme expected) =>
         Assert.Equal(expected, LinuxThemeService.FromPortalColorScheme(exitCode, output));
 
     [Fact]
     public void Platform_variant_maps_to_theme()
     {
-        Assert.Equal(UiTheme.Light, LinuxThemeService.FromPlatform(PlatformThemeVariant.Light));
-        Assert.Equal(UiTheme.Dark, LinuxThemeService.FromPlatform(PlatformThemeVariant.Dark));
+        Assert.Equal(UiTheme.SovereignLight, LinuxThemeService.FromPlatform(PlatformThemeVariant.Light));
+        Assert.Equal(UiTheme.SovereignPlatinum, LinuxThemeService.FromPlatform(PlatformThemeVariant.Dark));
     }
 }
 

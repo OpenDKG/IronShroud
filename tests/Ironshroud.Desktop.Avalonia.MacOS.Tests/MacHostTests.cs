@@ -284,10 +284,10 @@ public sealed class MacHostHelperTests
     [Fact]
     public void Theme_follows_apple_interface_style()
     {
-        Assert.Equal(UiTheme.Dark, MacThemeService.FromAppleInterfaceStyle(0, "Dark\n"));
-        Assert.Equal(UiTheme.Light, MacThemeService.FromAppleInterfaceStyle(1, string.Empty));
-        Assert.Equal(UiTheme.Light, MacThemeService.FromPlatform(PlatformThemeVariant.Light));
-        Assert.Equal(UiTheme.Dark, MacThemeService.FromPlatform(PlatformThemeVariant.Dark));
+        Assert.Equal(UiTheme.SovereignPlatinum, MacThemeService.FromAppleInterfaceStyle(0, "Dark\n"));
+        Assert.Equal(UiTheme.SovereignLight, MacThemeService.FromAppleInterfaceStyle(1, string.Empty));
+        Assert.Equal(UiTheme.SovereignLight, MacThemeService.FromPlatform(PlatformThemeVariant.Light));
+        Assert.Equal(UiTheme.SovereignPlatinum, MacThemeService.FromPlatform(PlatformThemeVariant.Dark));
     }
 
     [Fact]

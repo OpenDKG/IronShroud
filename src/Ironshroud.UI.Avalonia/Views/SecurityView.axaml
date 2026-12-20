@@ -87,7 +87,7 @@
                   Padding="12">
             <controls:IronshroudSelectableTextBlock Text="{Binding CommunityMatchesText}"
                        FontSize="11" FontWeight="SemiBold"
-                       Foreground="#FFFFFF" TextWrapping="Wrap" />
+                       Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
           </Border>
           <Border IsVisible="{Binding HasScanCommunityNotice}"
                   Background="{DynamicResource Ironshroud.SurfaceAlt}"
@@ -197,6 +197,40 @@
           </ListBox>
           <controls:IronshroudSelectableTextBlock Text="Reputation and community lookups are opt-in; the local file scan never uploads files. Agent installers and protection live on the Agents page."
                      FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <controls:IronshroudSelectableTextBlock Text="Layers 10–12 · Clipboard Shield, Agent Vault &amp; OS Posture" Classes="section-title" />
+              <controls:IronshroudSelectableTextBlock Text="Local-first ClickFix &amp; Crypto-Clipper guard, encrypted Zero-Knowledge Secret Vault, and cross-platform OS hardening."
+                                                      FontSize="11" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Audit OS Posture" Command="{Binding RunOsPostureAuditCommand}"
+                    Padding="12,5" VerticalAlignment="Center" Cursor="Hand" />
+          </Grid>
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+            <Border Grid.Column="0" Classes="inset-card" Padding="10,8">
+              <StackPanel Spacing="3">
+                <controls:IronshroudSelectableTextBlock Text="LAYER 10 · CLIPBOARD SHIELD" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <controls:IronshroudSelectableTextBlock Text="Active (ClickFix, Crypto-Clipper &amp; 45s secret auto-clear)" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="inset-card" Padding="10,8">
+              <StackPanel Spacing="3">
+                <controls:IronshroudSelectableTextBlock Text="LAYER 11 · AGENT SECRET VAULT" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <controls:IronshroudSelectableTextBlock Text="{Binding AgentVaultSummaryText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="inset-card" Padding="10,8">
+              <StackPanel Spacing="3">
+                <controls:IronshroudSelectableTextBlock Text="LAYER 12 · OS POSTURE" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextMuted}" />
+                <controls:IronshroudSelectableTextBlock Text="{Binding OsPostureSummaryText}" FontSize="11" Foreground="{DynamicResource Ironshroud.TextPrimary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </Grid>
         </StackPanel>
       </Border>
     </StackPanel>

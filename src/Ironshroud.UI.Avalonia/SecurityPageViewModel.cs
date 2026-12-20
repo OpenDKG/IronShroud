@@ -2955,4 +2955,41 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         {
         }
     }
+
+    // --- Layers 10-12: Clipboard Shield, Agent Secret Vault & OS Posture Hardening ---
+    [ObservableProperty]
+    private string _osPostureSummaryText = "Click 'Audit OS Posture' to score Defender/CFA/LSA, firewall, and hardening posture locally.";
+
+    [ObservableProperty]
+    private string _agentVaultSummaryText = RefreshVaultSummaryLabel();
+
+    private static string RefreshVaultSummaryLabel()
+    {
+        try
+        {
+            var count = new AgentSecretVault().ListSecrets().Count;
+            return count == 0
+                ? "0 encrypted placeholders stored (use `ironshroud vault set <alias>`)"
+                : $"{count} encrypted placeholder(s) active for Zero-Knowledge Gateway proxy";
+        }
+        catch
+        {
+            return "Ready (AES-256-GCM local vault)";
+        }
+    }
+
+    [RelayCommand]
+    private async Task RunOsPostureAuditAsync()
+    {
+        OsPostureSummaryText = "Running local OS security posture audit…";
+        AgentVaultSummaryText = RefreshVaultSummaryLabel();
+        var summary = await Task.Run(OsHardeningAuditor.RunAuditWithScore).ConfigureAwait(true);
+        var warnings = summary.Checks
+            .Where(c => !string.Equals(c.Status, "PASS", StringComparison.OrdinalIgnoreCase))
+            .Select(c => c.Title)
+            .ToList();
+        OsPostureSummaryText = warnings.Count == 0
+            ? $"Score: {summary.ScorePercent}% ({summary.PassedCount}/{summary.TotalCount} passed) — All checked OS hardening controls active."
+            : $"Score: {summary.ScorePercent}% ({summary.PassedCount}/{summary.TotalCount} passed) — Review: {string.Join(", ", warnings)}.";
+    }
 }
