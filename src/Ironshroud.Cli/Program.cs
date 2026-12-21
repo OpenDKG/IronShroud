@@ -39,6 +39,7 @@ internal static class Program
             "vault" => RunVaultCommand(rest),
             "harden" => RunHardenAudit(rest),
             "gateway" => await RunGatewayAsync(rest),
+            "mcp-wrap" => await RunMcpWrapAsync(rest),
             "license-info" => RunLicenseInfo(rest),
             _ => UnknownCommand(args[0]),
         };
@@ -66,13 +67,14 @@ internal static class Program
               breach-check [--secret <val>]     Anonymous HIBP k-anonymity check (sends ONLY 5-char SHA-1 prefix; reads stdin if omitted)
               check <indicator> [--relay <url>] Check a domain, IP, SHA-256 hash, or package against ThreatBridge + heuristics
               scan-mcp [<dir|file>] [--json]    Audit local AI/MCP configs or a specific workspace folder/file (Claude, Cursor, Windsurf, VS Code)
-              scan-org <dir> [--json]           Shadow AI & MCP Organization Scanner (finds hidden AI agents, MCP configs & leaked keys across repos)
-              scan-extensions [--json]          Audit installed browser (Chrome/Edge/Brave/Vivaldi/Opera/Firefox/LibreWolf/Zen) & IDE extensions
+              scan-org <dir> [--json|--format md] Shadow AI, MCP, Git/DevContainer/Workflow & Workstation Scanner (IS-AI-001..008; --local-audit, --verify-registries)
+              scan-extensions [--json]          Audit installed browser (12 browsers) & IDE (VS Code/Cursor/Windsurf) extensions
               policy-check [opts] [--json]      Evaluate an AI agent tool call (--tool, --cmd, --path, --content) via native Policy Engine
               clipboard-check [--text <v>]      Layer 10: Inspect clipboard (or --text) for ClickFix lures, crypto-clippers & exposed secrets
               vault <set|list|delete> [opts]    Layer 11: Manage encrypted Agent Secret Vault placeholders (is_vault_<alias>) for Zero-Knowledge Gateway
               harden [--apply <id>] [--json]    Layer 12: Cross-platform OS security posture score & safe 1-click hardening with rollback
               gateway --upstream <url> [opts]   Run Ironshroud AI Security Gateway (HTTP reverse proxy for Azure AI / OpenAI / Anthropic)
+              mcp-wrap --server <id> -- <cmd>   Fail-closed stdio MCP wrapper with SHA-256 schema pinning, PreToolUse guard & signed action receipts
               license-info [--license <key>]    Verify an offline ECDSA-signed Ironshroud Enterprise license key (or IRONSHROUD_LICENSE_KEY env)
               version                           Print CLI version
 
@@ -1058,7 +1060,9 @@ internal static class Program
                     }
 
                     if (AiAgentConfigAuditScanner.IsAgentConfigFile(norm) ||
-                        AiAgentConfigAuditScanner.IsAgentInstructionOrSkillFile(norm))
+                        AiAgentConfigAuditScanner.IsAgentInstructionOrSkillFile(norm) ||
+                        AiAgentConfigAuditScanner.IsDevContainerConfig(norm) ||
+                        AiAgentConfigAuditScanner.IsGitHubWorkflowFile(norm))
                     {
                         agentAuditFindings.AddRange(AiAgentConfigAuditScanner.ScanFile(
                             file,
@@ -1073,6 +1077,9 @@ internal static class Program
                 // Skip unreadable directories safely.
             }
         }
+
+        // IS-AI-005: Inspect root .git/config and detect nested bare Git repositories
+        agentAuditFindings.AddRange(AiAgentConfigAuditScanner.ScanRepositoryGitConfigs(root));
 
         if (localAudit)
         {
@@ -1168,6 +1175,57 @@ internal static class Program
         }
 
         return totalIssues > 0 ? 2 : 0;
+    }
+
+    private static async Task<int> RunMcpWrapAsync(string[] args)
+    {
+        var stateDir = GetOptionValue(args, "--state-dir");
+        var verifyReceipts = args.Any(a => string.Equals(a, "--verify-receipts", StringComparison.OrdinalIgnoreCase));
+        var extraGitHosts = new List<string>();
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], "--allow-git-host", StringComparison.OrdinalIgnoreCase))
+            {
+                extraGitHosts.Add(args[i + 1]);
+            }
+        }
+
+        var guard = new McpStdioWrapperGuard(stateDir, extraGitHosts);
+        if (verifyReceipts)
+        {
+            var pubPem = guard.ExportPublicKeyPem();
+            if (McpStdioWrapperGuard.VerifyReceiptChain(guard.ReceiptsPath, pubPem, out var count, out var err))
+            {
+                Console.WriteLine($"[OK] Verified {count} ECDSA-signed hash-chained MCP action receipt(s) in {guard.ReceiptsPath}.");
+                return 0;
+            }
+
+            Console.Error.WriteLine($"[FAIL] MCP receipt chain verification failed: {err}");
+            return 2;
+        }
+
+        var sepIdx = Array.IndexOf(args, "--");
+        if (sepIdx < 0 || sepIdx >= args.Length - 1)
+        {
+            Console.Error.WriteLine("Usage: ironshroud mcp-wrap --server <name> [--approve-schema-change] [--allow-git-host <host>] [--state-dir <dir>] -- <command> [args...]");
+            Console.Error.WriteLine("   or: ironshroud mcp-wrap --verify-receipts [--state-dir <dir>]");
+            return 1;
+        }
+
+        var wrapperArgs = args[..sepIdx];
+        var childCmd = args[sepIdx + 1];
+        var childArgs = args[(sepIdx + 2)..];
+        var serverId = GetOptionValue(wrapperArgs, "--server") ?? Path.GetFileNameWithoutExtension(childCmd);
+        var approveSchemaChange = wrapperArgs.Any(a => string.Equals(a, "--approve-schema-change", StringComparison.OrdinalIgnoreCase));
+
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            cts.Cancel();
+        };
+
+        return await guard.RunStdioProxyAsync(serverId, childCmd, childArgs, approveSchemaChange, Console.Error, cts.Token);
     }
 
     private static HttpClient CreateHttpClient()

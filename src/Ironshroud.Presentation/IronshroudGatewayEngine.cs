@@ -968,7 +968,11 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 return;
             }
 
-            if (_gatewayAuthToken is null && !IsLoopbackHostHeader(req.UserHostName))
+            // K53 + K151 (Anti-DNS-Rebinding): Always verify loopback Host header on loopback listeners
+            // (and fail-closed on empty Host), plus reject ANY browser Origin header when unauthenticated
+            // (blocking cross-port localhost browser CSRF) and any non-loopback Origin always.
+            var isLoopbackLocal = req.LocalEndPoint?.Address is not null && IPAddress.IsLoopback(req.LocalEndPoint.Address);
+            if ((_gatewayAuthToken is null || isLoopbackLocal) && !IsLoopbackHostHeader(req.UserHostName))
             {
                 Interlocked.Increment(ref _requestsBlocked);
                 var errJson = JsonSerializer.Serialize(new
@@ -976,7 +980,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
                     error = new
                     {
                         code = "ironshroud_gateway_invalid_host",
-                        message = "Host header must reference localhost/loopback when gateway auth token is not configured.",
+                        message = "Host header must explicitly reference 127.0.0.1, localhost, or [::1] (DNS rebinding protection).",
                     },
                 });
                 await WriteJsonResponseAsync(resp, 403, errJson, "blocked", 1, ct).ConfigureAwait(false);
@@ -984,7 +988,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
             }
 
             var originHeader = req.Headers["Origin"];
-            if (!string.IsNullOrWhiteSpace(originHeader) && !IsLoopbackOrigin(originHeader))
+            if (!string.IsNullOrWhiteSpace(originHeader) && (_gatewayAuthToken is null || !IsLoopbackOrigin(originHeader)))
             {
                 Interlocked.Increment(ref _requestsBlocked);
                 var errJson = JsonSerializer.Serialize(new
@@ -992,7 +996,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
                     error = new
                     {
                         code = "ironshroud_gateway_cross_origin_blocked",
-                        message = "Cross-origin browser requests to Ironshroud AI Security Gateway are blocked.",
+                        message = "Browser Origin requests to Ironshroud AI Security Gateway are blocked (anti-DNS-rebinding / CSRF protection).",
                     },
                 });
                 await WriteJsonResponseAsync(resp, 403, errJson, "blocked", 1, ct).ConfigureAwait(false);
@@ -1324,8 +1328,21 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 var wireBody = reqBody;
                 if (_secretVault is not null && wireBody.Contains(AgentSecretVault.PlaceholderPrefix, StringComparison.OrdinalIgnoreCase))
                 {
-                    wireBody = _secretVault.SubstitutePlaceholders(wireBody, targetUri.Host, injectedSecrets, out var bodyInjected);
+                    // K150: Enforce Rehydration Boundary — never inject real secrets into tool_use/function_call
+                    // arguments, URLs, or Markdown links/images.
+                    wireBody = _secretVault.SubstitutePlaceholders(
+                        wireBody,
+                        targetUri.Host,
+                        injectedSecrets,
+                        out var bodyInjected,
+                        enforceSafeBodyContext: true,
+                        out var blockedRehydrationCount);
                     vaultInjectedCount += bodyInjected;
+                    if (blockedRehydrationCount > 0)
+                    {
+                        await logOutput.WriteLineAsync(
+                            $"[REHYDRATION BOUNDARY] Blocked {blockedRehydrationCount} vault placeholder(s) inside tool_use/URL/Markdown context on {safeLogPath}.").ConfigureAwait(false);
+                    }
                 }
 
                 var mediaType = string.IsNullOrWhiteSpace(contentType)
@@ -2007,12 +2024,12 @@ public sealed class IronshroudGatewayEngine : IDisposable
         return queryIdx >= 0 ? rawPath[..queryIdx] : rawPath;
     }
 
-    /// <summary>K53: Verify Host header targets localhost/loopback to prevent DNS rebinding.</summary>
+    /// <summary>K53 + K151: Strictly verify Host header targets localhost/loopback to prevent DNS rebinding (fail-closed on empty).</summary>
     public static bool IsLoopbackHostHeader(string? userHostName)
     {
         if (string.IsNullOrWhiteSpace(userHostName))
         {
-            return true;
+            return false;
         }
 
         var host = userHostName.Trim();

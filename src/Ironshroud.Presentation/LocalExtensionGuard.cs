@@ -148,6 +148,7 @@ public sealed class LocalExtensionGuard
         (string Name, string Path)[] candidates =
         [
             ("VS Code", Path.Combine(home, ".vscode", "extensions")),
+            ("VS Code Insiders", Path.Combine(home, ".vscode-insiders", "extensions")),
             ("Cursor", Path.Combine(home, ".cursor", "extensions")),
             ("Windsurf", Path.Combine(home, ".windsurf", "extensions")),
         ];
@@ -280,6 +281,14 @@ public sealed class LocalExtensionGuard
                             "critical",
                             $"Malicious {ide} IDE extension detected ({folderName}). Uninstall immediately.",
                             extDir));
+                    }
+                    else
+                    {
+                        var idePkgRisk = InspectIdeExtensionPackageRisk(ide, folderName, extDir);
+                        if (idePkgRisk is not null)
+                        {
+                            findings.Add(idePkgRisk);
+                        }
                     }
                 }
             }
@@ -447,5 +456,103 @@ public sealed class LocalExtensionGuard
         {
             return fallbackExtId;
         }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex DangerousIdeInstallScriptRegex = new(
+        @"(?:curl|wget)[^\r\n]{0,160}\|\s*(?:ba)?sh\b|powershell(?:\.exe)?[^\r\n]{0,120}(?:-enc|-encodedcommand|iex\b|invoke-expression|downloadstring)|mshta\s+https?://|/dev/tcp/|frombase64string|~/.ssh/|wallet\.dat|seed\s*phrase",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase,
+        TimeSpan.FromMilliseconds(200));
+
+    private static readonly (string BrandKeyword, string OfficialPublisher)[] HighValueIdeExtensions =
+    [
+        ("claude code", "anthropic"),
+        ("claude-code", "anthropic"),
+        ("openai codex", "openai"),
+        ("github copilot", "github"),
+        ("metamask", "metamask"),
+    ];
+
+    /// <summary>
+    /// Lightweight IDE extension package.json risk audit for VS Code / Cursor / Windsurf / Open VSX:
+    /// detects malicious preinstall/postinstall payloads and publisher impersonation of high-value
+    /// AI coding &amp; Web3 extensions (e.g., rogue Claude Code / Codex clones on Open VSX).
+    /// </summary>
+    public static ExtensionGuardFinding? InspectIdeExtensionPackageRisk(string ide, string folderName, string extDir)
+    {
+        try
+        {
+            var pkgPath = Path.Combine(extDir, "package.json");
+            if (!File.Exists(pkgPath))
+            {
+                return null;
+            }
+
+            var info = new FileInfo(pkgPath);
+            if (info.Length == 0 || info.Length > 256 * 1024 ||
+                info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                return null;
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(pkgPath));
+            var root = doc.RootElement;
+
+            var publisher = root.TryGetProperty("publisher", out var pubEl) && pubEl.ValueKind == System.Text.Json.JsonValueKind.String
+                ? (pubEl.GetString() ?? string.Empty).Trim().ToLowerInvariant()
+                : string.Empty;
+            var name = root.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == System.Text.Json.JsonValueKind.String
+                ? (nameEl.GetString() ?? string.Empty).Trim().ToLowerInvariant()
+                : string.Empty;
+            var displayName = root.TryGetProperty("displayName", out var dnEl) && dnEl.ValueKind == System.Text.Json.JsonValueKind.String
+                ? (dnEl.GetString() ?? string.Empty).Trim()
+                : string.Empty;
+
+            // 1. Check lifecycle scripts for shell/network/stealer payloads
+            if (root.TryGetProperty("scripts", out var scriptsEl) && scriptsEl.ValueKind == System.Text.Json.JsonValueKind.Object)
+            {
+                foreach (var hookName in new[] { "preinstall", "install", "postinstall", "prepare" })
+                {
+                    if (scriptsEl.TryGetProperty(hookName, out var cmdEl) &&
+                        cmdEl.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        var cmd = cmdEl.GetString() ?? string.Empty;
+                        if (DangerousIdeInstallScriptRegex.IsMatch(cmd))
+                        {
+                            return new ExtensionGuardFinding(
+                                $"ext:vscode:malicious-script:{folderName}",
+                                "security:ai_supply_chain",
+                                "critical",
+                                $"{ide} extension '{folderName}' contains a dangerous '{hookName}' lifecycle script in package.json.",
+                                pkgPath);
+                        }
+                    }
+                }
+            }
+
+            // 2. Check publisher impersonation for high-value AI coding & Web3 extensions
+            if (!string.IsNullOrWhiteSpace(publisher))
+            {
+                var combinedLabel = $"{name} {displayName}".ToLowerInvariant();
+                foreach (var (brand, officialPublisher) in HighValueIdeExtensions)
+                {
+                    if (combinedLabel.Contains(brand, StringComparison.Ordinal) &&
+                        !string.Equals(publisher, officialPublisher, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return new ExtensionGuardFinding(
+                            $"ext:vscode:impersonation:{publisher}.{name}",
+                            "security:ai_supply_chain",
+                            "high",
+                            $"{ide} extension '{publisher}.{name}' (\"{displayName}\") impersonates '{brand}' from non-official publisher '{publisher}' (expected '{officialPublisher}').",
+                            pkgPath);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Ignore malformed or restricted package.json files.
+        }
+
+        return null;
     }
 }

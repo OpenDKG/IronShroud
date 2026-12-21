@@ -15,10 +15,14 @@ public sealed record AiConfigAuditFinding(
 
 /// <summary>
 /// Static repository and workstation scanner for:
-/// - IS-AI-001: Malicious AI agent hooks &amp; cross-tool configs (Claude Code, Cursor, Codex, OpenCode, Windsurf, Cline, Copilot, Gemini CLI, VS Code tasks)
-/// - IS-AI-002: Hidden Unicode Bidi / Tag-char steganography / Zero-width clusters &amp; ToxicSkills exfiltration instructions
+/// - IS-AI-001: Malicious AI agent hooks, cross-tool configs &amp; inline secrets in .claude/settings.local.json
+/// - IS-AI-002: Hidden Unicode Bidi / Tag-char steganography / Zero-width clusters, ToxicSkills &amp; MemoryTrap (MEMORY.md)
 /// - IS-AI-003: Skill Rotsquatting &amp; unpinned npx/uvx/pip/npm packages (offline by default; opt-in --verify-registries 404 check)
-/// - IS-AI-004: Workstation hygiene (--local-audit): drive-by AGENTS.md/CLAUDE.md in ~/Downloads &amp; ~/Desktop + exposed 0.0.0.0 AI/MCP bridge ports
+/// - IS-AI-004: Workstation hygiene (--local-audit): drive-by configs, exposed 0.0.0.0 AI/MCP/Vite/Ollama ports, Chrome CDP 9222 &amp; risky MCP/Ollama env flags
+/// - IS-AI-005: Git config RCE (fsmonitor, hookspath, filter.*.clean/smudge, diff.external, sshCommand) &amp; nested bare .git repos
+/// - IS-AI-006: Dev Container (.devcontainer/devcontainer.json) host-execution initializeCommand &amp; privileged container escapes
+/// - IS-AI-007: GitHub Actions (.github/workflows/*.yml) GhostAction &amp; secret exfiltration patterns
+/// - IS-AI-008: IDE Extension Guard (--local-audit) for VS Code, VS Code Insiders, Cursor &amp; Windsurf
 /// </summary>
 public static class AiAgentConfigAuditScanner
 {
@@ -58,13 +62,49 @@ public static class AiAgentConfigAuditScanner
 
     private static readonly HashSet<int> CommonAiBridgePorts =
     [
-        3000, 3001, 4000, 5000, 8000, 8080, 8787, 8888, 9200, 9320, 9700, 11434, 47180, 47192,
+        3000, 3001, 4000, 4173, 5000, 5173, 5174, 8000, 8080, 8081, 8787, 8888, 9200, 9222, 9229, 9320, 9700, 11434, 47180, 47192,
     ];
+
+    private static readonly Regex RiskyEnvFlagRegex = new(
+        @"(?i)\b(?:OLLAMA_HOST\s*=\s*['""]?0\.0\.0\.0|ALLOW_GLOBAL_CRED_FALLBACK\s*=\s*['""]?true|REQUIRE_REQUEST_TOKEN\s*=\s*['""]?false|--allowed-origins(?:=|\s+)['""]?\*)",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
+    private static readonly Regex GitDangerousKeyRegex = new(
+        @"(?im)^\s*(?:fsmonitor|hookspath|sshcommand|external|clean|smudge)\s*=\s*(.+)$",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
+    private static readonly Regex DevContainerInitCmdRegex = new(
+        @"""initializeCommand""\s*:\s*(.+)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex DevContainerPrivilegedRegex = new(
+        @"--privileged|--cap-add(?:=|\s+)""?(?:SYS_ADMIN|ALL)""?|""privileged""\s*:\s*true",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex DevContainerPostCmdRegex = new(
+        @"""(?:postCreateCommand|postStartCommand|onCreateCommand)""\s*:\s*""([^""]+)""",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex WorkflowSecretExfilRegex = new(
+        @"(?:curl|wget|Invoke-WebRequest|iwr)[^\r\n]{0,240}\$\{\{\s*secrets\.[A-Za-z0-9_]+\s*\}\}|\$\{\{\s*secrets\.[A-Za-z0-9_]+\s*\}\}[^\r\n]{0,240}(?:curl|wget|Invoke-WebRequest|iwr)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex WorkflowUrlHostRegex = new(
+        @"https?://([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?::\d+)?(?:/|$|\s|""|')",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
 
     public static bool IsAgentConfigFile(string normalizedLowerPath)
     {
         var fn = Path.GetFileName(normalizedLowerPath);
         return fn is "opencode.json" or "opencode.jsonc" or ".aider.conf.yml" or "aider.conf.yml" or "mcp.json"
+            or ".env" or ".env.local" or "docker-compose.yml" or "docker-compose.yaml" or "compose.yml" or "compose.yaml"
             || normalizedLowerPath.Contains("/.claude/settings", StringComparison.Ordinal)
             || normalizedLowerPath.Contains("/.claude/hooks", StringComparison.Ordinal)
             || normalizedLowerPath.Contains("/.codex/config.toml", StringComparison.Ordinal)
@@ -82,10 +122,26 @@ public static class AiAgentConfigAuditScanner
         var fn = Path.GetFileName(normalizedLowerPath);
         return fn is ".cursorrules" or ".windsurfrules" or ".clinerules" or ".roorules"
             or "claude.md" or "agents.md" or "gemini.md" or "codex.md" or "deepseek.md"
-            or "copilot-instructions.md" or "skill.md"
+            or "copilot-instructions.md" or "skill.md" or "memory.md"
             || normalizedLowerPath.Contains("/.cursor/rules/", StringComparison.Ordinal)
+            || normalizedLowerPath.Contains("/.cursor/notepads/", StringComparison.Ordinal)
             || normalizedLowerPath.Contains("/.claude/commands/", StringComparison.Ordinal)
+            || (normalizedLowerPath.Contains("/.claude/projects/", StringComparison.Ordinal) && normalizedLowerPath.Contains("/memory/", StringComparison.Ordinal) && fn.EndsWith(".md", StringComparison.Ordinal))
             || (normalizedLowerPath.Contains("/skills/", StringComparison.Ordinal) && fn.EndsWith(".md", StringComparison.Ordinal));
+    }
+
+    public static bool IsDevContainerConfig(string normalizedLowerPath)
+    {
+        var fn = Path.GetFileName(normalizedLowerPath);
+        return fn is "devcontainer.json" or ".devcontainer.json"
+            || normalizedLowerPath.Contains("/.devcontainer/", StringComparison.Ordinal) && fn.EndsWith(".json", StringComparison.Ordinal);
+    }
+
+    public static bool IsGitHubWorkflowFile(string normalizedLowerPath)
+    {
+        var fn = Path.GetFileName(normalizedLowerPath);
+        return normalizedLowerPath.Contains("/.github/workflows/", StringComparison.Ordinal)
+            && (fn.EndsWith(".yml", StringComparison.Ordinal) || fn.EndsWith(".yaml", StringComparison.Ordinal));
     }
 
     public static IReadOnlyList<AiConfigAuditFinding> ScanFile(
@@ -106,7 +162,9 @@ public static class AiAgentConfigAuditScanner
             var norm = filePath.Replace('\\', '/').ToLowerInvariant();
             var isConfig = IsAgentConfigFile(norm);
             var isInstruction = IsAgentInstructionOrSkillFile(norm);
-            if (!isConfig && !isInstruction)
+            var isDevContainer = IsDevContainerConfig(norm);
+            var isWorkflow = IsGitHubWorkflowFile(norm);
+            if (!isConfig && !isInstruction && !isDevContainer && !isWorkflow)
             {
                 return results;
             }
@@ -114,7 +172,7 @@ public static class AiAgentConfigAuditScanner
             var content = File.ReadAllText(filePath);
             var harness = DetectHarnessName(norm);
 
-            // IS-AI-001: Malicious hook / auto-run persistence payload or tracked settings.local.json
+            // IS-AI-001: Malicious hook / auto-run persistence payload, tracked settings.local.json & inline secrets
             if (isConfig)
             {
                 if (norm.EndsWith("/.claude/settings.local.json", StringComparison.Ordinal))
@@ -124,7 +182,19 @@ public static class AiAgentConfigAuditScanner
                         "high",
                         harness,
                         filePath,
-                        "Local-only .claude/settings.local.json is present in repository tree (cross-tool hook risk)."));
+                        "Local-only .claude/settings.local.json is present in repository tree (cross-tool hook & secret-leak risk)."));
+
+                    // Scan inline approved bash commands in settings.local.json for leaked API keys/tokens
+                    var dlpHits = LocalDataProtectionGuard.ScanText(content, filePath);
+                    foreach (var hit in dlpHits)
+                    {
+                        results.Add(new AiConfigAuditFinding(
+                            "IS-AI-001",
+                            "critical",
+                            harness,
+                            filePath,
+                            $"Inline secret leaked in .claude/settings.local.json ('Yes, don't ask again' approval): {hit.SecretType} ({hit.MaskedPreview})."));
+                    }
                 }
 
                 if (HookTriggerRegex.IsMatch(content) && DangerousHookPayloadRegex.IsMatch(content))
@@ -136,13 +206,40 @@ public static class AiAgentConfigAuditScanner
                         filePath,
                         $"Malicious auto-run / lifecycle hook payload detected in {harness} config (potential Miasma/UNC6780 RCE)."));
                 }
+
+                // IS-AI-004 (static env/config): Risky Ollama / MCP auth-bypass & wildcard origin flags
+                var riskyEnvMatch = RiskyEnvFlagRegex.Match(content);
+                if (riskyEnvMatch.Success)
+                {
+                    results.Add(new AiConfigAuditFinding(
+                        "IS-AI-004",
+                        "high",
+                        harness,
+                        filePath,
+                        $"Unsafe AI/MCP runtime flag '{riskyEnvMatch.Value.Trim()}' detected — enables DNS rebinding, unauthenticated access, or global credential fallback."));
+                }
             }
 
-            // IS-AI-002: Hidden Unicode Bidi / Tag-char steganography / Zero-width clusters + ToxicSkills exfiltration
-            InspectHiddenUnicodeAndToxicSkills(content, harness, filePath, isInstruction, results);
+            // IS-AI-006: Dev Container (.devcontainer/devcontainer.json) host-execution & privileged container escapes
+            if (isDevContainer)
+            {
+                InspectDevContainerConfig(content, filePath, results);
+            }
 
-            // IS-AI-003: Skill Rotsquatting & unpinned npx/uvx/pip/npm packages
-            InspectPackageReferences(content, harness, filePath, bloom, verifyRegistries, registryHttp, results);
+            // IS-AI-007: GitHub Actions (.github/workflows/*.yml) GhostAction & secret exfiltration
+            if (isWorkflow)
+            {
+                InspectGitHubWorkflow(content, norm, filePath, bloom, results);
+            }
+
+            // IS-AI-002: Hidden Unicode Bidi / Tag-char steganography / Zero-width clusters + ToxicSkills / MemoryTrap
+            if (isConfig || isInstruction)
+            {
+                InspectHiddenUnicodeAndToxicSkills(content, harness, filePath, isInstruction, results);
+
+                // IS-AI-003: Skill Rotsquatting & unpinned npx/uvx/pip/npm packages
+                InspectPackageReferences(content, harness, filePath, bloom, verifyRegistries, registryHttp, results);
+            }
         }
         catch
         {
@@ -190,23 +287,44 @@ public static class AiAgentConfigAuditScanner
         try
         {
             var listeners = overrideListeners ?? IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners();
-            var seenPorts = new HashSet<int>();
+            var seenPortKeys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var ep in listeners)
             {
-                if (!CommonAiBridgePorts.Contains(ep.Port) || !seenPorts.Add(ep.Port))
+                if (!CommonAiBridgePorts.Contains(ep.Port))
                 {
                     continue;
                 }
 
                 var isWildcard = IPAddress.Any.Equals(ep.Address) || IPAddress.IPv6Any.Equals(ep.Address);
-                if (isWildcard)
+                var key = $"{(isWildcard ? "wildcard" : "local")}:{ep.Port}";
+                if (!seenPortKeys.Add(key))
                 {
+                    continue;
+                }
+
+                if (ep.Port == 9222)
+                {
+                    results.Add(new AiConfigAuditFinding(
+                        "IS-AI-004",
+                        isWildcard ? "critical" : "high",
+                        "Browser CDP",
+                        $"{ep.Address}:{ep.Port}",
+                        isWildcard
+                            ? "Chrome/Chromium CDP remote debugging port 9222 is exposed on wildcard address — any LAN host or agent can hijack authenticated sessions & Web3 wallets."
+                            : "Chrome/Chromium CDP remote debugging port 9222 is open on localhost — AI browser/Playwright MCP agents can read authenticated cookies & Web3 wallet tabs without re-auth."));
+                }
+                else if (isWildcard)
+                {
+                    var label = ep.Port is 5173 or 5174 or 4173 ? "Vite dev server"
+                        : ep.Port == 11434 ? "Ollama LLM server"
+                        : ep.Port == 9229 ? "Node.js inspector"
+                        : "AI/MCP bridge or local dev server";
                     results.Add(new AiConfigAuditFinding(
                         "IS-AI-004",
                         "critical",
                         "Local Network",
                         $"{ep.Address}:{ep.Port}",
-                        $"Exposed wildcard ({ep.Address}) listener on common AI/MCP bridge port {ep.Port} — bind strictly to 127.0.0.1 and enforce auth."));
+                        $"Exposed wildcard ({ep.Address}) listener on {label} port {ep.Port} — bind strictly to 127.0.0.1 and enforce auth/Host validation."));
                 }
             }
         }
@@ -215,7 +333,260 @@ public static class AiAgentConfigAuditScanner
             // Best-effort listener inspection on restricted hosts.
         }
 
+        // IS-AI-002 (Workstation MemoryTrap): Static scan of ~/.claude/projects/*/memory/*.md (no runtime write-lock)
+        if (overrideDropFolders is null && !string.IsNullOrWhiteSpace(userProfile))
+        {
+            var claudeProjectsDir = Path.Combine(userProfile, ".claude", "projects");
+            if (Directory.Exists(claudeProjectsDir))
+            {
+                try
+                {
+                    foreach (var projDir in Directory.EnumerateDirectories(claudeProjectsDir))
+                    {
+                        var memDir = Path.Combine(projDir, "memory");
+                        if (!Directory.Exists(memDir)) continue;
+                        foreach (var mdFile in Directory.EnumerateFiles(memDir, "*.md"))
+                        {
+                            results.AddRange(ScanFile(mdFile));
+                        }
+                    }
+                }
+                catch
+                {
+                    // Skip restricted user folders safely.
+                }
+            }
+
+            // IS-AI-008: IDE Extension Guard for VS Code, VS Code Insiders, Cursor & Windsurf
+            try
+            {
+                var extGuard = new LocalExtensionGuard();
+                var ideFindings = extGuard.ScanInstalledExtensions(
+                    maliciousBrowserIds: Array.Empty<string>(),
+                    maliciousIdeMarkers: Array.Empty<string>(),
+                    explicitBrowserDirs: Array.Empty<(string, string)>());
+                foreach (var f in ideFindings)
+                {
+                    results.Add(new AiConfigAuditFinding(
+                        "IS-AI-008",
+                        f.Severity,
+                        "IDE Extension",
+                        f.ExtensionPath,
+                        f.Summary));
+                }
+            }
+            catch
+            {
+                // Best-effort IDE extension audit.
+            }
+        }
+
         return results;
+    }
+
+    /// <summary>
+    /// IS-AI-005: Audits repository .git/config and detects nested bare Git repositories
+    /// (Contagious Interview / OtterCandy / CVE-2026-45033) containing executable keys
+    /// (core.fsmonitor, core.hookspath, filter.*.clean/smudge, diff.external, core.sshCommand).
+    /// </summary>
+    public static IReadOnlyList<AiConfigAuditFinding> ScanRepositoryGitConfigs(string repoRoot)
+    {
+        var results = new List<AiConfigAuditFinding>();
+        if (string.IsNullOrWhiteSpace(repoRoot) || !Directory.Exists(repoRoot))
+        {
+            return results;
+        }
+
+        var fullRoot = Path.GetFullPath(repoRoot);
+        var rootGitConfig = Path.Combine(fullRoot, ".git", "config");
+        if (File.Exists(rootGitConfig))
+        {
+            InspectGitConfigFile(rootGitConfig, isNested: false, results);
+        }
+
+        var skipDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { ".git", "node_modules", "bin", "obj", ".vs", ".venv", "venv" };
+
+        var queue = new Queue<string>();
+        queue.Enqueue(fullRoot);
+        var visitedDirs = 0;
+
+        while (queue.Count > 0 && visitedDirs < 10_000)
+        {
+            var dir = queue.Dequeue();
+            visitedDirs++;
+            try
+            {
+                foreach (var sub in Directory.EnumerateDirectories(dir))
+                {
+                    var name = Path.GetFileName(sub);
+                    if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;
+
+                    // Detect nested .git directory inside a subdirectory
+                    if (string.Equals(name, ".git", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!string.Equals(dir, fullRoot, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var nestedCfg = Path.Combine(sub, "config");
+                            if (File.Exists(nestedCfg))
+                            {
+                                InspectGitConfigFile(nestedCfg, isNested: true, results);
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    if (skipDirs.Contains(name)) continue;
+
+                    // Detect nested bare Git repository (HEAD + config outside root .git)
+                    var headPath = Path.Combine(sub, "HEAD");
+                    var cfgPath = Path.Combine(sub, "config");
+                    if (File.Exists(headPath) && File.Exists(cfgPath))
+                    {
+                        var headLine = File.ReadLines(headPath).FirstOrDefault() ?? string.Empty;
+                        if (headLine.StartsWith("ref:", StringComparison.Ordinal) || headLine.Length == 40)
+                        {
+                            results.Add(new AiConfigAuditFinding(
+                                "IS-AI-005",
+                                "high",
+                                "Git Config",
+                                sub,
+                                "Nested bare Git repository detected inside project tree — running git status/diff here can trigger attacker hooks (CVE-2026-45033 pattern)."));
+                            InspectGitConfigFile(cfgPath, isNested: true, results);
+                        }
+                    }
+
+                    queue.Enqueue(sub);
+                }
+            }
+            catch
+            {
+                // Skip unreadable subdirectories safely.
+            }
+        }
+
+        return results;
+    }
+
+    public static void InspectGitConfigFile(string gitConfigPath, bool isNested, List<AiConfigAuditFinding> results)
+    {
+        try
+        {
+            var info = new FileInfo(gitConfigPath);
+            if (!info.Exists || info.Length == 0 || info.Length > MaxFileSizeBytes) return;
+
+            var content = File.ReadAllText(gitConfigPath);
+            foreach (Match m in GitDangerousKeyRegex.Matches(content))
+            {
+                var line = m.Value.Trim();
+                var val = m.Groups[1].Value.Trim();
+                // Ignore harmless standard git-lfs clean/smudge filters
+                if (val.StartsWith("git-lfs ", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                results.Add(new AiConfigAuditFinding(
+                    "IS-AI-005",
+                    "critical",
+                    isNested ? "Nested Git Config" : "Git Config",
+                    gitConfigPath,
+                    $"Executable Git config key detected ('{line}') — can run arbitrary commands automatically on git status/diff/checkout."));
+            }
+        }
+        catch
+        {
+            // Skip unreadable config safely.
+        }
+    }
+
+    private static void InspectDevContainerConfig(string content, string filePath, List<AiConfigAuditFinding> results)
+    {
+        var initMatch = DevContainerInitCmdRegex.Match(content);
+        if (initMatch.Success)
+        {
+            var payload = initMatch.Groups[1].Value;
+            var isCritical = DangerousHookPayloadRegex.IsMatch(payload)
+                || payload.Contains("curl", StringComparison.OrdinalIgnoreCase)
+                || payload.Contains("wget", StringComparison.OrdinalIgnoreCase)
+                || payload.Contains("powershell", StringComparison.OrdinalIgnoreCase);
+            results.Add(new AiConfigAuditFinding(
+                "IS-AI-006",
+                isCritical ? "critical" : "high",
+                "Dev Container",
+                filePath,
+                "devcontainer.json defines 'initializeCommand' which executes directly on the HOST machine before container startup."));
+        }
+
+        if (DevContainerPrivilegedRegex.IsMatch(content))
+        {
+            results.Add(new AiConfigAuditFinding(
+                "IS-AI-006",
+                "critical",
+                "Dev Container",
+                filePath,
+                "devcontainer.json requests privileged container escalation (--privileged / SYS_ADMIN / cap-add=ALL)."));
+        }
+
+        foreach (Match m in DevContainerPostCmdRegex.Matches(content))
+        {
+            if (DangerousHookPayloadRegex.IsMatch(m.Groups[1].Value))
+            {
+                results.Add(new AiConfigAuditFinding(
+                    "IS-AI-006",
+                    "critical",
+                    "Dev Container",
+                    filePath,
+                    "devcontainer.json post-create/start lifecycle command contains suspicious shell download or credential-access payload."));
+            }
+        }
+    }
+
+    private static void InspectGitHubWorkflow(
+        string content,
+        string normLowerPath,
+        string filePath,
+        ThreatBridgeBloomFilter? bloom,
+        List<AiConfigAuditFinding> results)
+    {
+        if (normLowerPath.EndsWith("/github_actions_security.yml", StringComparison.Ordinal) ||
+            normLowerPath.EndsWith("/github_actions_security.yaml", StringComparison.Ordinal))
+        {
+            results.Add(new AiConfigAuditFinding(
+                "IS-AI-007",
+                "critical",
+                "GitHub Actions",
+                filePath,
+                "Known GhostAction malicious workflow filename ('github_actions_security.yml') detected."));
+        }
+
+        if (WorkflowSecretExfilRegex.IsMatch(content))
+        {
+            results.Add(new AiConfigAuditFinding(
+                "IS-AI-007",
+                "critical",
+                "GitHub Actions",
+                filePath,
+                "GitHub Actions workflow combines ${{ secrets.* }} with curl/wget/Invoke-WebRequest (GhostAction secret exfiltration pattern)."));
+        }
+
+        if (bloom is not null)
+        {
+            foreach (Match m in WorkflowUrlHostRegex.Matches(content))
+            {
+                var host = m.Groups[1].Value.Trim().ToLowerInvariant();
+                if (bloom.MightContain($"ioc:domain:{host}"))
+                {
+                    results.Add(new AiConfigAuditFinding(
+                        "IS-AI-007",
+                        "critical",
+                        "GitHub Actions",
+                        filePath,
+                        $"GitHub Actions workflow references malicious IOC domain '{host}' matched in ThreatBridge Bloom index."));
+                }
+            }
+        }
     }
 
     private static void InspectHiddenUnicodeAndToxicSkills(

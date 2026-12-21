@@ -24,8 +24,12 @@
 Download the single-file `ironshroud` binary for your platform from [GitHub Releases](https://github.com/OpenDKG/IronShroud/releases/latest) and verify its checksum against `SHA256SUMS.txt` (or verify its GitHub SLSA build provenance attestation with `gh attestation verify <file> --owner OpenDKG`). No admin/root privileges, no background daemon, and no account required:
 
 ```bash
-# Full 10-second AI & MCP Risk Check (Claude Code, Cursor, Codex, OpenCode, Windsurf, Cline, Copilot, Gemini CLI, DeepSeek + ~/Downloads + exposed AI ports; 0 bytes uploaded)
+# Full 10-second AI & MCP Risk Check (IS-AI-001..008: hooks, settings.local.json secrets, MemoryTrap, rotsquatting, Git RCE/bare repos, devcontainer.json, GhostAction workflows, CDP 9222, 0.0.0.0 Vite/Ollama & IDE extensions; 0 bytes uploaded)
 ironshroud scan-org . --local-audit --format md
+
+# Fail-closed stdio MCP wrapper with SHA-256 Schema Pinning, PreToolUse guard & ECDSA-signed action receipts (Zero EDR Conflict)
+ironshroud mcp-wrap --server my-mcp -- npx -y @modelcontextprotocol/server-filesystem .
+ironshroud mcp-wrap --verify-receipts
 
 # Audit local AI/MCP configs for hidden Unicode prompt smuggling, tool poisoning, and malicious packages
 ironshroud scan-mcp
