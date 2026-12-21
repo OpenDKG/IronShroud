@@ -64,7 +64,7 @@
           <Border Grid.Column="4" Background="{DynamicResource Ironshroud.SurfaceAlt}" CornerRadius="6" Padding="12">
             <StackPanel Spacing="4">
               <controls:IronshroudSelectableTextBlock Text="03 · CLI, Vault &amp; AI Gateway" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
-              <controls:IronshroudSelectableTextBlock Text="Run `ironshroud vault set`, `ironshroud harden`, `ironshroud clipboard-check`, or `ironshroud gateway` for zero-knowledge AI proxy protection." FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="Run `ironshroud scan-org . --local-audit`, `mcp-wrap`, `vault set`, `harden`, or `gateway --redact` for zero-EDR-conflict AI protection." FontSize="11" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
         </Grid>
@@ -188,7 +188,7 @@
             </StackPanel>
             <StackPanel Spacing="5">
               <controls:IronshroudSelectableTextBlock Text="• Scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for Hidden Unicode prompt smuggling (U+E0000–E007F, BiDi overrides) and tool poisoning." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
-              <controls:IronshroudSelectableTextBlock Text="• Detects silent MCP rug-pull tampering via local SHA-256 config pinning and checks npx / uvx / pip packages against OpenSSF &amp; OSV.dev advisories." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Detects silent MCP rug-pull tampering via fail-closed `mcp-wrap` SHA-256 schema pinning + ECDSA-signed action receipts, and audits `IS-AI-001..008` (Git RCE/bare repos, devcontainer.json, GhostAction workflows, MemoryTrap, CDP 9222, and VS Code/Cursor/Windsurf extensions)." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
               <controls:IronshroudSelectableTextBlock Text="• Optional deep integration with OriginTrail DKG v10 (WM/SWM) and Blackbox for verifiable AI agent audit trails and harness hooks." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
@@ -210,8 +210,8 @@
             </StackPanel>
             <StackPanel Spacing="5">
               <controls:IronshroudSelectableTextBlock Text="• Catches leaked API keys, PEM keys, and Luhn/IBAN/SSN PII across local repos, headers, and bidirectional AI prompts/responses." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
-              <controls:IronshroudSelectableTextBlock Text="• Reconstructs OpenAI/Anthropic multi-delta SSE streams (including tool_calls) and enforces a strict 4 MiB decompressed cap." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
-              <controls:IronshroudSelectableTextBlock Text="• Headless CLI (`ironshroud gateway`, `scan-org`, `scan-mcp`, `policy-check`) runs identically across Windows, Linux &amp; macOS." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Enforces strict Anti-DNS-Rebinding (loopback Host + browser Origin blocking), multi-delta SSE inspection, 4 MiB decompressed cap, and Vault Rehydration Boundary (never injects secrets into tool_use/URL/Markdown)." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+              <controls:IronshroudSelectableTextBlock Text="• Headless CLI (`ironshroud gateway`, `mcp-wrap`, `scan-org`, `scan-extensions`, `policy-check`) runs identically across Windows, Linux &amp; macOS." FontSize="11.5" Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
         </Border>
