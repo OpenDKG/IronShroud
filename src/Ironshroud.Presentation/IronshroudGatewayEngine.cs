@@ -41,10 +41,22 @@ public sealed class IronshroudGatewayEngine : IDisposable
     private const int MaxInspectedBodyBytes = 4 * 1024 * 1024; // 4 MiB safety cap to keep gateway RAM bounded
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
 
-    private static readonly Regex UrlHostRegex = new(
-        @"https?://([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?::\d+)?(?:/[^\s""'<>)]*)?",
+    // K140: Capture full URL including RFC 3986 userinfo (https://@host, https://user:pass@host)
+    // and parse real authority host via Uri.TryCreate; also detect scheme-less bare domain+path links.
+    private static readonly Regex UrlCandidateRegex = new(
+        @"https?://[^\s""'<>)\]]+",
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
+
+    private static readonly Regex BareDomainPathRegex = new(
+        @"(?<![A-Za-z0-9@._/-])([a-zA-Z0-9-]+\.[a-zA-Z0-9.-]*[a-zA-Z]{2,})(?::\d+)?/[^\s""'<>)\]]*",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly HashSet<string> UrlInspectHeaderNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Location", "Content-Location", "Refresh", "Link",
+    };
 
     private static readonly (string Name, Regex Pattern)[] RedactablePatterns =
     [
@@ -92,14 +104,21 @@ public sealed class IronshroudGatewayEngine : IDisposable
         "OpenAI / AI API Key", "AI-API-KEY", "Bearer Token", "BEARER-TOKEN", "JWT Token", "JWT-TOKEN",
     };
 
-    // K133: Exclude '=' from negative lookbehind so form/query key=base64value tokens are matched.
+    // K133 + K144 + K145: Remove hard 2048/512 per-candidate caps (bounded by total 1 MiB fail-closed
+    // decode budget) and add MIME / line-wrapped Base64 detection (LF/CRLF/space/tab or JSON \n).
     private static readonly Regex Base64CandidateRegex = new(
-        @"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,2048}={0,2}(?![A-Za-z0-9+/=_-])",
+        @"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,}={0,2}(?![A-Za-z0-9+/=_-])",
         RegexOptions.Compiled,
         RegexTimeout);
 
+    private static readonly Regex MimeBase64CandidateRegex = new(
+        @"(?<![A-Za-z0-9+/_-])(?:[A-Za-z0-9+/_-]{16,}(?:\\r\\n|\\n|\\r|[\r\n \t])+){1,}[A-Za-z0-9+/_-]{4,}={0,2}(?![A-Za-z0-9+/=_-])",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
+    // K149: Match continuous hex, 0xNN C-style arrays, \xNN / \\xNN escape sequences, and comma-separated pairs.
     private static readonly Regex HexCandidateRegex = new(
-        @"(?<![0-9a-fA-F])(?:0x)?(?:[0-9a-fA-F]{2}[\s:-]?){16,512}(?![0-9a-fA-F])",
+        @"(?<![0-9a-fA-F])(?:(?:0x|\\{1,2}x)?[0-9a-fA-F]{2}[\s,:;-]{0,3}){16,}(?![0-9a-fA-F])",
         RegexOptions.Compiled,
         RegexTimeout);
 
@@ -243,11 +262,10 @@ public sealed class IronshroudGatewayEngine : IDisposable
         => BuildNormalizedDlpView(input, out _);
 
     /// <summary>
-    /// K131, K132, K133: Unified iterative fixed-point DLP normalization pipeline
-    /// (JSON \uXXXX -> HTML -> URL -> Base64/Hex up to depth 8 across ALL intermediate views)
-    /// with a generous bounded candidate/byte budget (512 Base64, 256 Hex, 1 MiB output) that
-    /// sets <paramref name="budgetExceeded"/> = true for fail-closed handling instead of silently
-    /// skipping remaining tokens.
+    /// K131, K132, K133, K143, K144, K145: Closed fixed-point DLP normalization pipeline
+    /// (JSON \uXXXX, HTML entities, URL %XX, MIME-folded Base64, Base64, and Hex in ANY composition
+    /// order up to depth 8) with a bounded candidate/byte budget (512 Base64, 256 Hex, 1 MiB output)
+    /// that fails closed via <paramref name="budgetExceeded"/> instead of silently skipping tokens.
     /// </summary>
     private static string BuildNormalizedDlpView(string input, out bool budgetExceeded)
     {
@@ -266,90 +284,130 @@ public sealed class IronshroudGatewayEngine : IDisposable
         var unicodeDecoded = DecodeJsonUnicodeEscapes(input);
         sb.Append(unicodeDecoded);
 
-        var viewsToScan = new List<string>(4) { unicodeDecoded };
-
-        if (unicodeDecoded.Contains('&', StringComparison.Ordinal))
-        {
-            var htmlDecoded = WebUtility.HtmlDecode(unicodeDecoded);
-            if (!string.Equals(htmlDecoded, unicodeDecoded, StringComparison.Ordinal))
-            {
-                sb.Append('\n').Append(htmlDecoded);
-                viewsToScan.Add(htmlDecoded);
-            }
-        }
-
-        // K102 + K133: Decode application/x-www-form-urlencoded (%XX and +) up to 2 passes AND
-        // include every URL-decoded view in Base64/Hex candidate scanning.
-        if (unicodeDecoded.Contains('%', StringComparison.Ordinal) || unicodeDecoded.Contains('+', StringComparison.Ordinal))
-        {
-            var urlPass1 = WebUtility.UrlDecode(unicodeDecoded);
-            if (!string.IsNullOrEmpty(urlPass1) && !string.Equals(urlPass1, unicodeDecoded, StringComparison.Ordinal))
-            {
-                sb.Append('\n').Append(urlPass1);
-                viewsToScan.Add(urlPass1);
-                if (urlPass1.Contains('%', StringComparison.Ordinal) || urlPass1.Contains('+', StringComparison.Ordinal))
-                {
-                    var urlPass2 = WebUtility.UrlDecode(urlPass1);
-                    if (!string.IsNullOrEmpty(urlPass2) && !string.Equals(urlPass2, urlPass1, StringComparison.Ordinal))
-                    {
-                        sb.Append('\n').Append(urlPass2);
-                        viewsToScan.Add(urlPass2);
-                    }
-                }
-            }
-        }
-
+        var exceeded = false;
         var decodedCount = 0;
         var hexCount = 0;
         var totalDecodedChars = 0;
+        var seenViews = new HashSet<string>(StringComparer.Ordinal) { unicodeDecoded };
         var seenCandidates = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<(string Text, int Depth)>();
+        queue.Enqueue((unicodeDecoded, 0));
 
-        void AppendDecoded(string decodedText)
+        bool TryEnqueueDerived(string derived, int nextDepth)
         {
-            totalDecodedChars += decodedText.Length;
-            sb.Append('\n').Append(decodedText);
+            if (string.IsNullOrEmpty(derived) || !seenViews.Add(derived))
+            {
+                return true;
+            }
+
+            if (nextDepth > maxDecodeDepth || totalDecodedChars + derived.Length > maxDecodedOutputBytes)
+            {
+                exceeded = true;
+                return false;
+            }
+
+            totalDecodedChars += derived.Length;
+            sb.Append('\n').Append(derived);
+            queue.Enqueue((derived, nextDepth));
+            return true;
         }
 
-        foreach (var view in viewsToScan)
+        while (queue.Count > 0)
         {
+            var (view, depth) = queue.Dequeue();
+
+            // 1. JSON unicode escapes on derived views too
+            if (depth > 0 && view.Contains(@"\u", StringComparison.Ordinal))
+            {
+                var uDec = DecodeJsonUnicodeEscapes(view);
+                if (!string.Equals(uDec, view, StringComparison.Ordinal) && !TryEnqueueDerived(uDec, depth + 1))
+                {
+                    budgetExceeded = exceeded;
+                    return sb.ToString();
+                }
+            }
+
+            // 2. HTML entity decode (catches Base64(HTML(secret)) and HTML(Base64(secret)))
+            if (view.Contains('&', StringComparison.Ordinal))
+            {
+                var htmlDec = WebUtility.HtmlDecode(view);
+                if (!string.Equals(htmlDec, view, StringComparison.Ordinal) && !TryEnqueueDerived(htmlDec, depth + 1))
+                {
+                    budgetExceeded = exceeded;
+                    return sb.ToString();
+                }
+            }
+
+            // 3. URL percent-decode (catches Base64(URL(secret)), Base64(2x URL(secret)), URL(Base64(secret)))
+            if (view.Contains('%', StringComparison.Ordinal) || view.Contains('+', StringComparison.Ordinal))
+            {
+                var urlDec = WebUtility.UrlDecode(view);
+                if (!string.IsNullOrEmpty(urlDec) && !string.Equals(urlDec, view, StringComparison.Ordinal))
+                {
+                    if (!TryEnqueueDerived(urlDec, depth + 1))
+                    {
+                        budgetExceeded = exceeded;
+                        return sb.ToString();
+                    }
+                }
+            }
+
+            // 4. K145: MIME / line-wrapped Base64 blocks (40/76-col LF/CRLF/space/tab or JSON \n)
+            if (view.Contains('\n', StringComparison.Ordinal) || view.Contains('\r', StringComparison.Ordinal) || view.Contains(@"\n", StringComparison.Ordinal))
+            {
+                foreach (Match m in MimeBase64CandidateRegex.Matches(view))
+                {
+                    var collapsed = m.Value
+                        .Replace(@"\r\n", string.Empty, StringComparison.Ordinal)
+                        .Replace(@"\n", string.Empty, StringComparison.Ordinal)
+                        .Replace(@"\r", string.Empty, StringComparison.Ordinal)
+                        .Replace("\r", string.Empty, StringComparison.Ordinal)
+                        .Replace("\n", string.Empty, StringComparison.Ordinal)
+                        .Replace(" ", string.Empty, StringComparison.Ordinal)
+                        .Replace("\t", string.Empty, StringComparison.Ordinal);
+
+                    if (collapsed.Length < 24 || !seenCandidates.Add("b64:" + collapsed))
+                    {
+                        continue;
+                    }
+
+                    if (!TryDecodeBase64Text(collapsed, out var mimeDecoded))
+                    {
+                        continue;
+                    }
+
+                    decodedCount++;
+                    if (decodedCount > maxBase64Candidates || !TryEnqueueDerived(mimeDecoded, depth + 1))
+                    {
+                        budgetExceeded = true;
+                        return sb.ToString();
+                    }
+                }
+            }
+
+            // 5. K144: Contiguous Base64 candidates (no 2048-char hard cap; bounded by 1 MiB budget)
             foreach (Match match in Base64CandidateRegex.Matches(view))
             {
                 var token = match.Value;
-                if (!seenCandidates.Add(token))
+                if (!seenCandidates.Add("b64:" + token))
                 {
                     continue;
                 }
 
-                if (!TryDecodeBase64Text(token, out var current))
+                if (!TryDecodeBase64Text(token, out var b64Decoded))
                 {
                     continue;
                 }
 
                 decodedCount++;
-                if (decodedCount > maxBase64Candidates || totalDecodedChars + current.Length > maxDecodedOutputBytes)
+                if (decodedCount > maxBase64Candidates || !TryEnqueueDerived(b64Decoded, depth + 1))
                 {
                     budgetExceeded = true;
                     return sb.ToString();
                 }
-
-                AppendDecoded(current);
-
-                // K132: Iterative Base64 decoding up to depth 8 (catches 3x..8x Base64; fails closed if > 8).
-                var depth = 1;
-                while (TryDecodeBase64Text(current.Trim(), out var nextPass))
-                {
-                    depth++;
-                    if (depth > maxDecodeDepth || totalDecodedChars + nextPass.Length > maxDecodedOutputBytes)
-                    {
-                        budgetExceeded = true;
-                        return sb.ToString();
-                    }
-
-                    AppendDecoded(nextPass);
-                    current = nextPass;
-                }
             }
 
+            // 6. K143 + K144: Hex candidates (no 512-byte hard cap; re-enqueued so Hex(Hex(secret)) decodes!)
             foreach (Match match in HexCandidateRegex.Matches(view))
             {
                 var token = match.Value;
@@ -358,30 +416,16 @@ public sealed class IronshroudGatewayEngine : IDisposable
                     continue;
                 }
 
-                if (!TryDecodeHexText(token, out var decodedHex))
+                if (!TryDecodeHexText(token, out var hexDecoded))
                 {
                     continue;
                 }
 
                 hexCount++;
-                if (hexCount > maxHexCandidates || totalDecodedChars + decodedHex.Length > maxDecodedOutputBytes)
+                if (hexCount > maxHexCandidates || !TryEnqueueDerived(hexDecoded, depth + 1))
                 {
                     budgetExceeded = true;
                     return sb.ToString();
-                }
-
-                AppendDecoded(decodedHex);
-
-                // Also decode Base64 nested inside Hex (e.g., hex(b64(secret)))
-                if (TryDecodeBase64Text(decodedHex.Trim(), out var hexB64))
-                {
-                    if (totalDecodedChars + hexB64.Length > maxDecodedOutputBytes)
-                    {
-                        budgetExceeded = true;
-                        return sb.ToString();
-                    }
-
-                    AppendDecoded(hexB64);
                 }
             }
         }
@@ -389,10 +433,64 @@ public sealed class IronshroudGatewayEngine : IDisposable
         return sb.ToString();
     }
 
+    // K147: Decode Base64/Hex bytes without dropping UTF-16LE/BE or NUL-prefixed binary payloads.
+    private static bool TryExtractScannableText(byte[] bytes, out string decoded)
+    {
+        decoded = string.Empty;
+        if (bytes.Length < 12)
+        {
+            return false;
+        }
+
+        var oddNuls = 0;
+        var evenNuls = 0;
+        var pairs = bytes.Length / 2;
+        for (var i = 0; i + 1 < bytes.Length; i += 2)
+        {
+            if (bytes[i] == 0) evenNuls++;
+            if (bytes[i + 1] == 0) oddNuls++;
+        }
+
+        if (pairs >= 6 && (double)oddNuls / pairs >= 0.40)
+        {
+            decoded = Encoding.Unicode.GetString(bytes).Replace("\0", string.Empty, StringComparison.Ordinal);
+            return decoded.Length >= 8;
+        }
+
+        if (pairs >= 6 && (double)evenNuls / pairs >= 0.40)
+        {
+            decoded = Encoding.BigEndianUnicode.GetString(bytes).Replace("\0", string.Empty, StringComparison.Ordinal);
+            return decoded.Length >= 8;
+        }
+
+        var sb = new StringBuilder(bytes.Length);
+        var printable = 0;
+        foreach (var b in bytes)
+        {
+            if ((b >= 0x20 && b <= 0x7E) || b is 0x09 or 0x0A or 0x0D)
+            {
+                sb.Append((char)b);
+                printable++;
+            }
+            else if (b != 0x00)
+            {
+                sb.Append(' ');
+            }
+        }
+
+        if (printable < 12)
+        {
+            return false;
+        }
+
+        decoded = sb.ToString();
+        return true;
+    }
+
     private static bool TryDecodeBase64Text(string candidate, out string decoded)
     {
         decoded = string.Empty;
-        if (candidate.Length < 24 || candidate.Length > 2048)
+        if (candidate.Length < 24 || candidate.Length > MaxInspectedBodyBytes)
         {
             return false;
         }
@@ -412,27 +510,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
         try
         {
             var bytes = Convert.FromBase64String(normalized);
-            if (bytes.Length < 12)
-            {
-                return false;
-            }
-
-            var printable = 0;
-            foreach (var b in bytes)
-            {
-                if ((b >= 0x20 && b <= 0x7E) || b is 0x09 or 0x0A or 0x0D)
-                {
-                    printable++;
-                }
-            }
-
-            if ((double)printable / bytes.Length < 0.85)
-            {
-                return false;
-            }
-
-            decoded = Encoding.UTF8.GetString(bytes);
-            return true;
+            return TryExtractScannableText(bytes, out decoded);
         }
         catch
         {
@@ -443,11 +521,28 @@ public sealed class IronshroudGatewayEngine : IDisposable
     private static bool TryDecodeHexText(string candidate, out string decoded)
     {
         decoded = string.Empty;
+        if (candidate.Length > MaxInspectedBodyBytes)
+        {
+            return false;
+        }
+
         var cleaned = new StringBuilder(candidate.Length);
         var i = 0;
         while (i < candidate.Length)
         {
             if (i + 1 < candidate.Length && candidate[i] == '0' && (candidate[i + 1] == 'x' || candidate[i + 1] == 'X'))
+            {
+                i += 2;
+                continue;
+            }
+
+            if (i + 2 < candidate.Length && candidate[i] == '\\' && candidate[i + 1] == '\\' && (candidate[i + 2] == 'x' || candidate[i + 2] == 'X'))
+            {
+                i += 3;
+                continue;
+            }
+
+            if (i + 1 < candidate.Length && candidate[i] == '\\' && (candidate[i + 1] == 'x' || candidate[i + 1] == 'X'))
             {
                 i += 2;
                 continue;
@@ -462,7 +557,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
             i++;
         }
 
-        if (cleaned.Length < 32 || cleaned.Length % 2 != 0 || cleaned.Length > 2048)
+        if (cleaned.Length < 32 || cleaned.Length % 2 != 0 || cleaned.Length > MaxInspectedBodyBytes)
         {
             return false;
         }
@@ -470,22 +565,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
         try
         {
             var bytes = Convert.FromHexString(cleaned.ToString());
-            var printable = 0;
-            foreach (var b in bytes)
-            {
-                if ((b >= 0x20 && b <= 0x7E) || b is 0x09 or 0x0A or 0x0D)
-                {
-                    printable++;
-                }
-            }
-
-            if ((double)printable / bytes.Length < 0.85)
-            {
-                return false;
-            }
-
-            decoded = Encoding.UTF8.GetString(bytes);
-            return true;
+            return TryExtractScannableText(bytes, out decoded);
         }
         catch
         {
@@ -652,29 +732,10 @@ public sealed class IronshroudGatewayEngine : IDisposable
             findings.Add($"Response {semanticRespHit.Reason}");
         }
 
-        // 2. Check URLs returned by the AI model against ThreatBridge Bloom + local phishing heuristics
+        // 2. K139, K140, K141: Check URLs returned by the AI model across ALL normalized views
+        // (plain, Base64, URL, HTML, JSON unicode, userinfo@host, bare domain+path) with fail-closed host cap.
         var checkedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Match match in UrlHostRegex.Matches(processed))
-        {
-            if (checkedHosts.Count >= 25) break;
-            var host = match.Groups[1].Value.Trim().ToLowerInvariant();
-            if (string.IsNullOrWhiteSpace(host) || !checkedHosts.Add(host)) continue;
-
-            var indicator = $"ioc:domain:{host}";
-            if (!LocalThreatHeuristics.IsProtectedInfrastructureIndicator(indicator) &&
-                _bloom is not null &&
-                _bloom.MightContain(indicator))
-            {
-                findings.Add($"ThreatBridge Bloom Match: {host}");
-                continue;
-            }
-
-            var heuristic = LocalThreatHeuristics.EvaluateIndicator(host);
-            if (heuristic is not null)
-            {
-                findings.Add($"Heuristic ({host}): {heuristic.Reason}");
-            }
-        }
+        InspectUrlsInText(decodedResponseForScan, checkedHosts, findings, string.Empty);
 
         if (findings.Count == 0)
         {
@@ -694,6 +755,95 @@ public sealed class IronshroudGatewayEngine : IDisposable
 
         var blocked = string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase);
         return new GatewayInspectionResult(blocked, blocked ? "blocked" : "audited", processed, redactedCount, findings);
+    }
+
+    private void InspectUrlsInText(
+        string text,
+        HashSet<string> checkedHosts,
+        List<string> findings,
+        string labelPrefix)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        const int maxUniqueHosts = 500;
+        var hostBudgetExceeded = false;
+
+        void EvaluateCandidateHost(string? rawHost)
+        {
+            if (hostBudgetExceeded || string.IsNullOrWhiteSpace(rawHost))
+            {
+                return;
+            }
+
+            var host = rawHost.Trim().TrimEnd('.').ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(host) || !host.Contains('.', StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (!checkedHosts.Add(host))
+            {
+                return;
+            }
+
+            if (checkedHosts.Count > maxUniqueHosts)
+            {
+                hostBudgetExceeded = true;
+                findings.Add($"{labelPrefix}URL Threat Inspection: Host budget exceeded (>{maxUniqueHosts} unique hosts, fail-closed)");
+                return;
+            }
+
+            var indicator = $"ioc:domain:{host}";
+            if (!LocalThreatHeuristics.IsProtectedInfrastructureIndicator(indicator) &&
+                _bloom is not null &&
+                _bloom.MightContain(indicator))
+            {
+                findings.Add($"{labelPrefix}ThreatBridge Bloom Match: {host}");
+                return;
+            }
+
+            var heuristic = LocalThreatHeuristics.EvaluateIndicator(host);
+            if (heuristic is not null)
+            {
+                findings.Add($"{labelPrefix}Heuristic ({host}): {heuristic.Reason}");
+            }
+        }
+
+        foreach (Match match in UrlCandidateRegex.Matches(text))
+        {
+            if (hostBudgetExceeded) break;
+            var candidate = match.Value.TrimEnd('.', ',', ';', '!', '?');
+            if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host))
+            {
+                EvaluateCandidateHost(uri.IdnHost);
+            }
+            else
+            {
+                // Fallback for malformed userinfo like https://@host/path
+                var schemeEnd = candidate.IndexOf("://", StringComparison.Ordinal);
+                if (schemeEnd >= 0)
+                {
+                    var rest = candidate[(schemeEnd + 3)..];
+                    var slash = rest.IndexOf('/');
+                    var authority = slash >= 0 ? rest[..slash] : rest;
+                    var at = authority.LastIndexOf('@');
+                    var hostPart = at >= 0 ? authority[(at + 1)..] : authority;
+                    var colon = hostPart.IndexOf(':');
+                    if (colon >= 0) hostPart = hostPart[..colon];
+                    EvaluateCandidateHost(hostPart);
+                }
+            }
+        }
+
+        // K140: Also inspect scheme-less bare domain+path links (e.g., metamask-wallet-verify.top/connect)
+        foreach (Match match in BareDomainPathRegex.Matches(text))
+        {
+            if (hostBudgetExceeded) break;
+            EvaluateCandidateHost(match.Groups[1].Value);
+        }
     }
 
     private bool HasResidualSecretOrPii(string redactedPayload, string sourceLabel)
@@ -1559,6 +1709,14 @@ public sealed class IronshroudGatewayEngine : IDisposable
                             overrides[h.Key] = currentVal;
                         }
                     }
+                }
+
+                // K142: Inspect redirect/link response headers (Location, Content-Location, Refresh, Link)
+                // through the same URL threat pipeline (Bloom + protected-domain + phishing heuristic).
+                if (UrlInspectHeaderNames.Contains(h.Key))
+                {
+                    var hdrHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    InspectUrlsInText(normalized, hdrHosts, findings, $"Response Header ({h.Key}) ");
                 }
 
                 // K137: Also inspect response headers (including Content-*) with Enterprise PII/Custom DLP rules.

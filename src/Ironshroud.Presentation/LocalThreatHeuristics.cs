@@ -256,6 +256,14 @@ public static class LocalThreatHeuristics
         return val.Contains('.') && !IPAddress.TryParse(val, out _) ? val : null;
     }
 
+    // K146: High-value crypto/wallet brands where ANY non-official lookalike domain (even on .com
+    // without a phishing keyword, e.g., metamask-labs.com) is high-risk phishing.
+    private static readonly HashSet<string> HighValueCryptoBrands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "metamask", "phantom", "ledger", "trezor", "rabby", "coinbase",
+        "binance", "uniswap", "trustwallet", "exodus", "kraken", "opensea",
+    };
+
     private static LocalHeuristicMatch? CheckBrandPhishing(string domain)
     {
         foreach (var (brand, officialRoots) in ProtectedBrands)
@@ -275,13 +283,14 @@ public static class LocalThreatHeuristics
 
             var hasKeyword = PhishKeywords.Any(k => domain.Contains(k, StringComparison.Ordinal));
             var hasSuspiciousTld = SuspiciousTlds.Any(tld => domain.EndsWith(tld, StringComparison.Ordinal));
-            if (hasKeyword || hasSuspiciousTld)
+            var isHighValueCryptoBrand = HighValueCryptoBrands.Contains(brand);
+            if (hasKeyword || hasSuspiciousTld || isHighValueCryptoBrand)
             {
                 return new LocalHeuristicMatch(
                     $"ioc:domain:{domain}",
                     "security:phishing",
                     $"Lookalike {brand} phishing domain detected by local heuristic",
-                    hasKeyword && hasSuspiciousTld ? 0.88 : 0.74);
+                    hasKeyword && hasSuspiciousTld ? 0.88 : (hasKeyword || hasSuspiciousTld ? 0.74 : 0.70));
             }
         }
 

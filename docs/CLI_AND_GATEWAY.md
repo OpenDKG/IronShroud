@@ -1,4 +1,4 @@
-# IronShroud CLI & AI Security Gateway (`v1.0.10`)
+# IronShroud CLI & AI Security Gateway (`v1.1.0`)
 
 **Cross-platform headless security CLI and server-to-cloud AI Security Gateway reverse proxy for Windows, Linux, and macOS.**
 

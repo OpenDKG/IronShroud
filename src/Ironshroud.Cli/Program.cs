@@ -1001,18 +1001,27 @@ internal static class Program
 
     private static int RunScanOrg(string[] args)
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         var json = args.Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
+        var format = GetOptionValue(args, "--format");
+        var markdown = string.Equals(format, "md", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(format, "markdown", StringComparison.OrdinalIgnoreCase);
+        var localAudit = args.Any(a => string.Equals(a, "--local-audit", StringComparison.OrdinalIgnoreCase));
+        var verifyRegistries = args.Any(a => string.Equals(a, "--verify-registries", StringComparison.OrdinalIgnoreCase));
         var target = args.FirstOrDefault(a => !a.StartsWith('-'));
         if (string.IsNullOrWhiteSpace(target) || !Directory.Exists(target))
         {
-            Console.Error.WriteLine("Usage: ironshroud scan-org <directory> [--json]");
+            Console.Error.WriteLine("Usage: ironshroud scan-org <directory> [--json | --format md] [--local-audit] [--verify-registries]");
             return 1;
         }
 
         var root = Path.GetFullPath(target);
         var shadowConfigs = new List<string>();
+        var agentAuditFindings = new List<AiConfigAuditFinding>();
         var skipDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { ".git", "node_modules", "bin", "obj", ".vs", ".venv", "venv", "dist", "build" };
+
+        using var registryHttp = verifyRegistries ? new HttpClient { Timeout = TimeSpan.FromSeconds(5) } : null;
 
         var queue = new Queue<string>();
         queue.Enqueue(root);
@@ -1038,12 +1047,24 @@ internal static class Program
                     var norm = file.Replace('\\', '/').ToLowerInvariant();
                     if (fn is "mcp.json" or "claude_desktop_config.json" or "cline_mcp_settings.json"
                         or "agents.yaml" or "agents.yml" or "crew.yaml" or "autogen.json"
+                        or "opencode.json" or "opencode.jsonc"
                         || norm.Contains("/.cursor/mcp.json")
                         || norm.Contains("/.claude/settings.json")
+                        || norm.Contains("/.codex/config.toml")
                         || norm.Contains("/.windsurf/mcp_config.json")
                         || norm.Contains("/.vscode/mcp.json"))
                     {
                         shadowConfigs.Add(file);
+                    }
+
+                    if (AiAgentConfigAuditScanner.IsAgentConfigFile(norm) ||
+                        AiAgentConfigAuditScanner.IsAgentInstructionOrSkillFile(norm))
+                    {
+                        agentAuditFindings.AddRange(AiAgentConfigAuditScanner.ScanFile(
+                            file,
+                            bloom: null,
+                            verifyRegistries: verifyRegistries,
+                            registryHttp: registryHttp));
                     }
                 }
             }
@@ -1053,14 +1074,23 @@ internal static class Program
             }
         }
 
+        if (localAudit)
+        {
+            agentAuditFindings.AddRange(AiAgentConfigAuditScanner.ScanWorkstationHygiene());
+        }
+
         var mcpGuard = new LocalMcpAgentGuard();
         var mcpFindings = shadowConfigs.Count > 0
             ? mcpGuard.ScanConfigs(explicitPaths: shadowConfigs)
             : Array.Empty<McpGuardFinding>();
 
         var secretFindings = LocalDataProtectionGuard.ScanDirectoryForSecrets(root);
+        sw.Stop();
 
-        var totalIssues = mcpFindings.Count + secretFindings.Count;
+        var totalIssues = mcpFindings.Count + secretFindings.Count + agentAuditFindings.Count;
+        var offlineNote = verifyRegistries
+            ? $"Scanned in {sw.Elapsed.TotalSeconds:0.0}s · Opt-in npm/PyPI HEAD verification enabled"
+            : $"Scanned locally in {sw.Elapsed.TotalSeconds:0.0}s · 0 bytes uploaded";
 
         if (json)
         {
@@ -1069,21 +1099,55 @@ internal static class Program
                 scanner = "ironshroud-scan-org",
                 root,
                 scannedFiles,
+                elapsedSeconds = Math.Round(sw.Elapsed.TotalSeconds, 2),
+                bytesUploaded = verifyRegistries ? (int?)null : 0,
                 shadowAiConfigCount = shadowConfigs.Count,
                 shadowAiConfigs = shadowConfigs,
                 mcpFindingCount = mcpFindings.Count,
                 mcpFindings,
+                agentConfigFindingCount = agentAuditFindings.Count,
+                agentConfigFindings = agentAuditFindings,
                 secretFindingCount = secretFindings.Count,
                 secretFindings,
             }, PrettyJson));
         }
+        else if (markdown)
+        {
+            Console.WriteLine($"# IronShroud AI & MCP Risk Check Report");
+            Console.WriteLine();
+            Console.WriteLine($"- **Target:** `{root}`");
+            Console.WriteLine($"- **Files walked:** {scannedFiles}");
+            Console.WriteLine($"- **AI / MCP configs:** {shadowConfigs.Count}");
+            Console.WriteLine($"- **Total issues:** **{totalIssues}** ({agentAuditFindings.Count} AI hook/Unicode/rotsquatting, {mcpFindings.Count} MCP, {secretFindings.Count} exposed secrets)");
+            Console.WriteLine();
+            if (totalIssues > 0)
+            {
+                Console.WriteLine("| Rule | Severity | Target | Summary |");
+                Console.WriteLine("|---|---|---|---|");
+                foreach (var f in agentAuditFindings.Take(50))
+                {
+                    Console.WriteLine($"| `{f.RuleId}` | **{f.Severity.ToUpperInvariant()}** | `{f.FilePath}` | ({f.Harness}) {f.Summary} |");
+                }
+                foreach (var f in mcpFindings.Take(50))
+                {
+                    Console.WriteLine($"| `MCP` | **{f.Severity.ToUpperInvariant()}** | `{f.ConfigPath}` | {f.Indicator} — {f.Summary} |");
+                }
+                foreach (var f in secretFindings.Take(50))
+                {
+                    Console.WriteLine($"| `SECRET` | **{f.Severity.ToUpperInvariant()}** | `{f.Location}` | {f.SecretType} ({f.MaskedPreview}) |");
+                }
+                Console.WriteLine();
+            }
+            Console.WriteLine($"_{offlineNote}_");
+        }
         else
         {
             Console.WriteLine($"IronShroud Shadow AI & MCP Org Scan: {root}");
-            Console.WriteLine($"  Files walked:         {scannedFiles}");
-            Console.WriteLine($"  AI / MCP configs:     {shadowConfigs.Count}");
-            Console.WriteLine($"  MCP security issues:  {mcpFindings.Count}");
-            Console.WriteLine($"  Exposed secrets:      {secretFindings.Count}");
+            Console.WriteLine($"  Files walked:             {scannedFiles}");
+            Console.WriteLine($"  AI / MCP configs:         {shadowConfigs.Count}");
+            Console.WriteLine($"  MCP security issues:      {mcpFindings.Count}");
+            Console.WriteLine($"  AI hook/Unicode/pkg/host: {agentAuditFindings.Count}");
+            Console.WriteLine($"  Exposed secrets:          {secretFindings.Count}");
             foreach (var cfg in shadowConfigs.Take(20))
             {
                 Console.WriteLine($"  [AI CONFIG] {cfg}");
@@ -1092,10 +1156,15 @@ internal static class Program
             {
                 Console.WriteLine($"  [MCP {f.Severity.ToUpperInvariant()}] {f.Indicator} — {f.Summary} ({f.ConfigPath})");
             }
+            foreach (var f in agentAuditFindings.Take(20))
+            {
+                Console.WriteLine($"  [{f.RuleId} {f.Severity.ToUpperInvariant()}] ({f.Harness}) {f.Summary} ({f.FilePath})");
+            }
             foreach (var f in secretFindings.Take(20))
             {
                 Console.WriteLine($"  [SECRET {f.Severity.ToUpperInvariant()}] {f.SecretType} ({f.MaskedPreview}) in {f.Location}");
             }
+            Console.WriteLine($"  {offlineNote}");
         }
 
         return totalIssues > 0 ? 2 : 0;
