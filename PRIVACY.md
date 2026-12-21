@@ -1,6 +1,6 @@
 # IronShroud Privacy Policy
 
-**Effective date:** 2026-11-26
+**Effective date:** 2026-12-21
 **Website policy:** https://opendkg.org/privacy/
 **Contact:** contact@opendkg.org
 
@@ -16,12 +16,11 @@ IronShroud is a local-first network monitor, firewall policy manager, and AI cod
 
 Core local monitoring operates without sending telemetry. Outbound network connections occur for the features below. Items 2 to 4 are active without a separate opt-in.
 
-1. **Automatic Threat Sharing via Blackbox and OriginTrail DKG (Strict Opt-In / Sharing Off by Default)**
-   - "Off by default" here applies to sharing only. A default Windows Setup still installs and starts Blackbox and a DKG node (item 4).
-   - Automatic community threat sharing is **unchecked (off) by default** in both Setup and First-Run setup. You must explicitly opt in (or enable it later on the Agents page / `--enable-automatic-threat-sharing`) before IronShroud publishes indicators.
-   - Shared sightings contain sanitized indicators and structured threat metadata; local custom rules and local credentials are excluded.
-   - Public CC0 OriginTrail DKG replicas may keep published sightings even after retraction.
-   - Turning automatic sharing off keeps local Blackbox guard blocking active without publishing sightings.
+1. **Automatic Threat Sharing (Strict Opt-In / Sharing Off by Default)**
+   - Automatic community threat sharing is **unchecked (off) by default** in both Setup and First-Run setup. You must explicitly opt in before IronShroud submits any sanitized indicator to ThreatBridge or optional DKG/Blackbox integrations.
+   - Shared sightings contain sanitized indicators and structured threat metadata; local custom rules, prompt text, and local credentials are strictly excluded.
+   - Public CC0 OriginTrail DKG replicas (when explicitly installed and enabled) may keep published sightings even after retraction.
+   - Turning automatic sharing off keeps all 12 local protection layers active without publishing sightings.
 
 2. **Release Update Checks (On by Default, Toggleable)**
    - IronShroud queries GitHub Releases (`https://api.github.com/repos/OpenDKG/IronShroud/releases/latest`) on startup, every 6 hours while the app runs, and when you click *Check for updates now*. Turn the automatic check off under *Settings -> Updates -> Check for updates*.
@@ -34,8 +33,8 @@ Core local monitoring operates without sending telemetry. Outbound network conne
 4. **On by Default After a Complete or Light Install**
    - In a Windows Optional install you choose these yourself.
    - **Privacy Shield DNS:** turned on with the Strict profile and all catalogued blocklist sources. IronShroud **points your network adapters' DNS at its own local resolver (`127.0.0.1`)**. Allowed DNS queries are forwarded over DNS-over-HTTPS to **both default upstreams, Cloudflare (`1.1.1.1`) and Quad9 (`9.9.9.9`)**, unless you change them. Blocklists are downloaded from their publishers and updated automatically every 24 hours.
-   - **Community Feed:** Setup saves the feed as enabled, with its auto-sync setting on, using the recommended bundle. When the desktop app starts with the feed enabled, it downloads the lists in that bundle over HTTPS: a bundled offline starter list, a list from `botvrij.eu`, and a list hosted in a personal repository on GitHub. These hosts receive standard request metadata such as your IP address.
-   - **DKG node and Blackbox (Complete install only):** Complete is the default mode of Windows Setup, and it installs and starts Blackbox and an OriginTrail DKG node. If Blackbox reports its own DKG node reachable, Setup does not add a second one. This causes network traffic by default: the DKG node package is downloaded from npm; the Blackbox installer is downloaded from Umanitek's pinned GitHub commit (`https://raw.githubusercontent.com/umanitek/agent-blackbox/6df9193f8ba1d0a7adb39701d67c59b560408f8d/scripts/blackbox-install.ps1`) and run only if it matches a pinned hash (that third-party installer may download more); Blackbox's Python packages are downloaded from PyPI; Setup may install missing prerequisites with winget or pinned official installers; and a running DKG node exchanges traffic with network peers (IronShroud sets up its own node for the testnet). These hosts and peers receive standard network metadata such as your IP address. A Light install skips both. On Linux and macOS, the one-command installer defaults to Light and installs both with `--complete`. Installing them does not turn on automatic threat sharing (item 1).
+   - **ThreatBridge Read-Only Bloom & Runtime Shields (`https://threatbridge.opendkg.org`):** When Strict Offline Mode is not enabled, IronShroud downloads the TUF ECDSA P-256 signed Bloom filter (`~368 KB`, `307,800+` open-license indicators) and **17 signed Runtime Shields** over HTTPS. 99.9% of clean checks resolve locally in RAM (`~0.01 ms`) with zero network calls; only Bloom candidates verify via `/v1/check`. Strict Offline Mode (`IRONSHROUD_OFFLINE=1` or `"offlineMode": true`) disables all outbound relay requests.
+   - **Optional DKG node and Blackbox (NOT installed by default):** Neither OriginTrail DKG nor Umanitek Blackbox is installed automatically — even in a **Complete** installation. They are strictly opt-in integrations downloaded and started only if you explicitly choose to install them later from the optional integrations panel. Installing them does not turn on automatic threat sharing (item 1).
 
 5. **Opt-in External Integrations (Off by Default)**
    - **VirusTotal (`VT Check`):** Submits only the SHA-256 hash of a file you explicitly select using your own API key; files are never uploaded.
