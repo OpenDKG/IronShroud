@@ -174,6 +174,11 @@ internal static class SetupInstaller
                 CopyFile(payload.DesktopPath!, desktopTarget, overwrite: true);
                 CopyFile(payload.ServicePath!, serviceTarget, overwrite: true);
 
+                foreach (var nativeDll in Directory.EnumerateFiles(tempDir, "*.dll", SearchOption.TopDirectoryOnly))
+                {
+                    CopyFile(nativeDll, Path.Combine(options.InstallDir, Path.GetFileName(nativeDll)), overwrite: true);
+                }
+
                 foreach (var companionName in new[] { "Ironshroud.McpGuard.exe", "membridged.exe", "membridge-mcp.exe" })
                 {
                     var companionSource = Path.Combine(tempDir, companionName);

@@ -61,8 +61,8 @@ if (-not $ReusePayload) {
     & $dotnet publish (Join-Path $root "src\Ironshroud.Service\Ironshroud.Service.csproj") `
         -c Release -f net10.0-windows -r win-x64 --self-contained true `
         -p:RestoreLockedMode=false -p:RestorePackagesWithLockFile=true -p:NuGetLockFilePath=obj/publish.packages.lock.json `
-        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-        -p:EnableCompressionInSingleFile=true `
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
+        -p:EnableCompressionInSingleFile=false `
         -p:DebugType=None -p:DebugSymbols=false `
         -p:AllowedReferenceRelatedFileExtensions=none -o $serviceOut
     if ($LASTEXITCODE -ne 0) { throw "Service publish failed." }
@@ -72,6 +72,9 @@ Remove-Item $payloadOut -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $payloadOut | Out-Null
 Copy-Item (Join-Path $desktopOut "Ironshroud.Desktop.exe") $payloadOut -Force
 Copy-Item (Join-Path $serviceOut "Ironshroud.Service.exe") $payloadOut -Force
+Get-ChildItem -Path $serviceOut -Filter "*.dll" -File -ErrorAction SilentlyContinue | ForEach-Object {
+    Copy-Item $_.FullName $payloadOut -Force
+}
 Copy-Item (Join-Path $desktopOut "community") $payloadOut -Recurse -Force
 $companionsOut = Join-Path $root "artifacts\publish\companions"
 if (Test-Path $companionsOut) {

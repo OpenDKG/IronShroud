@@ -101,8 +101,8 @@ $serviceOutput = Join-Path $root "artifacts\publish\service"
 Remove-Item $serviceOutput -Recurse -Force -ErrorAction SilentlyContinue
 & $dotnet publish $serviceProject -c Release -f net10.0-windows -r win-x64 --self-contained true `
     -p:RestoreLockedMode=false -p:RestorePackagesWithLockFile=true -p:NuGetLockFilePath=obj/publish.packages.lock.json `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-    -p:EnableCompressionInSingleFile=true `
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
+    -p:EnableCompressionInSingleFile=false `
     -p:DebugType=None -p:DebugSymbols=false `
     -p:AllowedReferenceRelatedFileExtensions=none `
     -o $serviceOutput
@@ -145,9 +145,11 @@ Copy-Item $setupExe $publicSetupExe -Force
 
 # Keep the portable ZIP separate from Ironshroud-Setup.exe so the archive does not duplicate the
 # embedded Desktop and Service executables.
+$serviceNativeDlls = @(Get-ChildItem -Path $serviceOutput -Filter "*.dll" -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
 $files = @(
     $exe,
-    $serviceExe,
+    $serviceExe
+) + $serviceNativeDlls + @(
     $communityDir,
     $licensesDir,
     (Join-Path $root "LICENSE"),
