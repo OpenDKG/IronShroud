@@ -2,7 +2,7 @@
 
 **Cross-platform headless security CLI and server-to-cloud AI Security Gateway reverse proxy for Windows, Linux, and macOS.**
 
-IronShroud CLI ships all **12 Core Protection Layers** in a single self-contained native binary with zero GUI or Python dependencies — including **Local & Enterprise 2-Way DLP**, **14 ECDSA P-256 Runtime Shields**, the **267,000+ indicator local ThreatBridge Bloom filter**, **Layer 10 Clipboard & ClickFix Shield**, **Layer 11 Agent Secret Vault (Zero-Knowledge Proxy)**, and **Layer 12 OS Security Posture & 1-Click Hardening**.
+IronShroud CLI ships all **12 Core Protection Layers** in a single self-contained native binary with zero GUI or Python dependencies — including **Local & Enterprise 2-Way DLP**, **17 ECDSA P-256 Runtime Shields**, the **307,800+ indicator local ThreatBridge Bloom filter**, **Layer 10 Clipboard & ClickFix Shield**, **Layer 11 Agent Secret Vault (Zero-Knowledge Proxy)**, and **Layer 12 OS Security Posture & 1-Click Hardening**.
 
 ---
 
@@ -50,7 +50,7 @@ When your backend application server talks directly to cloud AI endpoints (**Mic
         ▼
 [IronShroud AI Security Gateway (`ironshroud gateway`)]
    ├─ Outbound Request: DLP & Secret Guard (blocks or auto-redacts leaked API keys, PEM keys, tokens)
-   ├─ Outbound Request: 14 Signed Runtime Shields (prompt injection, hidden Unicode, tool poisoning)
+   ├─ Outbound Request: 17 Signed Runtime Shields (prompt injection, hidden Unicode, tool poisoning, Git RCE, DevContainer, GhostAction)
    ├─ Outbound Boundary: Layer 11 Agent Secret Vault (`is_vault_<alias>` host-bound injection with Rehydration Boundary — never injects into `tool_use`/URL/Markdown contexts)
    ├─ Loopback Listener: Strict Anti-DNS-Rebinding (`Host` loopback enforcement + browser `Origin` blocking)
    ├─ Inbound Response: Bounded 4 MiB multi-layer decompression, semantic SSE delta reconstruction & 2-way PII/secret redaction
@@ -152,8 +152,8 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 | `ironshroud scan-secrets <dir> [--json]` | Scans a local repository or folder for exposed API keys (OpenAI/Anthropic, Stripe, GitHub, AWS, Slack, Google, Telegram, OpenDKG) and PEM private keys. Outputs strictly masked previews only. |
 | `ironshroud breach-check [--secret <val>]` | Anonymous Have I Been Pwned `k-anonymity` check (`Add-Padding: true`). Computes SHA-1 locally and sends **only the first 5 hex characters** — your password/token never leaves the machine. |
 | `ironshroud check <indicator> [--relay <url>]` | Checks a domain, IP, SHA-256 hash, or package (`dep:...`) against local heuristics + ThreatBridge Thin Relay. |
-| `ironshroud scan-mcp [--json]` | Audits local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) using 14 signed Runtime Shields + Local DLP. |
-| `ironshroud scan-extensions [--json]` | Audits installed browser extensions (**12 browsers**) and IDE extensions (**VS Code, VS Code Insiders, Cursor, Windsurf**) for Bloom IOCs, malicious `package.json` lifecycle scripts, and AI/Web3 publisher impersonation. |
+| `ironshroud scan-mcp [--json]` | Audits local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) using 17 signed Runtime Shields + Local DLP. |
+| `ironshroud scan-extensions [--json]` | Audits installed browser extensions (**12 browsers**) and IDE extensions (**VS Code, VS Code Insiders, Cursor, Windsurf**) for Bloom IOCs (307,800+), malicious `package.json` lifecycle scripts, and AI/Web3 publisher impersonation. |
 | `ironshroud scan-org <dir> [--json \| --format md] [--local-audit] [--verify-registries]` | Walks local workspaces/repositories to detect Shadow AI agents, malicious hooks & `.claude/settings.local.json` inline secrets (`IS-AI-001`), Unicode/ToxicSkills/MemoryTrap (`IS-AI-002`), skill rotsquatting (`IS-AI-003`), drive-by configs + Chrome CDP `9222` + `0.0.0.0` Vite/Ollama/MCP ports & env flags (`IS-AI-004`), Git config RCE & nested bare repos (`IS-AI-005`), `.devcontainer/devcontainer.json` host execution (`IS-AI-006`), `.github/workflows/*.yml` GhostAction secret exfil (`IS-AI-007`), and IDE extensions (`IS-AI-008` via `--local-audit`). Outputs terminal table, `--json`, or CTO-ready `--format md` (`0 bytes uploaded`). |
 | `ironshroud mcp-wrap --server <id> [opts] -- <cmd> [args...]` | Fail-closed user-space stdio MCP wrapper for `--profile ai-only` (**Zero EDR Conflict**): enforces **SHA-256 Schema Pinning** on `tools/list` (blocks MCP rug pulls unless `--approve-schema-change`), deterministic **`PreToolUse` guard** (blocks untrusted `git remote`/`git push`, `.env`/`~/.ssh`/`is_vault_*` exfil, and OAuth `token_endpoint` issuer hijacks), and writes **ECDSA P-256 hash-chained Signed Action Receipts** (verify via `ironshroud mcp-wrap --verify-receipts`). |
 | `ironshroud license-info [--license <key>]` | Offline ECDSA P-256 verification of `islic1.` Enterprise keys (0 phone-home). |

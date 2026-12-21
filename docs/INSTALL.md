@@ -9,9 +9,11 @@
 
 The **core portable installer** can install the desktop application for the current Windows user
 without administrator rights, Windows service registration, a driver or firewall changes.
-**Complete installation is different:** it can download and install DKG, Blackbox and agent hooks
-with separate prerequisites, terms, prompts and network access. Later enabling **IronShroud Shield**
-requires an explicit administrator approval to install the privileged Windows service.
+**Complete installation** installs IronShroud's full **lightweight native 12-layer stack** (Desktop UI,
+local service, OS Firewall Shield, Privacy Shield DNS/DoH, read-only ThreatBridge Bloom sync, native
+`McpGuard` / `membridged` companions, and local AI coding-agent hooks) with **zero heavy third-party
+servers** — **neither OriginTrail DKG nor Umanitek Blackbox is installed by default**. Enabling
+**IronShroud Shield** requires an explicit administrator approval to install the privileged Windows service.
 
 The recommended GitHub release asset is `IronShroud-Setup.exe`: a single self-contained setup
 executable with the desktop and service payload embedded and a theme-aware interface matching the
@@ -23,14 +25,15 @@ runtime, administrator rights, service registration or firewall change is requir
 Where a Microsoft Store edition is available, it contains the core features but excludes optional
 DKG/Blackbox installers and AI-agent hooks.
 
-The setup's **Complete installation** option runs the official Blackbox and DKG installers, starts
-their loopback services and installs agent hooks after Blackbox is ready. The third-party installers
-may show their own prompts/terms, download large packages and require network access. Uncheck it for
-**Partial installation**: only core IronShroud is installed; no Blackbox, DKG, OpenCode, OpenChamber
-or Codex files will be created or changed. IronShroud also provisions IronShroud-managed hooks for detected
-harnesses once per build at startup, preserving user-authored hooks. Codex still requires its own
-one-time `/hooks` trust review. VirusTotal is optional and its API key is configured later on the
-Security page.
+The setup's **Complete installation** option installs the full native IronShroud protection stack
+(Desktop UI, local service, Firewall Shield, Privacy Shield DNS/DoH, native `McpGuard` / `membridged`,
+and managed AI-agent hooks) cleanly in seconds without downloading Python, Node.js, DKG, or Blackbox.
+Uncheck it for **Light / Partial installation** if you only want core IronShroud monitoring/firewall/DNS
+without modifying any local AI coding-agent hook files (Claude Code, Cursor, Codex, OpenCode, Windsurf,
+DeepSeek). Optional third-party integrations (**OriginTrail DKG v10** and **Umanitek Blackbox**) are
+never installed automatically — they are strictly opt-in from the UI later if you explicitly choose to
+add them. Codex still requires its own one-time `/hooks` trust review. VirusTotal is optional and its
+API key is configured later on the Security page.
 
 The portable installer copies two
 self-contained executables (desktop and optional service), verifies their SHA-256 and creates a
