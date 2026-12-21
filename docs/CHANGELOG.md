@@ -1,3 +1,20 @@
+## What's in 1.1.0
+
+- **Gateway Anti-DNS-Rebinding & 2-Way DLP Rehydration Boundary (`K150`–`K151`):** Enforced strict loopback `Host` header validation (fail-closed on empty/external `Host`) and browser `Origin` blocking (`HTTP 403`) on loopback AI Gateway listeners; added **Rehydration Boundary** to `AgentSecretVault` so `is_vault_*` placeholders are never rehydrated inside JSON `tool_use` / `tool_calls` / `function_call` / `arguments` / `command` fields, raw HTTP(S) URLs, or Markdown links/images.
+- **Fail-Closed `ironshroud mcp-wrap` (Zero EDR Conflict for `--profile ai-only`):** Added user-space stdio MCP wrapper (`McpStdioWrapperGuard`) with **SHA-256 Schema Pinning** on `tools/list` (blocks silent MCP rug pulls unless `--approve-schema-change`), deterministic **`PreToolUse` guard** (blocks untrusted `git remote`/`git push`, `.env`/`~/.ssh`/`is_vault_*` exfil, and OAuth `token_endpoint` issuer hijacks), and **ECDSA P-256 hash-chained Signed Action Receipts** (`ironshroud mcp-wrap --verify-receipts`).
+- **Multi-Agent Static & Workstation Audit (`ironshroud scan-org`, `IS-AI-001`–`IS-AI-008`):**
+  - `IS-AI-001`: Malicious hooks across Claude Code, Cursor, Codex, OpenCode, Windsurf, Cline, Copilot, Gemini CLI, DeepSeek & VS Code + inline secret DLP scan of `.claude/settings.local.json`.
+  - `IS-AI-002`: Hidden Unicode Bidi/Tag steganography, ToxicSkills exfil & persistent memory (`MEMORY.md`, `~/.claude/projects/*/memory/*.md`) static audit.
+  - `IS-AI-003`: Skill Rotsquatting & unpinned `npx`/`uvx`/`pip`/`npm` packages (offline default + opt-in `--verify-registries`).
+  - `IS-AI-004` (`--local-audit`): Drive-by `~/Downloads` configs, exposed Chrome CDP `9222`, `0.0.0.0` Vite/Ollama/MCP ports, and unsafe env flags (`OLLAMA_HOST=0.0.0.0`, `ALLOW_GLOBAL_CRED_FALLBACK=true`, `--allowed-origins=*`, `REQUIRE_REQUEST_TOKEN=false`).
+  - `IS-AI-005`: Git config RCE (`core.fsmonitor`, `hookspath`, `filter.*.clean/smudge`, `diff.external`, `sshCommand`) & nested bare `.git` repos.
+  - `IS-AI-006`: `.devcontainer/devcontainer.json` host-execution `initializeCommand` & `--privileged` / `SYS_ADMIN` escapes.
+  - `IS-AI-007`: `.github/workflows/*.yml` GhostAction & `${{ secrets.* }}` exfiltration patterns.
+  - `IS-AI-008`: Upgraded **IDE Extension Guard** (`LocalExtensionGuard`) for VS Code, VS Code Insiders, Cursor & Windsurf (malicious `package.json` lifecycle scripts & high-value AI/Web3 publisher impersonation).
+- **Adversarial Audit Parts 26–28 (`K139`–`K149`):** Closed fixed-point DLP normalization (MIME-wrapped Base64, UTF-16LE/BE & NUL-stripped binary, C-style hex, 1 MiB fail-closed budget), RFC 3986 `userinfo@host` + bare-domain + `3xx` redirect header URL inspection, and high-value crypto lookalike blocking.
+- **Modular Commercial Tiers & `--profile ai-only` Installers:** Added `ai-devsecops` & `web3-shield` license tiers (`modules[]` / `HasModule`) and `--profile ai-only` / `web3` flags to `install-cli.sh` and `install-cli.ps1`.
+- **12 Core Layers (Layers 10–12) & UI Polish (`1.0.7`–`1.0.10` rolled into `1.1.0`):** Layer 10 Clipboard ClickFix & Crypto-Clipper Shield, Layer 11 AES-256-GCM Agent Secret Vault, Layer 12 OS Security Posture & 1-Click Hardening, crisp multi-frame 32-bit theme-aware tray/taskbar icons, anti-flapping hysteresis, and dark premium default theme.
+
 ## What's in 1.0.6
 
 - **Cross-Platform Phase 2 Policy Engine, Command Deobfuscator & OS Hardening (Windows, Linux, macOS & CLI):** Added `CommandDeobfuscator` (PowerShell `-enc` UTF-16LE Base64 decoding, backtick/concat deobfuscation, Unix `base64 -d | bash`, reverse-shell & order-independent LOLBin detection), `AgentPolicyEngine` (`Allow/Ask/Block` native evaluator), `OsHardeningAuditor`, and new CLI commands `ironshroud policy-check` and `ironshroud harden`.
