@@ -1,6 +1,6 @@
 # IronShroud Security Audit & Assurance Summary
 
-This document provides the public executive summary of IronShroud's **25 consecutive security, architecture, fuzzing, and live Enterprise audit rounds** across IronShroud Desktop, IronShroud CLI, AI Security Gateway, Enterprise Fleet Console, and ThreatBridge Edge.
+This document provides the public executive summary of IronShroud's **28 consecutive internal red-team hardening, architecture, fuzzing, and adversarial audit rounds** across IronShroud Desktop, IronShroud CLI, AI Security Gateway, Enterprise Fleet Console, and ThreatBridge Edge.
 
 > **Responsible Disclosure Policy:** In line with industry security practice, this public summary reports verified scope, security domains, benchmarks, and architectural boundaries without publishing exploit recipes, internal implementation thresholds, or unpatched-version attack blueprints. Full technical remediation dossiers are available to Enterprise security teams under NDA. Report suspected vulnerabilities through [`SECURITY.md`](../SECURITY.md).
 
@@ -10,8 +10,8 @@ This document provides the public executive summary of IronShroud's **25 consecu
 
 | Metric | Verified Result |
 | --- | --- |
-| **Audit Rounds Completed** | **25 / 25** (Nov–Dec 2026) · **0 open Critical or High findings** |
-| **Automated Regression Suite** | **1,470+ tests** passing (`0` build warnings, `0` errors) |
+| **Internal Red-Team Rounds Completed** | **28 / 28** (Nov–Dec 2026) · **0 open Critical or High findings** |
+| **Automated Regression Suite** | **1,490+ tests** passing (`0` build warnings, `0` errors) |
 | **Live Workstation Capture** | **378,337** outbound flows across **1,265** processes and **17,028** endpoints |
 | **AI Coding-Agent Audit** | **1,923** live tool calls audited (**32.5%** shell executions) |
 | **Public MCP Repo Benchmark** | **64,670** files across 7 public MCP/AI repos (**0.00%** production false positives) |
@@ -25,10 +25,10 @@ This document provides the public executive summary of IronShroud's **25 consecu
 | --- | --- | --- |
 | **OS Firewall & Privacy DNS** | Native outbound enforcement (Windows WFP, Linux nftables/eBPF, macOS pf), encrypted DoH resolution with automatic VPN deferral, and Strict Offline zero-egress enforcement. | **VERIFIED** |
 | **Service Isolation & Local IPC** | Authenticated local IPC transport, binary integrity verification, privilege-isolated runtime extraction, and symlink-safe atomic configuration writes. | **VERIFIED** |
-| **AI Agent & Supply-Chain Guard** | Canonicalized protected-scope enforcement, fail-closed MCP SHA-256 pinning, hidden-Unicode smuggling detection, and browser/IDE extension risk auditing. | **VERIFIED** |
-| **AI Security Gateway & 2-Way DLP** | Bidirectional secret and PII inspection across encoded, multi-layer compressed (strict 4 MiB decompressed cap), and multi-delta SSE streaming payloads, host-bound Agent Secret Vault injection with response scrubbing, linear-time custom rule evaluation, and SSRF-hardened upstream transport. | **VERIFIED** |
-| **Enterprise Licensing & Fleet Console** | Offline ECDSA P-256 license verification, MDM managed policy enforcement, live endpoint compliance posture reporting, and bounded server concurrency and storage limits. | **VERIFIED** |
-| **Privacy & Threat Intelligence** | Zero-telemetry architecture, local RAM Bloom-filter lookups, cryptographically signed feed verification, and automatic sharing cutoff under Enterprise licenses. | **VERIFIED** |
+| **AI Agent & Supply-Chain Guard** | Canonicalized protected-scope enforcement, fail-closed MCP SHA-256 pinning, hidden-Unicode smuggling detection, browser/IDE extension risk auditing, and `v1.1.0` multi-agent static + workstation risk audit (`IS-AI-001`–`IS-AI-004`: malicious hooks across Claude Code/Cursor/Codex/OpenCode/Windsurf/Cline/Copilot/Gemini CLI/DeepSeek/VS Code, ToxicSkills, skill rotsquatting, drive-by `~/Downloads` configs, and exposed `0.0.0.0` AI/MCP bridge ports). | **VERIFIED** |
+| **AI Security Gateway & 2-Way DLP** | Bidirectional secret and PII inspection across nested fixed-point normalized views (MIME-wrapped Base64, UTF-16LE/BE, C-style hex, Unicode/URL unescaping), multi-layer compressed payloads (strict 4 MiB decompressed cap), multi-delta SSE streaming, RFC 3986 `userinfo@host` / bare-domain / `3xx` redirect URL inspection, high-value crypto lookalike blocking, host-bound Agent Secret Vault injection with response scrubbing, linear-time custom rule evaluation, and SSRF-hardened upstream transport. | **VERIFIED** |
+| **Enterprise Licensing & Fleet Console** | Offline ECDSA P-256 license verification (including modular `ai-devsecops`, `web3-shield`, and `enterprise` tiers), MDM managed policy enforcement, live endpoint compliance posture reporting, and bounded server concurrency and storage limits. | **VERIFIED** |
+| **Privacy & Threat Intelligence** | Zero-telemetry architecture, local RAM Bloom-filter lookups (`~0.01 ms`), cryptographically signed feed verification, and automatic sharing cutoff under commercial licenses. | **VERIFIED** |
 
 ---
 

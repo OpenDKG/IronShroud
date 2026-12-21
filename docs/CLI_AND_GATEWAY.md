@@ -11,13 +11,21 @@ IronShroud CLI ships all **12 Core Protection Layers** in a single self-containe
 ### Linux (x64) & macOS (Apple Silicon + Intel)
 
 ```bash
+# Default CLI install
 curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.sh | bash
+
+# Zero-EDR-Conflict AI DevSecOps profile (CLI + Gateway + Vault + MCP/Repo Scanner only; never touches Firewall or DNS)
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.sh | bash -s -- --profile ai-only
 ```
 
 ### Windows (x64 · PowerShell)
 
 ```powershell
+# Default CLI install
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.ps1')))
+
+# Zero-EDR-Conflict AI DevSecOps profile (or -Profile web3 for Web3 Shield teams)
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.ps1'))) -Profile ai-only
 ```
 
 Both installers download the matching release archive from [OpenDKG/IronShroud Releases](https://github.com/OpenDKG/IronShroud/releases/latest), verify its SHA-256 hash against `SHA256SUMS.txt`, and install `ironshroud` into your `PATH`.
@@ -145,7 +153,7 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 | `ironshroud check <indicator> [--relay <url>]` | Checks a domain, IP, SHA-256 hash, or package (`dep:...`) against local heuristics + ThreatBridge Thin Relay. |
 | `ironshroud scan-mcp [--json]` | Audits local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) using 14 signed Runtime Shields + Local DLP. |
 | `ironshroud scan-extensions [--json]` | Audits installed browser extensions (**Chrome, Edge, Brave, Vivaldi, Opera, Opera GX, Chromium, Arc, Firefox, LibreWolf, Waterfox, Zen**) and IDE extensions (**VS Code, Cursor, Windsurf**) against signed Runtime Shields + 267k+ Bloom index. |
-| `ironshroud scan-org <dir> [--json]` | Walks local workspaces/repositories (skipping symlinks & build folders) to discover Shadow AI agents, unauthorized MCP servers, and leaked secrets (exit code `2` on findings). |
+| `ironshroud scan-org <dir> [--json \| --format md] [--local-audit] [--verify-registries]` | Walks local workspaces/repositories (skipping symlinks & build folders) to detect Shadow AI agents, malicious multi-agent hooks (`IS-AI-001`), hidden Unicode/ToxicSkills (`IS-AI-002`), skill rotsquatting (`IS-AI-003`), workstation drive-by configs & exposed `0.0.0.0` AI/MCP bridge ports (`IS-AI-004` via `--local-audit`), and leaked secrets (exit code `2` on findings; `--format md` outputs a ready-to-share CTO report with `0 bytes uploaded`). |
 | `ironshroud license-info [--license <key>]` | Offline ECDSA P-256 verification of `islic1.` Enterprise keys (0 phone-home). |
 | `ironshroud gateway --upstream <url> [opts]` | Runs the headless AI Security Gateway reverse proxy (`--listen`, `--mode block\|audit`, `--redact`, `--pii-dlp`, `--dlp-rules`, `--siem-webhook`, `--relay`). |
 | `ironshroud version` | Prints the installed IronShroud CLI version. |
@@ -160,14 +168,32 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 
 ---
 
-## Enterprise Add-Ons (`v2.1+` · Offline ECDSA License Key)
+### Multi-Agent Repo & Workstation Risk Check (`scan-org` · `IS-AI-001`–`IS-AI-004`)
 
-For organizations deploying `ironshroud gateway` in production (Azure VNet, Kubernetes, Docker), an offline cryptographically signed `IRONSHROUD_LICENSE_KEY` unlocks:
+Run a 10-second, zero-telemetry audit across any repository and developer workstation (exit code `2` on findings):
 
-- **PII / GDPR / HIPAA DLP (`--pii-dlp`):** Luhn-validated payment card numbers, IBANs, US SSNs, and email redaction.
-- **Custom Organization DLP Rules (`--dlp-rules <rules.json>`):** Block or auto-redact internal project codes and custom regex patterns.
-- **SIEM Webhook Export (`--siem-webhook <url>`):** Stream secret-free structured JSON security events to Microsoft Sentinel, Splunk, Datadog, or Teams/Slack.
-- **Hardened Container Image (`Dockerfile.gateway`):** Ready for Azure Container Apps and Kubernetes.
+```bash
+# Audit a repo + workstation Downloads/Desktop + listening AI/MCP ports, and export a Markdown report
+ironshroud scan-org . --local-audit --format md
+
+# Opt-in npm/PyPI 404 HEAD check for Skill Rotsquatting (offline by default)
+ironshroud scan-org . --verify-registries --format md
+```
+
+- **`IS-AI-001` — Malicious Hooks & Cross-Tool Configs:** Detects shell/network/base64 execution hooks across Claude Code (`.claude/settings*.json`), Cursor (`.cursor/mcp.json`), Codex (`.codex/config.toml`), OpenCode (`opencode.json`), Windsurf, Cline, Copilot, Gemini CLI, DeepSeek, and VS Code `.vscode/tasks.json`, plus tracked `settings.local.json`.
+- **`IS-AI-002` — Hidden Unicode / Bidi & ToxicSkills:** Flags Unicode Tag characters (`U+E0000–U+E007F`), Bidi overrides, zero-width runs, and exfiltration instructions in `.cursorrules`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`, and `skills/**`.
+- **`IS-AI-003` — Skill Rotsquatting & Unpinned Packages:** Extracts `npx`/`uvx`/`pip`/`npm` package references from skill/MCP files, flags unpinned versions and ThreatBridge Bloom hits offline, and checks for unclaimed `404` package names when `--verify-registries` is passed.
+- **`IS-AI-004` — Workstation Hygiene (`--local-audit`):** Flags drive-by `AGENTS.md`/`CLAUDE.md`/`.claude`/`.cursor` files in `~/Downloads` or `~/Desktop` and unauthenticated local AI/MCP HTTP bridge ports bound to `0.0.0.0`.
+
+---
+
+## Commercial & Enterprise Tiers (Offline ECDSA License Key)
+
+Community (`GPL-3.0`) is free forever. Commercial teams can unlock modular offline capabilities via a single cryptographically signed `IRONSHROUD_LICENSE_KEY` (`islic1.`, 0 phone-home):
+
+- **AI DevSecOps (`ai-devsecops`):** Zero-EDR-conflict local AI Gateway (`--redact`, `--pii-dlp`, `--dlp-rules`), Agent Secret Vault, multi-agent `scan-org` CI enforcement, and SIEM webhook export.
+- **Web3 Shield (`web3-shield`):** ClickFix & Crypto-Clipper guard, 12-browser wallet extension auditing, Agent Secret Vault, and ThreatBridge IOC feed for crypto teams & trading desks.
+- **Enterprise (`enterprise`):** All 12 layers + self-hosted Fleet Console, MDM `--silent` deployment, custom org policies, and SLA.
 
 ```bash
 # Verify your offline Enterprise license key
@@ -231,4 +257,4 @@ ironshroud harden --apply win.defender.cfa
 
 ---
 
-Learn more or request an Enterprise Pilot at [opendkg.org/ironshroud/enterprise.html](https://opendkg.org/ironshroud/enterprise.html).
+Learn more: [AI DevSecOps & Enterprise](https://opendkg.org/ironshroud/enterprise) · [Web3 & Crypto Teams](https://opendkg.org/ironshroud/web3) · [Cursor & Claude Code Local DLP Guide](https://opendkg.org/ironshroud/guides/cursor-claude-code-local-dlp).

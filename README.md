@@ -7,6 +7,9 @@
 [Download Latest Release + SHA256SUMS](https://github.com/OpenDKG/IronShroud/releases/latest)
 · [CLI & AI Gateway Guide](docs/CLI_AND_GATEWAY.md)
 · [Security Audit](docs/AUDIT.md)
+· [AI DevSecOps](https://opendkg.org/ironshroud/enterprise)
+· [Web3 Shield](https://opendkg.org/ironshroud/web3)
+· [Setup Guides](https://opendkg.org/ironshroud/guides/cursor-claude-code-local-dlp)
 · [Optional Integrations (DKG / Blackbox)](docs/INTEGRATIONS.md)
 · [Project Website](https://opendkg.org/ironshroud/)
 · [Privacy Policy](PRIVACY.md)
@@ -21,8 +24,10 @@
 Download the single-file `ironshroud` binary for your platform from [GitHub Releases](https://github.com/OpenDKG/IronShroud/releases/latest) and verify its checksum against `SHA256SUMS.txt` (or verify its GitHub SLSA build provenance attestation with `gh attestation verify <file> --owner OpenDKG`). No admin/root privileges, no background daemon, and no account required:
 
 ```bash
-# Audit local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity)
-# for hidden Unicode prompt smuggling, tool poisoning, and malicious packages
+# Full 10-second AI & MCP Risk Check (Claude Code, Cursor, Codex, OpenCode, Windsurf, Cline, Copilot, Gemini CLI, DeepSeek + ~/Downloads + exposed AI ports; 0 bytes uploaded)
+ironshroud scan-org . --local-audit --format md
+
+# Audit local AI/MCP configs for hidden Unicode prompt smuggling, tool poisoning, and malicious packages
 ironshroud scan-mcp
 
 # Audit installed Browser (12 browsers) & IDE (VS Code, Cursor, Windsurf) extensions
@@ -70,12 +75,12 @@ If you prefer an automated script installer (inspect the script source before ru
 installer="$(curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-from-github.sh)" && bash -c "$installer"
 ```
 
-**Headless CLI — Windows x64 (PowerShell):**
+**Headless CLI — Windows x64 (PowerShell):** (add `-Profile ai-only` for zero-EDR-conflict AI DevSecOps install)
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.ps1')))
 ```
 
-**Headless CLI — Linux x64 & macOS (Bash):**
+**Headless CLI — Linux x64 & macOS (Bash):** (add `-s -- --profile ai-only` for zero-EDR-conflict install)
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.sh | bash
 ```
@@ -137,7 +142,7 @@ telemetry. Optional AI and reputation features can contact external services whe
 Blackbox and DKG can contact external services and network peers once installed, and the default
 Windows Setup (Complete) installs and starts both.
 
-IronShroud brings together **nine integrated protection layers** across **Windows, macOS (Apple Silicon & Intel), and Linux** (Desktop App + Headless CLI & AI Security Gateway) — working cleanly alongside built-in OS security (such as Windows Defender) with zero telemetry and zero heavy local servers required in **Simple / Light Mode**:
+IronShroud brings together **12 integrated protection layers** across **Windows, macOS (Apple Silicon & Intel), and Linux** (Desktop App + Headless CLI & AI Security Gateway) — working cleanly alongside built-in OS security (such as Windows Defender or existing EDR/VPNs via `--profile ai-only`) with zero telemetry and zero heavy local servers required in **Simple / Light Mode**:
 
 - **OS-Level Outbound Firewall Shield** — real-time visibility for TCP/UDP IPv4/IPv6 sockets and applications, enforcing IronShroud-owned firewall rules (`WFP`, `nftables`/`eBPF`, `pf`) with automatic outbound blocking for verified critical threats in **Block** mode.
 - **Privacy Shield (Local DNS Blocker + DoH)** — blocks ads, trackers, telemetry, and malicious domains locally before connections open, encrypts DNS via DNS-over-HTTPS (`1.1.1.1` / `9.9.9.9` or system DNS), and **automatically defers to active VPN tunnels** (Proton VPN, Mullvad, WireGuard, OpenVPN, Tailscale) so your VPN's DNS routing is never hijacked.
@@ -148,6 +153,9 @@ IronShroud brings together **nine integrated protection layers** across **Window
 - **Real-Time Downloads Watcher & Safe Quarantine Vault** — checks newly downloaded executables/scripts and Temp/Downloads outbound binaries via SHA-256; isolates confirmed threats into `.quar` (never auto-deleted) with one-click **Restore & Trust** (`SHA-256` local allowlist) and **Revoke**.
 - **Standalone Offline AI Agent, MCP & Browser/IDE Extension Guard** — scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for Hidden Unicode prompt smuggling (`U+E0000–E007F`, BiDi overrides), tool poisoning, silent `SHA-256` rug-pull tampering, and malicious `npx`/`uvx`/`pip` packages, plus scans installed browser extensions (**Chrome, Edge, Brave, Vivaldi, Opera / Opera GX, Chromium, Arc, Firefox, LibreWolf, Waterfox, Zen**) and IDE extensions (**VS Code, Cursor, Windsurf**) — with optional **OriginTrail DKG v10 (WM/SWM)** and **Umanitek Blackbox** integration.
 - **Persistence, `hosts` File & Self-Defense (Tamper Protection)** — monitors startup persistence entries, system `hosts` file `SHA-256` baselines, and OS service auto-recovery (`1s/2s/5s`) with unclean-termination alerts.
+- **Layer 10: Clipboard & ClickFix / Crypto-Clipper Shield (`ironshroud clipboard-check`)** — catches fake-CAPTCHA ClickFix shell injections (`powershell -w hidden`, `mshta`, `certutil`), silent EVM/BTC/SOL/TRON wallet address swaps, and accidentally copied API tokens.
+- **Layer 11: Agent Secret Vault (`ironshroud vault`)** — AES-256-GCM local secret vault where AI coding agents hold only opaque placeholders (`is_vault_<alias>`) swapped strictly at the outbound HTTPS gateway boundary and scrubbed on echo.
+- **Layer 12: OS Security Posture & 1-Click Hardening (`ironshroud harden`)** — cross-platform posture scoring (Windows Defender/CFA/LSA, Linux UFW/nftables/SSH, macOS Gatekeeper/SIP/FileVault) with reversible remediations and explicit rollback commands.
 
 Blackbox and OriginTrail DKG are optional. IronShroud works without either; when present, they add
 agent-level guardrails and signed threat-intelligence context respectively.
@@ -158,7 +166,7 @@ agent-level guardrails and signed threat-intelligence context respectively.
 | --- | --- |
 | Windows x64 | [Latest release](https://github.com/OpenDKG/IronShroud/releases/latest), installer and portable ZIP. |
 | Linux amd64 | [Linux release](https://github.com/OpenDKG/IronShroud/releases/latest), Ubuntu 24.04 Debian package (`ironshroud-firewall_<version>_amd64.deb`). |
-| macOS Intel | [macOS release](https://github.com/OpenDKG/IronShroud/releases/latest), ad hoc-signed app archive. The system extension has separate activation and signing requirements. |
+| macOS (Apple Silicon & Intel) | [macOS release](https://github.com/OpenDKG/IronShroud/releases/latest), ad hoc-signed app archives (`arm64` & `x64`) + standalone CLI. The system extension has separate activation and signing requirements. |
 
 For Windows, choose **IronShroud-Setup.exe** for installation or the ZIP for the portable build.
 Verify the package against its published SHA-256. Check the release notes for platform-specific
@@ -179,14 +187,15 @@ signing or network extension activation details.
 
 ## Security audit results
 
-Across **22 security, architecture, fuzzing, and Enterprise audit rounds** completed through
-December 2026 (`1,430+` automated regression tests passing; `0` build warnings/errors), every Critical
-and High finding across OS firewall enforcement, DoH DNS, AI agent runtime protection, AI Gateway 2-way DLP,
-Fleet Console hardening, and offline Enterprise licensing has been remediated and verified.
+Across **28 internal red-team hardening, architecture, fuzzing, and adversarial audit rounds** completed through
+December 2026 (`1,490+` automated regression tests passing; `0` build warnings/errors), every Critical
+and High finding across OS firewall enforcement, DoH DNS, AI agent runtime protection, AI Gateway 2-way DLP
+(including nested fixed-point encoding normalization, MIME-wrapped Base64, UTF-16/hex decoding, and RFC 3986 / redirect URL inspection),
+Fleet Console hardening, and offline commercial licensing has been remediated and verified.
 The November 2026 controlled VM benchmark also recorded **3,189 blocks** and **810 allows** from
 **3,999 explicit hook decisions** across 11 harness categories.
 The [public audit summary and limits](docs/AUDIT.md) explain the verified security domains, and the
-[public audit gallery](https://opendkg.org/ironshroud/audit.html) publishes the executive overview and benchmark captures.
+[public audit gallery](https://opendkg.org/ironshroud/audit) publishes the executive overview and benchmark captures.
 
 ## What it covers
 
