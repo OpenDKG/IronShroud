@@ -188,6 +188,7 @@ public sealed partial class ThroughputRecorderWorker(
 
     private static Dictionary<string, (long Sent, long Received)> ReadCounters()
     {
+        var routedPhysical = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
         var physical = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
         var fallback = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
         try
@@ -208,6 +209,10 @@ public sealed partial class ThroughputRecorderWorker(
                     if (!IsVirtualOrOverlayAdapter(adapter))
                     {
                         physical[adapter.Id] = entry;
+                        if (HasDefaultGateway(adapter))
+                        {
+                            routedPhysical[adapter.Id] = entry;
+                        }
                     }
                 }
                 catch (NetworkInformationException)
@@ -218,28 +223,55 @@ public sealed partial class ThroughputRecorderWorker(
         }
         catch (NetworkInformationException)
         {
-            return physical;
+            return routedPhysical.Count > 0 ? routedPhysical : physical;
+        }
+
+        if (routedPhysical.Count > 0)
+        {
+            return routedPhysical;
         }
 
         return physical.Count > 0 ? physical : fallback;
     }
 
+    private static bool HasDefaultGateway(NetworkInterface adapter)
+    {
+        try
+        {
+            return adapter.GetIPProperties().GatewayAddresses.Count > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static bool IsVirtualOrOverlayAdapter(NetworkInterface adapter)
     {
         var text = $"{adapter.Name} {adapter.Description}";
-        return text.Contains("vEthernet", StringComparison.OrdinalIgnoreCase)
+        return text.Contains("WAN Miniport", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Miniport", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("vEthernet", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("vSwitch", StringComparison.OrdinalIgnoreCase)
             || text.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
             || text.Contains("VMware", StringComparison.OrdinalIgnoreCase)
             || text.Contains("WSL", StringComparison.OrdinalIgnoreCase)
             || text.Contains("Wintun", StringComparison.OrdinalIgnoreCase)
             || text.Contains("WireGuard", StringComparison.OrdinalIgnoreCase)
             || text.Contains("Tailscale", StringComparison.OrdinalIgnoreCase)
             || text.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("OpenVPN", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Proton", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Mullvad", StringComparison.OrdinalIgnoreCase)
             || text.Contains("Npcap", StringComparison.OrdinalIgnoreCase)
             || text.Contains("ZeroTier", StringComparison.OrdinalIgnoreCase)
             || text.Contains("Bluetooth", StringComparison.OrdinalIgnoreCase)
             || text.Contains("Filter", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("Pseudo", StringComparison.OrdinalIgnoreCase);
+            || text.Contains("Scheduler", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Pseudo", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Teredo", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("isatap", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("Kernel Debug", StringComparison.OrdinalIgnoreCase);
     }
 }
