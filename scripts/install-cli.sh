@@ -4,6 +4,20 @@ set -euo pipefail
 
 REPO="${IRONSHROUD_REPO:-OpenDKG/IronShroud}"
 VERSION="${IRONSHROUD_VERSION:-latest}"
+PROFILE="${IRONSHROUD_PROFILE:-standard}"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --profile)
+      shift
+      PROFILE="${1:-standard}"
+      ;;
+    --profile=*)
+      PROFILE="${1#*=}"
+      ;;
+  esac
+  shift || true
+done
 
 OS="$(uname -s)"
 ARCH="$(uname -m)"
@@ -84,6 +98,18 @@ else
   echo "[Ironshroud CLI] Installed to ${INSTALL_DIR}/ironshroud (make sure ${INSTALL_DIR} is in your PATH)."
 fi
 
-echo "[Ironshroud CLI] Installed successfully:"
+echo "[Ironshroud CLI] Installed successfully (profile=${PROFILE}):"
 "${INSTALL_DIR}/ironshroud" version
-echo "Run 'ironshroud --help' to get started."
+case "$PROFILE" in
+  ai-only|ai-devsecops)
+    echo "[Ironshroud AI DevSecOps] Zero-conflict AI-only profile ready (OS Firewall & DNS untouched)."
+    echo "Next steps: ironshroud scan-org .  |  ironshroud vault list  |  ironshroud gateway --redact --pii-dlp"
+    ;;
+  web3|web3-shield)
+    echo "[Ironshroud Web3 Shield] Endpoint & Vault CLI profile ready."
+    echo "Next steps: ironshroud clipboard-check  |  ironshroud harden  |  ironshroud vault list"
+    ;;
+  *)
+    echo "Run 'ironshroud --help' to get started."
+    ;;
+esac

@@ -2,6 +2,8 @@
 param(
     [string]$Repo = 'OpenDKG/IronShroud',
     [string]$Version = 'latest',
+    [ValidateSet('standard', 'ai-only', 'ai-devsecops', 'web3', 'web3-shield')]
+    [string]$Profile = 'standard',
     [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Ironshroud\bin')
 )
 
@@ -64,9 +66,17 @@ try {
     }
 
     $exePath = Join-Path $InstallDir 'ironshroud.exe'
-    Write-Host "[Ironshroud CLI] Installed to $exePath" -ForegroundColor Green
+    Write-Host "[Ironshroud CLI] Installed to $exePath (profile=$Profile)" -ForegroundColor Green
     & $exePath version
-    Write-Host "Run 'ironshroud --help' to get started (open a new terminal if 'ironshroud' is not yet in PATH)." -ForegroundColor Cyan
+    if ($Profile -in @('ai-only', 'ai-devsecops')) {
+        Write-Host "[Ironshroud AI DevSecOps] Zero-conflict AI-only profile ready (OS Firewall & DNS untouched)." -ForegroundColor Cyan
+        Write-Host "Next steps: ironshroud scan-org .  |  ironshroud vault list  |  ironshroud gateway --redact --pii-dlp" -ForegroundColor Cyan
+    } elseif ($Profile -in @('web3', 'web3-shield')) {
+        Write-Host "[Ironshroud Web3 Shield] Endpoint & Vault CLI profile ready." -ForegroundColor Cyan
+        Write-Host "Next steps: ironshroud clipboard-check  |  ironshroud harden  |  ironshroud vault list" -ForegroundColor Cyan
+    } else {
+        Write-Host "Run 'ironshroud --help' to get started (open a new terminal if 'ironshroud' is not yet in PATH)." -ForegroundColor Cyan
+    }
 }
 finally {
     Remove-Item -Recurse -Force $tmpDir -ErrorAction SilentlyContinue

@@ -11,13 +11,19 @@ public sealed record IronshroudLicenseInfo(
     DateTimeOffset ExpiresUtc,
     IReadOnlyCollection<string> Features,
     string StatusMessage,
-    string LicenseId = "")
+    string LicenseId = "",
+    IReadOnlyCollection<string>? Modules = null)
 {
+    public IReadOnlyCollection<string> EffectiveModules => Modules ?? Array.Empty<string>();
+
     public bool HasFeature(string feature) =>
         IsValid && Features.Contains(feature, StringComparer.OrdinalIgnoreCase);
 
+    public bool HasModule(string module) =>
+        IsValid && EffectiveModules.Contains(module, StringComparer.OrdinalIgnoreCase);
+
     public static IronshroudLicenseInfo Community(string reason = "Community (GPL-3.0) — no Enterprise license key supplied.") =>
-        new(false, "Community", "community", 1, DateTimeOffset.MinValue, Array.Empty<string>(), reason, string.Empty);
+        new(false, "Community", "community", 1, DateTimeOffset.MinValue, Array.Empty<string>(), reason, string.Empty, Array.Empty<string>());
 }
 
 /// <summary>
