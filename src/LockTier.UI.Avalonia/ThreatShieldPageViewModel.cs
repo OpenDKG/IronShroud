@@ -590,7 +590,8 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     if (idxDoc.RootElement.TryGetProperty("bloom", out var b))
                     {
                         bloomBytes = b.TryGetProperty("bytes", out var by) ? by.GetInt32() : 0;
-                        expectedSha256 = b.TryGetProperty("sha256", out var sha) ? sha.GetString() : null;
+                        // The unsigned index.json digest is informational only; verified sync must
+                        // anchor the Bloom digest to the signed TUF manifest below.
                     }
 
                     if (count > 0)
@@ -602,14 +603,21 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 }
             }
 
-            // Verify TUF detached ECDSA P-256 trust manifest & anti-rollback sequence when available
+            // Verify TUF detached ECDSA P-256 trust manifest & anti-rollback sequence. The signed
+            // manifest is mandatory for Verified Sync: a missing, non-2xx, malformed, expired,
+            // rolled-back or digest-less manifest rejects trust instead of downgrading to unsigned index.json.
             var trustVerifier = new LockTierGuardTrustVerifier();
             var trustRejected = false;
             string? trustRejectReason = null;
             try
             {
                 using var trustResp = await _http.GetAsync($"{_relayBaseUrl}/v1/trust/manifest.json").ConfigureAwait(true);
-                if (trustResp.IsSuccessStatusCode)
+                if (!trustResp.IsSuccessStatusCode)
+                {
+                    trustRejected = true;
+                    trustRejectReason = $"manifest unavailable (HTTP {(int)trustResp.StatusCode})";
+                }
+                else
                 {
                     var trustRaw = await trustResp.Content.ReadAsStringAsync().ConfigureAwait(true);
                     var trustRes = trustVerifier.VerifyManifestJson(trustRaw);
@@ -619,21 +627,27 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         trustRejected = true;
                         trustRejectReason = trustRes.Reason;
                     }
-                    else if (!string.IsNullOrWhiteSpace(trustRes.BloomSha256))
+                    else if (string.IsNullOrWhiteSpace(trustRes.BloomSha256))
+                    {
+                        trustRejected = true;
+                        trustRejectReason = "signed manifest is missing bloom.bin sha256";
+                    }
+                    else
                     {
                         expectedSha256 = trustRes.BloomSha256;
                     }
                 }
             }
-            catch
+            catch (Exception exception)
             {
-                // Keep compatibility with custom relays without /v1/trust/manifest.json.
+                trustRejected = true;
+                trustRejectReason = $"manifest request failed: {exception.Message}";
             }
 
-            // Verify Bloom filter SHA-256 integrity against signed TUF manifest / index.json for Verified Sync
+            // Verify Bloom filter SHA-256 integrity strictly against the signed TUF manifest digest.
             var verified = false;
             string? shortSha = null;
-            if (!trustRejected)
+            if (!trustRejected && !string.IsNullOrWhiteSpace(expectedSha256))
             {
                 using (var binResp = await _http.GetAsync($"{_relayBaseUrl}/v1/index/bloom.bin").ConfigureAwait(true))
                 {
@@ -642,8 +656,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         var raw = await binResp.Content.ReadAsByteArrayAsync().ConfigureAwait(true);
                         var actualSha = Convert.ToHexStringLower(SHA256.HashData(raw));
                         shortSha = actualSha.Length >= 12 ? actualSha[..12] : actualSha;
-                        verified = string.IsNullOrWhiteSpace(expectedSha256)
-                            || LockTierGuardTrustVerifier.VerifyTargetSha256(raw, expectedSha256);
+                        verified = LockTierGuardTrustVerifier.VerifyTargetSha256(raw, expectedSha256);
                         if (verified)
                         {
                             try

@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using LockTier.Contracts;
 
 namespace LockTier.Presentation;
 
@@ -51,6 +52,11 @@ public sealed class RuntimeShieldsCatalog
     {
         try
         {
+            if (StrictOfflineGate.IsActive())
+            {
+                return false;
+            }
+
             var url = $"{relayBaseUrl.TrimEnd('/')}/v1/shields/manifest.json";
             using var resp = await http.GetAsync(url, ct).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)

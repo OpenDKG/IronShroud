@@ -1,6 +1,6 @@
 # LockTier Security Audit & Assurance Summary
 
-This document provides the public executive summary of LockTier's **29 consecutive internal red-team hardening, architecture, fuzzing, and adversarial audit rounds** across LockTier Desktop, LockTier CLI, AI Security Gateway, Enterprise Fleet Console, and LockTier Guard Edge.
+This document provides the public executive summary of LockTier's **30 consecutive internal red-team hardening, architecture, fuzzing, and adversarial audit rounds** across LockTier Desktop, LockTier CLI, AI Security Gateway, Enterprise Fleet Console, and LockTier Guard Edge.
 
 > **Responsible Disclosure Policy:** In line with industry security practice, this public summary reports verified scope, security domains, benchmarks, and architectural boundaries without publishing exploit recipes, internal implementation thresholds, or unpatched-version attack blueprints. Full technical remediation dossiers are available to Enterprise security teams under NDA. Report suspected vulnerabilities through [`SECURITY.md`](../SECURITY.md).
 
@@ -10,8 +10,8 @@ This document provides the public executive summary of LockTier's **29 consecuti
 
 | Metric | Verified Result |
 | --- | --- |
-| **Internal Red-Team Rounds Completed** | **29 / 29** (Nov–Dec 2026) · **0 open Critical or High findings** |
-| **Automated Regression Suite** | **1,500+ tests** passing (`0` build warnings, `0` errors) |
+| **Internal Red-Team Rounds Completed** | **30 / 30** (Nov–Dec 2026) · **0 open Critical or High findings** |
+| **Automated Regression Suite** | **1,700+ tests** passing (`0` build warnings, `0` errors) |
 | **Live Workstation Capture** | **378,337** outbound flows across **1,265** processes and **17,028** endpoints |
 | **AI Coding-Agent Audit** | **1,923** live tool calls audited (**32.5%** shell executions) |
 | **Public MCP Repo Benchmark** | **64,670** files across 7 public MCP/AI repos (**0.00%** production false positives) |

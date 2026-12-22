@@ -80,7 +80,7 @@ public sealed class LockTierGuardPushClient : IDisposable
         }
     }
 
-    public bool IsConfigured => _enabled && _baseUri is not null;
+    public bool IsConfigured => _enabled && !StrictOfflineGate.IsActive() && _baseUri is not null;
 
     public static bool IsEligibleForPush(ThreatShareCandidate candidate)
     {

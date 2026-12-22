@@ -356,10 +356,8 @@ public sealed class PaymentSpendLedger
             }
 
             snapshot.Payments.Add(new PaymentLedgerEntry(nowMs, usdAmount, scope, target));
-            if (snapshot.Payments.Count > MaxRetainedEntries)
-            {
-                snapshot.Payments.RemoveRange(0, snapshot.Payments.Count - MaxRetainedEntries);
-            }
+            // Retain the full rolling 24h payment history (age-pruned above) so high-volume
+            // zero-value calls can never evict older spend from the hourly/daily cap totals.
 
             if (!TrySaveUnlocked(snapshot, out var saveError))
             {

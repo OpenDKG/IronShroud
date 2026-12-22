@@ -753,11 +753,14 @@ internal static class ServiceInstaller
         }
     }
 
+    private static readonly string[] AllowedSiblingNativeDlls = ["e_sqlite3.dll"];
+
     internal static void CopySiblingNativeDlls(string sourceExePath, string targetDirectory)
     {
         var sourceDir = Path.GetDirectoryName(sourceExePath);
         if (string.IsNullOrWhiteSpace(sourceDir) ||
             !Directory.Exists(sourceDir) ||
+            MachineStateSecurity.IsReparsePointInPath(targetDirectory) ||
             string.Equals(
                 Path.GetFullPath(sourceDir).TrimEnd(Path.DirectorySeparatorChar),
                 Path.GetFullPath(targetDirectory).TrimEnd(Path.DirectorySeparatorChar),
@@ -769,10 +772,39 @@ internal static class ServiceInstaller
         foreach (var dllPath in Directory.EnumerateFiles(sourceDir, "*.dll", SearchOption.TopDirectoryOnly))
         {
             var fileName = Path.GetFileName(dllPath);
+            if (!Array.Exists(AllowedSiblingNativeDlls, allowed => string.Equals(allowed, fileName, StringComparison.OrdinalIgnoreCase)))
+            {
+                ServiceInstallLog.Write($"install: skipped non-allowlisted sibling library {fileName}");
+                continue;
+            }
+
             var destPath = Path.Combine(targetDirectory, fileName);
+            if (IsReparsePoint(dllPath) || IsReparsePoint(destPath))
+            {
+                ServiceInstallLog.Write($"install: skipped reparse-point sibling library {fileName}");
+                continue;
+            }
+
             CopyWithRetry(dllPath, destPath);
+            if (!FilesMatch(dllPath, destPath))
+            {
+                throw new IOException($"Copied native companion '{fileName}' does not match the source file.");
+            }
+
             MachineStateSecurity.EnsureFile(destPath, usersMayRead: false);
             ServiceInstallLog.Write($"install: copied native companion {fileName} to protected service directory");
+        }
+    }
+
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return true;
         }
     }
 

@@ -186,7 +186,62 @@ public sealed class AgentPaymentGuardEngine
         if (string.IsNullOrWhiteSpace(toolName)) return false;
         var clean = StripInvisibleChars(toolName).Trim();
         if (ReadOnlyToolNames.Contains(clean)) return false;
-        return BlindSignToolNames.Contains(clean) || PaymentToolNameRegex.IsMatch(clean);
+        var canonical = CanonicalizePaymentToolName(clean);
+        if (BlindSignToolNames.Contains(clean) || BlindSignToolNames.Contains(canonical))
+        {
+            return true;
+        }
+
+        return PaymentToolNameRegex.IsMatch(canonical) ||
+               PaymentToolNameRegex.IsMatch(InsertCamelCaseBoundaries(canonical));
+    }
+
+    /// <summary>
+    /// NFKC-normalizes tool names, folds common Cyrillic/Greek confusables to ASCII and strips
+    /// zero-width/format characters so lookalike payment tool names cannot evade classification.
+    /// </summary>
+    private static string CanonicalizePaymentToolName(string toolName)
+    {
+        var normalized = toolName.Normalize(NormalizationForm.FormKC);
+        var sb = new StringBuilder(normalized.Length + 8);
+        foreach (var ch in normalized)
+        {
+            var mapped = ch switch
+            {
+                'а' => 'a', 'в' => 'b', 'е' => 'e', 'к' => 'k', 'м' => 'm', 'н' => 'h', 'о' => 'o',
+                'р' => 'p', 'с' => 'c', 'т' => 't', 'у' => 'y', 'х' => 'x', 'і' => 'i', 'ї' => 'i',
+                'ј' => 'j', 'ѕ' => 's', 'ԁ' => 'd', 'ԛ' => 'q', 'ԝ' => 'w', 'һ' => 'h', 'ӏ' => 'l',
+                'А' => 'A', 'В' => 'B', 'Е' => 'E', 'К' => 'K', 'М' => 'M', 'Н' => 'H', 'О' => 'O',
+                'Р' => 'P', 'С' => 'C', 'Т' => 'T', 'У' => 'Y', 'Х' => 'X', 'І' => 'I', 'Ј' => 'J',
+                'Ѕ' => 'S', 'Ԛ' => 'Q', 'Ԝ' => 'W', 'Ӏ' => 'I',
+                'α' => 'a', 'β' => 'b', 'ε' => 'e', 'η' => 'n', 'ι' => 'i', 'κ' => 'k', 'ν' => 'v',
+                'ο' => 'o', 'ρ' => 'p', 'τ' => 't', 'υ' => 'u', 'χ' => 'x', 'ω' => 'w', 'ϲ' => 'c',
+                'Α' => 'A', 'Β' => 'B', 'Ε' => 'E', 'Η' => 'H', 'Ι' => 'I', 'Κ' => 'K', 'Μ' => 'M',
+                'Ν' => 'N', 'Ο' => 'O', 'Ρ' => 'P', 'Τ' => 'T', 'Υ' => 'Y', 'Χ' => 'X', 'Ζ' => 'Z',
+                _ => ch,
+            };
+            sb.Append(mapped);
+        }
+
+        return sb.ToString();
+    }
+
+    private static string InsertCamelCaseBoundaries(string value)
+    {
+        var sb = new StringBuilder(value.Length + 8);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var ch = value[i];
+            if (sb.Length > 0 && char.IsUpper(ch) &&
+                (char.IsLower(sb[^1]) || char.IsDigit(sb[^1])))
+            {
+                sb.Append('_');
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
     }
 
     /// <summary>

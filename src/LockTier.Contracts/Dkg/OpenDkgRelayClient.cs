@@ -128,6 +128,37 @@ public sealed class OpenDkgRelayClient : IDisposable
         PropertyNameCaseInsensitive = true,
     };
 
+    private const int MaxResponseBytes = 2 * 1024 * 1024;
+
+    private static async Task<string?> TryReadBoundedStringAsync(HttpContent content, CancellationToken cancellationToken)
+    {
+        if (content.Headers.ContentLength is > MaxResponseBytes)
+        {
+            return null;
+        }
+
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var buffer = new byte[16 * 1024];
+        using var ms = new MemoryStream();
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (read <= 0)
+            {
+                break;
+            }
+
+            if (ms.Length + read > MaxResponseBytes)
+            {
+                return null;
+            }
+
+            ms.Write(buffer, 0, read);
+        }
+
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
     private readonly Uri _baseUri;
     private readonly HttpClient _http;
     private readonly bool _ownsHttpClient;
@@ -172,14 +203,19 @@ public sealed class OpenDkgRelayClient : IDisposable
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         message.Headers.UserAgent.ParseAdd($"LockTier/{version}");
 
-        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseContentRead, cancellationToken)
+        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             return new OpenDkgRelayHealthResult { Ok = false };
         }
 
-        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var body = await TryReadBoundedStringAsync(response.Content, cancellationToken).ConfigureAwait(false);
+        if (body is null)
+        {
+            return new OpenDkgRelayHealthResult { Ok = false };
+        }
+
         return JsonSerializer.Deserialize<OpenDkgRelayHealthResult>(body, JsonOptions)
                ?? new OpenDkgRelayHealthResult { Ok = false };
     }
@@ -199,14 +235,19 @@ public sealed class OpenDkgRelayClient : IDisposable
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         message.Headers.UserAgent.ParseAdd($"LockTier/{version}");
 
-        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseContentRead, cancellationToken)
+        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
             return new OpenDkgRelayFindingsResult { Ok = false };
         }
 
-        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var body = await TryReadBoundedStringAsync(response.Content, cancellationToken).ConfigureAwait(false);
+        if (body is null)
+        {
+            return new OpenDkgRelayFindingsResult { Ok = false };
+        }
+
         return JsonSerializer.Deserialize<OpenDkgRelayFindingsResult>(body, JsonOptions)
                ?? new OpenDkgRelayFindingsResult { Ok = false };
     }
@@ -229,9 +270,18 @@ public sealed class OpenDkgRelayClient : IDisposable
             Encoding.UTF8,
             "application/json");
 
-        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseContentRead, cancellationToken)
+        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var body = await TryReadBoundedStringAsync(response.Content, cancellationToken).ConfigureAwait(false);
+        if (body is null)
+        {
+            return new OpenDkgRelaySubmitResult
+            {
+                Ok = false,
+                Error = "response_too_large",
+            };
+        }
+
         try
         {
             var parsed = JsonSerializer.Deserialize<OpenDkgRelaySubmitResult>(body, JsonOptions);

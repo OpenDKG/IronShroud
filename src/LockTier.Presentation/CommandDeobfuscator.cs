@@ -37,6 +37,36 @@ public static class CommandDeobfuscator
         RegexOptions.Compiled,
         RegexTimeout);
 
+    private static readonly Regex PowerShellVariableAssignmentRegex = new(
+        @"\$([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(['""])([^'""\r\n]{1,64})\2",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex PowerShellVariableReferenceRegex = new(
+        @"\$([A-Za-z_][A-Za-z0-9_]*)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex IfsVariableRegex = new(
+        @"\$\{IFS\}|\$IFS\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex CHexEscapeSequenceRegex = new(
+        @"(?:\\x[0-9a-fA-F]{2}){2,}",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
+    private static readonly Regex XxdHexPayloadRegex = new(
+        @"\b((?:[0-9a-fA-F]{2}){6,})\s*\|\s*xxd\s+-r\s+-p\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex PhpExecutionSinkRegex = new(
+        @"\b(?:eval|assert|system|exec|shell_exec|passthru|popen|proc_open|pcntl_exec|create_function)\s*\(",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
     /// <summary>
     /// Returns a normalized lowercase representation of <paramref name="commandLine"/> with
     /// backtick/caret obfuscation stripped, simple string concatenations collapsed, and any
@@ -54,6 +84,10 @@ public static class CommandDeobfuscator
         // 1. Strip PowerShell backtick escape obfuscation (e.g., I`n`v`o`k`e-E`x`p`r`e`s`s`i`o`n)
         //    and cmd.exe caret obfuscation (e.g., p^o^w^e^r^s^h^e^l^l) when adjacent to letters.
         var stripped = StripEscapeObfuscation(working);
+        // Resolve simple literal PowerShell variable assignments ($a='who';$b='ami';&$a$b)
+        // and Unix ${IFS}/$IFS token splitting before fixed-point string concatenation.
+        stripped = ExpandPowerShellVariables(stripped);
+        stripped = IfsVariableRegex.Replace(stripped, " ");
 
         // 2. Collapse simple adjacent string concatenations ('i'+'e'+'x' -> 'iex') up to 4 passes.
         for (var pass = 0; pass < 4; pass++)
@@ -68,6 +102,25 @@ public static class CommandDeobfuscator
 
         var sb = new StringBuilder(stripped.Length + 128);
         sb.Append(stripped);
+
+        // 2b. Decode C-style \xNN sequences and `echo <hex> | xxd -r -p` payloads.
+        foreach (Match hexEscape in CHexEscapeSequenceRegex.Matches(stripped))
+        {
+            var decoded = DecodeBackslashHex(hexEscape.Value);
+            if (!string.IsNullOrEmpty(decoded))
+            {
+                sb.Append('\n').Append(decoded);
+            }
+        }
+
+        foreach (Match xxd in XxdHexPayloadRegex.Matches(stripped))
+        {
+            var decoded = DecodePlainHex(xxd.Groups[1].Value);
+            if (!string.IsNullOrEmpty(decoded))
+            {
+                sb.Append('\n').Append(decoded);
+            }
+        }
 
         // 3. Decode PowerShell -EncodedCommand (UTF-16LE Base64, fallback UTF-8)
         foreach (Match m in PsEncodedCommandRegex.Matches(working))
@@ -177,14 +230,11 @@ public static class CommandDeobfuscator
         // 5. ARTEX / AOF (Agentic Offensive Framework) webshell drop & automated multi-recon chain
         var hasWebshellPayload =
             (normalizedLower.Contains("<?php", StringComparison.Ordinal) &&
-             (normalizedLower.Contains("eval(", StringComparison.Ordinal) ||
-              normalizedLower.Contains("system(", StringComparison.Ordinal) ||
-              normalizedLower.Contains("shell_exec(", StringComparison.Ordinal) ||
-              normalizedLower.Contains("passthru(", StringComparison.Ordinal) ||
-              normalizedLower.Contains("base64_decode(", StringComparison.Ordinal))) ||
-            (normalizedLower.Contains("<%@", StringComparison.Ordinal) &&
+             PhpExecutionSinkRegex.IsMatch(normalizedLower)) ||
+            (normalizedLower.Contains("<%", StringComparison.Ordinal) &&
              (normalizedLower.Contains("process.start", StringComparison.Ordinal) ||
-              normalizedLower.Contains("cmd.exe", StringComparison.Ordinal))) ||
+              normalizedLower.Contains("cmd.exe", StringComparison.Ordinal) ||
+              normalizedLower.Contains("getruntime().exec", StringComparison.Ordinal))) ||
             ((normalizedLower.Contains("/var/www/", StringComparison.Ordinal) ||
               normalizedLower.Contains("\\inetpub\\wwwroot\\", StringComparison.Ordinal) ||
               normalizedLower.Contains("/inetpub/wwwroot/", StringComparison.Ordinal) ||
@@ -202,7 +252,10 @@ public static class CommandDeobfuscator
               normalizedLower.Contains("set-content", StringComparison.Ordinal)));
 
         var hasChainOperator = normalizedLower.Contains("&&", StringComparison.Ordinal) ||
-                               normalizedLower.Contains(';', StringComparison.Ordinal);
+                               normalizedLower.Contains(';', StringComparison.Ordinal) ||
+                               normalizedLower.Contains('|', StringComparison.Ordinal) ||
+                               normalizedLower.Contains('\n', StringComparison.Ordinal) ||
+                               normalizedLower.Contains('\r', StringComparison.Ordinal);
         var reconSignals = 0;
         if (normalizedLower.Contains("whoami", StringComparison.Ordinal)) reconSignals++;
         if (normalizedLower.Contains("systeminfo", StringComparison.Ordinal) ||
@@ -234,6 +287,74 @@ public static class CommandDeobfuscator
     /// </summary>
     public static bool HasEncodedCommandOption(string? commandLine) =>
         !string.IsNullOrWhiteSpace(commandLine) && PsEncodedCommandOptionRegex.IsMatch(commandLine);
+
+    private static string ExpandPowerShellVariables(string input)
+    {
+        if (!input.Contains('$', StringComparison.Ordinal))
+        {
+            return input;
+        }
+
+        var variables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match assignment in PowerShellVariableAssignmentRegex.Matches(input))
+        {
+            variables[assignment.Groups[1].Value] = assignment.Groups[3].Value;
+        }
+
+        if (variables.Count == 0)
+        {
+            return input;
+        }
+
+        return PowerShellVariableReferenceRegex.Replace(input, match =>
+            variables.TryGetValue(match.Groups[1].Value, out var value) ? value : match.Value);
+    }
+
+    private static string DecodeBackslashHex(string escaped)
+    {
+        var sb = new StringBuilder(escaped.Length / 4);
+        for (var i = 0; i + 3 < escaped.Length; i += 4)
+        {
+            if (escaped[i] != '\\' || (escaped[i + 1] != 'x' && escaped[i + 1] != 'X'))
+            {
+                continue;
+            }
+
+            if (byte.TryParse(escaped.AsSpan(i + 2, 2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var value) &&
+                value is >= 0x20 and <= 0x7E)
+            {
+                sb.Append((char)value);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string DecodePlainHex(string hex)
+    {
+        if (hex.Length < 6 || hex.Length % 2 != 0)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            var bytes = Convert.FromHexString(hex);
+            foreach (var b in bytes)
+            {
+                if (b is < 0x20 or > 0x7E)
+                {
+                    return string.Empty;
+                }
+            }
+
+            return Encoding.ASCII.GetString(bytes);
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
 
     private static string StripEscapeObfuscation(string input)
     {

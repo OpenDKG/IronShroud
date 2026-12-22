@@ -57,7 +57,8 @@ public static class AgentProcessSpawnPolicy
     /// <summary>
     /// Dedicated web/CMS/application server processes that must not spawn interactive shells,
     /// recon tools, or staging executables (ARTEX / Agentic Offensive Framework webshell defense).
-    /// Intentionally excludes generic dev runtimes (dotnet, node, python) to prevent dev-workflow FPs.
+    /// Includes IIS Express; generic node/dotnet/python dev runtimes remain excluded
+    /// to prevent dev-workflow FPs (npm, Cursor, Claude Code, Vite legitimately spawn shells).
     /// </summary>
     private static readonly string[] WebServerParents =
     [
@@ -65,7 +66,7 @@ public static class AgentProcessSpawnPolicy
         "nginx.exe", "nginx",
         "httpd.exe", "httpd",
         "apache2", "apache2.exe",
-        "caddy.exe", "caddy",
+        "caddy.exe", "caddy", "iisexpress.exe", "iisexpress",
         "php.exe", "php", "php-fpm", "php-cgi.exe", "php-cgi",
         "tomcat.exe", "tomcat", "tomcat9.exe", "tomcat10.exe",
         "uvicorn", "gunicorn",
@@ -76,6 +77,7 @@ public static class AgentProcessSpawnPolicy
         "cmd.exe", "cmd",
         "powershell.exe", "powershell", "pwsh.exe", "pwsh",
         "sh", "bash", "zsh", "dash", "ash",
+        "conhost.exe", "conhost", "rundll32.exe", "rundll32", "svchost.exe", "svchost",
         "whoami.exe", "whoami",
         "net.exe", "net1.exe", "nltest.exe", "systeminfo.exe", "ipconfig.exe",
         "curl.exe", "curl", "wget.exe", "wget",
@@ -118,11 +120,12 @@ public static class AgentProcessSpawnPolicy
 
         if (parent.Length > 0 &&
             IsWebServerParent(parent) &&
-            (IsWebServerShellOrReconChild(name) || (staging && executable)))
+            (IsWebServerShellOrReconChild(name) ||
+             (executable && (staging || !IsNodeRuntimeParent(parent)))))
         {
             return new ProcessSpawnDecision(
                 ProcessSpawnVerdict.Block,
-                "ARTEX/AOF webshell guard: web server spawned a shell, recon, or staging executable");
+                "ARTEX/AOF webshell guard: web server spawned a shell, recon, staging, broker, or arbitrary executable");
         }
 
         if (fromAgent && staging && executable)
@@ -186,6 +189,13 @@ public static class AgentProcessSpawnPolicy
 
     private static bool IsWebServerShellOrReconChild(string childName) =>
         Array.Exists(WebServerShellOrReconChildren, child => string.Equals(child, childName, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsNodeRuntimeParent(string parent)
+    {
+        var parentName = FileName(parent);
+        return string.Equals(parentName, "node.exe", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(parentName, "node", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string FileName(string path)
     {
@@ -269,30 +279,28 @@ public static class AgentProcessSpawnPolicy
     {
         try
         {
-            if (File.Exists(raw))
+            var full = Path.GetFullPath(raw);
+            var resolvedAncestors = ResolveAncestorLinks(full);
+
+            if (File.Exists(full))
             {
                 var file = new FileInfo(raw);
                 var target = file.ResolveLinkTarget(returnFinalTarget: true);
-                return target?.FullName ?? file.FullName;
+                return target?.FullName ?? resolvedAncestors;
             }
 
-            if (Directory.Exists(raw))
+            if (Directory.Exists(full))
             {
                 var directory = new DirectoryInfo(raw);
                 var target = directory.ResolveLinkTarget(returnFinalTarget: true);
-                return target?.FullName ?? directory.FullName;
+                return target?.FullName ?? resolvedAncestors;
             }
 
-            var parent = Path.GetDirectoryName(raw);
-            var name = Path.GetFileName(raw);
+            var parent = Path.GetDirectoryName(full);
+            var name = Path.GetFileName(full);
             if (!string.IsNullOrEmpty(parent) && !string.IsNullOrEmpty(name) && Directory.Exists(parent))
             {
-                var directory = new DirectoryInfo(parent);
-                var target = directory.ResolveLinkTarget(returnFinalTarget: true);
-                if (target is not null)
-                {
-                    return Path.Combine(target.FullName, name);
-                }
+                return resolvedAncestors;
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -300,5 +308,43 @@ public static class AgentProcessSpawnPolicy
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Resolves junction/symlink reparse points on every directory component of an absolute path,
+    /// not only when the leaf file is missing or itself a symlink.
+    /// </summary>
+    private static string ResolveAncestorLinks(string fullPath)
+    {
+        var root = Path.GetPathRoot(fullPath);
+        if (string.IsNullOrEmpty(root))
+        {
+            return fullPath;
+        }
+
+        var relative = fullPath[root.Length..];
+        var parts = relative.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+        var current = root;
+        for (var index = 0; index < parts.Length; index++)
+        {
+            var next = Path.Combine(current, parts[index]);
+            if (Directory.Exists(next))
+            {
+                var info = new DirectoryInfo(next);
+                if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    var target = info.ResolveLinkTarget(returnFinalTarget: true);
+                    if (target is not null)
+                    {
+                        current = target.FullName;
+                        continue;
+                    }
+                }
+            }
+
+            current = next;
+        }
+
+        return current;
     }
 }

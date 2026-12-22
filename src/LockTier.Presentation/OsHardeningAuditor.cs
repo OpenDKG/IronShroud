@@ -59,17 +59,18 @@ public static class OsHardeningAuditor
         var id = checkId.Trim().ToLowerInvariant();
         if (OperatingSystem.IsWindows())
         {
+            var powershellPath = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
             return id switch
             {
                 "win.defender.cfa" => RunRemediationCommand(
                     id,
-                    "powershell.exe",
+                    powershellPath,
                     "-NoProfile -NonInteractive -Command \"Set-MpPreference -EnableControlledFolderAccess Enabled\"",
                     "Enabled Windows Defender Controlled Folder Access.",
                     "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\""),
                 "win.smb1" => RunRemediationCommand(
                     id,
-                    "powershell.exe",
+                    powershellPath,
                     "-NoProfile -NonInteractive -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force\"",
                     "Disabled legacy SMBv1 server protocol.",
                     "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\""),
@@ -83,13 +84,13 @@ public static class OsHardeningAuditor
             {
                 "linux.firewall" => RunRemediationCommand(
                     id,
-                    "ufw",
+                    ResolveExistingTool("/usr/sbin/ufw", "/usr/bin/ufw", "/sbin/ufw", "/bin/ufw"),
                     "--force enable",
                     "Enabled Linux UFW host firewall.",
                     "sudo ufw disable"),
                 "locktier.daemon" => RunRemediationCommand(
                     id,
-                    "systemctl",
+                    ResolveExistingTool("/usr/bin/systemctl", "/bin/systemctl"),
                     "enable --now locktierd",
                     "Enabled and started locktierd systemd service.",
                     "sudo systemctl disable --now locktierd"),
@@ -109,7 +110,7 @@ public static class OsHardeningAuditor
                     "sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate off"),
                 "macos.gatekeeper" => RunRemediationCommand(
                     id,
-                    "spctl",
+                    ResolveExistingTool("/usr/sbin/spctl", "/sbin/spctl"),
                     "--master-enable",
                     "Enabled macOS Gatekeeper assessments.",
                     "sudo spctl --master-disable"),
@@ -118,6 +119,19 @@ public static class OsHardeningAuditor
         }
 
         return new HardeningRemediationResult(id, false, "Safe auto-remediation is not supported on this OS.");
+    }
+
+    private static string ResolveExistingTool(params string[] absoluteCandidates)
+    {
+        foreach (var candidate in absoluteCandidates)
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return absoluteCandidates[0];
     }
 
     private static HardeningRemediationResult RunRemediationCommand(
@@ -144,8 +158,42 @@ public static class OsHardeningAuditor
                 return new HardeningRemediationResult(checkId, false, $"Failed to start {fileName}.", rollbackCommand);
             }
 
-            var stderr = proc.StandardError.ReadToEnd();
-            proc.WaitForExit(10_000);
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+            if (!proc.WaitForExit(10_000))
+            {
+                try
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                }
+
+                try
+                {
+                    Task.WaitAll([stdoutTask, stderrTask], 1500);
+                }
+                catch (AggregateException)
+                {
+                }
+
+                return new HardeningRemediationResult(
+                    checkId,
+                    false,
+                    $"{fileName} did not finish within 10 seconds and was terminated.",
+                    rollbackCommand);
+            }
+
+            try
+            {
+                Task.WaitAll([stdoutTask, stderrTask], 1500);
+            }
+            catch (AggregateException)
+            {
+            }
+
+            var stderr = stderrTask.IsCompletedSuccessfully ? stderrTask.Result : string.Empty;
             if (proc.ExitCode == 0)
             {
                 return new HardeningRemediationResult(checkId, true, successMessage, rollbackCommand);
@@ -233,8 +281,8 @@ public static class OsHardeningAuditor
     {
         var items = new List<HardeningCheckItem>();
 
-        var ufw = TryRunOutput("ufw", "status");
-        var nft = string.IsNullOrWhiteSpace(ufw) ? TryRunOutput("nft", "list ruleset") : null;
+        var ufw = TryRunOutput(ResolveExistingTool("/usr/sbin/ufw", "/usr/bin/ufw", "/sbin/ufw", "/bin/ufw"), "status");
+        var nft = string.IsNullOrWhiteSpace(ufw) ? TryRunOutput(ResolveExistingTool("/usr/sbin/nft", "/usr/bin/nft", "/sbin/nft", "/bin/nft"), "list ruleset") : null;
         var fwActive = (!string.IsNullOrWhiteSpace(ufw) && ufw.Contains("Status: active", StringComparison.OrdinalIgnoreCase)) ||
                        (!string.IsNullOrWhiteSpace(nft) && nft.Contains("chain ", StringComparison.OrdinalIgnoreCase));
         items.Add(fwActive
@@ -247,7 +295,7 @@ public static class OsHardeningAuditor
             ? new HardeningCheckItem("linux.sshd.root", "SSH Root Login", "WARN", "PermitRootLogin yes found in /etc/ssh/sshd_config.", "Set `PermitRootLogin no` and restart sshd.")
             : new HardeningCheckItem("linux.sshd.root", "SSH Root Login", "PASS", "SSH root login is not explicitly enabled.", "None required."));
 
-        var daemonActive = string.Equals(TryRunOutput("systemctl", "is-active locktierd")?.Trim(), "active", StringComparison.OrdinalIgnoreCase);
+        var daemonActive = string.Equals(TryRunOutput(ResolveExistingTool("/usr/bin/systemctl", "/bin/systemctl"), "is-active locktierd")?.Trim(), "active", StringComparison.OrdinalIgnoreCase);
         items.Add(daemonActive
             ? new HardeningCheckItem("locktier.daemon", "LockTier Systemd Daemon (locktierd)", "PASS", "locktierd service is active.", "None required.")
             : new HardeningCheckItem("locktier.daemon", "LockTier Systemd Daemon (locktierd)", "WARN", "locktierd is not active.", "Start with `sudo systemctl enable --now locktierd`."));
@@ -265,19 +313,19 @@ public static class OsHardeningAuditor
             ? new HardeningCheckItem("macos.firewall", "macOS Application Firewall", "PASS", "Application Firewall is enabled.", "None required.")
             : new HardeningCheckItem("macos.firewall", "macOS Application Firewall", "WARN", "macOS Application Firewall appears off.", "Enable in System Settings -> Network -> Firewall."));
 
-        var spctl = TryRunOutput("spctl", "--status");
+        var spctl = TryRunOutput(ResolveExistingTool("/usr/sbin/spctl", "/sbin/spctl"), "--status");
         var gkOn = !string.IsNullOrWhiteSpace(spctl) && spctl.Contains("assessments enabled", StringComparison.OrdinalIgnoreCase);
         items.Add(gkOn
             ? new HardeningCheckItem("macos.gatekeeper", "Gatekeeper", "PASS", "Gatekeeper assessments are enabled.", "None required.")
             : new HardeningCheckItem("macos.gatekeeper", "Gatekeeper", "WARN", "Gatekeeper assessments are disabled.", "Re-enable with `sudo spctl --master-enable`."));
 
-        var sip = TryRunOutput("csrutil", "status");
+        var sip = TryRunOutput(ResolveExistingTool("/usr/bin/csrutil", "/usr/sbin/csrutil"), "status");
         var sipOn = !string.IsNullOrWhiteSpace(sip) && sip.Contains("enabled", StringComparison.OrdinalIgnoreCase);
         items.Add(sipOn
             ? new HardeningCheckItem("macos.sip", "System Integrity Protection (SIP)", "PASS", "SIP is enabled.", "None required.")
             : new HardeningCheckItem("macos.sip", "System Integrity Protection (SIP)", "WARN", "SIP does not appear enabled.", "Re-enable SIP from macOS Recovery (`csrutil enable`)."));
 
-        var fv = TryRunOutput("fdesetup", "status");
+        var fv = TryRunOutput(ResolveExistingTool("/usr/bin/fdesetup", "/usr/sbin/fdesetup"), "status");
         var fvOn = !string.IsNullOrWhiteSpace(fv) && fv.Contains("FileVault is On", StringComparison.OrdinalIgnoreCase);
         items.Add(fvOn
             ? new HardeningCheckItem("macos.filevault", "FileVault Disk Encryption", "PASS", "FileVault is On.", "None required.")

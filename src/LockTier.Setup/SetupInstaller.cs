@@ -1119,16 +1119,20 @@ internal static class SetupInstaller
         error = string.Empty;
         try
         {
-            // 1. Verify embedded payload-sha256.json manifest when present (H26).
+            // 1. Integrity manifest MUST come from the setup executable's embedded resource.
+            // A payload-sha256.json inside the writable extraction directory is attacker-controlled
+            // and must never be trusted (fail closed on its presence).
             var manifestPath = Path.Combine(tempDir, "payload-sha256.json");
-            Dictionary<string, string>? expectedHashes = null;
             if (File.Exists(manifestPath))
             {
-                expectedHashes = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(manifestPath));
+                error = "Setup payload integrity check failed: unexpected payload-sha256.json in extraction directory.";
+                report(error);
+                return false;
             }
-            else
+
+            Dictionary<string, string>? expectedHashes = null;
+            using (var resStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadPrefix + "payload-sha256.json"))
             {
-                using var resStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadPrefix + "payload-sha256.json");
                 if (resStream is not null)
                 {
                     expectedHashes = JsonSerializer.Deserialize<Dictionary<string, string>>(resStream);

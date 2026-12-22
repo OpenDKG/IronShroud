@@ -85,6 +85,37 @@ public sealed class LockTierGuardRelayClient : IDisposable
     private const string PinnedFeedSpkiBase64 =
         "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErYEzEoZDVWkcoho4W1QsmIYFFKQ3xxb5+oraqkYezPRkOMSy32PWNzkrzhvaZwsjsFn+Oi6X4/OjmE1T8xQVjQ==";
 
+    private const int MaxResponseBytes = 2 * 1024 * 1024;
+
+    private static async Task<byte[]?> TryReadBoundedContentAsync(HttpContent content, CancellationToken cancellationToken)
+    {
+        if (content.Headers.ContentLength is > MaxResponseBytes)
+        {
+            return null;
+        }
+
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var buffer = new byte[16 * 1024];
+        using var ms = new MemoryStream();
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (read <= 0)
+            {
+                break;
+            }
+
+            if (ms.Length + read > MaxResponseBytes)
+            {
+                return null;
+            }
+
+            ms.Write(buffer, 0, read);
+        }
+
+        return ms.ToArray();
+    }
+
     public async Task<bool> RefreshBloomAsync(CancellationToken cancellationToken = default)
     {
         if (!IsConfigured)
@@ -99,13 +130,19 @@ public sealed class LockTierGuardRelayClient : IDisposable
             // any signature, and a manifest without a valid expiry or sequence defeated anti-freeze
             // and anti-rollback checks.
             using var trustReq = BuildGet("/v1/trust/manifest.json");
-            using var trustResp = await _http.SendAsync(trustReq, cancellationToken).ConfigureAwait(false);
+            using var trustResp = await _http.SendAsync(trustReq, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if (!trustResp.IsSuccessStatusCode)
             {
                 return false;
             }
 
-            var trustJson = await trustResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var trustBytes = await TryReadBoundedContentAsync(trustResp.Content, cancellationToken).ConfigureAwait(false);
+            if (trustBytes is null)
+            {
+                return false;
+            }
+
+            var trustJson = Encoding.UTF8.GetString(trustBytes);
             if (!TryVerifyTufBloomSha256(trustJson, out var expectedSha256, out var sequence) ||
                 string.IsNullOrWhiteSpace(expectedSha256))
             {
@@ -118,13 +155,18 @@ public sealed class LockTierGuardRelayClient : IDisposable
             }
 
             using var binReq = BuildGet("/v1/index/bloom.bin");
-            using var binResp = await _http.SendAsync(binReq, cancellationToken).ConfigureAwait(false);
+            using var binResp = await _http.SendAsync(binReq, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if (!binResp.IsSuccessStatusCode)
             {
                 return false;
             }
 
-            var raw = await binResp.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            var raw = await TryReadBoundedContentAsync(binResp.Content, cancellationToken).ConfigureAwait(false);
+            if (raw is null)
+            {
+                return false;
+            }
+
             var actual = Convert.ToHexStringLower(SHA256.HashData(raw));
             if (!string.Equals(actual, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
             {
@@ -317,13 +359,19 @@ public sealed class LockTierGuardRelayClient : IDisposable
         {
             var path = $"/v1/check?indicator={Uri.EscapeDataString(id)}";
             using var req = BuildGet(path);
-            using var resp = await _http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
                 return new LockTierGuardLookupResult(id, "unknown");
             }
 
-            var text = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var bodyBytes = await TryReadBoundedContentAsync(resp.Content, cancellationToken).ConfigureAwait(false);
+            if (bodyBytes is null)
+            {
+                return new LockTierGuardLookupResult(id, "unknown");
+            }
+
+            var text = Encoding.UTF8.GetString(bodyBytes);
             using var doc = JsonDocument.Parse(text);
             var root = doc.RootElement;
             return new LockTierGuardLookupResult(

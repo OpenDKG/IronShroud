@@ -1737,6 +1737,25 @@ public sealed class LockTierGatewayEngine : IDisposable
                 }
                 else
                 {
+                    if (injectedSecrets is { Count: > 0 } &&
+                        injectedSecrets.Any(secret =>
+                            !string.IsNullOrEmpty(secret) &&
+                            readInbound.Text.Contains(secret, StringComparison.Ordinal)))
+                    {
+                        Interlocked.Increment(ref _requestsBlocked);
+                        await logOutput.WriteLineAsync($"[BLOCKED INBOUND] {req.HttpMethod} {safeLogPath} :: vault-injected secret echoed in non-text response").ConfigureAwait(false);
+                        var secretEchoJson = JsonSerializer.Serialize(new
+                        {
+                            error = new
+                            {
+                                code = "locktier_gateway_response_blocked",
+                                message = "AI response blocked by LockTier AI Security Gateway (vault secret echo in non-text body).",
+                            },
+                        });
+                        await WriteJsonResponseAsync(resp, 502, secretEchoJson, "blocked", 1, ct).ConfigureAwait(false);
+                        return;
+                    }
+
                     bytes = readInbound.Bytes ?? Array.Empty<byte>();
                 }
 
@@ -1825,8 +1844,11 @@ public sealed class LockTierGatewayEngine : IDisposable
                         }
                     }
 
-                    // Also inspect raw line + overlap tail for non-JSON SSE streams
-                    var window = slidingTail + "\n" + outLine;
+                    // Inspect the overlap window INCLUDING the current line's payload before forwarding:
+                    // checking only the previous tail lets the line that completes a split secret be
+                    // delivered to the client before the next read detects it.
+                    var stripped = StripSseDataPrefix(outLine);
+                    var window = slidingTail + stripped;
                     var chunkCheck = InspectInboundResponse(window, $"sse:{rawPath}");
                     if (chunkCheck.Blocked)
                     {
@@ -1843,11 +1865,45 @@ public sealed class LockTierGatewayEngine : IDisposable
                     {
                         var lineCheck = InspectInboundResponse(outLine, $"sse-line:{rawPath}");
                         outLine = lineCheck.ProcessedBody;
+                        stripped = StripSseDataPrefix(outLine);
+                        window = slidingTail + stripped;
+                        var recheck = InspectInboundResponse(window, $"sse-recheck:{rawPath}");
+                        if (string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase) &&
+                            (recheck.Blocked || recheck.SecretsRedacted > 0 || recheck.Findings.Count > 0))
+                        {
+                            Interlocked.Increment(ref _requestsBlocked);
+                            await logOutput.WriteLineAsync($"[BLOCKED SSE SPLIT] {req.HttpMethod} {safeLogPath} :: split secret cannot be safely redacted in place").ConfigureAwait(false);
+                            var splitErrEvent = Encoding.UTF8.GetBytes("event: error\ndata: {\"error\":{\"code\":\"locktier_gateway_response_blocked\",\"message\":\"SSE stream terminated by LockTier AI Security Gateway (DLP policy).\"}}\n\n");
+                            await resp.OutputStream.WriteAsync(splitErrEvent, ct).ConfigureAwait(false);
+                            await resp.OutputStream.FlushAsync(ct).ConfigureAwait(false);
+                            resp.Close();
+                            return;
+                        }
                     }
 
                     if (injectedSecrets is { Count: > 0 })
                     {
-                        outLine = AgentSecretVault.ScrubInjectedSecrets(outLine, injectedSecrets);
+                        var windowHasInjected = injectedSecrets.Any(secret =>
+                            !string.IsNullOrEmpty(secret) && window.Contains(secret, StringComparison.Ordinal));
+                        if (windowHasInjected)
+                        {
+                            outLine = AgentSecretVault.ScrubInjectedSecrets(outLine, injectedSecrets);
+                            stripped = StripSseDataPrefix(outLine);
+                            window = slidingTail + stripped;
+                            if (injectedSecrets.Any(secret =>
+                                    !string.IsNullOrEmpty(secret) && window.Contains(secret, StringComparison.Ordinal)))
+                            {
+                                // The injected secret spans multiple SSE chunks and cannot be scrubbed
+                                // line-by-line; terminate before forwarding the completing chunk.
+                                Interlocked.Increment(ref _requestsBlocked);
+                                await logOutput.WriteLineAsync($"[BLOCKED SSE VAULT] {req.HttpMethod} {safeLogPath} :: split injected vault secret echo across SSE chunks").ConfigureAwait(false);
+                                var vaultErrEvent = Encoding.UTF8.GetBytes("event: error\ndata: {\"error\":{\"code\":\"locktier_gateway_response_blocked\",\"message\":\"SSE stream terminated by LockTier AI Security Gateway (DLP policy).\"}}\n\n");
+                                await resp.OutputStream.WriteAsync(vaultErrEvent, ct).ConfigureAwait(false);
+                                await resp.OutputStream.FlushAsync(ct).ConfigureAwait(false);
+                                resp.Close();
+                                return;
+                            }
+                        }
                     }
 
                     var lineBytes = Encoding.UTF8.GetBytes(outLine + "\n");
@@ -1855,9 +1911,6 @@ public sealed class LockTierGatewayEngine : IDisposable
                     await resp.OutputStream.FlushAsync(ct).ConfigureAwait(false);
 
                     // Keep a 512-char overlap tail (stripped of "data: " prefixes so split secrets reassemble).
-                    var stripped = outLine.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
-                        ? outLine[5..].TrimStart()
-                        : outLine;
                     slidingTail = (slidingTail + stripped);
                     if (slidingTail.Length > 512)
                     {
@@ -2650,6 +2703,11 @@ public sealed class LockTierGatewayEngine : IDisposable
     /// and when <paramref name="redact"/> is true applies full Secret + Enterprise PII + Custom DLP
     /// redaction directly onto the JSON string fields with valid JSON escaping.
     /// </summary>
+    private static string StripSseDataPrefix(string line) =>
+        line.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+            ? line[5..].TrimStart()
+            : line;
+
     private string ExtractAndOptionallyRedactSseDelta(
         string sseLine,
         bool redact,
