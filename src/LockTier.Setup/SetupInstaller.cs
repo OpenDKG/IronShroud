@@ -1284,7 +1284,7 @@ internal static class SetupInstaller
     {
         var root = Path.GetFullPath(installDir).TrimEnd(Path.DirectorySeparatorChar) +
                    Path.DirectorySeparatorChar;
-        foreach (var name in new[] { "LockTier.Service", "Axiom.Service", "Netpetra.Service", "membridged", "membridge-mcp", "LockTier.McpGuard" })
+        foreach (var name in new[] { "LockTier.Service", "Ironshroud.Service", "Axiom.Service", "Netpetra.Service", "membridged", "membridge-mcp", "LockTier.McpGuard" })
         {
             foreach (var process in Process.GetProcessesByName(name))
             {
@@ -1316,45 +1316,48 @@ internal static class SetupInstaller
 
     private static void StopLegacyAxiomServiceIfPresent(Action<string> report)
     {
-        try
+        var scPath = Path.Combine(Environment.SystemDirectory, "sc.exe");
+        foreach (var legacyService in new[] { "Axiom", "Ironshroud" })
         {
-            var scPath = Path.Combine(Environment.SystemDirectory, "sc.exe");
-            using var query = Process.Start(new ProcessStartInfo(scPath, "query Axiom")
+            try
             {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            });
-            if (query is null || !query.WaitForExit(4000) || query.ExitCode != 0)
-            {
-                return;
+                using var query = Process.Start(new ProcessStartInfo(scPath, $"query {legacyService}")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                });
+                if (query is null || !query.WaitForExit(4000) || query.ExitCode != 0)
+                {
+                    continue;
+                }
+
+                report($"Legacy {legacyService} Windows service detected — stopping and disabling before registering LockTier.");
+                using var stop = Process.Start(new ProcessStartInfo(scPath, $"stop {legacyService}")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                });
+                stop?.WaitForExit(5000);
+
+                using var disable = Process.Start(new ProcessStartInfo(scPath, $"config {legacyService} start= disabled")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                });
+                disable?.WaitForExit(4000);
             }
-
-            report("Legacy Axiom Windows service detected — stopping and disabling before registering LockTier.");
-            using var stop = Process.Start(new ProcessStartInfo(scPath, "stop Axiom")
+            catch (Exception exception) when (exception is
+                         System.ComponentModel.Win32Exception or InvalidOperationException or
+                         IOException or UnauthorizedAccessException)
             {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            });
-            stop?.WaitForExit(5000);
-
-            using var disable = Process.Start(new ProcessStartInfo(scPath, "config Axiom start= disabled")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            });
-            disable?.WaitForExit(4000);
-        }
-        catch (Exception exception) when (exception is
-                     System.ComponentModel.Win32Exception or InvalidOperationException or
-                     IOException or UnauthorizedAccessException)
-        {
-            // Best-effort legacy service cleanup; never block LockTier installation.
+                // Best-effort legacy service cleanup; never block LockTier installation.
+            }
         }
     }
 
