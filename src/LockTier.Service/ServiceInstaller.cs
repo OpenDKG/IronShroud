@@ -143,6 +143,7 @@ internal static class ServiceInstaller
             if (!string.Equals(source, target, StringComparison.OrdinalIgnoreCase))
             {
                 CopyWithRetry(source, target);
+                CopySiblingNativeDlls(source, MachineStateSecurity.ServiceDirectory);
             }
 
             MachineStateSecurity.EnsureFile(target, usersMayRead: false);
@@ -752,60 +753,86 @@ internal static class ServiceInstaller
         }
     }
 
+    internal static void CopySiblingNativeDlls(string sourceExePath, string targetDirectory)
+    {
+        var sourceDir = Path.GetDirectoryName(sourceExePath);
+        if (string.IsNullOrWhiteSpace(sourceDir) ||
+            !Directory.Exists(sourceDir) ||
+            string.Equals(
+                Path.GetFullPath(sourceDir).TrimEnd(Path.DirectorySeparatorChar),
+                Path.GetFullPath(targetDirectory).TrimEnd(Path.DirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        foreach (var dllPath in Directory.EnumerateFiles(sourceDir, "*.dll", SearchOption.TopDirectoryOnly))
+        {
+            var fileName = Path.GetFileName(dllPath);
+            var destPath = Path.Combine(targetDirectory, fileName);
+            CopyWithRetry(dllPath, destPath);
+            MachineStateSecurity.EnsureFile(destPath, usersMayRead: false);
+            ServiceInstallLog.Write($"install: copied native companion {fileName} to protected service directory");
+        }
+    }
+
     private static void StopAndDisableLegacyAxiomService()
     {
-        try
+        foreach (var (serviceName, processName) in new[] { ("Axiom", "Axiom.Service"), ("Ironshroud", "Ironshroud.Service") })
         {
-            if (RunSc("query Axiom") != 0)
-            {
-                return;
-            }
-
-            ServiceInstallLog.Write("install: legacy Axiom Windows service detected — clearing recovery, disabling, and stopping to free port 53.");
-            _ = RunSc("failure Axiom reset= 0 actions= \"\"");
-            _ = RunSc("config Axiom start= disabled");
-            _ = RunSc("stop Axiom");
-
             try
             {
-                using var controller = new ServiceController("Axiom");
-                if (controller.Status != ServiceControllerStatus.Stopped)
+                if (RunSc($"query {serviceName}") != 0)
                 {
-                    controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(12));
+                    continue;
                 }
 
-                if (controller.Status == ServiceControllerStatus.Stopped)
-                {
-                    ServiceInstallLog.Write("install: legacy Axiom Windows service stopped cleanly.");
-                    return;
-                }
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or System.ServiceProcess.TimeoutException or System.ComponentModel.Win32Exception)
-            {
-                ServiceInstallLog.Write($"install warning: legacy Axiom service stop wait ended: {exception.Message}");
-            }
+                ServiceInstallLog.Write($"install: legacy {serviceName} Windows service detected — clearing recovery, disabling, and stopping to free port 53.");
+                _ = RunSc($"failure {serviceName} reset= 0 actions= \"\"");
+                _ = RunSc($"config {serviceName} start= disabled");
+                _ = RunSc($"stop {serviceName}");
 
-            // Last-resort termination if the legacy service hung on stop.
-            foreach (var proc in Process.GetProcessesByName("Axiom.Service"))
-            {
                 try
                 {
-                    proc.Kill(entireProcessTree: true);
-                    proc.WaitForExit(3000);
+                    using var controller = new ServiceController(serviceName);
+                    if (controller.Status != ServiceControllerStatus.Stopped)
+                    {
+                        controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(12));
+                    }
+
+                    if (controller.Status == ServiceControllerStatus.Stopped)
+                    {
+                        ServiceInstallLog.Write($"install: legacy {serviceName} Windows service stopped cleanly.");
+                        continue;
+                    }
                 }
-                catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+                catch (Exception exception) when (exception is InvalidOperationException or System.ServiceProcess.TimeoutException or System.ComponentModel.Win32Exception)
                 {
-                    // Best effort.
+                    ServiceInstallLog.Write($"install warning: legacy {serviceName} service stop wait ended: {exception.Message}");
                 }
-                finally
+
+                // Last-resort termination if the legacy service hung on stop.
+                foreach (var proc in Process.GetProcessesByName(processName))
                 {
-                    proc.Dispose();
+                    try
+                    {
+                        proc.Kill(entireProcessTree: true);
+                        proc.WaitForExit(3000);
+                    }
+                    catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+                    {
+                        // Best effort.
+                    }
+                    finally
+                    {
+                        proc.Dispose();
+                    }
                 }
             }
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            ServiceInstallLog.Write($"install warning: legacy Axiom service cleanup error: {exception.Message}");
+            catch (Exception exception) when (exception is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+            {
+                ServiceInstallLog.Write($"install warning: legacy {serviceName} service cleanup error: {exception.Message}");
+            }
         }
     }
 

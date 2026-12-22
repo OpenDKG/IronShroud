@@ -49,6 +49,7 @@ internal static class ServiceImageProtection
         {
             File.Copy(current, target, overwrite: true);
             MachineStateSecurity.EnsureFile(target, usersMayRead: false);
+            ServiceInstaller.CopySiblingNativeDlls(current, MachineStateSecurity.ServiceDirectory);
             if (!ServiceInstaller.FilesMatch(current, target))
             {
                 return;
