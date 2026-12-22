@@ -18,7 +18,12 @@ public static class CommandDeobfuscator
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(200);
 
     private static readonly Regex PsEncodedCommandRegex = new(
-        @"(?:^|\s)-(?:e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+[""']?([A-Za-z0-9+/=]{16,})[""']?",
+        @"(?:^|\s)(?:[-/]{1,2}|[\u2013\u2014\u2015])(?:ec|e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+[""']?([A-Za-z0-9+/=]{16,})[""']?",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex PsEncodedCommandOptionRegex = new(
+        @"(?:^|\s)(?:[-/]{1,2}|[\u2013\u2014\u2015])(?:ec|e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+[""']?[A-Za-z0-9+/=]{4,}",
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
@@ -139,11 +144,7 @@ public static class CommandDeobfuscator
             ((normalizedLower.Contains("base64 -d", StringComparison.Ordinal) ||
               normalizedLower.Contains("base64 -D", StringComparison.OrdinalIgnoreCase) ||
               normalizedLower.Contains("base64 --decode", StringComparison.Ordinal)) &&
-             (normalizedLower.Contains("| sh", StringComparison.Ordinal) ||
-              normalizedLower.Contains("| bash", StringComparison.Ordinal) ||
-              normalizedLower.Contains("| zsh", StringComparison.Ordinal) ||
-              normalizedLower.Contains("|sh", StringComparison.Ordinal) ||
-              normalizedLower.Contains("|bash", StringComparison.Ordinal))))
+             HasShellPipe(normalizedLower)))
         {
             return new LocalHeuristicMatch(
                 "ioc:script:unix-encoded-shell-pipe",
@@ -155,12 +156,14 @@ public static class CommandDeobfuscator
         // 4. Deobfuscated PowerShell download-and-execute (catches backtick & string-concat evasion)
         var isPs = normalizedLower.Contains("powershell", StringComparison.Ordinal) ||
                    proc.Contains("powershell", StringComparison.Ordinal) ||
-                   proc == "pwsh";
+                   proc is "pwsh" or "pwsh.exe";
         if (isPs &&
             (normalizedLower.Contains("downloadstring", StringComparison.Ordinal) ||
              normalizedLower.Contains("downloadfile", StringComparison.Ordinal) ||
              normalizedLower.Contains("invoke-webrequest", StringComparison.Ordinal) ||
-             normalizedLower.Contains("invoke-restmethod", StringComparison.Ordinal)) &&
+             normalizedLower.Contains("invoke-restmethod", StringComparison.Ordinal) ||
+             normalizedLower.Contains("iwr ", StringComparison.Ordinal) ||
+             normalizedLower.Contains("irm ", StringComparison.Ordinal)) &&
             (normalizedLower.Contains("invoke-expression", StringComparison.Ordinal) ||
              normalizedLower.Contains("iex", StringComparison.Ordinal)))
         {
@@ -224,6 +227,13 @@ public static class CommandDeobfuscator
 
         return null;
     }
+
+    /// <summary>
+    /// True when the command line uses any PowerShell.exe/pwsh spelling of -EncodedCommand
+    /// (e.g. -e, -ec, -enc, /enc, or typographic-dash prefixes) with a Base64 payload.
+    /// </summary>
+    public static bool HasEncodedCommandOption(string? commandLine) =>
+        !string.IsNullOrWhiteSpace(commandLine) && PsEncodedCommandOptionRegex.IsMatch(commandLine);
 
     private static string StripEscapeObfuscation(string input)
     {
@@ -303,4 +313,12 @@ public static class CommandDeobfuscator
         }
         return (double)printable / text.Length >= 0.80;
     }
+
+    private static readonly Regex PipeToShellRegex = new(
+        @"\|\s*(?:(?:/\S*/)?(?:sudo|env)\s+)*(?:busybox\s+)?(?:/\S*/)?(?:ba|z|da|k|fi|a)?sh\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    public static bool HasShellPipe(string? normalizedLower) =>
+        !string.IsNullOrWhiteSpace(normalizedLower) && PipeToShellRegex.IsMatch(normalizedLower);
 }

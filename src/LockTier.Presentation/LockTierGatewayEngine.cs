@@ -1570,6 +1570,13 @@ public sealed class LockTierGatewayEngine : IDisposable
 
             var upstreamCt = upstreamResp.Content.Headers.ContentType?.MediaType ?? string.Empty;
             var isStreaming = upstreamCt.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase);
+            var isEventStream402 = isStreaming && _paymentGuard is not null && (int)upstreamResp.StatusCode == 402;
+            if (isEventStream402)
+            {
+                // Payment guard must inspect every HTTP 402 challenge. Route SSE-framed 402
+                // responses through the bounded non-streaming path so they cannot bypass it.
+                isStreaming = false;
+            }
 
             var respLen = upstreamResp.Content.Headers.ContentLength;
             // Fail closed on an oversized declared Content-Length (same cap as the chunked/bounded
@@ -1630,7 +1637,33 @@ public sealed class LockTierGatewayEngine : IDisposable
                         foreach (var v in h.Value) respHdrPairs.Add((h.Key, v));
                     }
 
-                    var pay402 = _paymentGuard.EvaluateInboundHttp402(targetUri, respHdrPairs, respText);
+                    var pay402 = new PaymentGuardDecision(true, "ALLOW", "No HTTP 402 challenge payload.");
+                    if (isEventStream402)
+                    {
+                        var inspectedSseChallenge = false;
+                        foreach (var payload in ExtractSseDataJsonPayloads(respText))
+                        {
+                            inspectedSseChallenge = true;
+                            pay402 = _paymentGuard.EvaluateInboundHttp402(targetUri, respHdrPairs, payload);
+                            if (!pay402.Allowed)
+                            {
+                                break;
+                            }
+                        }
+
+                        if (!inspectedSseChallenge && _paymentGuard.IsEnabled && _paymentGuard.Policy.IsEnforceMode)
+                        {
+                            pay402 = new PaymentGuardDecision(
+                                false,
+                                "LT-PAY-402-UNPARSEABLE",
+                                $"Blocked streaming HTTP 402 challenge on '{targetUri.Host}' with no inspectable SSE data payload (fail-closed).");
+                        }
+                    }
+                    else
+                    {
+                        pay402 = _paymentGuard.EvaluateInboundHttp402(targetUri, respHdrPairs, respText);
+                    }
+
                     if (!pay402.Allowed)
                     {
                         Interlocked.Increment(ref _requestsBlocked);
@@ -1889,6 +1922,31 @@ public sealed class LockTierGatewayEngine : IDisposable
         }
 
         return (true, encoding.GetString(ms.GetBuffer(), 0, (int)ms.Length));
+    }
+
+    private static List<string> ExtractSseDataJsonPayloads(string body)
+    {
+        var payloads = new List<string>();
+        using var reader = new StringReader(body ?? string.Empty);
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            var trimmed = line.TrimStart();
+            if (!trimmed.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var payload = trimmed[5..].Trim();
+            if (payload.Length == 0 || string.Equals(payload, "[DONE]", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            payloads.Add(payload);
+        }
+
+        return payloads;
     }
 
     private static bool IsTextLikeContentType(string? contentType)

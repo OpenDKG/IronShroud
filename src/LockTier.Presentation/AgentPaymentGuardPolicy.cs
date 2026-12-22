@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -250,7 +251,7 @@ public sealed class PaymentSpendLedger
     private const long OneDayMs = 86_400_000L;
     private const int MaxRetainedEntries = 4096;
 
-    private readonly object _sync = new();
+    private static readonly ConcurrentDictionary<string, object> ProcessPathLocks = new(StringComparer.Ordinal);
     private readonly string _path;
     private readonly Func<DateTimeOffset> _clock;
 
@@ -259,11 +260,13 @@ public sealed class PaymentSpendLedger
         var dir = string.IsNullOrWhiteSpace(stateDirectory)
             ? GetDefaultStateDirectory()
             : Path.GetFullPath(stateDirectory);
-        _path = Path.Combine(dir, "payment-spend-ledger.json");
+        _path = Path.Combine(Path.GetFullPath(dir), "payment-spend-ledger.json");
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
     }
 
     public string LedgerPath => _path;
+
+    private object GetProcessLock() => ProcessPathLocks.GetOrAdd(_path, static _ => new object());
 
     public static string GetDefaultStateDirectory()
     {
@@ -283,8 +286,17 @@ public sealed class PaymentSpendLedger
         out string ruleId,
         out string reason)
     {
-        lock (_sync)
+        lock (GetProcessLock())
         {
+            if (!TryAcquireCrossProcessLock(out var crossProcessLock, out var lockError))
+            {
+                ruleId = "LT-PAY-LEDGER-BUSY";
+                reason = $"Payment spend ledger is locked by another process ({lockError}); blocking payment fail-closed.";
+                return false;
+            }
+
+            try
+            {
             if (usdAmount < 0m)
             {
                 ruleId = "LT-PAY-INVALID-AMOUNT";
@@ -359,6 +371,11 @@ public sealed class PaymentSpendLedger
             ruleId = "ALLOW";
             reason = "Within non-custodial spend and velocity caps.";
             return true;
+            }
+            finally
+            {
+                crossProcessLock?.Dispose();
+            }
         }
     }
 
@@ -371,8 +388,17 @@ public sealed class PaymentSpendLedger
         out string ruleId,
         out string reason)
     {
-        lock (_sync)
+        lock (GetProcessLock())
         {
+            if (!TryAcquireCrossProcessLock(out var crossProcessLock, out var lockError))
+            {
+                ruleId = "LT-PAY-LEDGER-BUSY";
+                reason = $"Payment spend ledger is locked by another process ({lockError}); blocking HTTP 402 flow fail-closed.";
+                return false;
+            }
+
+            try
+            {
             if (!TryLoadUnlocked(out var snapshot, out var loadError))
             {
                 ruleId = "LT-PAY-LEDGER-CORRUPT";
@@ -416,6 +442,56 @@ public sealed class PaymentSpendLedger
             ruleId = "ALLOW";
             reason = "HTTP 402 challenge within velocity cap.";
             return true;
+            }
+            finally
+            {
+                crossProcessLock?.Dispose();
+            }
+        }
+    }
+
+    private bool TryAcquireCrossProcessLock(out FileStream? lockStream, out string? error)
+    {
+        lockStream = null;
+        error = null;
+        try
+        {
+            var dir = Path.GetDirectoryName(_path);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            var lockPath = _path + ".lock";
+            var deadline = Environment.TickCount64 + 30_000;
+            while (true)
+            {
+                try
+                {
+                    lockStream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 8, FileOptions.None);
+                    return true;
+                }
+                catch (IOException ex)
+                {
+                    if (Environment.TickCount64 >= deadline)
+                    {
+                        error = ex.Message;
+                        return false;
+                    }
+
+                    Thread.Sleep(150);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    error = ex.Message;
+                    return false;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+            return false;
         }
     }
 
@@ -442,6 +518,15 @@ public sealed class PaymentSpendLedger
             {
                 snapshot = new PaymentLedgerSnapshot();
                 error = "ledger deserialized to null";
+                return false;
+            }
+
+            if (parsed.Payments is null || parsed.Challenges402 is null ||
+                parsed.Payments.Any(entry => entry is null || entry.UsdAmount < 0m) ||
+                parsed.Challenges402.Any(entry => entry is null))
+            {
+                snapshot = new PaymentLedgerSnapshot();
+                error = "ledger is missing required payments/challenges arrays, contains null entries, or has negative spend amounts";
                 return false;
             }
 

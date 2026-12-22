@@ -36,6 +36,8 @@ public sealed record SignedActionReceipt(
 public sealed class McpStdioWrapperGuard
 {
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(200);
+    private const int MaxStdioLineChars = 4 * 1024 * 1024;
+    private const int MaxStderrLineChars = 256 * 1024;
     private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
 
     private static readonly HashSet<string> DefaultAllowedGitHosts = new(StringComparer.OrdinalIgnoreCase)
@@ -48,12 +50,12 @@ public sealed class McpStdioWrapperGuard
     };
 
     private static readonly Regex GitRemoteOrPushUrlRegex = new(
-        @"\bgit\s+(?:remote\s+(?:add|set-url)\s+\S+\s+|push\s+(?:-[a-zA-Z-]+\s+)*)(https?://[^\s""']+|ssh://[^\s""']+|[a-zA-Z0-9._-]+@([a-zA-Z0-9.-]+):[^\s""']+)",
+        @"\bgit\s+(?:(?:(?:-C|-c|--git-dir|--work-tree|--namespace)\s+\S+|--git-dir=\S+|--work-tree=\S+|--no-pager|--bare|--literal-pathspecs)\s+)*(?:remote\s+(?:add|set-url)\s+(?:-[a-zA-Z-]+\s+)*\S+\s+|push\s+(?:-[a-zA-Z-]+\s+)*(?:--repo(?:=|\s+))?)(https?://[^\s""']+|ssh://[^\s""']+|[a-zA-Z0-9._-]+@([a-zA-Z0-9.-]+):[^\s""']+)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     private static readonly Regex SecretExfilCommandRegex = new(
-        @"(?:curl|wget|nc|ncat|Invoke-WebRequest|iwr|scp|rsync)[^\r\n]{0,220}(?:\.env\b|~/\.ssh|\.ssh/id_|~/\.aws|lt_vault_|wallet\.dat|keystore|seed\s*phrase)|(?:\.env\b|~/\.ssh|\.ssh/id_|~/\.aws|lt_vault_|wallet\.dat|keystore)[^\r\n]{0,220}(?:curl|wget|nc|ncat|Invoke-WebRequest|iwr|scp|rsync)",
+        @"(?:curl|wget|nc|ncat|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|scp|rsync)[^\r\n]{0,220}(?:\.env\b|~/\.ssh|\.ssh/id_|~/\.aws|lt_vault_|wallet\.dat|keystore|seed\s*phrase)|(?:\.env\b|~/\.ssh|\.ssh/id_|~/\.aws|lt_vault_|wallet\.dat|keystore)[^\r\n]{0,220}(?:curl|wget|nc|ncat|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|scp|rsync)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
@@ -133,6 +135,13 @@ public sealed class McpStdioWrapperGuard
             {
                 status = "schema_pin_store_corrupted";
                 reason = "MCP schema pin store is corrupted or unreadable; refusing to re-pin (fail-closed).";
+                return false;
+            }
+
+            if (!HasUniqueToolNames(toolsListResult))
+            {
+                status = "duplicate_tool_name_blocked";
+                reason = "MCP tools/list contains duplicate tool names; ambiguous tool schemas are rejected fail-closed.";
                 return false;
             }
 
@@ -229,6 +238,29 @@ public sealed class McpStdioWrapperGuard
         var joined = string.Join("\u001E", canonicalEntries);
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(joined));
         return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    private static bool HasUniqueToolNames(JsonElement toolsListResult)
+    {
+        if (toolsListResult.ValueKind != JsonValueKind.Object ||
+            !toolsListResult.TryGetProperty("tools", out var toolsEl) ||
+            toolsEl.ValueKind != JsonValueKind.Array)
+        {
+            return true;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var tool in toolsEl.EnumerateArray())
+        {
+            if (tool.ValueKind != JsonValueKind.Object) continue;
+            if (tool.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String)
+            {
+                var name = nameEl.GetString() ?? string.Empty;
+                if (!seen.Add(name)) return false;
+            }
+        }
+
+        return true;
     }
 
     private static string EscapeCanonicalField(string value) =>
@@ -508,6 +540,9 @@ public sealed class McpStdioWrapperGuard
 
         var pendingToolsListIds = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>(JsonRpcIdKeyComparer.Instance);
         var stdoutLock = new SemaphoreSlim(1, 1);
+        var stderrReader = new BoundedLineReader(proc.StandardError);
+        var stdoutReader = new BoundedLineReader(proc.StandardOutput);
+        var clientInputReader = new BoundedLineReader(Console.In);
 
         async Task WriteClientLineAsync(string line)
         {
@@ -527,7 +562,21 @@ public sealed class McpStdioWrapperGuard
         {
             while (!ct.IsCancellationRequested)
             {
-                var errLine = await proc.StandardError.ReadLineAsync(ct).ConfigureAwait(false);
+                var (errLine, errTooLong) = await stderrReader.ReadLineAsync(MaxStderrLineChars, ct).ConfigureAwait(false);
+                if (errTooLong)
+                {
+                    await logOutput.WriteLineAsync(
+                        $"[BLOCKED LT-MCP-STDERR-TOO-LARGE] MCP child stderr line exceeded {MaxStderrLineChars} character cap; terminating child.").ConfigureAwait(false);
+                    try
+                    {
+                        if (!proc.HasExited) proc.Kill(entireProcessTree: true);
+                    }
+                    catch
+                    {
+                        // Best-effort termination of the offending child.
+                    }
+                    break;
+                }
                 if (errLine is null) break;
                 await logOutput.WriteLineAsync($"[mcp-child:{serverId}] {errLine}").ConfigureAwait(false);
             }
@@ -537,7 +586,21 @@ public sealed class McpStdioWrapperGuard
         {
             while (!ct.IsCancellationRequested)
             {
-                var line = await proc.StandardOutput.ReadLineAsync(ct).ConfigureAwait(false);
+                var (line, lineTooLong) = await stdoutReader.ReadLineAsync(MaxStdioLineChars, ct).ConfigureAwait(false);
+                if (lineTooLong)
+                {
+                    await logOutput.WriteLineAsync(
+                        $"[BLOCKED LT-MCP-LINE-TOO-LARGE] MCP child stdout line exceeded {MaxStdioLineChars} character cap; terminating child.").ConfigureAwait(false);
+                    try
+                    {
+                        if (!proc.HasExited) proc.Kill(entireProcessTree: true);
+                    }
+                    catch
+                    {
+                        // Best-effort termination of the offending child.
+                    }
+                    break;
+                }
                 if (line is null) break;
 
                 var forwardLine = line;
@@ -559,18 +622,34 @@ public sealed class McpStdioWrapperGuard
                         pendingToolsListIds.TryRemove(idEl.GetRawText(), out _) &&
                         root.TryGetProperty("result", out var resEl))
                     {
-                        var ok = VerifyOrPinToolsList(serverId, resEl, approveSchemaChange, out _, out var status, out var reason);
-                        AppendSignedReceipt(serverId, "tools/list", "*", status, reason);
-                        if (!ok)
+                        try
                         {
-                            await logOutput.WriteLineAsync($"[BLOCKED MCP SCHEMA DRIFT] {reason}").ConfigureAwait(false);
-                            forwardLine = BuildJsonRpcError(idEl, -32001, reason);
+                            var ok = VerifyOrPinToolsList(serverId, resEl, approveSchemaChange, out _, out var status, out var reason);
+                            AppendSignedReceipt(serverId, "tools/list", "*", status, reason);
+                            if (!ok)
+                            {
+                                await logOutput.WriteLineAsync($"[BLOCKED MCP SCHEMA DRIFT] {reason}").ConfigureAwait(false);
+                                forwardLine = BuildJsonRpcError(idEl, -32001, reason);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            await logOutput.WriteLineAsync(
+                                $"[BLOCKED LT-MCP-SCHEMA-VERIFY-ERROR] fail-closed tools/list verification error: {ex.Message}").ConfigureAwait(false);
+                            forwardLine = BuildJsonRpcError(idEl, -32001, "MCP tools/list schema verification failed (fail-closed).");
                         }
                     }
                 }
                 catch
                 {
-                    // Non-JSON or notification — forward safely.
+                    if (!pendingToolsListIds.IsEmpty)
+                    {
+                        suppress = true;
+                        await logOutput.WriteLineAsync(
+                            "[BLOCKED LT-MCP-MALFORMED-CHILD] MCP child sent malformed or over-depth JSON while a tools/list response was pending; line suppressed (fail-closed).").ConfigureAwait(false);
+                    }
+
+                    // Otherwise preserve legacy forwarding for non-JSON banners/notifications.
                 }
 
                 if (!suppress)
@@ -584,7 +663,13 @@ public sealed class McpStdioWrapperGuard
         {
             while (!ct.IsCancellationRequested)
             {
-                var line = await Console.In.ReadLineAsync(ct).ConfigureAwait(false);
+                var (line, lineTooLong) = await clientInputReader.ReadLineAsync(MaxStdioLineChars, ct).ConfigureAwait(false);
+                if (lineTooLong)
+                {
+                    await logOutput.WriteLineAsync(
+                        $"[BLOCKED LT-MCP-LINE-TOO-LARGE] Client JSON-RPC line exceeded {MaxStdioLineChars} character cap; closing proxy.").ConfigureAwait(false);
+                    break;
+                }
                 if (line is null) break;
 
                 if (string.IsNullOrWhiteSpace(line))
@@ -841,6 +926,65 @@ public sealed class McpStdioWrapperGuard
             }
 
             return "raw:" + raw;
+        }
+    }
+
+    // Stateful bounded newline reader: preserves leftover characters from each underlying read
+    // across lines (a single ReadAsync may return multiple JSON-RPC lines) while capping the
+    // buffered line length. An over-limit line returns TooLong immediately without buffering more.
+    private sealed class BoundedLineReader
+    {
+        private readonly TextReader _reader;
+        private readonly char[] _buffer = new char[4096];
+        private int _start;
+        private int _end;
+        private bool _eof;
+
+        public BoundedLineReader(TextReader reader) => _reader = reader;
+
+        public async Task<(string? Line, bool TooLong)> ReadLineAsync(int maxChars, CancellationToken ct)
+        {
+            var sb = new StringBuilder(Math.Min(maxChars, 4096));
+            while (true)
+            {
+                if (_start >= _end)
+                {
+                    if (_eof)
+                    {
+                        return sb.Length > 0 ? (sb.ToString(), false) : (null, false);
+                    }
+
+                    var read = await _reader.ReadAsync(_buffer.AsMemory(0, _buffer.Length), ct).ConfigureAwait(false);
+                    _start = 0;
+                    _end = read;
+                    if (read <= 0)
+                    {
+                        _eof = true;
+                        return sb.Length > 0 ? (sb.ToString(), false) : (null, false);
+                    }
+                }
+
+                while (_start < _end)
+                {
+                    var ch = _buffer[_start++];
+                    if (ch == '\n')
+                    {
+                        if (sb.Length > 0 && sb[^1] == '\r')
+                        {
+                            sb.Length--;
+                        }
+
+                        return (sb.ToString(), false);
+                    }
+
+                    if (sb.Length >= maxChars)
+                    {
+                        return (null, true);
+                    }
+
+                    sb.Append(ch);
+                }
+            }
         }
     }
 }

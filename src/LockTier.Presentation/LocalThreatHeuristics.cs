@@ -140,9 +140,9 @@ public static class LocalThreatHeuristics
         }
 
         // ClickFix / encoded PowerShell / LOLBins
-        if ((lower.Contains("powershell", StringComparison.Ordinal) || proc.Contains("powershell", StringComparison.Ordinal) || proc == "pwsh") &&
-            (lower.Contains(" -enc ", StringComparison.Ordinal) ||
-             lower.Contains(" -encodedcommand ", StringComparison.Ordinal) ||
+        if ((lower.Contains("powershell", StringComparison.Ordinal) || proc.Contains("powershell", StringComparison.Ordinal) || proc is "pwsh" or "pwsh.exe") &&
+            (CommandDeobfuscator.HasEncodedCommandOption(lower) ||
+             CommandDeobfuscator.HasEncodedCommandOption(cmd) ||
              lower.Contains("frombase64string", StringComparison.Ordinal) ||
              (lower.Contains("downloadstring", StringComparison.Ordinal) && lower.Contains("iex", StringComparison.Ordinal))))
         {
@@ -164,7 +164,7 @@ public static class LocalThreatHeuristics
         }
 
         if ((lower.Contains("curl ", StringComparison.Ordinal) || lower.Contains("wget ", StringComparison.Ordinal)) &&
-            (lower.Contains("| sh", StringComparison.Ordinal) || lower.Contains("| bash", StringComparison.Ordinal) || lower.Contains("|sh", StringComparison.Ordinal) || lower.Contains("|bash", StringComparison.Ordinal)))
+            CommandDeobfuscator.HasShellPipe(lower))
         {
             return new LocalHeuristicMatch(
                 "ioc:script:remote-pipe-shell",
@@ -243,7 +243,7 @@ public static class LocalThreatHeuristics
         if (val.Contains("://", StringComparison.Ordinal) &&
             Uri.TryCreate(val, UriKind.Absolute, out var uri))
         {
-            return uri.Host.Trim().TrimEnd('.').ToLowerInvariant();
+            return CanonicalizeDomain(uri.Host);
         }
 
         var slash = val.IndexOf('/');
@@ -252,8 +252,34 @@ public static class LocalThreatHeuristics
             val = val[..slash];
         }
 
-        val = val.Trim().TrimEnd('.').ToLowerInvariant();
-        return val.Contains('.') && !IPAddress.TryParse(val, out _) ? val : null;
+        var canonical = CanonicalizeDomain(val);
+        return canonical.Contains('.', StringComparison.Ordinal) && !IPAddress.TryParse(canonical, out _) ? canonical : null;
+    }
+
+    // Canonicalize raw/IDN domains (Unicode dots, fullwidth/compatibility forms, Punycode) so
+    // brand lookalikes cannot hide behind display-only Unicode variants.
+    private static string CanonicalizeDomain(string? raw)
+    {
+        var s = (raw ?? string.Empty).Trim();
+        if (s.Length == 0) return string.Empty;
+
+        s = s.Replace('\u3002', '.').Replace('\uFF0E', '.').Replace('\uFF61', '.');
+        s = s.Trim().TrimEnd('.');
+        if (s.Length == 0) return string.Empty;
+
+        if (!System.Text.Ascii.IsValid(s))
+        {
+            try
+            {
+                s = new System.Globalization.IdnMapping().GetAscii(s);
+            }
+            catch (ArgumentException)
+            {
+                // Keep the dot-normalized raw value when IDN conversion rejects the label.
+            }
+        }
+
+        return s.ToLowerInvariant();
     }
 
     // K146: High-value crypto/wallet brands where ANY non-official lookalike domain (even on .com

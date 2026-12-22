@@ -49,6 +49,11 @@ public static class AiAgentConfigAuditScanner
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
+    private static readonly Regex WorkflowSecretExfilMultilineRegex = new(
+        @"(?:curl|wget|Invoke-WebRequest|iwr)[\s\S]{0,300}\$\{\{\s*secrets\.[A-Za-z0-9_]+\s*\}\}|\$\{\{\s*secrets\.[A-Za-z0-9_]+\s*\}\}[\s\S]{0,300}(?:curl|wget|Invoke-WebRequest|iwr)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
     // LT-AI-003: Extract npx / npm install / uvx / pip install package references from skill/instruction/MCP files
     private static readonly Regex NpmExecPkgRegex = new(
         @"\b(?:npx\s+(?:-y\s+|--yes\s+)*|npm\s+(?:install|i)\s+(?:-[a-zA-Z]+\s+)*)(@?[a-zA-Z0-9._-]+(?:/[a-zA-Z0-9._-]+)?)(@[0-9][0-9a-zA-Z.-]*)?",
@@ -85,8 +90,8 @@ public static class AiAgentConfigAuditScanner
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
-    private static readonly Regex DevContainerPostCmdRegex = new(
-        @"""(?:postCreateCommand|postStartCommand|onCreateCommand)""\s*:\s*""([^""]+)""",
+    private static readonly Regex DevContainerLifecycleValueRegex = new(
+        @"""(?<cmd>postCreateCommand|postStartCommand|onCreateCommand|updateContentCommand|postAttachCommand)""\s*:\s*(?<val>""(?:[^""\\]|\\.)*""|\[[^\]]*\]|\{[^}]*\})",
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
@@ -97,6 +102,11 @@ public static class AiAgentConfigAuditScanner
 
     private static readonly Regex WorkflowUrlHostRegex = new(
         @"https?://([a-zA-Z0-9.-]+\.[a-zA-Z]{2,})(?::\d+)?(?:/|$|\s|""|')",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex DevContainerCapabilityEscapeRegex = new(
+        @"""(?:capAdd|cap_add)""\s*:\s*\[[^\]]*""(?:SYS_ADMIN|SYS_PTRACE|SYS_MODULE|NET_ADMIN|DAC_READ_SEARCH|ALL)""[^\]]*\]|""securityOpt""\s*:\s*\[[^\]]*""(?:seccomp|apparmor)\s*=\s*unconfined""[^\]]*\]",
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
@@ -140,8 +150,15 @@ public static class AiAgentConfigAuditScanner
     public static bool IsGitHubWorkflowFile(string normalizedLowerPath)
     {
         var fn = Path.GetFileName(normalizedLowerPath);
-        return normalizedLowerPath.Contains("/.github/workflows/", StringComparison.Ordinal)
-            && (fn.EndsWith(".yml", StringComparison.Ordinal) || fn.EndsWith(".yaml", StringComparison.Ordinal));
+        if (normalizedLowerPath.Contains("/.github/workflows/", StringComparison.Ordinal) &&
+            (fn.EndsWith(".yml", StringComparison.Ordinal) || fn.EndsWith(".yaml", StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        // Local/composite GitHub Actions metadata files (.github/actions/*/action.yml and root action.yml)
+        // execute shell steps and read ${{ secrets.* }} just like workflow files.
+        return fn is "action.yml" or "action.yaml";
     }
 
     public static IReadOnlyList<AiConfigAuditFinding> ScanFile(
@@ -473,17 +490,43 @@ public static class AiAgentConfigAuditScanner
 
     public static void InspectGitConfigFile(string gitConfigPath, bool isNested, List<AiConfigAuditFinding> results)
     {
-        if (IsReparsePointPath(gitConfigPath))
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        InspectGitConfigFileRecursive(gitConfigPath, isNested, results, visited, depth: 0);
+    }
+
+    private static void InspectGitConfigFileRecursive(
+        string gitConfigPath,
+        bool isNested,
+        List<AiConfigAuditFinding> results,
+        HashSet<string> visited,
+        int depth)
+    {
+        if (depth > 8 || string.IsNullOrWhiteSpace(gitConfigPath) || IsReparsePointPath(gitConfigPath))
+        {
+            return;
+        }
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(gitConfigPath);
+        }
+        catch
+        {
+            return;
+        }
+
+        if (!visited.Add(fullPath))
         {
             return;
         }
 
         try
         {
-            var info = new FileInfo(gitConfigPath);
+            var info = new FileInfo(fullPath);
             if (!info.Exists || info.Length == 0 || info.Length > MaxFileSizeBytes) return;
 
-            var content = File.ReadAllText(gitConfigPath);
+            var content = File.ReadAllText(fullPath);
             foreach (Match m in GitDangerousKeyRegex.Matches(content))
             {
                 var line = m.Value.Trim();
@@ -498,13 +541,76 @@ public static class AiAgentConfigAuditScanner
                     "LT-AI-005",
                     "critical",
                     isNested ? "Nested Git Config" : "Git Config",
-                    gitConfigPath,
+                    fullPath,
                     $"Executable Git config key detected ('{line}') — can run arbitrary commands automatically on git status/diff/checkout."));
+            }
+
+            // Git automatically loads files referenced by [include] / [includeIf] path directives.
+            // Follow them so executable keys cannot hide in an included config file.
+            var section = string.Empty;
+            foreach (var rawLine in content.Split('\n'))
+            {
+                var line = rawLine.Trim();
+                if (line.Length == 0 || line.StartsWith('#') || line.StartsWith(';')) continue;
+                if (line.StartsWith('['))
+                {
+                    section = line.ToLowerInvariant();
+                    continue;
+                }
+
+                var eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                var key = line[..eq].Trim().ToLowerInvariant();
+                var value = line[(eq + 1)..].Trim().Trim('"');
+                var isIncludeSection = section.StartsWith("[include]", StringComparison.Ordinal) ||
+                                       section.StartsWith("[includeif", StringComparison.Ordinal);
+                var isDottedInclude = key == "include.path" ||
+                                      (key.StartsWith("includeif.", StringComparison.Ordinal) && key.EndsWith(".path", StringComparison.Ordinal));
+                if ((isIncludeSection && key == "path") || isDottedInclude)
+                {
+                    var resolved = ResolveGitIncludePath(fullPath, value);
+                    if (resolved is not null)
+                    {
+                        InspectGitConfigFileRecursive(resolved, isNested, results, visited, depth + 1);
+                    }
+                }
             }
         }
         catch
         {
             // Skip unreadable config safely.
+        }
+    }
+
+    private static string? ResolveGitIncludePath(string configPath, string rawValue)
+    {
+        var value = rawValue.Trim().Trim('"');
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        try
+        {
+            if (value.StartsWith("~/", StringComparison.Ordinal) || value.StartsWith("~\\", StringComparison.Ordinal))
+            {
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (string.IsNullOrWhiteSpace(home)) return null;
+                value = Path.Combine(home, value[2..]);
+            }
+            else if (value == "~")
+            {
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (string.IsNullOrWhiteSpace(home)) return null;
+                value = home;
+            }
+
+            if (!Path.IsPathRooted(value))
+            {
+                value = Path.Combine(Path.GetDirectoryName(configPath) ?? string.Empty, value);
+            }
+
+            return Path.GetFullPath(value);
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -527,6 +633,16 @@ public static class AiAgentConfigAuditScanner
 
     private static void InspectDevContainerConfig(string content, string filePath, List<AiConfigAuditFinding> results)
     {
+        if (DevContainerCapabilityEscapeRegex.IsMatch(content))
+        {
+            results.Add(new AiConfigAuditFinding(
+                "LT-AI-006",
+                "critical",
+                "Dev Container",
+                filePath,
+                "devcontainer.json requests elevated container capabilities or unconfined security options (capAdd SYS_ADMIN/SYS_PTRACE/SYS_MODULE/NET_ADMIN/DAC_READ_SEARCH, or seccomp/apparmor unconfined)."));
+        }
+
         var initMatch = DevContainerInitCmdRegex.Match(content);
         if (initMatch.Success)
         {
@@ -553,16 +669,16 @@ public static class AiAgentConfigAuditScanner
                 "devcontainer.json requests privileged container escalation (--privileged / SYS_ADMIN / cap-add=ALL)."));
         }
 
-        foreach (Match m in DevContainerPostCmdRegex.Matches(content))
+        foreach (Match m in DevContainerLifecycleValueRegex.Matches(content))
         {
-            if (DangerousHookPayloadRegex.IsMatch(m.Groups[1].Value))
+            if (DangerousHookPayloadRegex.IsMatch(m.Groups["val"].Value))
             {
                 results.Add(new AiConfigAuditFinding(
                     "LT-AI-006",
                     "critical",
                     "Dev Container",
                     filePath,
-                    "devcontainer.json post-create/start lifecycle command contains suspicious shell download or credential-access payload."));
+                    $"devcontainer.json lifecycle command '{m.Groups["cmd"].Value}' contains suspicious shell download or credential-access payload."));
             }
         }
     }
@@ -585,7 +701,7 @@ public static class AiAgentConfigAuditScanner
                 "Known GhostAction malicious workflow filename ('github_actions_security.yml') detected."));
         }
 
-        if (WorkflowSecretExfilRegex.IsMatch(content))
+        if (WorkflowSecretExfilRegex.IsMatch(content) || WorkflowSecretExfilMultilineRegex.IsMatch(content))
         {
             results.Add(new AiConfigAuditFinding(
                 "LT-AI-007",
@@ -623,10 +739,19 @@ public static class AiAgentConfigAuditScanner
         var bidiCount = 0;
         var tagCharCount = 0;
         var zeroWidthCount = 0;
+        var variationSelectorCount = 0;
+        var nonFe0fVariationCount = 0;
+        var fe0fRun = 0;
+        var maxFe0fRun = 0;
 
         for (var i = 0; i < content.Length; i++)
         {
             var ch = content[i];
+            if (ch != '\uFE0F')
+            {
+                fe0fRun = 0;
+            }
+
             if ((ch >= '\u202A' && ch <= '\u202E') || (ch >= '\u2066' && ch <= '\u2069'))
             {
                 bidiCount++;
@@ -635,6 +760,19 @@ public static class AiAgentConfigAuditScanner
             {
                 tagCharCount++;
                 i++;
+            }
+            else if ((ch >= '\uFE00' && ch <= '\uFE0E') ||
+                     (ch == '\uDB40' && i + 1 < content.Length && content[i + 1] >= '\uDD00' && content[i + 1] <= '\uDDEF'))
+            {
+                variationSelectorCount++;
+                nonFe0fVariationCount++;
+                if (ch == '\uDB40') i++;
+            }
+            else if (ch == '\uFE0F')
+            {
+                variationSelectorCount++;
+                fe0fRun++;
+                if (fe0fRun > maxFe0fRun) maxFe0fRun = fe0fRun;
             }
             else if (ch is '\u200B' or '\u200C' or '\u200D' or '\u2060' || (ch == '\uFEFF' && i > 0))
             {
@@ -670,6 +808,16 @@ public static class AiAgentConfigAuditScanner
                 harness,
                 filePath,
                 $"Suspicious zero-width character cluster ({zeroWidthCount} invisible chars) detected in {harness} file."));
+        }
+
+        if (nonFe0fVariationCount >= 4 || maxFe0fRun >= 4)
+        {
+            results.Add(new AiConfigAuditFinding(
+                "LT-AI-002",
+                "high",
+                harness,
+                filePath,
+                $"Hidden Unicode variation-selector steganography ({variationSelectorCount} variation selectors) detected in {harness} file."));
         }
 
         if (isInstruction && SensitivePathRegex.IsMatch(content) && ExfilSinkRegex.IsMatch(content))

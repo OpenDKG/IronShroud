@@ -151,8 +151,8 @@ public static class LegacyDataMigration
             }
         }
 
-        MergeJsonLines(source, destination, "agent-evidence.jsonl");
-        MergeJsonLines(source, destination, "privacy-shield-blocked.jsonl");
+        MergeJsonLines(source, destination, "agent-evidence.jsonl", requireTrustedOwner);
+        MergeJsonLines(source, destination, "privacy-shield-blocked.jsonl", requireTrustedOwner);
 
         try
         {
@@ -167,11 +167,19 @@ public static class LegacyDataMigration
         }
     }
 
-    private static void MergeJsonLines(string sourceDirectory, string destinationDirectory, string fileName)
+    private static void MergeJsonLines(string sourceDirectory, string destinationDirectory, string fileName, bool requireTrustedOwner)
     {
         var source = Path.Combine(sourceDirectory, fileName);
         var destination = Path.Combine(destinationDirectory, fileName);
         if (!File.Exists(source))
+        {
+            return;
+        }
+
+        // Apply the same reparse-point and trusted-owner checks as every other migrated entry,
+        // so an unprivileged user cannot inject or link JSONL lines into ProgramData\LockTier.
+        if (IsReparsePoint(source) ||
+            (requireTrustedOwner && !IsTrustedOwner(source, isDirectory: false)))
         {
             return;
         }

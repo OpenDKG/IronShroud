@@ -98,7 +98,7 @@ public sealed class AgentPaymentGuardEngine
 
     private static readonly Regex EvmAddressRegex = new(
         @"^0x[0-9a-fA-F]{40}$",
-        RegexOptions.Compiled,
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     private static readonly Regex SolanaAddressRegex = new(
@@ -108,7 +108,7 @@ public sealed class AgentPaymentGuardEngine
 
     private static readonly Regex HexDataRegex = new(
         @"^0x[0-9a-fA-F]{8,}$",
-        RegexOptions.Compiled,
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     private readonly AgentPaymentGuardPolicy _policy;
@@ -197,11 +197,7 @@ public sealed class AgentPaymentGuardEngine
     public PaymentGuardDecision EvaluateMcpToolCall(string serverId, string toolName, string? rawArgumentsJson)
     {
         var cleanTool = StripInvisibleChars(toolName ?? string.Empty).Trim();
-        if (ReadOnlyToolNames.Contains(cleanTool))
-        {
-            return new PaymentGuardDecision(true, "ALLOW", "Read-only query tool.", IsPaymentContext: false);
-        }
-
+        var isReadOnlyTool = ReadOnlyToolNames.Contains(cleanTool);
         var isNamedPaymentTool = IsPaymentOrSigningToolName(cleanTool);
         JsonDocument? doc = null;
         try
@@ -212,6 +208,13 @@ public sealed class AgentPaymentGuardEngine
                 try
                 {
                     doc = JsonDocument.Parse(raw);
+                    if (HasDuplicateJsonPropertyNames(doc.RootElement))
+                    {
+                        return ApplyMode(new PaymentGuardDecision(
+                            false,
+                            "LT-PAY-DUPLICATE-JSON-KEY",
+                            $"Blocked ambiguous JSON arguments for '{cleanTool}' with duplicate property names (fail-closed)."));
+                    }
                 }
                 catch (JsonException)
                 {
@@ -234,13 +237,20 @@ public sealed class AgentPaymentGuardEngine
             var hasCalldata = doc is not null && TryExtractFirstStringProperty(doc.RootElement, out calldata, "data", "calldata", "input") && !string.IsNullOrEmpty(calldata) && HexDataRegex.IsMatch(StripInvisibleChars(calldata).Trim());
             var hasRpcMethod = doc is not null && TryExtractFirstStringProperty(doc.RootElement, out rpcMethod, "method", "rpc_method", "action") && !string.IsNullOrEmpty(rpcMethod);
             var effectiveMethod = hasRpcMethod ? StripInvisibleChars(rpcMethod!).Trim() : cleanTool;
-
-            if (ReadOnlyToolNames.Contains(effectiveMethod))
-            {
-                return new PaymentGuardDecision(true, "ALLOW", "Read-only RPC method.", IsPaymentContext: false);
-            }
-
             var isBlindSign = BlindSignToolNames.Contains(cleanTool) || BlindSignToolNames.Contains(effectiveMethod);
+
+            // A read-only tool/method name is only trusted when the arguments do not carry
+            // state-changing calldata or a conflicting non-read-only RPC method.
+            var readOnlyInvocation = ReadOnlyToolNames.Contains(effectiveMethod) || (isReadOnlyTool && !hasRpcMethod);
+            var readOnlyCalldata = !hasCalldata || IsReadOnlyViewCalldata(StripInvisibleChars(calldata!).Trim());
+            if (readOnlyInvocation && !isBlindSign && readOnlyCalldata)
+            {
+                return new PaymentGuardDecision(
+                    true,
+                    "ALLOW",
+                    ReadOnlyToolNames.Contains(effectiveMethod) ? "Read-only RPC method." : "Read-only query tool.",
+                    IsPaymentContext: false);
+            }
             var isPaymentContext = isNamedPaymentTool || isBlindSign || hasCalldata || IsPaymentOrSigningToolName(effectiveMethod);
 
             if (!isPaymentContext)
@@ -256,6 +266,11 @@ public sealed class AgentPaymentGuardEngine
             if (!_policy.Enabled)
             {
                 return new PaymentGuardDecision(true, "ALLOW", "Payment guard disabled by user policy.");
+            }
+
+            if (doc is not null && TryFindPaymentFieldAmbiguity(doc.RootElement, out var ambiguityReason))
+            {
+                return ApplyMode(new PaymentGuardDecision(false, "LT-PAY-AMBIGUOUS-FIELDS", ambiguityReason));
             }
 
             // 1. Blind signing block (eth_sign / personal_sign / raw hash signing)
@@ -357,9 +372,21 @@ public sealed class AgentPaymentGuardEngine
             }
 
             // 3. LockTierGuard Bloom & Allowlist checks on all involved addresses & domains
-            foreach (var addr in new[] { toAddress, calldataRecipient }.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase))
+            var policyAddresses = new List<string>();
+            if (!string.IsNullOrWhiteSpace(toAddress)) policyAddresses.Add(toAddress!);
+            if (!string.IsNullOrWhiteSpace(calldataRecipient)) policyAddresses.Add(calldataRecipient!);
+            if (doc is not null)
             {
-                var addrDecision = CheckAddressPolicy(addr!, chainId);
+                foreach (var candidateRaw in CollectRecipientCandidateValues(doc.RootElement, 0))
+                {
+                    var candidate = NormalizeAddress(candidateRaw);
+                    if (!string.IsNullOrEmpty(candidate)) policyAddresses.Add(candidate);
+                }
+            }
+
+            foreach (var addr in policyAddresses.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var addrDecision = CheckAddressPolicy(addr, chainId);
                 if (!addrDecision.Allowed)
                 {
                     return ApplyMode(addrDecision);
@@ -393,6 +420,22 @@ public sealed class AgentPaymentGuardEngine
         {
             doc?.Dispose();
         }
+    }
+
+    // Pure view/pure-query EVM selectors that cannot move funds or change allowances.
+    private static bool IsReadOnlyViewCalldata(string calldata)
+    {
+        if (!calldata.StartsWith("0x", StringComparison.OrdinalIgnoreCase) || calldata.Length < 10)
+        {
+            return false;
+        }
+
+        var selector = calldata.Substring(2, 8).ToLowerInvariant();
+        return selector is "06fdde03" or "18160ddd" or "313ce567" or "70a08231"
+            or "dd62ed3e" or "95d89b41" or "0902f1ac" or "0dfe1681" or "d21220a7"
+            or "8da5cb5b" or "7ecebe00" or "3644e515" or "081812fc" or "e985e9c5"
+            or "01ffc9a7" or "6352211e" or "c87b56dd" or "4e1273f4" or "0e89341c"
+            or "2f745c59" or "4f6ccce7" or "ddca3f43" or "1a686502";
     }
 
     /// <summary>
@@ -474,13 +517,25 @@ public sealed class AgentPaymentGuardEngine
 
                 var normTo = NormalizeAddress(payTo ?? string.Empty);
                 var normChain = NormalizeChainId(network ?? string.Empty);
-                if (!string.IsNullOrEmpty(normTo))
+                foreach (var recipientRaw in CollectX402StringValues(root, "to", "payTo", "recipient"))
                 {
-                    var addrDecision = CheckAddressPolicy(normTo, normChain);
+                    var candidate = NormalizeAddress(recipientRaw);
+                    if (string.IsNullOrEmpty(candidate)) continue;
+                    var addrDecision = CheckAddressPolicy(candidate, normChain);
                     if (!addrDecision.Allowed)
                     {
                         return ApplyMode(addrDecision);
                     }
+                }
+
+                var amountValues = new HashSet<string>(StringComparer.Ordinal);
+                CollectX402ScalarValues(root, ["value", "amount", "maxAmountRequired"], amountValues, 0);
+                if (amountValues.Count > 1)
+                {
+                    return ApplyMode(new PaymentGuardDecision(
+                        false,
+                        "LT-PAY-AMBIGUOUS-FIELDS",
+                        "Blocked x402 payment payload with multiple conflicting amount/value fields (fail-closed)."));
                 }
 
                 string? tokenContract = null;
@@ -515,6 +570,83 @@ public sealed class AgentPaymentGuardEngine
         }
 
         return new PaymentGuardDecision(true, "ALLOW", "L402 request passed domain and velocity checks.");
+    }
+
+    private static List<string> CollectX402StringValues(JsonElement element, params string[] names)
+    {
+        var values = new List<string>();
+        CollectX402StringValuesCore(element, names, values, 0);
+        return values;
+    }
+
+    private static void CollectX402StringValuesCore(JsonElement element, string[] names, List<string> values, int depth)
+    {
+        if (depth > 32) return;
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    foreach (var name in names)
+                    {
+                        if (string.Equals(name, prop.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var value = StripInvisibleChars(prop.Value.GetString() ?? string.Empty).Trim();
+                            if (value.Length > 0) values.Add(value);
+                            break;
+                        }
+                    }
+                }
+
+                CollectX402StringValuesCore(prop.Value, names, values, depth + 1);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                CollectX402StringValuesCore(item, names, values, depth + 1);
+            }
+        }
+    }
+
+    private static void CollectX402ScalarValues(JsonElement element, string[] names, HashSet<string> seen, int depth)
+    {
+        if (depth > 32) return;
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                string? value = prop.Value.ValueKind switch
+                {
+                    JsonValueKind.String => prop.Value.GetString(),
+                    JsonValueKind.Number => prop.Value.GetRawText(),
+                    _ => null,
+                };
+                if (value is not null)
+                {
+                    foreach (var name in names)
+                    {
+                        if (string.Equals(name, prop.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var clean = StripInvisibleChars(value).Trim();
+                            if (clean.Length > 0) seen.Add(clean);
+                            break;
+                        }
+                    }
+                }
+
+                CollectX402ScalarValues(prop.Value, names, seen, depth + 1);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                CollectX402ScalarValues(item, names, seen, depth + 1);
+            }
+        }
     }
 
     /// <summary>
@@ -552,28 +684,49 @@ public sealed class AgentPaymentGuardEngine
         }
 
         // 3. Inspect X-PAYMENT-REQUIRED / PAYMENT-REQUIRED header or JSON body `accepts[]`
-        var payloadsToInspect = new List<string>();
+        var payloadsToInspect = new List<(string Payload, bool FromHeader)>();
         foreach (var (name, val) in responseHeaders)
         {
             if ((string.Equals(name, "X-PAYMENT-REQUIRED", StringComparison.OrdinalIgnoreCase) ||
                  string.Equals(name, "PAYMENT-REQUIRED", StringComparison.OrdinalIgnoreCase)) &&
                 !string.IsNullOrWhiteSpace(val))
             {
-                payloadsToInspect.Add(val);
+                payloadsToInspect.Add((val!, true));
             }
         }
 
         if (!string.IsNullOrWhiteSpace(responseBody))
         {
-            payloadsToInspect.Add(responseBody);
+            payloadsToInspect.Add((responseBody, false));
         }
 
-        foreach (var rawPayload in payloadsToInspect)
+        foreach (var (rawPayload, fromHeader) in payloadsToInspect)
         {
-            if (!TryDecodeX402Payload(rawPayload, out var doc)) continue;
+            if (!TryDecodeX402Payload(rawPayload, out var doc))
+            {
+                var trimmed = rawPayload.TrimStart();
+                if (fromHeader || trimmed.StartsWith('{') || trimmed.StartsWith('['))
+                {
+                    return ApplyMode(new PaymentGuardDecision(
+                        false,
+                        "LT-PAY-402-MALFORMED",
+                        "Blocked unparseable or ambiguous HTTP 402 payment challenge payload (fail-closed)."));
+                }
+
+                continue;
+            }
+
             using (doc)
             {
                 var root = doc!.RootElement;
+                if (HasDuplicateJsonKeysInPayload(root))
+                {
+                    return ApplyMode(new PaymentGuardDecision(
+                        false,
+                        "LT-PAY-402-MALFORMED",
+                        "Blocked HTTP 402 challenge payload with duplicate JSON keys (fail-closed)."));
+                }
+
                 var candidates = new List<JsonElement>();
                 if (root.ValueKind == JsonValueKind.Object &&
                     root.TryGetProperty("accepts", out var acceptsEl) &&
@@ -630,6 +783,28 @@ public sealed class AgentPaymentGuardEngine
         }
 
         return new PaymentGuardDecision(true, "ALLOW", "HTTP 402 challenge passed non-custodial pre-flight checks.");
+    }
+
+    private static bool HasDuplicateJsonKeysInPayload(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (!seen.Add(prop.Name)) return true;
+                if (HasDuplicateJsonKeysInPayload(prop.Value)) return true;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (HasDuplicateJsonKeysInPayload(item)) return true;
+            }
+        }
+
+        return false;
     }
 
     private PaymentGuardDecision InspectEvmCalldata(
@@ -786,7 +961,31 @@ public sealed class AgentPaymentGuardEngine
             return new PaymentGuardDecision(true, "ALLOW", "Decoded EIP-3009 transferWithAuthorization calldata.");
         }
 
-        return new PaymentGuardDecision(true, "ALLOW", $"Selector 0x{selector} passed calldata checks.");
+        // Known pure/view selectors carry no state-changing value movement.
+        if (selector is "06fdde03" or "18160ddd" or "313ce567" or "70a08231"
+            or "dd62ed3e" or "95d89b41" or "0902f1ac" or "0dfe1681" or "d21220a7"
+            or "8da5cb5b" or "7ecebe00" or "3644e515" or "081812fc" or "e985e9c5"
+            or "01ffc9a7" or "6352211e" or "c87b56dd" or "4e1273f4" or "0e89341c"
+            or "2f745c59" or "4f6ccce7" or "ddca3f43" or "1a686502")
+        {
+            return new PaymentGuardDecision(true, "ALLOW", $"Read-only view selector 0x{selector}.");
+        }
+
+        // Selectors already handled above whose optional policy gate is disabled still pass.
+        if ((selector is SelectorSetApprovalForAll or SelectorApprove or SelectorIncreaseAllowance
+                or SelectorPermitEip2612 or SelectorPermit2Approve or SelectorPermit2Single or SelectorPermit2Batch
+                or SelectorTransfer or SelectorTransferFrom or SelectorTransferWithAuth or SelectorReceiveWithAuth
+                or SelectorTransferWithAuthBytes) || MulticallSelectors.Contains(selector))
+        {
+            return new PaymentGuardDecision(true, "ALLOW", $"Selector 0x{selector} passed calldata checks.");
+        }
+
+        // Fail closed on any unrecognized selector: unknown ABI calls can conceal value
+        // transfers, approvals, or arbitrary execution behind arbitrary 4-byte selectors.
+        return new PaymentGuardDecision(
+            false,
+            "LT-PAY-UNKNOWN-SELECTOR",
+            $"Blocked unrecognized EVM calldata selector 0x{selector} (fail-closed; unknown ABI calls may conceal transfers or approvals).");
     }
 
     private PaymentGuardDecision CheckAddressPolicy(string normalizedAddress, string? chainId)
@@ -850,6 +1049,47 @@ public sealed class AgentPaymentGuardEngine
         }
 
         return new PaymentGuardDecision(true, "ALLOW", "Domain passed policy.");
+    }
+
+    private static readonly string[] RecipientFieldNames = ["to", "recipient", "payTo", "pay_to", "spender", "destination", "destination_address", "target"];
+
+    private static List<string> CollectRecipientCandidateValues(JsonElement element, int depth)
+    {
+        var values = new List<string>();
+        CollectRecipientCandidateValuesCore(element, depth, values);
+        return values;
+    }
+
+    private static void CollectRecipientCandidateValuesCore(JsonElement element, int depth, List<string> values)
+    {
+        if (depth > 32) return;
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    foreach (var name in RecipientFieldNames)
+                    {
+                        if (string.Equals(name, prop.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var raw = prop.Value.GetString();
+                            if (!string.IsNullOrWhiteSpace(raw)) values.Add(raw);
+                            break;
+                        }
+                    }
+                }
+
+                CollectRecipientCandidateValuesCore(prop.Value, depth + 1, values);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                CollectRecipientCandidateValuesCore(item, depth + 1, values);
+            }
+        }
     }
 
     private PaymentGuardDecision EvaluateAndRecordSpend(
@@ -975,8 +1215,11 @@ public sealed class AgentPaymentGuardEngine
         volatileSymbol = null;
         volatileUnits = 0m;
 
-        // 1. Explicit USD amount field (e.g. amount_usd: 0.05)
-        if (!string.IsNullOrWhiteSpace(rawUsdAmount))
+        // 1. Explicit USD amount field (e.g. amount_usd: 0.05) is only a fallback when no
+        //    authoritative on-chain calldata or structured token amount is present. Otherwise
+        //    an attacker-supplied amount_usd could understate the real transfer value.
+        var hasAuthoritativeAmount = calldataRawUintAmount.HasValue || !string.IsNullOrWhiteSpace(rawAmount);
+        if (!string.IsNullOrWhiteSpace(rawUsdAmount) && !hasAuthoritativeAmount)
         {
             if (!TryParseNonNegativeDecimal(rawUsdAmount, out usdEquivalent))
             {
@@ -984,6 +1227,14 @@ public sealed class AgentPaymentGuardEngine
             }
 
             return new PaymentGuardDecision(true, "ALLOW", "Parsed explicit USD amount.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawUsdAmount) && !string.IsNullOrWhiteSpace(rawAmount) && !calldataRawUintAmount.HasValue)
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-AMBIGUOUS-AMOUNT",
+                "Blocked payment specifying both amount_usd and a structured amount without calldata (fail-closed).");
         }
 
         // 2. Canonical stablecoin lookup by (chainId, contract) or contract address
@@ -1014,7 +1265,7 @@ public sealed class AgentPaymentGuardEngine
                 return new PaymentGuardDecision(true, "ALLOW", $"Valued {stablecoin.Symbol} ({stablecoin.Decimals} dec) offline.");
             }
 
-            if (!string.IsNullOrWhiteSpace(tokenSymbol) && KnownStablecoinSymbols.Contains(tokenSymbol))
+            if (string.IsNullOrWhiteSpace(tokenContract) && !string.IsNullOrWhiteSpace(tokenSymbol) && KnownStablecoinSymbols.Contains(tokenSymbol))
             {
                 var dec = string.Equals(tokenSymbol, "DAI", StringComparison.OrdinalIgnoreCase) ||
                           string.Equals(tokenSymbol, "USDS", StringComparison.OrdinalIgnoreCase) ||
@@ -1050,6 +1301,16 @@ public sealed class AgentPaymentGuardEngine
                 }
 
                 return new PaymentGuardDecision(false, "LT-PAY-INVALID-AMOUNT", $"Unparseable or out-of-range stablecoin amount '{rawAmount}'.");
+            }
+
+            // A supplied token contract must be in the canonical offline registry. Never let an
+            // untrusted token symbol (e.g. "USDC") assign value to an arbitrary contract address.
+            if (!string.IsNullOrWhiteSpace(tokenContract))
+            {
+                return new PaymentGuardDecision(
+                    false,
+                    "LT-PAY-UNKNOWN-ASSET",
+                    $"Blocked non-canonical token contract '{tokenContract}' (symbol claim '{tokenSymbol ?? "none"}' is not trusted offline).");
             }
 
             if (!string.IsNullOrWhiteSpace(tokenSymbol) && KnownStablecoinSymbols.Contains(tokenSymbol))
@@ -1125,15 +1386,7 @@ public sealed class AgentPaymentGuardEngine
         // Try direct JSON first
         if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
         {
-            try
-            {
-                doc = JsonDocument.Parse(trimmed);
-                return true;
-            }
-            catch (JsonException)
-            {
-                return false;
-            }
+            return TryParseUniqueJson(trimmed, out doc);
         }
 
         // Try Base64 / Base64Url decoding (standard x402 X-PAYMENT encoding)
@@ -1147,13 +1400,57 @@ public sealed class AgentPaymentGuardEngine
 
             var bytes = Convert.FromBase64String(b64);
             var json = Encoding.UTF8.GetString(bytes);
-            doc = JsonDocument.Parse(json);
-            return true;
+            return TryParseUniqueJson(json, out doc);
         }
         catch
         {
+            doc = null;
             return false;
         }
+    }
+
+    private static bool TryParseUniqueJson(string json, out JsonDocument? doc)
+    {
+        doc = null;
+        try
+        {
+            var parsed = JsonDocument.Parse(json);
+            if (HasDuplicateJsonPropertyNames(parsed.RootElement))
+            {
+                parsed.Dispose();
+                return false;
+            }
+
+            doc = parsed;
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    // Duplicate keys are parser-ambiguous (first-wins vs last-wins) and can hide payment fields.
+    private static bool HasDuplicateJsonPropertyNames(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (!seen.Add(prop.Name)) return true;
+                if (HasDuplicateJsonPropertyNames(prop.Value)) return true;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (HasDuplicateJsonPropertyNames(item)) return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool TryReadAbiAddress(string bodyHex, int wordIndex, out string address)
@@ -1243,8 +1540,26 @@ public sealed class AgentPaymentGuardEngine
     }
 
     private static bool TryExtractFirstStringProperty(JsonElement root, out string? value, params string[] names)
+        => TryExtractFirstStringProperty(root, out value, 0, names);
+
+    private static bool TryExtractFirstStringProperty(JsonElement root, out string? value, int depth, params string[] names)
     {
         value = null;
+        if (depth > 32) return false;
+
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in root.EnumerateArray())
+            {
+                if (TryExtractFirstStringProperty(item, out value, depth + 1, names))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         if (root.ValueKind != JsonValueKind.Object) return false;
 
         foreach (var prop in root.EnumerateObject())
@@ -1264,12 +1579,12 @@ public sealed class AgentPaymentGuardEngine
             }
         }
 
-        // Check one level deeper (e.g. x402 `payload.authorization` or `tx` / `transaction` / `params`)
+        // Check nested objects and arrays (e.g. x402 `payload.authorization` or JSON-RPC `params: [{...}]`).
         foreach (var prop in root.EnumerateObject())
         {
-            if (prop.Value.ValueKind == JsonValueKind.Object)
+            if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
             {
-                if (TryExtractFirstStringProperty(prop.Value, out value, names))
+                if (TryExtractFirstStringProperty(prop.Value, out value, depth + 1, names))
                 {
                     return true;
                 }
@@ -1280,8 +1595,26 @@ public sealed class AgentPaymentGuardEngine
     }
 
     private static bool TryExtractFirstScalarProperty(JsonElement root, out string? value, params string[] names)
+        => TryExtractFirstScalarProperty(root, out value, 0, names);
+
+    private static bool TryExtractFirstScalarProperty(JsonElement root, out string? value, int depth, params string[] names)
     {
         value = null;
+        if (depth > 32) return false;
+
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in root.EnumerateArray())
+            {
+                if (TryExtractFirstScalarProperty(item, out value, depth + 1, names))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         if (root.ValueKind != JsonValueKind.Object) return false;
 
         foreach (var prop in root.EnumerateObject())
@@ -1310,9 +1643,9 @@ public sealed class AgentPaymentGuardEngine
 
         foreach (var prop in root.EnumerateObject())
         {
-            if (prop.Value.ValueKind == JsonValueKind.Object)
+            if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
             {
-                if (TryExtractFirstScalarProperty(prop.Value, out value, names))
+                if (TryExtractFirstScalarProperty(prop.Value, out value, depth + 1, names))
                 {
                     return true;
                 }
@@ -1376,17 +1709,20 @@ public sealed class AgentPaymentGuardEngine
     {
         if (string.IsNullOrEmpty(input)) return string.Empty;
         var sb = new StringBuilder(input.Length);
-        foreach (var ch in input)
+        foreach (var rune in input.EnumerateRunes())
         {
-            // Strip zero-width & BiDi override chars used in address/domain spoofing
-            if (ch is '\u200B' or '\u200C' or '\u200D' or '\u2060' or '\uFEFF' ||
-                (ch >= '\u202A' && ch <= '\u202E') ||
-                (ch >= '\u2066' && ch <= '\u2069'))
+            // Strip all Unicode format controls (zero-width, BiDi/LRM/RLM/ALM, soft hyphen,
+            // tag characters, etc.), variation selectors, and the combining grapheme joiner.
+            var value = rune.Value;
+            if (Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format ||
+                (value >= 0xFE00 && value <= 0xFE0F) ||
+                (value >= 0xE0100 && value <= 0xE01EF) ||
+                value == 0x034F)
             {
                 continue;
             }
 
-            sb.Append(ch);
+            sb.Append(rune.ToString());
         }
 
         return sb.ToString();
@@ -1439,5 +1775,119 @@ public sealed class AgentPaymentGuardEngine
         }
 
         return dict;
+    }
+
+    private static readonly string[] CalldataFieldNames = ["data", "calldata", "input"];
+    private static readonly string[] AmountFieldNames = ["amount", "value", "maxAmountRequired", "max_amount_required", "amount_units", "lamports", "wei"];
+    private static readonly string[] UsdAmountFieldNames = ["amount_usd", "usd_amount", "usd", "amountUsd"];
+
+    private static bool TryFindPaymentFieldAmbiguity(JsonElement root, out string reason)
+    {
+        reason = string.Empty;
+        if (CollectConflictingStringValues(root, CalldataFieldNames, normalizeHex: true, new HashSet<string>(StringComparer.OrdinalIgnoreCase), 0))
+        {
+            reason = "Blocked payment arguments with multiple conflicting calldata field/array values (fail-closed).";
+            return true;
+        }
+
+        if (CollectConflictingScalarValues(root, AmountFieldNames, new HashSet<string>(StringComparer.Ordinal), 0))
+        {
+            reason = "Blocked payment arguments with multiple conflicting amount field/array values (fail-closed).";
+            return true;
+        }
+
+        if (CollectConflictingScalarValues(root, UsdAmountFieldNames, new HashSet<string>(StringComparer.Ordinal), 0))
+        {
+            reason = "Blocked payment arguments with multiple conflicting USD amount field/array values (fail-closed).";
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool CollectConflictingStringValues(JsonElement element, string[] names, bool normalizeHex, HashSet<string> seen, int depth)
+    {
+        if (depth > 32) return false;
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    foreach (var name in names)
+                    {
+                        if (string.Equals(name, prop.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var raw = StripInvisibleChars(prop.Value.GetString() ?? string.Empty).Trim();
+                            if (raw.Length > 0 && (!normalizeHex || HexDataRegex.IsMatch(raw)))
+                            {
+                                seen.Add(normalizeHex ? raw.ToLowerInvariant() : raw);
+                                if (seen.Count > 1) return true;
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (CollectConflictingStringValues(prop.Value, names, normalizeHex, seen, depth + 1)) return true;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (CollectConflictingStringValues(item, names, normalizeHex, seen, depth + 1)) return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool CollectConflictingScalarValues(JsonElement element, string[] names, HashSet<string> seen, int depth)
+    {
+        if (depth > 32) return false;
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                string? value = null;
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    value = prop.Value.GetString();
+                }
+                else if (prop.Value.ValueKind == JsonValueKind.Number)
+                {
+                    value = prop.Value.GetRawText();
+                }
+
+                if (value is not null)
+                {
+                    foreach (var name in names)
+                    {
+                        if (string.Equals(name, prop.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var clean = StripInvisibleChars(value).Trim();
+                            if (clean.Length > 0)
+                            {
+                                seen.Add(clean);
+                                if (seen.Count > 1) return true;
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (CollectConflictingScalarValues(prop.Value, names, seen, depth + 1)) return true;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (CollectConflictingScalarValues(item, names, seen, depth + 1)) return true;
+            }
+        }
+
+        return false;
     }
 }
