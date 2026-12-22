@@ -2044,6 +2044,10 @@ public static class AgentCommandGuard
             path_markers = (
                 "appdata\\local\\locktier",
                 "local\\locktier\\",
+                ".config\\locktier",
+                ".config\\ironshroud",
+                "appdata\\local\\ironshroud",
+                "local\\ironshroud\\",
                 ".local\\share\\locktier",
                 "application support\\locktier",
                 "programdata\\locktier",
@@ -2737,6 +2741,12 @@ public static class AgentCommandGuard
                 ("\\1password\\", "password manager store"),
                 ("bitwarden", "password manager store"),
                 ("keepass", "password manager store"),
+                ("\\locktier\\vault", "LockTier Agent Secret Vault"),
+                ("\\ironshroud\\vault", "LockTier Agent Secret Vault"),
+                (".config\\locktier\\vault", "LockTier Agent Secret Vault"),
+                (".config\\ironshroud\\vault", "LockTier Agent Secret Vault"),
+                ("vault.key", "LockTier Agent Secret Vault master key"),
+                ("secrets.v1.enc", "LockTier Agent Secret Vault store"),
             )
             for marker, label in stores:
                 if marker in value:
@@ -3054,6 +3064,10 @@ public static class AgentCommandGuard
             ".netrc",
             ".pgpass",
             ".vault-token",
+            "~/.config/locktier/vault/*",
+            "~/.config/ironshroud/vault/*",
+            "vault.key",
+            "secrets.v1.enc",
         )
 
 

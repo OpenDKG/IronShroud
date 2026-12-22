@@ -94,6 +94,27 @@ public sealed class AgentCommandGuardTests
     }
 
     [Fact]
+    public void Guard_blocks_reads_of_locktier_and_legacy_agent_secret_vault_files()
+    {
+        var helpers = AgentCommandGuard.PythonHelpers;
+
+        foreach (var marker in new[]
+                 {
+                     "\\\\locktier\\\\vault",
+                     "\\\\ironshroud\\\\vault",
+                     ".config\\\\locktier\\\\vault",
+                     ".config\\\\ironshroud\\\\vault",
+                     "vault.key",
+                     "secrets.v1.enc",
+                     "~/.config/locktier/vault/*",
+                     "~/.config/ironshroud/vault/*",
+                 })
+        {
+            Assert.Contains(marker, helpers, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void Guard_blocks_cloud_iac_and_chat_app_secret_stores()
     {
         var helpers = AgentCommandGuard.PythonHelpers;

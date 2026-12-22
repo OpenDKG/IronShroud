@@ -124,14 +124,16 @@ public static class WindowsPipeCaller
             return true;
         }
 
-        // Allow in-process test hosts (testhost.exe / dotnet.exe) only when the service itself is
-        // running outside protected Program Files / ProgramData installation directories.
+#if DEBUG
+        // Allow in-process test hosts (testhost.exe / dotnet.exe) only in DEBUG builds when the
+        // service itself is running outside protected Program Files / ProgramData directories.
         if (!IsProtectedInstallDirectory(fullServiceDir) &&
             (fileName.Equals("testhost.exe", StringComparison.OrdinalIgnoreCase) ||
              fileName.Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase)))
         {
             return true;
         }
+#endif
 
         return false;
     }

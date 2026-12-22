@@ -101,6 +101,74 @@ public sealed class LayersTenToTwelveAndPart24Tests
         }
     }
 
+    [Fact]
+    public void Layer11_Vault_ProtectsMasterKeyWithDpapi_AndMigratesLegacyPlaintextKey()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var tempDir = Path.Combine(Path.GetTempPath(), "lt-vault-dpapi-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // 1. Fresh vault on Windows must wrap vault.key with DPAPI magic prefix (never raw 32-byte plaintext).
+            var vault = new AgentSecretVault(tempDir);
+            vault.SetSecret("anthropic", "sk-ant-DpapiProtectedKey999999", allowedHost: "api.anthropic.com");
+
+            var keyBytes = File.ReadAllBytes(Path.Combine(tempDir, "vault.key"));
+            Assert.True(keyBytes.Length > 32, "DPAPI-wrapped master key must not be a raw 32-byte plaintext file.");
+            Assert.Equal("LTV2DPAPI", System.Text.Encoding.ASCII.GetString(keyBytes, 0, 9));
+
+            // Reload from a fresh instance and verify decryption succeeds.
+            var reloaded = new AgentSecretVault(tempDir);
+            var outText = reloaded.SubstitutePlaceholders("lt_vault_anthropic", "api.anthropic.com", null, out var count);
+            Assert.Equal(1, count);
+            Assert.Equal("sk-ant-DpapiProtectedKey999999", outText);
+
+            // 2. Simulate a legacy 32-byte plaintext vault.key + AES-256-GCM secrets.v1.enc and confirm transparent migration.
+            var legacyDir = Path.Combine(Path.GetTempPath(), "lt-vault-legacy-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(legacyDir);
+                var legacyKey = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+                File.WriteAllBytes(Path.Combine(legacyDir, "vault.key"), legacyKey);
+
+                var json = "[{\"Alias\":\"legacy\",\"Secret\":\"sk-legacy-secret-123456\",\"AllowedHost\":\"api.openai.com\",\"UpdatedUtc\":\"2026-12-20T00:00:00Z\"}]";
+                var pt = System.Text.Encoding.UTF8.GetBytes(json);
+                var nonce = System.Security.Cryptography.RandomNumberGenerator.GetBytes(12);
+                var ct = new byte[pt.Length];
+                var tag = new byte[16];
+                using (var aes = new System.Security.Cryptography.AesGcm(legacyKey, 16))
+                {
+                    aes.Encrypt(nonce, pt, ct, tag);
+                }
+
+                var blob = new byte[12 + 16 + ct.Length];
+                Buffer.BlockCopy(nonce, 0, blob, 0, 12);
+                Buffer.BlockCopy(tag, 0, blob, 12, 16);
+                Buffer.BlockCopy(ct, 0, blob, 28, ct.Length);
+                File.WriteAllBytes(Path.Combine(legacyDir, "secrets.v1.enc"), blob);
+
+                var migratedVault = new AgentSecretVault(legacyDir);
+                var migratedOut = migratedVault.SubstitutePlaceholders("lt_vault_legacy", "api.openai.com", null, out var mCount);
+                Assert.Equal(1, mCount);
+                Assert.Equal("sk-legacy-secret-123456", migratedOut);
+
+                var migratedKeyBytes = File.ReadAllBytes(Path.Combine(legacyDir, "vault.key"));
+                Assert.Equal("LTV2DPAPI", System.Text.Encoding.ASCII.GetString(migratedKeyBytes, 0, 9));
+            }
+            finally
+            {
+                if (Directory.Exists(legacyDir)) Directory.Delete(legacyDir, recursive: true);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     // --- Layer 12: OS Security Posture & Hardening ---
 
     [Fact]
