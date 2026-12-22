@@ -142,6 +142,7 @@ development progresses.
 **Special Thanks**
 
 - [@hottogo](https://github.com/hottogo) — Community contributor & issue reporting
+- [@Klarame](https://github.com/Klarame) — Community contributor & Windows Codex PowerShell hook reporting ([#2](https://github.com/OpenDKG/LockTier/issues/2))
 
 **Public source, contributions and downloads:** [OpenDKG/LockTier](https://github.com/OpenDKG/LockTier)
 

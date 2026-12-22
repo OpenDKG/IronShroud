@@ -59,6 +59,10 @@ public sealed class CodexProtection
 
     private string BaseManagedCommand => $"\"{PythonPath}\" \"{HookScriptPath}\"";
 
+    private string ManagedCommandWindows => $"& {ManagedCommand}";
+
+    private string BaseManagedCommandWindows => $"& {BaseManagedCommand}";
+
     public bool IsCodexDetected =>
         Directory.Exists(ConfigDirectory) ||
         File.Exists(HooksPath) ||
@@ -207,13 +211,23 @@ public sealed class CodexProtection
                 hooks[hook.Name] is JsonArray groups &&
                 groups.OfType<JsonObject>().Any(group =>
                     group["hooks"] is JsonArray handlers &&
-                    handlers.OfType<JsonObject>().Any(IsCurrentHandler)));
+                    handlers.OfType<JsonObject>().Any(IsCurrentHandler))) &&
+                !HasLegacyHookEntries(hooks);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
             return false;
         }
     }
+
+    private static bool HasLegacyHookEntries(JsonObject hooks) =>
+        HookEvents.Any(hook =>
+            hooks[hook.Name] is JsonArray groups &&
+            groups.OfType<JsonObject>().Any(group =>
+                group["hooks"] is JsonArray handlers &&
+                handlers.OfType<JsonObject>().Any(handler =>
+                    LegacyHookIdentity.IsLegacyCommand(ReadString(handler, "command")) ||
+                    LegacyHookIdentity.IsLegacyCommand(ReadString(handler, "commandWindows")))));
 
     private bool IsOwnedHandler(JsonObject handler)
     {
@@ -227,6 +241,8 @@ public sealed class CodexProtection
 
         return string.Equals(command, ManagedCommand, StringComparison.OrdinalIgnoreCase) ||
                string.Equals(command, BaseManagedCommand, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(commandWindows, ManagedCommandWindows, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(commandWindows, BaseManagedCommandWindows, StringComparison.OrdinalIgnoreCase) ||
                string.Equals(commandWindows, ManagedCommand, StringComparison.OrdinalIgnoreCase) ||
                string.Equals(commandWindows, BaseManagedCommand, StringComparison.OrdinalIgnoreCase);
     }
@@ -236,8 +252,8 @@ public sealed class CodexProtection
         handler["timeout"] is JsonValue timeoutValue &&
         timeoutValue.TryGetValue<int>(out var timeout) &&
         timeout == 30 &&
-        string.Equals(ReadString(handler, "commandWindows") ?? ReadString(handler, "command"),
-            ManagedCommand, StringComparison.OrdinalIgnoreCase);
+        string.Equals(ReadString(handler, "command"), ManagedCommand, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(ReadString(handler, "commandWindows"), ManagedCommandWindows, StringComparison.OrdinalIgnoreCase);
 
     private bool MergeHookEntries()
     {
@@ -321,17 +337,23 @@ public sealed class CodexProtection
 
     private void DeleteLegacyScripts()
     {
-        foreach (var path in new[]
-                 {
-                     Path.Combine(BlackboxAgentRoot, LegacyHookIdentity.ScriptName(Marker)),
-                     Path.Combine(
-                         _localAppData,
-                         LegacyHookIdentity.DataDirectoryName,
-                         "modules",
-                         "blackbox",
-                         "agent-blackbox",
-                         LegacyHookIdentity.ScriptName(Marker)),
-                 })
+        var paths = new List<string>();
+        foreach (var legacyScript in LegacyHookIdentity.LegacyScriptNames(Marker))
+        {
+            paths.Add(Path.Combine(BlackboxAgentRoot, legacyScript));
+            foreach (var legacyDir in LegacyHookIdentity.AllLegacyDataDirectories)
+            {
+                paths.Add(Path.Combine(
+                    _localAppData,
+                    legacyDir,
+                    "modules",
+                    "blackbox",
+                    "agent-blackbox",
+                    legacyScript));
+            }
+        }
+
+        foreach (var path in paths)
         {
             try
             {
@@ -352,7 +374,7 @@ public sealed class CodexProtection
         {
             ["type"] = "command",
             ["command"] = ManagedCommand,
-            ["commandWindows"] = ManagedCommand,
+            ["commandWindows"] = ManagedCommandWindows,
             ["timeout"] = 30,
         };
         if (status is not null)

@@ -193,19 +193,23 @@ public sealed class CodexTrustInspector
     private bool IsOwnedHandler(JsonObject handler)
     {
         var command = ReadString(handler, "command");
-        if (command is null)
+        var commandWindows = ReadString(handler, "commandWindows");
+        if (command is null && commandWindows is null)
         {
             return false;
         }
 
         if (_ownedCommand is not null &&
-            string.Equals(command, _ownedCommand, StringComparison.OrdinalIgnoreCase))
+            (string.Equals(command, _ownedCommand, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(commandWindows, _ownedCommand, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(commandWindows, "& " + _ownedCommand, StringComparison.OrdinalIgnoreCase)))
         {
             return true;
         }
 
         return _ownedScriptPath is not null &&
-               command.Contains(_ownedScriptPath, StringComparison.OrdinalIgnoreCase);
+               ((command?.Contains(_ownedScriptPath, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (commandWindows?.Contains(_ownedScriptPath, StringComparison.OrdinalIgnoreCase) ?? false));
     }
 
     private static List<(string Event, string Hash, bool Enabled)> ReadState(string path)

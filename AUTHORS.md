@@ -38,6 +38,10 @@ are formally agreed.
 
 Community contributor and issue reporting.
 
+**Klarame** - <https://github.com/Klarame>
+
+Community contributor — Windows PowerShell Codex hook reporting and verification ([#2](https://github.com/OpenDKG/LockTier/issues/2)).
+
 Community contributors and other individuals are credited according to their actual work and Git
 history. The founding team is not repeated here merely to describe its primary roles. Listing a
 contributor does not imply shared ownership of the whole project, an original-creator role or a
