@@ -1,6 +1,6 @@
 # LockTier Agent Shield
 
-**Local-first AI coding-agent shield, zero-privilege CLI scanner, OS firewall, DNS privacy shield, and anti-ransomware guard — by [OpenDKG](https://github.com/OpenDKG).**
+**Local-first, zero-telemetry endpoint & AI-agent security suite for Windows, Linux, macOS, and Headless CLI — by [OpenDKG](https://github.com/OpenDKG).**
 
 > *Note: **LockTier Agent Shield** (`OpenDKG/LockTier`) is an independent endpoint & AI-agent security project — not affiliated with `pry0cc/locktier` or `locktier.co`.*
 
@@ -14,6 +14,24 @@
 · [Project Website](https://opendkg.org/locktier/)
 · [Privacy Policy](PRIVACY.md)
 · [GPL-3.0-or-later](LICENSE)
+
+---
+
+## What LockTier Protects
+
+- **AI Coding Agents & Harnesses** — real-time hooks and policy enforcement for Claude Code, Cursor, Codex, OpenCode, Windsurf, Copilot, Gemini CLI, and DeepSeek.
+- **MCP Servers & Tool Calls (`mcp-wrap`)** — fail-closed stdio wrapper with SHA-256 Schema Pinning (blocks tool rug pulls & schema drift), prompt-smuggling & tool-poisoning detection, and ECDSA-signed action receipts.
+- **LLM Traffic & Secrets (2-Way DLP AI Gateway)** — local reverse proxy that blocks or redacts API keys, private keys, PII, and `.env` leaks across requests, multi-vendor SSE streams, and responses.
+- **Agent Secret Vault (Layer 11)** — encrypted local vault (`lt_vault_<alias>`) so AI agents never see raw API keys or credentials; swapped only at the outbound HTTPS boundary and scrubbed on echo.
+- **Agentic Payments & `x402` Microtransactions (Non-Custodial)** — spend velocity caps, loop breakers, and calldata inspection blocking unlimited ERC-20 `approve`/`permit`, `setApprovalForAll`, and blind signing — without ever holding private keys.
+- **OS Outbound Firewall** — per-app TCP/UDP visibility, offline GEO country attribution, and native OS firewall rules (`WFP` on Windows, `nftables`/eBPF on Linux, `pf` on macOS).
+- **DNS Privacy & Ad/Tracker Blocking** — local DNS-over-HTTPS (`DoH`) filtering that blocks ads, trackers, phishing, and malware domains while automatically deferring to active VPN tunnels.
+- **Offline Threat Intelligence (LockTier Guard)** — ECDSA-signed `~368 KB` Bloom filter (`307,800+` IOCs) and 17 signed Runtime Shields with `~0.01 ms` local lookups and full Strict Offline mode.
+- **Anti-Ransomware & Webshell / AOF Defense** — mass-rename & canary detection, shadow-copy/LOLBin command deobfuscation, and ARTEX/AOF web-server → child-shell blocking.
+- **Downloads & Safe Quarantine** — real-time SHA-256 checks on new downloads and Temp/Downloads binaries with reversible `.quar` isolation.
+- **Repositories, Configs & Extensions (`scan-org`, `scan-mcp`, `scan-extensions`, `scan-secrets`)** — zero-privilege audits for leaked secrets, AI-config attacks (`LT-AI-001..008`), Shadow MCP, 12 browsers, and VS Code / Cursor / Windsurf extensions.
+- **Clipboard, ClickFix & Crypto-Clippers (Layer 10)** — detects fake-CAPTCHA shell lures, silent wallet-address swaps, and accidentally copied tokens.
+- **OS Security Posture & Persistence (Layer 12 + Self-Defense)** — interactive OS hardening checks with safe 1-click fixes/rollback, startup & `hosts` tamper monitoring, and service auto-recovery.
 
 ---
 
