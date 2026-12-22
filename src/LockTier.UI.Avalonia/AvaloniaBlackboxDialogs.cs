@@ -9,6 +9,7 @@ using Avalonia.Media;
 using LockTier.Contracts.Blackbox;
 using LockTier.Contracts.Threat;
 using LockTier.Presentation;
+using LockTier.UI.Avalonia.Controls;
 
 namespace LockTier.UI.Avalonia;
 
@@ -697,6 +698,108 @@ public sealed class AvaloniaBlackboxDialogs(Func<Window?> ownerProvider)
 
     private static bool ReadBool(JsonObject? obj, string key, bool fallback) =>
         obj?[key] is JsonValue value && value.TryGetValue<bool>(out var result) ? result : fallback;
+
+    public Task ShowAgentGraphWindowAsync(
+        IReadOnlyList<BlackboxGraphThreat> threats,
+        int total,
+        IReadOnlyDictionary<string, int> categoryTotals,
+        string stateText,
+        string summaryText,
+        CancellationToken cancellationToken)
+    {
+        var owner = ownerProvider();
+        if (owner is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var window = CreateWindow("LockTier Agent & Threat Graph", 980, 680);
+        var close = Button("Close", true);
+        close.Click += (_, _) => window.Close();
+
+        var graph = new ThreatGraphControl
+        {
+            Height = 420,
+            Threats = threats,
+            Total = total,
+            CategoryTotals = categoryTotals,
+            StateText = stateText,
+            TextBrush = Foreground,
+            MutedBrush = Muted,
+            SurfaceBrush = LockTierDialogTheme.Surface,
+            BorderBrush = LockTierDialogTheme.Border,
+            AccentBrush = LockTierDialogTheme.Accent,
+            HubFillBrush = LockTierDialogTheme.SurfaceAlt,
+        };
+
+        var recentLines = threats.Count == 0
+            ? "No verified graph indicators synced yet. Click 'Sync now' in Agent Protection to populate the local graph."
+            : string.Join('\n', threats.Take(25).Select(t =>
+                $"[{t.Category}] {t.Identifier} ({t.Severity}) — {t.Source}"));
+
+        var recentBox = new SelectableTextBlock
+        {
+            Text = recentLines,
+            FontSize = 11,
+            Foreground = Foreground,
+            TextWrapping = TextWrapping.Wrap,
+        };
+
+        var root = new StackPanel { Spacing = 10, Margin = new Thickness(18) };
+        root.Children.Add(new SelectableTextBlock
+        {
+            Text = "LockTier Agent & Threat Graph (Thin-Relay Local View)",
+            FontSize = 15,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = Foreground,
+        });
+        root.Children.Add(new SelectableTextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(summaryText)
+                ? $"Synced indicators: {total:N0} · State: {stateText} (zero-Node lightweight mode)"
+                : summaryText,
+            FontSize = 11,
+            Foreground = Muted,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        root.Children.Add(new Border
+        {
+            Background = LockTierDialogTheme.Surface,
+            BorderBrush = LockTierDialogTheme.Border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(8),
+            Child = graph,
+        });
+        root.Children.Add(new Border
+        {
+            Background = LockTierDialogTheme.SurfaceAlt,
+            BorderBrush = LockTierDialogTheme.Border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10),
+            MaxHeight = 140,
+            Child = new ScrollViewer
+            {
+                Content = recentBox,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            },
+        });
+        root.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Children = { close },
+        });
+
+        window.Content = new ScrollViewer
+        {
+            Content = root,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        };
+
+        return window.ShowDialog(owner);
+    }
 
     private static StackPanel Labeled(string label, Control control)
     {

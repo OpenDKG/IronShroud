@@ -171,6 +171,57 @@ public static class CommandDeobfuscator
                 0.94);
         }
 
+        // 5. ARTEX / AOF (Agentic Offensive Framework) webshell drop & automated multi-recon chain
+        var hasWebshellPayload =
+            (normalizedLower.Contains("<?php", StringComparison.Ordinal) &&
+             (normalizedLower.Contains("eval(", StringComparison.Ordinal) ||
+              normalizedLower.Contains("system(", StringComparison.Ordinal) ||
+              normalizedLower.Contains("shell_exec(", StringComparison.Ordinal) ||
+              normalizedLower.Contains("passthru(", StringComparison.Ordinal) ||
+              normalizedLower.Contains("base64_decode(", StringComparison.Ordinal))) ||
+            (normalizedLower.Contains("<%@", StringComparison.Ordinal) &&
+             (normalizedLower.Contains("process.start", StringComparison.Ordinal) ||
+              normalizedLower.Contains("cmd.exe", StringComparison.Ordinal))) ||
+            ((normalizedLower.Contains("/var/www/", StringComparison.Ordinal) ||
+              normalizedLower.Contains("\\inetpub\\wwwroot\\", StringComparison.Ordinal) ||
+              normalizedLower.Contains("/inetpub/wwwroot/", StringComparison.Ordinal) ||
+              normalizedLower.Contains("/wp-content/", StringComparison.Ordinal) ||
+              normalizedLower.Contains("\\wp-content\\", StringComparison.Ordinal) ||
+              normalizedLower.Contains("/htdocs/", StringComparison.Ordinal)) &&
+             (normalizedLower.Contains(".php", StringComparison.Ordinal) ||
+              normalizedLower.Contains(".aspx", StringComparison.Ordinal) ||
+              normalizedLower.Contains(".jsp", StringComparison.Ordinal)) &&
+             (normalizedLower.Contains("curl ", StringComparison.Ordinal) ||
+              normalizedLower.Contains("wget ", StringComparison.Ordinal) ||
+              normalizedLower.Contains("echo ", StringComparison.Ordinal) ||
+              normalizedLower.Contains("printf ", StringComparison.Ordinal) ||
+              normalizedLower.Contains("tee ", StringComparison.Ordinal) ||
+              normalizedLower.Contains("set-content", StringComparison.Ordinal)));
+
+        var hasChainOperator = normalizedLower.Contains("&&", StringComparison.Ordinal) ||
+                               normalizedLower.Contains(';', StringComparison.Ordinal);
+        var reconSignals = 0;
+        if (normalizedLower.Contains("whoami", StringComparison.Ordinal)) reconSignals++;
+        if (normalizedLower.Contains("systeminfo", StringComparison.Ordinal) ||
+            normalizedLower.Contains("uname -a", StringComparison.Ordinal)) reconSignals++;
+        if (normalizedLower.Contains("net user", StringComparison.Ordinal) ||
+            normalizedLower.Contains("net localgroup", StringComparison.Ordinal) ||
+            normalizedLower.Contains("/etc/passwd", StringComparison.Ordinal)) reconSignals++;
+        if (normalizedLower.Contains("ipconfig", StringComparison.Ordinal) ||
+            normalizedLower.Contains("ifconfig", StringComparison.Ordinal) ||
+            normalizedLower.Contains("ip addr", StringComparison.Ordinal)) reconSignals++;
+        if (normalizedLower.Contains("nltest", StringComparison.Ordinal) ||
+            normalizedLower.Contains("cat /etc/shadow", StringComparison.Ordinal)) reconSignals++;
+
+        if (hasWebshellPayload || (hasChainOperator && reconSignals >= 2))
+        {
+            return new LocalHeuristicMatch(
+                "ioc:script:artex-webshell-aof",
+                "security:malware",
+                "ARTEX/AOF webshell drop or automated recon chain detected",
+                0.94);
+        }
+
         return null;
     }
 

@@ -2317,10 +2317,11 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 false,
                 true,
                 blackboxRuntime ? "Start" : blackboxFiles ? "Repair" : "Install",
-                blackboxFiles,
+                blackboxRuntime,
                 _blackboxMode.IsAvailable || LiteModuleRuntime.IsMcpGuardAvailable,
                 blackboxRuntime));
             var dkgAvailable = _installer.IsDkgAvailable;
+            var dkgRuntime = _uninstaller.IsDkgRuntimeInstalled;
             var dkgFiles = _uninstaller.HasDkgFiles;
             Modules.Add(new SecurityModule(
                 "OriginTrail DKG",
@@ -2330,7 +2331,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 false,
                 true,
                 dkgAvailable && _installer.IsDkgInitialized() ? "Start" : dkgFiles ? "Repair" : "Install",
-                dkgFiles,
+                dkgRuntime,
                 false,
                 dkgAvailable));
         }
@@ -2929,7 +2930,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         Modules.Add(CreateReputationModule());
         if (!DistributionContext.IsStorePackage)
         {
-            var blackboxFiles = _uninstaller.HasBlackboxFiles;
+            var blackboxFullNodeInstalled = _uninstaller.IsBlackboxRuntimeInstalled;
             Modules.Add(new SecurityModule(
                 "Blackbox",
                 blackbox.Status,
@@ -2938,10 +2939,10 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 blackbox.IsConnected,
                 true,
                 _blackboxRelayEnabled && blackbox.IsConnected ? "Disconnect" : "Connect",
-                blackboxFiles,
+                blackboxFullNodeInstalled,
                 _blackboxMode.IsAvailable || LiteModuleRuntime.IsMcpGuardAvailable,
                 false));
-            var dkgFiles = _uninstaller.HasDkgFiles;
+            var dkgFullNodeInstalled = _uninstaller.IsDkgRuntimeInstalled;
             Modules.Add(new SecurityModule(
                 "OriginTrail DKG",
                 dkg.Status,
@@ -2950,7 +2951,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 dkg.IsConnected,
                 true,
                 _dkgRelayEnabled && dkg.IsConnected ? "Disconnect" : "Connect",
-                dkgFiles,
+                dkgFullNodeInstalled,
                 false,
                 false));
         }
@@ -3009,11 +3010,33 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     }
 
     // --- Layers 10-12: Clipboard Shield, Agent Secret Vault & OS Posture Hardening ---
+    public sealed record OsPostureCheckRow(
+        string Id,
+        string Title,
+        string Status,
+        bool IsPass,
+        string Detail,
+        string Remediation,
+        bool CanApplyFix,
+        string? RollbackCommand,
+        bool HasRollback);
+
     [ObservableProperty]
     private string _osPostureSummaryText = "Click 'Audit OS Posture' to score Defender/CFA/LSA, firewall, and hardening posture locally.";
 
     [ObservableProperty]
     private string _agentVaultSummaryText = RefreshVaultSummaryLabel();
+
+    public ObservableCollection<OsPostureCheckRow> OsPostureChecks { get; } = [];
+
+    [ObservableProperty]
+    private bool _hasOsPostureChecks;
+
+    [ObservableProperty]
+    private string _osPostureActionStatusText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasOsPostureActionStatus;
 
     private static string RefreshVaultSummaryLabel()
     {
@@ -3036,6 +3059,24 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         OsPostureSummaryText = "Running local OS security posture audit…";
         AgentVaultSummaryText = RefreshVaultSummaryLabel();
         var summary = await Task.Run(OsHardeningAuditor.RunAuditWithScore).ConfigureAwait(true);
+
+        OsPostureChecks.Clear();
+        foreach (var check in summary.Checks)
+        {
+            var isPass = string.Equals(check.Status, "PASS", StringComparison.OrdinalIgnoreCase);
+            OsPostureChecks.Add(new OsPostureCheckRow(
+                check.Id,
+                check.Title,
+                check.Status,
+                isPass,
+                check.Detail,
+                check.Remediation,
+                check.CanAutoRemediate && !isPass,
+                check.RollbackCommand,
+                !string.IsNullOrWhiteSpace(check.RollbackCommand)));
+        }
+
+        HasOsPostureChecks = OsPostureChecks.Count > 0;
         var warnings = summary.Checks
             .Where(c => !string.Equals(c.Status, "PASS", StringComparison.OrdinalIgnoreCase))
             .Select(c => c.Title)
@@ -3043,5 +3084,38 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         OsPostureSummaryText = warnings.Count == 0
             ? $"Score: {summary.ScorePercent}% ({summary.PassedCount}/{summary.TotalCount} passed) — All checked OS hardening controls active."
             : $"Score: {summary.ScorePercent}% ({summary.PassedCount}/{summary.TotalCount} passed) — Review: {string.Join(", ", warnings)}.";
+    }
+
+    [RelayCommand]
+    private async Task ApplyOsPostureFixAsync(OsPostureCheckRow? check)
+    {
+        if (check is null || !check.CanApplyFix)
+        {
+            return;
+        }
+
+        OsPostureActionStatusText = $"Applying safe hardening fix for {check.Title}…";
+        HasOsPostureActionStatus = true;
+
+        var result = await Task.Run(() => OsHardeningAuditor.ApplySafeRemediation(check.Id)).ConfigureAwait(true);
+        OsPostureActionStatusText = result.Applied
+            ? $"{result.Message}" + (string.IsNullOrWhiteSpace(result.RollbackCommand) ? string.Empty : $" Rollback: {result.RollbackCommand}")
+            : $"Could not apply fix for {check.Title}: {result.Message}";
+        HasOsPostureActionStatus = true;
+
+        await RunOsPostureAuditAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task CopyOsPostureTextAsync(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        await _ui.CopyTextAsync(text, CancellationToken.None).ConfigureAwait(true);
+        OsPostureActionStatusText = "Copied command/instructions to clipboard.";
+        HasOsPostureActionStatus = true;
     }
 }

@@ -12,6 +12,14 @@
     <Style Selector=":is(TextBlock).security.flagged">
       <Setter Property="Foreground" Value="{DynamicResource LockTier.Warning}" />
     </Style>
+    <Style Selector="Border.blocked-row">
+      <Setter Property="BorderBrush" Value="{DynamicResource LockTier.Critical}" />
+      <Setter Property="BorderThickness" Value="1.25" />
+      <Setter Property="Background" Value="#1CEF4444" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="Margin" Value="0,2" />
+    </Style>
   </UserControl.Styles>
   <ScrollViewer x:Name="PageScroll" BringIntoViewOnFocusChange="False" VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="26,18,26,26" Spacing="14">
@@ -239,22 +247,24 @@
                 </ListBox.ContextMenu>
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <Grid ColumnDefinitions="136,90,110,*,70,76" Margin="0,1"
-                          Background="Transparent">
-                      <TextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="11"
-                                 Foreground="{DynamicResource LockTier.TextMuted}" />
-                      <TextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="11"
-                                 Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="2" Text="{Binding EventLabel}" FontSize="11"
-                                 Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="3" Text="{Binding ActionSummary}" FontSize="11.5"
-                                 Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="4" Text="{Binding SecurityOutcome}" FontSize="10.5"
-                                 FontWeight="SemiBold" ToolTip.Tip="{Binding SecurityOutcomeDetail}"
-                                 Classes="security" Classes.threat="{Binding IsSecurityThreat}" />
-                      <TextBlock Grid.Column="5" Text="{Binding Severity}" FontSize="10.5"
-                                 Foreground="{DynamicResource LockTier.TextMuted}" />
-                    </Grid>
+                    <Border CornerRadius="6" Padding="4,2" Classes.blocked-row="{Binding IsSecurityThreat}">
+                      <Grid ColumnDefinitions="136,90,110,*,70,76" Margin="0,1"
+                            Background="Transparent">
+                        <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="11"
+                                   Foreground="{DynamicResource LockTier.TextMuted}" />
+                        <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="11"
+                                   Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                        <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding EventLabel}" FontSize="11"
+                                   Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                        <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding ActionSummary}" FontSize="11.5"
+                                   Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                        <controls:LockTierSelectableTextBlock Grid.Column="4" Text="{Binding SecurityOutcome}" FontSize="10.5"
+                                   FontWeight="SemiBold" ToolTip.Tip="{Binding SecurityOutcomeDetail}"
+                                   Classes="security" Classes.threat="{Binding IsSecurityThreat}" />
+                        <controls:LockTierSelectableTextBlock Grid.Column="5" Text="{Binding Severity}" FontSize="10.5"
+                                   Foreground="{DynamicResource LockTier.TextMuted}" />
+                      </Grid>
+                    </Border>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
@@ -339,22 +349,24 @@
                     </ListBox.ContextMenu>
                     <ListBox.ItemTemplate>
                       <DataTemplate>
-                        <Grid ColumnDefinitions="136,90,94,70,*,84" Margin="0,1"
-                              Background="Transparent">
-                          <TextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="11"
-                                     Foreground="{DynamicResource LockTier.TextMuted}" />
-                          <TextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="11"
-                                     Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="2" Text="{Binding Category}" FontSize="11"
-                                     Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="3" Text="{Binding Severity}" FontSize="11"
-                                     Foreground="{DynamicResource LockTier.TextMuted}" />
-                          <TextBlock Grid.Column="4" Text="{Binding Identifier}" Classes="mono" FontSize="11"
-                                     Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="5" Text="{Binding SecurityOutcome}" FontSize="10.5"
-                                     FontWeight="SemiBold" Classes="security"
-                                     Classes.threat="{Binding IsBlocked}" Classes.flagged="{Binding IsFlagged}" />
-                        </Grid>
+                        <Border CornerRadius="6" Padding="4,2" Classes.blocked-row="{Binding IsBlocked}">
+                          <Grid ColumnDefinitions="136,90,94,70,*,84" Margin="0,1"
+                                Background="Transparent">
+                            <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="11"
+                                       Foreground="{DynamicResource LockTier.TextMuted}" />
+                            <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="11"
+                                       Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                            <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding Category}" FontSize="11"
+                                       Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                            <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding Severity}" FontSize="11"
+                                       Foreground="{DynamicResource LockTier.TextMuted}" />
+                            <controls:LockTierSelectableTextBlock Grid.Column="4" Text="{Binding Identifier}" Classes="mono" FontSize="11"
+                                       Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                            <controls:LockTierSelectableTextBlock Grid.Column="5" Text="{Binding SecurityOutcome}" FontSize="10.5"
+                                       FontWeight="SemiBold" Classes="security"
+                                       Classes.threat="{Binding IsBlocked}" Classes.flagged="{Binding IsFlagged}" />
+                          </Grid>
+                        </Border>
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>

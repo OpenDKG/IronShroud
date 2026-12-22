@@ -390,32 +390,6 @@
                                 CommandParameter="{Binding Name}" />
                       </StackPanel>
                     </Grid>
-
-                    <Border IsVisible="{Binding IsBlackbox}"
-                            Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="5" Padding="10,8">
-                      <StackPanel Spacing="6">
-                        <Grid ColumnDefinitions="*,Auto">
-                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="ENFORCEMENT MODE"
-                                     FontSize="9" FontWeight="SemiBold" VerticalAlignment="Center"
-                                     Foreground="{DynamicResource LockTier.TextSecondary}" />
-                          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                            <Button Content="Audit" Padding="9,3" FontSize="10"
-                                    ToolTip.Tip="Record every guarded action without blocking it."
-                                    Classes.primary="{Binding $parent[ItemsControl].DataContext.Security.BlackboxModeIsAudit}"
-                                    Command="{Binding $parent[ItemsControl].DataContext.Security.SetBlackboxModeCommand}"
-                                    CommandParameter="audit" />
-                            <Button Content="Block" Padding="9,3" FontSize="10"
-                                    ToolTip.Tip="Refuse proven prompt injection, tool escalation and protected reads/writes."
-                                    Classes.primary="{Binding $parent[ItemsControl].DataContext.Security.BlackboxModeIsBlock}"
-                                    Command="{Binding $parent[ItemsControl].DataContext.Security.SetBlackboxModeCommand}"
-                                    CommandParameter="block" />
-                          </StackPanel>
-                        </Grid>
-                        <controls:LockTierSelectableTextBlock
-                                   Text="{Binding $parent[ItemsControl].DataContext.Security.BlackboxModeExplanation}"
-                                   FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-                      </StackPanel>
-                    </Border>
                   </StackPanel>
                 </Border>
               </DataTemplate>

@@ -237,7 +237,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         IUserInteraction? ui = null,
         Func<(bool BlackboxActive, bool DkgActive)>? getEcosystemStatus = null,
         Func<int>? getDetectedAgentCount = null)
-        : base("ThreatShield Dashboard", "Cloud threat shield, verified sync & live hit dashboard", "T")
+        : base("LockTier Guard Dashboard", "Cloud threat shield, verified sync & live hit dashboard", "T")
     {
         _modeStore = modeStore ?? new LockTierGuardModeStore();
         _auditStore = auditStore ?? new ThreatShieldAuditStore();

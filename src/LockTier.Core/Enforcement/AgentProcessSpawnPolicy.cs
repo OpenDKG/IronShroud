@@ -55,6 +55,35 @@ public static class AgentProcessSpawnPolicy
     ];
 
     /// <summary>
+    /// Dedicated web/CMS/application server processes that must not spawn interactive shells,
+    /// recon tools, or staging executables (ARTEX / Agentic Offensive Framework webshell defense).
+    /// Intentionally excludes generic dev runtimes (dotnet, node, python) to prevent dev-workflow FPs.
+    /// </summary>
+    private static readonly string[] WebServerParents =
+    [
+        "w3wp.exe", "w3wp",
+        "nginx.exe", "nginx",
+        "httpd.exe", "httpd",
+        "apache2", "apache2.exe",
+        "caddy.exe", "caddy",
+        "php.exe", "php", "php-fpm", "php-cgi.exe", "php-cgi",
+        "tomcat.exe", "tomcat", "tomcat9.exe", "tomcat10.exe",
+        "uvicorn", "gunicorn",
+    ];
+
+    private static readonly string[] WebServerShellOrReconChildren =
+    [
+        "cmd.exe", "cmd",
+        "powershell.exe", "powershell", "pwsh.exe", "pwsh",
+        "sh", "bash", "zsh", "dash", "ash",
+        "whoami.exe", "whoami",
+        "net.exe", "net1.exe", "nltest.exe", "systeminfo.exe", "ipconfig.exe",
+        "curl.exe", "curl", "wget.exe", "wget",
+        "certutil.exe", "bitsadmin.exe", "mshta.exe", "wscript.exe", "cscript.exe",
+        "nc", "ncat", "socat",
+    ];
+
+    /// <summary>
     /// Evaluates one spawn. <paramref name="allowlist"/> holds exact image paths the operator has
     /// approved; those always pass.
     /// </summary>
@@ -85,6 +114,16 @@ public static class AgentProcessSpawnPolicy
         var fromAgent = parent.Length > 0 && IsAgent(parent);
         var staging = IsStaging(image);
         var executable = HasExecutableExtension(image);
+        var name = FileName(image);
+
+        if (parent.Length > 0 &&
+            IsWebServerParent(parent) &&
+            (IsWebServerShellOrReconChild(name) || (staging && executable)))
+        {
+            return new ProcessSpawnDecision(
+                ProcessSpawnVerdict.Block,
+                "ARTEX/AOF webshell guard: web server spawned a shell, recon, or staging executable");
+        }
 
         if (fromAgent && staging && executable)
         {
@@ -107,7 +146,6 @@ public static class AgentProcessSpawnPolicy
                 "executable started from a download or staging folder");
         }
 
-        var name = FileName(image);
         if (Array.Exists(RiskyBinaries, binary => string.Equals(binary, name, StringComparison.OrdinalIgnoreCase)))
         {
             return new ProcessSpawnDecision(
@@ -139,6 +177,15 @@ public static class AgentProcessSpawnPolicy
 
     private static bool HasExecutableExtension(string image) =>
         Array.Exists(ExecutableExtensions, extension => image.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsWebServerParent(string parent)
+    {
+        var parentName = FileName(parent);
+        return Array.Exists(WebServerParents, server => string.Equals(server, parentName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsWebServerShellOrReconChild(string childName) =>
+        Array.Exists(WebServerShellOrReconChildren, child => string.Equals(child, childName, StringComparison.OrdinalIgnoreCase));
 
     private static string FileName(string path)
     {

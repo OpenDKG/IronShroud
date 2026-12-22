@@ -2571,27 +2571,30 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     {
         const string blackboxDashboardUrl = "http://127.0.0.1:9700";
         var isRunning = LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 250);
-        if (!isRunning)
+        if (isRunning)
         {
-            ActivityStatusText = "Starting local Agent Blackbox dashboard (http://127.0.0.1:9700)…";
-            isRunning = await Security.TryEnsureBlackboxDashboardRunningAsync(CancellationToken.None).ConfigureAwait(true);
+            try
+            {
+                await _ui.OpenExternalAsync(blackboxDashboardUrl, CancellationToken.None).ConfigureAwait(true);
+                return;
+            }
+            catch (Exception exception) when (exception is
+                         System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+            {
+                ActivityStatusText = $"Could not open local Blackbox dashboard ({blackboxDashboardUrl}): {exception.Message}";
+            }
         }
 
-        if (!isRunning)
-        {
-            ActivityStatusText = "Local Agent Blackbox dashboard (http://127.0.0.1:9700) is not running. Install or start Agent Blackbox from Optional Modules first.";
-            return;
-        }
-
-        try
-        {
-            await _ui.OpenExternalAsync(blackboxDashboardUrl, CancellationToken.None).ConfigureAwait(true);
-        }
-        catch (Exception exception) when (exception is
-                     System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
-        {
-            ActivityStatusText = $"Could not open Blackbox dashboard ({blackboxDashboardUrl}): {exception.Message}";
-        }
+        // Thin-relay / Native Agent Guard mode: open the built-in interactive Agent & Threat Graph window
+        ActivityStatusText = "Opening built-in LockTier Agent & Threat Graph window…";
+        var summary = $"Verified graph: {VerifiedGraphTotal:N0} indicators · State: {VerifiedSyncState} · Active agent rules: {ActiveRulesCountText} (Native Thin-Relay mode — no Node/Python daemon required).";
+        await _dialogs.ShowAgentGraphWindowAsync(
+            VerifiedGraphThreats,
+            VerifiedGraphTotal,
+            VerifiedGraphCategoryTotals,
+            VerifiedSyncState,
+            summary,
+            CancellationToken.None).ConfigureAwait(true);
     }
 
     [RelayCommand]

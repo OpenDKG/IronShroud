@@ -41,10 +41,10 @@ public sealed partial class SupportPageViewModel : PageViewModel
     [
         new(
             "1. Choose your interface mode (Mini, Simple, or Advanced)",
-            "Switch anytime from the top bar. Mini gives a compact 4-card live widget with instant toggles; Simple focuses on core PC protection (Firewall, Privacy DNS, ThreatShield, Anti-Ransomware, Quarantine) with zero DKG or Blackbox setup; Advanced unlocks full telemetry, AI Agent dashboards, and optional integrations."),
+            "Switch anytime from the top bar. Mini gives a compact 4-card live widget with instant toggles; Simple focuses on core PC protection (Firewall, Privacy DNS, LockTier Guard, Anti-Ransomware, Quarantine) with zero DKG or Blackbox setup; Advanced unlocks full telemetry, AI Agent dashboards, and optional integrations."),
         new(
-            "2. Cloud ThreatShield, Anti-Ransomware & Live Inspector",
-            "Open ThreatShield Dashboard to toggle between Block (On) and Audit (Monitor). LockTier syncs a compact ~319 KB SHA-256 verified Bloom filter (266,000+ open-license Malware, Ransomware, AI Supply Chain, Phishing, and Spyware indicators) so 99.9% of clean checks stay local (~0.01 ms). Use the search/filter bar in Live Threat Shield Activity and click any item to inspect full details or copy text on the right."),
+            "2. LockTier Guard, Anti-Ransomware & Live Inspector",
+            "Open LockTier Guard Dashboard to toggle between Block (On) and Audit (Monitor). LockTier syncs a compact ~319 KB SHA-256 verified Bloom filter (266,000+ open-license Malware, Ransomware, AI Supply Chain, Phishing, and Spyware indicators) so 99.9% of clean checks stay local (~0.01 ms). Use the search/filter bar in Live Threat Shield Activity and click any item to inspect full details or copy text on the right."),
         new(
             "3. Safe Quarantine Vault & Restore & Trust",
             "Confirmed malicious downloads are isolated into .quar in Block mode (running process stopped, execute bits stripped — never auto-deleted). If you intentionally want to keep a quarantined tool, click Restore & Trust to restore it and permanently allow its exact SHA-256 hash locally. You can click Revoke anytime."),

@@ -16,6 +16,14 @@ public interface IBlackboxDialogService
     Task<ThreatShareVerifyRequest?> PromptVerifyThreatCandidateAsync(
         ThreatShareCandidate candidate,
         CancellationToken cancellationToken);
+
+    Task ShowAgentGraphWindowAsync(
+        IReadOnlyList<BlackboxGraphThreat> threats,
+        int total,
+        IReadOnlyDictionary<string, int> categoryTotals,
+        string stateText,
+        string summaryText,
+        CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 public sealed class UnsupportedBlackboxDialogs : IBlackboxDialogService

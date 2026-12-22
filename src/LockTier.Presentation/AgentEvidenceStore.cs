@@ -54,6 +54,11 @@ public sealed record AgentEvidenceEvent(
         : Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
     public bool IsFailure => EventType is "GUARD_FAILED" or "GUARD_TIMEOUT";
+
+    public bool IsBlocked =>
+        string.Equals(EventType, "GUARD_BLOCKED", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Decision, "block", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(GuardStatus, "blocked", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
