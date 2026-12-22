@@ -299,27 +299,58 @@ public static class LocalThreatHeuristics
 
     private static LocalHeuristicMatch? CheckDgaOrPunycode(string domain)
     {
-        var hasSuspiciousTld = SuspiciousTlds.Any(tld => domain.EndsWith(tld, StringComparison.Ordinal));
-        if (domain.Contains("xn--", StringComparison.Ordinal) && hasSuspiciousTld)
+        var canonical = domain;
+        if (!System.Text.Ascii.IsValid(canonical))
         {
-            return new LocalHeuristicMatch(
-                $"ioc:domain:{domain}",
-                "security:phishing",
-                "Punycode (IDN homograph) domain on high-risk TLD",
-                0.76);
+            try
+            {
+                canonical = new System.Globalization.IdnMapping().GetAscii(canonical).ToLowerInvariant();
+            }
+            catch (ArgumentException)
+            {
+                // Keep raw domain if IdnMapping rejects malformed Unicode.
+            }
         }
 
-        var firstLabel = domain.Split('.')[0];
-        if (firstLabel.Length >= 16 && hasSuspiciousTld)
+        var hasSuspiciousTld = SuspiciousTlds.Any(tld => canonical.EndsWith(tld, StringComparison.Ordinal));
+        // K150/K151: Flag Punycode (IDN homograph) labels on ANY TLD (not just SuspiciousTlds)
+        // when the domain is not an allowlisted infrastructure root.
+        if (canonical.Contains("xn--", StringComparison.Ordinal) && !IsProtectedInfrastructureIndicator(canonical))
+        {
+            return new LocalHeuristicMatch(
+                $"ioc:domain:{canonical}",
+                "security:phishing",
+                hasSuspiciousTld
+                    ? "Punycode (IDN homograph) domain on high-risk TLD"
+                    : "Punycode (IDN homograph) domain detected by local heuristic",
+                hasSuspiciousTld ? 0.80 : 0.74);
+        }
+
+        var firstLabel = canonical.Split('.')[0];
+        if (firstLabel.Length >= 16)
         {
             var entropy = ShannonEntropy(firstLabel);
-            if (entropy >= 3.85)
+            if (hasSuspiciousTld && entropy >= 3.85)
             {
                 return new LocalHeuristicMatch(
-                    $"ioc:domain:{domain}",
+                    $"ioc:domain:{canonical}",
                     "security:malware",
                     $"High-entropy DGA-like domain (entropy {entropy:F2}) on high-risk TLD",
-                    0.72);
+                    0.74);
+            }
+
+            // K151: High-entropy non-hyphenated DGA label on general TLDs (.com/.org/.net/.io)
+            // using a calibrated threshold (>= 4.05) + infrastructure allowlist to avoid FPs.
+            if (!hasSuspiciousTld &&
+                !firstLabel.Contains('-', StringComparison.Ordinal) &&
+                entropy >= 4.05 &&
+                !IsProtectedInfrastructureIndicator(canonical))
+            {
+                return new LocalHeuristicMatch(
+                    $"ioc:domain:{canonical}",
+                    "security:malware",
+                    $"High-entropy DGA-like domain (entropy {entropy:F2}) detected by local heuristic",
+                    0.71);
             }
         }
 
