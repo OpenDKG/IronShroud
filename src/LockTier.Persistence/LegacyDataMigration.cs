@@ -24,9 +24,11 @@ public static class LegacyDataMigration
         {
             StopProcess(LegacyIdentity.ProductName + ".Desktop");
             StopProcess(LegacyIdentity.ProductName + ".Service");
+            StopProcess("Ironshroud.Desktop");
+            StopProcess("Ironshroud.Service");
         }
 
-        // The legacy product only shipped on Windows; there is nothing to migrate elsewhere.
+        // Migrate previous public names (Axiom/Netpetra and Ironshroud v1.0–v1.1) into LockTier.
         if (!OperatingSystem.IsWindows())
         {
             return;
@@ -34,13 +36,16 @@ public static class LegacyDataMigration
 
         var local = LockTierPaths.UserBaseDirectory;
         var common = LockTierPaths.MachineBaseDirectory;
-        MigrateDirectory(
-            Path.Combine(local, LegacyIdentity.DataDirectoryName),
-            Path.Combine(local, DatabasePaths.DataDirectoryName));
-        MigrateDirectory(
-            Path.Combine(common, LegacyIdentity.DataDirectoryName),
-            Path.Combine(common, DatabasePaths.DataDirectoryName),
-            requireTrustedOwner: true);
+        foreach (var legacyDir in new[] { LegacyIdentity.DataDirectoryName, "Ironshroud" })
+        {
+            MigrateDirectory(
+                Path.Combine(local, legacyDir),
+                Path.Combine(local, DatabasePaths.DataDirectoryName));
+            MigrateDirectory(
+                Path.Combine(common, legacyDir),
+                Path.Combine(common, DatabasePaths.DataDirectoryName),
+                requireTrustedOwner: true);
+        }
 
         RemoveLegacyAutostart();
     }

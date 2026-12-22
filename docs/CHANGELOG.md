@@ -1,3 +1,15 @@
+## What's in 1.2.0
+
+- **Brand Rename — LockTier & LockTier Guard (`guard.opendkg.org`):**
+  - Renamed product, CLI (`locktier`), Windows/Linux/macOS services (`LockTier.Service` / `locktierd`), C# solution/projects (`LockTier.sln`, `LockTier.*`), vault placeholders (`lt_vault_*`), and rule IDs (`LT-AI-*`, `LT-MCP-*`, `LT-PAY-*`) to **LockTier**, and rebranded the ThreatBridge threat-intelligence relay & Observatory to **LockTier Guard** (`https://guard.opendkg.org`, with `https://threatbridge.opendkg.org` preserved as a live alias).
+  - Extended `LegacyDataMigration` to automatically migrate existing Windows `Ironshroud` v1.0–v1.1 user and machine data directories into `LockTier` on upgrade (preserving firewall rules, settings, and local history).
+- **Non-Custodial Agent Payment & `x402` Guard (Embedded in Layer 5 AI Gateway + Layer 6 `mcp-wrap` + Layer 4 Bloom):**
+  - **100% Non-Custodial & Zero Telemetry:** Strictly inspects, blocks, and rate-limits agent payment flows without ever storing private keys, signing transactions, or calling external price oracles.
+  - **Deterministic EVM/SVM Calldata & Signing Guard (`AgentPaymentGuardEngine`):** Blocks unlimited ERC-20 `approve`/`increaseAllowance` (`>= 2^255`, `LT-PAY-UNLIMITED-APPROVE`), `setApprovalForAll(true)` (`LT-PAY-APPROVAL-FOR-ALL`), unlimited EIP-2612 `permit`/Permit2 (`LT-PAY-UNLIMITED-PERMIT`), unverified `multicall`/`aggregate`/`executeBatch` wrappers (`LT-PAY-MULTICALL-WRAP`), and blind signing (`eth_sign`/`personal_sign`, `LT-PAY-BLIND-SIGN`), while keeping zero false positives on read-only RPC calls (`eth_call`, `eth_getBalance`, etc.).
+  - **Offline Stablecoin & Volatile Cap Valuation:** Canonical `(chain_id, contract)` registry for `USDC`/`USDT`/`DAI` across Ethereum, Base, Arbitrum, Optimism, Polygon, and Solana (strictly enforcing `6` vs `18` decimals) plus offline per-tx unit caps for volatile assets (`ETH`, `SOL`, `BTC`, `MATIC`) and fail-closed rejection of unknown assets (`LT-PAY-UNKNOWN-ASSET`).
+  - **HTTP `402` / `x402` / `L402` Interception & Persisted Spend Breaker (`PaymentSpendLedger`):** Inspects outbound `X-PAYMENT` / `PAYMENT-SIGNATURE` / `Authorization: L402` headers (blocking duplicate header smuggling `LT-PAY-HEADER-SMUGGLE` and malformed payloads `LT-PAY-X402-MALFORMED`) and inbound `HTTP 402 Payment Required` responses (infinite-loop breaker `LT-PAY-402-LOOP` + pre-flight cap & LockTier Guard Bloom checks). Persisted spend ledger survives process restarts and fails closed on corruption (`LT-PAY-LEDGER-CORRUPT`).
+  - **Desktop UI & CLI Integration:** Added one-click *Agent Payment & x402 Guard (Non-Custodial)* toggle in Settings UI and `--payment-policy` / `--no-payment-guard` flags on `locktier gateway` and `locktier mcp-wrap`.
+
 ## What's in 1.1.1
 
 - **Round 29 Adversarial Security Hardening (44 Verified Fixes — 3 High, 32 Medium, 9 Low):**
