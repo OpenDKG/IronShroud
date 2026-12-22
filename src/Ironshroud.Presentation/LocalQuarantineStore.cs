@@ -191,7 +191,8 @@ public sealed class LocalQuarantineStore
             {
                 if (Directory.Exists(current) || File.Exists(current))
                 {
-                    if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0 &&
+                        !IsMacOsSystemRootSymlink(current))
                     {
                         return true;
                     }
@@ -207,6 +208,17 @@ public sealed class LocalQuarantineStore
             return true;
         }
     }
+
+    /// <summary>
+    /// On macOS, SIP-protected root directories <c>/var</c> and <c>/tmp</c> are OS symlinks to
+    /// <c>/private/var</c> and <c>/private/tmp</c> (including <see cref="Path.GetTempPath"/>).
+    /// Allowing only those exact root OS symlinks preserves full reparse-point blocking on every
+    /// user-writable ancestor below them.
+    /// </summary>
+    private static bool IsMacOsSystemRootSymlink(string path) =>
+        OperatingSystem.IsMacOS() &&
+        (string.Equals(path, "/var", StringComparison.Ordinal) ||
+         string.Equals(path, "/tmp", StringComparison.Ordinal));
 
     private bool IsContainedQuarantineFile(string entryId, out string quarPath)
     {
