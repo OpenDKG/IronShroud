@@ -8,6 +8,7 @@ using LockTier.Contracts.Ipc;
 using LockTier.Contracts.Monitoring;
 using LockTier.Contracts.NetworkRecovery;
 using LockTier.Infrastructure.Windows.Ipc;
+using LockTier.Service.Hosting.Ipc;
 using Xunit;
 
 namespace LockTier.Infrastructure.Windows.Tests;
@@ -537,7 +538,11 @@ public sealed class PipeServerTests : IAsyncLifetime
                 historyQuery: null,
                 rulesQuery: firewall is null ? null : _ => Task.FromResult(firewall),
                 networkRecoveryCapture: networkRecoveryCapture,
-                networkRecoveryRestore: networkRecoveryRestore);
+                networkRecoveryRestore: networkRecoveryRestore)
+            {
+                CallerFactoryForTesting = static (clientSid, _, _) =>
+                    new IpcCaller(clientSid, CanWrite: true, WriteDenialReason: null, CanReadPrivate: true, ReadDenialReason: null),
+            };
 
             var host = new ServerHost(pipeName, server);
             await host.WaitUntilReadyAsync();

@@ -42,6 +42,8 @@ public sealed class PipeServer
 
     private readonly Action<string>? _log;
 
+    internal Func<string, string?, bool, IpcCaller>? CallerFactoryForTesting { get; set; }
+
     public PipeServer(
         string pipeName,
         string allowedSid,
@@ -253,7 +255,8 @@ public sealed class PipeServer
                     return;
                 }
 
-                var caller = WindowsPipeCaller.ForPeer(clientSid!, clientImagePath, AppContext.BaseDirectory, isElevatedAdmin);
+                var caller = CallerFactoryForTesting?.Invoke(clientSid!, clientImagePath, isElevatedAdmin)
+                    ?? WindowsPipeCaller.ForPeer(clientSid!, clientImagePath, AppContext.BaseDirectory, isElevatedAdmin);
                 var holdsReadOnlySlot = false;
                 if (!caller.CanWrite)
                 {
