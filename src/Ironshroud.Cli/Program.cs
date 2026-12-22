@@ -929,6 +929,19 @@ internal static class Program
             }
         }
 
+        var noPaymentGuard = args.Any(a => string.Equals(a, "--no-payment-guard", StringComparison.OrdinalIgnoreCase));
+        var paymentPolicyPath = GetOptionValue(args, "--payment-policy");
+        AgentPaymentGuardEngine? paymentGuard = null;
+        if (!noPaymentGuard)
+        {
+            paymentGuard = AgentPaymentGuardEngine.CreateFromStore(paymentPolicyPath, bloom: bloom);
+            Console.Error.WriteLine($"[IronShroud Payment Guard] Non-custodial x402/L402 guard: {paymentGuard.Policy.FormatSummary()}");
+        }
+        else
+        {
+            paymentGuard = new AgentPaymentGuardEngine(new AgentPaymentGuardPolicy { Enabled = false });
+        }
+
         using var gateway = new IronshroudGatewayEngine(
             upstreamUri,
             mode,
@@ -940,7 +953,8 @@ internal static class Program
             customDlpRules: customRules,
             siemWebhookUri: siemUri,
             gatewayAuthToken: authToken,
-            secretVault: secretVault);
+            secretVault: secretVault,
+            paymentGuard: paymentGuard);
         await gateway.RunHttpListenerAsync(listen, Console.Error, cts.Token);
         return 0;
     }
@@ -1194,7 +1208,13 @@ internal static class Program
             }
         }
 
-        var guard = new McpStdioWrapperGuard(stateDir, extraGitHosts);
+        var noPaymentGuard = args.Any(a => string.Equals(a, "--no-payment-guard", StringComparison.OrdinalIgnoreCase));
+        var paymentPolicyPath = GetOptionValue(args, "--payment-policy");
+        var paymentGuard = noPaymentGuard
+            ? new AgentPaymentGuardEngine(new AgentPaymentGuardPolicy { Enabled = false })
+            : AgentPaymentGuardEngine.CreateFromStore(paymentPolicyPath, stateDirectory: stateDir);
+
+        var guard = new McpStdioWrapperGuard(stateDir, extraGitHosts, paymentGuard);
         if (verifyReceipts)
         {
             var pubPem = guard.ExportPublicKeyPem();

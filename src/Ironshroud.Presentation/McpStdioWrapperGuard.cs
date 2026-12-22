@@ -62,11 +62,13 @@ public sealed class McpStdioWrapperGuard
     private readonly string _receiptsPath;
     private readonly string _keyPath;
     private readonly HashSet<string> _allowedGitHosts;
+    private readonly AgentPaymentGuardEngine? _paymentGuard;
     private readonly object _sync = new();
 
     public McpStdioWrapperGuard(
         string? stateDirectory = null,
-        IEnumerable<string>? extraAllowedGitHosts = null)
+        IEnumerable<string>? extraAllowedGitHosts = null,
+        AgentPaymentGuardEngine? paymentGuard = null)
     {
         _stateDir = string.IsNullOrWhiteSpace(stateDirectory)
             ? GetDefaultStateDirectory()
@@ -82,6 +84,10 @@ public sealed class McpStdioWrapperGuard
                 _allowedGitHosts.Add(h.Trim().ToLowerInvariant());
             }
         }
+
+        _paymentGuard = paymentGuard ?? new AgentPaymentGuardEngine(
+            new AgentPaymentGuardPolicyStore().LoadOrDefault(),
+            new PaymentSpendLedger(_stateDir));
     }
 
     public string StateDirectory => _stateDir;
@@ -155,8 +161,11 @@ public sealed class McpStdioWrapperGuard
                 return true;
             }
 
-            status = "schema_drift_blocked";
-            reason = $"MCP rug-pull protection: tool schema for '{serverId}' changed (expected sha256:{existingHash[..16]}..., got sha256:{schemaHash[..16]}...). Pass --approve-schema-change to explicitly re-pin.";
+            var hasPaymentTools = AgentPaymentGuardEngine.ContainsPaymentCapableTool(toolsListResult);
+            status = hasPaymentTools ? "payment_schema_drift_blocked" : "schema_drift_blocked";
+            reason = hasPaymentTools
+                ? $"MCP payment rug-pull protection: payment-capable tool schema for '{serverId}' changed (expected sha256:{existingHash[..16]}..., got sha256:{schemaHash[..16]}...). Hard-blocked; pass --approve-schema-change to explicitly re-pin."
+                : $"MCP rug-pull protection: tool schema for '{serverId}' changed (expected sha256:{existingHash[..16]}..., got sha256:{schemaHash[..16]}...). Pass --approve-schema-change to explicitly re-pin.";
             return false;
         }
     }
@@ -234,6 +243,9 @@ public sealed class McpStdioWrapperGuard
     /// 3) Blocks OAuth token_endpoint / authorization_endpoint host mismatch against expected issuer (CVE-2026-104850)
     /// </summary>
     public McpToolGuardDecision EvaluateToolCall(string toolName, string rawArgumentsJson)
+        => EvaluateToolCall("mcp", toolName, rawArgumentsJson);
+
+    public McpToolGuardDecision EvaluateToolCall(string serverId, string toolName, string rawArgumentsJson)
     {
         // Decode JSON strings before regex matching: raw JSON escapes such as \u0063url
         // would otherwise hide curl/git commands from the guard while the MCP child
@@ -266,6 +278,16 @@ public sealed class McpStdioWrapperGuard
         if (TryDetectOAuthIssuerMismatch(rawArgumentsJson ?? string.Empty, out var oauthReason))
         {
             return new McpToolGuardDecision(false, "IS-MCP-OAUTH-HIJACK", oauthReason);
+        }
+
+        // 4. Non-Custodial Agent Payment & x402 Guard (calldata inspection, blind-sign block, spend/velocity caps, Bloom check)
+        if (_paymentGuard is not null)
+        {
+            var paymentDecision = _paymentGuard.EvaluateMcpToolCall(serverId, toolName, rawArgumentsJson);
+            if (!paymentDecision.Allowed)
+            {
+                return new McpToolGuardDecision(false, paymentDecision.RuleId, paymentDecision.Reason);
+            }
         }
 
         return new McpToolGuardDecision(true, "ALLOW", "Passed deterministic PreToolUse checks.");
@@ -613,7 +635,7 @@ public sealed class McpStdioWrapperGuard
                                 argsRaw = pEl.TryGetProperty("arguments", out var aEl) ? aEl.GetRawText() : string.Empty;
                             }
 
-                            var decision = EvaluateToolCall(toolName, argsRaw);
+                            var decision = EvaluateToolCall(serverId, toolName, argsRaw);
                             AppendSignedReceipt(
                                 serverId,
                                 "tools/call",

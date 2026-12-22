@@ -1,0 +1,505 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+
+namespace Ironshroud.Presentation;
+
+/// <summary>
+/// Local-first, zero-telemetry configuration for the Non-Custodial Agent Payment &amp; x402 Guard.
+/// Strictly inspection, blocking, and velocity circuit-breaking — NEVER stores wallet private keys
+/// or performs transaction signing.
+/// </summary>
+public sealed record AgentPaymentGuardPolicy
+{
+    public const int CurrentSchemaVersion = 1;
+
+    public int SchemaVersion { get; init; } = CurrentSchemaVersion;
+
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>"enforce" (fail-closed block) or "audit" (log only).</summary>
+    public string Mode { get; init; } = "enforce";
+
+    public decimal MaxPerTxUsd { get; init; } = 0.10m;
+
+    public decimal MaxPerHourUsd { get; init; } = 2.00m;
+
+    public decimal MaxPerDayUsd { get; init; } = 10.00m;
+
+    public int MaxTxPerMinute { get; init; } = 15;
+
+    public int Max402ChallengesPerMinute { get; init; } = 20;
+
+    public bool BlockUnlimitedApprovals { get; init; } = true;
+
+    public bool BlockBlindSigning { get; init; } = true;
+
+    public bool BlockMulticallWrapping { get; init; } = true;
+
+    public bool UseThreatBridgeBloom { get; init; } = true;
+
+    /// <summary>
+    /// Optional explicit destination address allowlist (normalized lowercase EVM 0x... or Solana base58).
+    /// When empty, any non-blocklisted address within spend caps is permitted.
+    /// </summary>
+    public IReadOnlyList<string> AllowlistAddresses { get; init; } = [];
+
+    /// <summary>
+    /// Optional explicit x402/L402 merchant domain allowlist.
+    /// When empty, any non-blocklisted domain within spend caps is permitted.
+    /// </summary>
+    public IReadOnlyList<string> AllowlistDomains { get; init; } = [];
+
+    /// <summary>
+    /// Offline per-transaction token-unit caps for volatile native assets (zero telemetry, no price oracle).
+    /// </summary>
+    public IReadOnlyDictionary<string, decimal> VolatileAssetPerTxCaps { get; init; } =
+        new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ETH"] = 0.005m,
+            ["WETH"] = 0.005m,
+            ["SOL"] = 0.05m,
+            ["WSOL"] = 0.05m,
+            ["MATIC"] = 10.0m,
+            ["POL"] = 10.0m,
+            ["BTC"] = 0.0002m,
+            ["SATS"] = 20000m,
+        };
+
+    public bool IsEnforceMode => !string.Equals(Mode, "audit", StringComparison.OrdinalIgnoreCase);
+
+    public string FormatSummary() =>
+        Enabled
+            ? $"{(IsEnforceMode ? "Enforce" : "Audit")} · ${MaxPerTxUsd.ToString("0.00", CultureInfo.InvariantCulture)}/tx · ${MaxPerHourUsd.ToString("0.00", CultureInfo.InvariantCulture)}/hr · ${MaxPerDayUsd.ToString("0.00", CultureInfo.InvariantCulture)}/day · {MaxTxPerMinute} tx/min"
+            : "Disabled";
+}
+
+/// <summary>
+/// Persists <see cref="AgentPaymentGuardPolicy"/> atomically in local user config.
+/// Fail-closed: if a policy file exists on disk but is corrupted/unreadable, <see cref="TryLoad"/>
+/// returns <c>false</c> rather than silently falling back to permissive defaults.
+/// </summary>
+public sealed class AgentPaymentGuardPolicyStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+    };
+
+    private readonly object _sync = new();
+    private readonly string _path;
+
+    public AgentPaymentGuardPolicyStore(string? path = null)
+    {
+        _path = string.IsNullOrWhiteSpace(path) ? DefaultPath : Path.GetFullPath(path);
+    }
+
+    public string FilePath => _path;
+
+    public static string DefaultPath
+    {
+        get
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                return Path.Combine(localApp, "Ironshroud", "payment-guard.json");
+            }
+
+            var xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+            if (!string.IsNullOrWhiteSpace(xdg))
+            {
+                return Path.Combine(xdg, "ironshroud", "payment-guard.json");
+            }
+
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return Path.Combine(home, ".config", "ironshroud", "payment-guard.json");
+        }
+    }
+
+    public bool TryLoad(out AgentPaymentGuardPolicy policy, out string? error)
+    {
+        lock (_sync)
+        {
+            error = null;
+            if (!File.Exists(_path))
+            {
+                policy = new AgentPaymentGuardPolicy();
+                return true;
+            }
+
+            try
+            {
+                var raw = File.ReadAllText(_path, Encoding.UTF8);
+                var parsed = JsonSerializer.Deserialize<AgentPaymentGuardPolicy>(raw, JsonOptions);
+                if (parsed is null)
+                {
+                    policy = new AgentPaymentGuardPolicy();
+                    error = $"Payment guard policy file '{_path}' deserialized to null.";
+                    return false;
+                }
+
+                if (parsed.MaxPerTxUsd < 0m || parsed.MaxPerHourUsd < 0m || parsed.MaxPerDayUsd < 0m ||
+                    parsed.MaxTxPerMinute < 0 || parsed.Max402ChallengesPerMinute < 0)
+                {
+                    policy = new AgentPaymentGuardPolicy();
+                    error = $"Payment guard policy file '{_path}' contains negative limit values.";
+                    return false;
+                }
+
+                policy = parsed with
+                {
+                    Mode = string.Equals(parsed.Mode, "audit", StringComparison.OrdinalIgnoreCase) ? "audit" : "enforce",
+                    AllowlistAddresses = parsed.AllowlistAddresses ?? [],
+                    AllowlistDomains = parsed.AllowlistDomains ?? [],
+                    VolatileAssetPerTxCaps = parsed.VolatileAssetPerTxCaps ?? new AgentPaymentGuardPolicy().VolatileAssetPerTxCaps,
+                };
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                policy = new AgentPaymentGuardPolicy();
+                error = $"Payment guard policy file '{_path}' is corrupted or unreadable: {ex.Message}";
+                return false;
+            }
+        }
+    }
+
+    public AgentPaymentGuardPolicy LoadOrDefault() =>
+        TryLoad(out var policy, out _) ? policy : new AgentPaymentGuardPolicy();
+
+    public bool Save(AgentPaymentGuardPolicy policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        lock (_sync)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(_path);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
+                var json = JsonSerializer.Serialize(policy with { SchemaVersion = AgentPaymentGuardPolicy.CurrentSchemaVersion }, JsonOptions);
+                var temp = _path + "." + Path.GetRandomFileName() + ".tmp";
+                try
+                {
+                    File.WriteAllText(temp, json, Encoding.UTF8);
+                    if (!OperatingSystem.IsWindows())
+                    {
+                        try
+                        {
+                            File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                        }
+                        catch
+                        {
+                            // Best-effort 0600 on Unix.
+                        }
+                    }
+
+                    File.Move(temp, _path, overwrite: true);
+                }
+                finally
+                {
+                    if (File.Exists(temp))
+                    {
+                        File.Delete(temp);
+                    }
+                }
+
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
+}
+
+public sealed record PaymentLedgerEntry(
+    long TimestampUnixMs,
+    decimal UsdAmount,
+    string Scope,
+    string Target);
+
+public sealed record Challenge402Entry(
+    long TimestampUnixMs,
+    string Domain);
+
+public sealed record PaymentLedgerSnapshot
+{
+    public int SchemaVersion { get; init; } = 1;
+    public List<PaymentLedgerEntry> Payments { get; init; } = [];
+    public List<Challenge402Entry> Challenges402 { get; init; } = [];
+}
+
+/// <summary>
+/// Persisted, atomic, fail-closed rolling spend &amp; velocity circuit breaker.
+/// Survives CLI/Gateway/mcp-wrap process restarts so an agent cannot reset hourly/daily caps
+/// by restarting a subprocess.
+/// </summary>
+public sealed class PaymentSpendLedger
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private const long OneMinuteMs = 60_000L;
+    private const long OneHourMs = 3_600_000L;
+    private const long OneDayMs = 86_400_000L;
+    private const int MaxRetainedEntries = 4096;
+
+    private readonly object _sync = new();
+    private readonly string _path;
+    private readonly Func<DateTimeOffset> _clock;
+
+    public PaymentSpendLedger(string? stateDirectory = null, Func<DateTimeOffset>? clock = null)
+    {
+        var dir = string.IsNullOrWhiteSpace(stateDirectory)
+            ? GetDefaultStateDirectory()
+            : Path.GetFullPath(stateDirectory);
+        _path = Path.Combine(dir, "payment-spend-ledger.json");
+        _clock = clock ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    public string LedgerPath => _path;
+
+    public static string GetDefaultStateDirectory()
+    {
+        var policyDir = Path.GetDirectoryName(AgentPaymentGuardPolicyStore.DefaultPath);
+        return string.IsNullOrWhiteSpace(policyDir) ? McpStdioWrapperGuard.GetDefaultStateDirectory() : policyDir;
+    }
+
+    /// <summary>
+    /// Atomically evaluates spend/velocity caps AND records the payment if allowed.
+    /// Prevents concurrent race conditions (two simultaneous requests both passing the cap check).
+    /// </summary>
+    public bool TryCheckAndRecordPayment(
+        AgentPaymentGuardPolicy policy,
+        decimal usdAmount,
+        string scope,
+        string target,
+        out string ruleId,
+        out string reason)
+    {
+        lock (_sync)
+        {
+            if (usdAmount < 0m)
+            {
+                ruleId = "IS-PAY-INVALID-AMOUNT";
+                reason = "Rejected negative payment amount (fail-closed).";
+                return false;
+            }
+
+            if (usdAmount > policy.MaxPerTxUsd)
+            {
+                ruleId = "IS-PAY-CAP-PER-TX";
+                reason = $"Payment of ${usdAmount.ToString("0.######", CultureInfo.InvariantCulture)} exceeds per-transaction cap of ${policy.MaxPerTxUsd.ToString("0.######", CultureInfo.InvariantCulture)}.";
+                return false;
+            }
+
+            if (!TryLoadUnlocked(out var snapshot, out var loadError))
+            {
+                ruleId = "IS-PAY-LEDGER-CORRUPT";
+                reason = $"Payment spend ledger is corrupted or unreadable ({loadError}); blocking payment fail-closed.";
+                return false;
+            }
+
+            var nowMs = _clock().ToUnixTimeMilliseconds();
+            PruneOldEntries(snapshot, nowMs);
+
+            var minuteCount = 0;
+            var hourTotal = 0m;
+            var dayTotal = 0m;
+
+            foreach (var entry in snapshot.Payments)
+            {
+                var age = nowMs - entry.TimestampUnixMs;
+                if (age < 0) age = 0;
+                if (age <= OneMinuteMs) minuteCount++;
+                if (age <= OneHourMs) hourTotal += entry.UsdAmount;
+                if (age <= OneDayMs) dayTotal += entry.UsdAmount;
+            }
+
+            if (minuteCount + 1 > policy.MaxTxPerMinute)
+            {
+                ruleId = "IS-PAY-VELOCITY-PER-MIN";
+                reason = $"Agent payment velocity limit tripped ({minuteCount}/{policy.MaxTxPerMinute} tx in last 60s).";
+                return false;
+            }
+
+            if (hourTotal + usdAmount > policy.MaxPerHourUsd)
+            {
+                ruleId = "IS-PAY-CAP-PER-HOUR";
+                reason = $"Payment of ${usdAmount.ToString("0.######", CultureInfo.InvariantCulture)} would bring 1h spend to ${(hourTotal + usdAmount).ToString("0.######", CultureInfo.InvariantCulture)} (cap: ${policy.MaxPerHourUsd.ToString("0.######", CultureInfo.InvariantCulture)}).";
+                return false;
+            }
+
+            if (dayTotal + usdAmount > policy.MaxPerDayUsd)
+            {
+                ruleId = "IS-PAY-CAP-PER-DAY";
+                reason = $"Payment of ${usdAmount.ToString("0.######", CultureInfo.InvariantCulture)} would bring 24h spend to ${(dayTotal + usdAmount).ToString("0.######", CultureInfo.InvariantCulture)} (cap: ${policy.MaxPerDayUsd.ToString("0.######", CultureInfo.InvariantCulture)}).";
+                return false;
+            }
+
+            snapshot.Payments.Add(new PaymentLedgerEntry(nowMs, usdAmount, scope, target));
+            if (snapshot.Payments.Count > MaxRetainedEntries)
+            {
+                snapshot.Payments.RemoveRange(0, snapshot.Payments.Count - MaxRetainedEntries);
+            }
+
+            if (!TrySaveUnlocked(snapshot, out var saveError))
+            {
+                ruleId = "IS-PAY-LEDGER-IO";
+                reason = $"Unable to persist payment spend ledger ({saveError}); blocking payment fail-closed.";
+                return false;
+            }
+
+            ruleId = "ALLOW";
+            reason = "Within non-custodial spend and velocity caps.";
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Tracks inbound HTTP 402 Payment Required responses to break infinite retry/drain loops.
+    /// </summary>
+    public bool TryCheckAndRecord402Challenge(
+        AgentPaymentGuardPolicy policy,
+        string domain,
+        out string ruleId,
+        out string reason)
+    {
+        lock (_sync)
+        {
+            if (!TryLoadUnlocked(out var snapshot, out var loadError))
+            {
+                ruleId = "IS-PAY-LEDGER-CORRUPT";
+                reason = $"Payment spend ledger is corrupted or unreadable ({loadError}); blocking HTTP 402 flow fail-closed.";
+                return false;
+            }
+
+            var nowMs = _clock().ToUnixTimeMilliseconds();
+            PruneOldEntries(snapshot, nowMs);
+
+            var recentTotal = 0;
+            foreach (var c in snapshot.Challenges402)
+            {
+                var age = nowMs - c.TimestampUnixMs;
+                if (age >= 0 && age <= OneMinuteMs)
+                {
+                    recentTotal++;
+                }
+            }
+
+            if (recentTotal + 1 > policy.Max402ChallengesPerMinute)
+            {
+                ruleId = "IS-PAY-402-LOOP";
+                reason = $"HTTP 402 Payment Required loop breaker tripped ({recentTotal + 1} challenges in 60s, cap: {policy.Max402ChallengesPerMinute}/min) on '{domain}'.";
+                return false;
+            }
+
+            snapshot.Challenges402.Add(new Challenge402Entry(nowMs, domain));
+            if (snapshot.Challenges402.Count > MaxRetainedEntries)
+            {
+                snapshot.Challenges402.RemoveRange(0, snapshot.Challenges402.Count - MaxRetainedEntries);
+            }
+
+            if (!TrySaveUnlocked(snapshot, out var saveError))
+            {
+                ruleId = "IS-PAY-LEDGER-IO";
+                reason = $"Unable to persist payment spend ledger ({saveError}); blocking HTTP 402 flow fail-closed.";
+                return false;
+            }
+
+            ruleId = "ALLOW";
+            reason = "HTTP 402 challenge within velocity cap.";
+            return true;
+        }
+    }
+
+    private static void PruneOldEntries(PaymentLedgerSnapshot snapshot, long nowMs)
+    {
+        snapshot.Payments.RemoveAll(e => nowMs - e.TimestampUnixMs > OneDayMs);
+        snapshot.Challenges402.RemoveAll(e => nowMs - e.TimestampUnixMs > OneHourMs);
+    }
+
+    private bool TryLoadUnlocked(out PaymentLedgerSnapshot snapshot, out string? error)
+    {
+        error = null;
+        if (!File.Exists(_path))
+        {
+            snapshot = new PaymentLedgerSnapshot();
+            return true;
+        }
+
+        try
+        {
+            var raw = File.ReadAllText(_path, Encoding.UTF8);
+            var parsed = JsonSerializer.Deserialize<PaymentLedgerSnapshot>(raw, JsonOptions);
+            if (parsed is null)
+            {
+                snapshot = new PaymentLedgerSnapshot();
+                error = "ledger deserialized to null";
+                return false;
+            }
+
+            snapshot = parsed;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            snapshot = new PaymentLedgerSnapshot();
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    private bool TrySaveUnlocked(PaymentLedgerSnapshot snapshot, out string? error)
+    {
+        error = null;
+        try
+        {
+            var dir = Path.GetDirectoryName(_path);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            var json = JsonSerializer.Serialize(snapshot, JsonOptions);
+            var temp = _path + "." + Path.GetRandomFileName() + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, json, Encoding.UTF8);
+                if (!OperatingSystem.IsWindows())
+                {
+                    try
+                    {
+                        File.SetUnixFileMode(temp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                    }
+                    catch
+                    {
+                        // Best-effort 0600 on Unix.
+                    }
+                }
+
+                File.Move(temp, _path, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(temp))
+                {
+                    File.Delete(temp);
+                }
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+}

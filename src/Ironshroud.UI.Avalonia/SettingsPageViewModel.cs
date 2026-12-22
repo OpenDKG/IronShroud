@@ -20,6 +20,7 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
     private readonly IVisualEffectsService _visualEffects;
     private readonly Func<CancellationToken, Task<NetworkRecoveryRestoreResult>>? _restoreNetwork;
     private readonly StartupSettingsStore _startupSettings = new();
+    private readonly AgentPaymentGuardPolicyStore _paymentGuardStore = new();
     private readonly UpdateCheckService _updateChecker;
     private readonly bool _ownsUpdateChecker;
     private bool _updatingStartup;
@@ -81,6 +82,9 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
         NotificationsEnabled = NotificationSettingsStore.Enabled;
         HideBackgroundWindows = BackgroundWindowSettingsStore.Enabled;
         CheckForUpdates = _updateChecker.CheckForUpdates;
+        var payPolicy = _paymentGuardStore.LoadOrDefault();
+        PaymentGuardEnabled = payPolicy.Enabled;
+        PaymentGuardSummaryText = payPolicy.FormatSummary();
         _updatingStartup = false;
         UpdateStartupStatus();
     }
@@ -259,6 +263,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
     private bool _checkForUpdates = true;
 
     [ObservableProperty]
+    private bool _paymentGuardEnabled = true;
+
+    [ObservableProperty]
+    private string _paymentGuardSummaryText = string.Empty;
+
+    [ObservableProperty]
     private bool _isCheckingForUpdates;
 
     [ObservableProperty]
@@ -295,6 +305,19 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
         {
             AlertCenter.MarkAllRead();
         }
+    }
+
+    partial void OnPaymentGuardEnabledChanged(bool value)
+    {
+        if (_updatingStartup)
+        {
+            return;
+        }
+
+        var current = _paymentGuardStore.LoadOrDefault();
+        var updated = current with { Enabled = value };
+        _paymentGuardStore.Save(updated);
+        PaymentGuardSummaryText = updated.FormatSummary();
     }
 
     partial void OnHideBackgroundWindowsChanged(bool value)

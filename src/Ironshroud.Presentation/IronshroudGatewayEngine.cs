@@ -138,6 +138,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
     private readonly Uri? _siemWebhookUri;
     private readonly string? _gatewayAuthToken;
     private readonly AgentSecretVault? _secretVault;
+    private readonly AgentPaymentGuardEngine? _paymentGuard;
     private readonly HttpClient _upstreamHttp;
     private readonly bool _ownsHttp;
     private long _requestsInspected;
@@ -159,7 +160,8 @@ public sealed class IronshroudGatewayEngine : IDisposable
         IReadOnlyList<CustomDlpRule>? customDlpRules = null,
         Uri? siemWebhookUri = null,
         string? gatewayAuthToken = null,
-        AgentSecretVault? secretVault = null)
+        AgentSecretVault? secretVault = null,
+        AgentPaymentGuardEngine? paymentGuard = null)
     {
         _upstreamBaseUri = upstreamBaseUri ?? throw new ArgumentNullException(nameof(upstreamBaseUri));
         _mode = string.Equals(mode, "audit", StringComparison.OrdinalIgnoreCase) ? "audit" : "block";
@@ -174,6 +176,10 @@ public sealed class IronshroudGatewayEngine : IDisposable
         _siemWebhookUri = _license.HasFeature("siem-export") ? siemWebhookUri : null;
         _gatewayAuthToken = string.IsNullOrWhiteSpace(gatewayAuthToken) ? null : gatewayAuthToken.Trim();
         _secretVault = secretVault;
+        _paymentGuard = paymentGuard ?? new AgentPaymentGuardEngine(
+            new AgentPaymentGuardPolicyStore().LoadOrDefault(),
+            new PaymentSpendLedger(),
+            _bloom);
         _ownsHttp = upstreamHttp is null;
         _upstreamHttp = upstreamHttp ?? new HttpClient(new SocketsHttpHandler
         {
@@ -1430,6 +1436,29 @@ public sealed class IronshroudGatewayEngine : IDisposable
             }
 
             var targetUri = BuildUpstreamUri(_upstreamBaseUri, rawPath);
+
+            // Non-Custodial Agent Payment & x402/L402 Outbound Header Inspection
+            if (_paymentGuard is not null)
+            {
+                var payOutbound = _paymentGuard.EvaluateOutboundHttpPayment(targetUri, sanitizedHeaders);
+                if (!payOutbound.Allowed)
+                {
+                    Interlocked.Increment(ref _requestsBlocked);
+                    await logOutput.WriteLineAsync($"[BLOCKED PAYMENT OUTBOUND {payOutbound.RuleId}] {req.HttpMethod} {safeLogPath} :: {payOutbound.Reason}").ConfigureAwait(false);
+                    var payErrJson = JsonSerializer.Serialize(new
+                    {
+                        error = new
+                        {
+                            code = "ironshroud_payment_guard_blocked",
+                            rule_id = payOutbound.RuleId,
+                            message = payOutbound.Reason,
+                        },
+                    });
+                    await WriteJsonResponseAsync(resp, 403, payErrJson, "blocked", 1, ct).ConfigureAwait(false);
+                    return;
+                }
+            }
+
             using var upstreamReq = new HttpRequestMessage(new HttpMethod(req.HttpMethod), targetUri);
 
             // Layer 11 (Agent Secret Vault): substitute `is_vault_<alias>` placeholders ONLY at the
@@ -1586,6 +1615,40 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 }
 
                 var respText = readInbound.Text;
+
+                // Non-Custodial Agent Payment Guard: inspect inbound HTTP 402 Payment Required challenges
+                // (402 retry-loop circuit breaker, ThreatBridge Bloom payTo/domain check, pre-flight per-tx cap).
+                if (_paymentGuard is not null && (int)upstreamResp.StatusCode == 402)
+                {
+                    var respHdrPairs = new List<(string Name, string Value)>();
+                    foreach (var h in upstreamResp.Headers)
+                    {
+                        foreach (var v in h.Value) respHdrPairs.Add((h.Key, v));
+                    }
+                    foreach (var h in upstreamResp.Content.Headers)
+                    {
+                        foreach (var v in h.Value) respHdrPairs.Add((h.Key, v));
+                    }
+
+                    var pay402 = _paymentGuard.EvaluateInboundHttp402(targetUri, respHdrPairs, respText);
+                    if (!pay402.Allowed)
+                    {
+                        Interlocked.Increment(ref _requestsBlocked);
+                        await logOutput.WriteLineAsync($"[BLOCKED HTTP 402 {pay402.RuleId}] {req.HttpMethod} {safeLogPath} :: {pay402.Reason}").ConfigureAwait(false);
+                        var pay402Json = JsonSerializer.Serialize(new
+                        {
+                            error = new
+                            {
+                                code = "ironshroud_payment_402_blocked",
+                                rule_id = pay402.RuleId,
+                                message = pay402.Reason,
+                            },
+                        });
+                        await WriteJsonResponseAsync(resp, 502, pay402Json, "blocked", 1, ct).ConfigureAwait(false);
+                        return;
+                    }
+                }
+
                 var inbound = InspectInboundResponse(respText, rawPath);
                 var nonTextContentBlocked = !textLike &&
                     string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase) &&

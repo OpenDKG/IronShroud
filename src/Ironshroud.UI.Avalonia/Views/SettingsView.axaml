@@ -83,6 +83,18 @@
 
         <Border Classes="card" Padding="16">
           <StackPanel Spacing="8">
+            <controls:IronshroudSelectableTextBlock Text="Agent Payment &amp; x402 Guard (Non-Custodial)" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <CheckBox Content="Enforce non-custodial payment &amp; x402 guardrails" IsChecked="{Binding PaymentGuardEnabled}"
+                      Foreground="{DynamicResource Ironshroud.TextPrimary}" />
+            <controls:IronshroudSelectableTextBlock Text="{Binding PaymentGuardSummaryText}" FontSize="10.5"
+                                               Foreground="{DynamicResource Ironshroud.TextSecondary}" TextWrapping="Wrap" />
+            <controls:IronshroudSelectableTextBlock Text="Inspects mcp-wrap tool calls and AI Gateway HTTP 402/x402 flows offline: blocks unlimited ERC-20 approvals, blind signing, multicall wrapping, and spend-velocity loops. Never stores private keys or signs transactions."
+                                               FontSize="10" Foreground="{DynamicResource Ironshroud.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="8">
             <controls:IronshroudSelectableTextBlock Text="Startup" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
             <CheckBox Content="{x:Static presentation:PlatformText.StartWithOs}" IsChecked="{Binding StartWithWindows}"
                       IsEnabled="{Binding IsAutostartSupported}" Foreground="{DynamicResource Ironshroud.TextPrimary}" />
