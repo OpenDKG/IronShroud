@@ -1,8 +1,8 @@
-# LockTier CLI & AI Security Gateway (`v1.1.0`)
+# LockTier CLI & AI Security Gateway (`v1.2.1`)
 
 **Cross-platform headless security CLI and server-to-cloud AI Security Gateway reverse proxy for Windows, Linux, and macOS.**
 
-LockTier CLI ships all **12 Core Protection Layers** in a single self-contained native binary with zero GUI or Python dependencies — including **Local & Enterprise 2-Way DLP**, **17 ECDSA P-256 Runtime Shields**, the **307,800+ indicator local LockTier Guard Bloom filter**, **Layer 10 Clipboard & ClickFix Shield**, **Layer 11 Agent Secret Vault (Zero-Knowledge Proxy)**, and **Layer 12 OS Security Posture & 1-Click Hardening**.
+LockTier CLI ships all **12 Core Protection Layers** in a single self-contained native binary with zero GUI or Python dependencies — including **Local & Enterprise 2-Way DLP**, **17 ECDSA P-256 Runtime Shields**, the **307,800+ indicator local LockTier Guard Bloom filter**, **Non-Custodial Agent Payment & `x402` Guard** (`--payment-policy`, `--no-payment-guard`), **Layer 10 Clipboard & ClickFix Shield**, **Layer 11 Agent Secret Vault (Zero-Knowledge Proxy)**, and **Layer 12 OS Security Posture & 1-Click Hardening**.
 
 ---
 

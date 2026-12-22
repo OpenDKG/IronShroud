@@ -1,3 +1,19 @@
+## What's in 1.2.1
+
+- **Windows Upgrade & Service Reliability (Firewall + Privacy Shield):**
+  - `SetupInstaller` and `ServiceInstaller` now automatically stop and disable legacy `Ironshroud` and `Axiom` Windows services before starting `LockTier`, freeing UDP/TCP port `53` for Privacy Shield DNS on in-place upgrades.
+  - `ServiceInstaller` and `ServiceImageProtection` copy sibling native DLLs (`e_sqlite3.dll`) into `C:\Program Files\LockTier\Service\`, eliminating `DllNotFoundException` on SQLite firewall and history queries.
+- **ARTEX / AOF Webshell & Server-Child-Shell Guard (`21` New Regression Tests):**
+  - `AgentProcessSpawnPolicy` blocks dedicated web/CMS server parents (`w3wp`, `nginx`, `httpd`, `apache2`, `caddy`, `php`, `php-fpm`, `php-cgi`, `tomcat`, `uvicorn`, `gunicorn`) from spawning interactive shells or recon/staging tools while keeping legitimate developer workflows (`dotnet`, `node`, `cursor`, `claude`) unblocked and respecting operator allowlists.
+  - `CommandDeobfuscator` Rule 5 (`ioc:script:artex-webshell-aof`) detects PHP/ASPX/JSP webshell drops and chained Agentic Offensive Framework (AOF) multi-recon command chains.
+- **LockTier Guard Rebrand & Thin-Relay Parity (`guard.opendkg.org`):**
+  - Completed `ThreatShield` → `LockTier Guard` naming unification across desktop dashboards, mini/simple views, support views, and documentation.
+  - Added `/v1/blackbox/ruleset` route on `https://guard.opendkg.org/v1/blackbox/ruleset` so LockTier Guard Thin Relay serves open Blackbox rulesets directly.
+- **Desktop UX Polish, Interactive Layer 12 OS Posture & Built-In Offline Threat Graph:**
+  - **Open Dashboard:** Opens local `http://127.0.0.1:9700` when a self-hosted Blackbox node is running; otherwise opens the built-in offline **LockTier Agent & Threat Graph** Avalonia window (zero Node.js required).
+  - **Expanded Layer 12 OS Posture (Integrations):** Moved Layers 10–12 above Community Feed and added per-check breakdown (all 5 checks with `PASS`/`WARN` badges, explanations, `Apply Safe Fix`, `Copy Fix`, and `Copy Rollback` buttons).
+  - **Visual Clarity & Copy-Paste:** Highlighted blocked events and security findings with a red frame (`Border.blocked-row`) across Agent Dashboard and Agent Activity, enabled text selection & copy-paste across all desktop views, removed the duplicate Enforcement Mode card on Agent Protection, and hid `Uninstall` on Blackbox/DKG cards unless a real self-hosted local node runtime is installed on disk.
+
 ## What's in 1.2.0
 
 - **Brand Rename — LockTier & LockTier Guard (`guard.opendkg.org`):**

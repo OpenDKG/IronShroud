@@ -46,7 +46,7 @@ unchanged.
 | Settings | Settings |
 | Support | Help & Support |
 
-The sidebar groups pages as **OVERVIEW** (Agent Dashboard, ThreatShield Dashboard, Privacy Dashboard, Network Dashboard), **AI** (Agent Protection, Agent Activity, Agent Health, AI Analyst), **NETWORK & PRIVACY** (Network Control, Privacy Shield, Integrations), **GENERAL** (Settings, How to Use, About LockTier), and **ENTERPRISE** (License & Admin, Deployment Guide). Groups open expanded by default and collapse/expand on click (`▾ / ▸`). The top title bar includes a **1-click `DEFENSE ACTIVE / DEFENSE OFF` master switch** synchronized with edge-to-edge **Emerald Green / Venetian Ruby** taskbar and system-tray icons (plus right-click tray quick actions for toggling defenses and switching Mini/Simple/Advanced views).
+The sidebar groups pages as **OVERVIEW** (Agent Dashboard, LockTier Guard Dashboard, Privacy Dashboard, Network Dashboard), **AI** (Agent Protection, Agent Activity, Agent Health, AI Analyst), **NETWORK & PRIVACY** (Network Control, Privacy Shield, Integrations), **GENERAL** (Settings, How to Use, About LockTier), and **ENTERPRISE** (License & Admin, Deployment Guide). Groups open expanded by default and collapse/expand on click (`▾ / ▸`). Blocked agent activity and security findings are highlighted with a high-contrast red border (`Border.blocked-row`), and informative text across all views is selectable for copy/paste. The top title bar includes a **1-click `DEFENSE ACTIVE / DEFENSE OFF` master switch** synchronized with edge-to-edge **Emerald Green / Venetian Ruby** taskbar and system-tray icons (plus right-click tray quick actions for toggling defenses and switching Mini/Simple/Advanced views).
 
 ## Native backdrop: what is actually used
 

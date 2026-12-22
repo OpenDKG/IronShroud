@@ -11,12 +11,14 @@ them is on the per-connection firewall enforcement path.
 
 ### LockTier Guard Thin Relay & Observatory (Open-License Threat Intel)
 
-LockTier's ThreatShield Dashboard and `locktier check` / `locktier gateway` CLI can optionally sync a compact
-`~320 KB` SHA-256 verified local Bloom filter (`267,000+` open-license indicators) plus **14 ECDSA
+LockTier's LockTier Guard Dashboard and `locktier check` / `locktier gateway` CLI can optionally sync a compact
+`~368 KB` SHA-256 & ECDSA P-256 verified local Bloom filter (`307,800+` open-license indicators) plus **17 ECDSA
 P-256 signed Runtime Shields** (~0.01 ms local negative checks, 3-node quorum for community flags):
 
-- **Live LockTier Guard Observatory:** <https://locktier-guard-thin-relay.opendkg.workers.dev/graph>
-- **Open Blackbox/DKG Ruleset Feed:** <https://locktier-guard-thin-relay.opendkg.workers.dev/v1/blackbox/ruleset.json>
+- **Live LockTier Guard Observatory:** <https://guard.opendkg.org/graph>
+- **Open Blackbox/DKG Ruleset Feed:** <https://guard.opendkg.org/v1/blackbox/ruleset>
+
+Clicking **Open Dashboard** on the Agent Protection page opens the local Blackbox dashboard (`http://127.0.0.1:9700`) if a self-hosted Blackbox node is running; otherwise it opens LockTier's built-in offline **LockTier Agent & Threat Graph** window (zero Node.js required).
 
 For Unix Complete setup (installing Umanitek Blackbox + bundled OriginTrail DKG v10 Oxigraph node
 without Docker), pass `--complete` to `scripts/install-from-github.sh`.
@@ -99,7 +101,7 @@ skips the vendor step with a clear message instead of running it into a Python t
 
 ### Uninstall
 
-Uninstall removes only LockTier-owned module files, the managed Hermes plugin, the LockTier and vendor
+The **Uninstall** button for Blackbox or OriginTrail DKG is displayed only when a full self-hosted local node runtime is actually installed on disk (it stays hidden in lightweight thin-relay / `membridge` mode). Uninstall removes only LockTier-owned module files, the managed Hermes plugin, the LockTier and vendor
 login tasks and the local runtime. Process matching is limited to LockTier's own paths, so uninstalling
 LockTier's DKG copy cannot stop an unrelated Blackbox or user DKG node. Other Hermes profiles, global
 Python/npm packages, user data and user-authored agent files are kept. The cleanup runs on Windows
@@ -143,8 +145,7 @@ OpenCode is protected through its native plugin API; OpenChamber uses the same
 `~/.config/opencode` plugin directory. LockTier provisions LockTier-managed hooks for every detected
 harness **once per build at startup**; no second setup dialog is required. Existing user-authored
 hooks and unrelated settings are preserved, and Codex still owns its `/hooks` trust decision.
-The setup's **Complete installation** still runs the official Blackbox and DKG installers and
-starts both local services. On the Agents page, **Install/repair agent hooks...** remains available
+The setup's **Complete installation** installs LockTier's full lightweight native 12-layer protection stack and managed agent hooks with **zero heavy third-party servers** (neither Blackbox nor OriginTrail DKG is installed automatically — both remain strictly opt-in from the **Integrations** page). On the Agents page, **Install/repair agent hooks...** remains available
 to repair immediately or to choose:
 
 - **Complete installation** to add/repair the LockTier guard hooks for detected agents;
