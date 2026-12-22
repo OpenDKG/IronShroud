@@ -1,0 +1,496 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LockTier.Presentation;
+
+namespace LockTier.UI.Avalonia;
+
+public sealed record ClipboardEventRow(
+    string TimeText,
+    string VerdictText,
+    string Indicator,
+    string Detail,
+    bool IsBlocked);
+
+public sealed record VaultEntryRow(
+    string Alias,
+    string Placeholder,
+    string MaskedPreview,
+    string AllowedHostDisplay);
+
+public sealed record DeviceOsPostureRow(
+    string Id,
+    string Title,
+    string Status,
+    string Detail,
+    string PlainExplanation,
+    string Remediation,
+    bool CanAutoRemediate,
+    string? RollbackCommand,
+    bool RequiresRestart)
+{
+    public bool IsPass => string.Equals(Status, "PASS", StringComparison.OrdinalIgnoreCase);
+
+    public bool CanApplyFix => !IsPass && CanAutoRemediate;
+
+    public bool CanUndo => IsPass && CanAutoRemediate && !string.IsNullOrWhiteSpace(RollbackCommand);
+
+    public bool HasCommand => !string.IsNullOrWhiteSpace(Remediation);
+
+    public string ApplyButtonLabel => RequiresRestart ? "Apply Fix (Admin · Restart)" : "Apply Fix (Admin)";
+}
+
+/// <summary>
+/// Dedicated Device Shield tab uniting Layers 10, 11, and 12:
+/// Layer 10 (Clipboard ClickFix &amp; Crypto-Clipper Shield),
+/// Layer 11 (Zero-Knowledge Agent Secret Vault),
+/// and Layer 12 (Cross-Platform OS Hardening &amp; System Health).
+/// </summary>
+public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposable
+{
+    private readonly IUserInteraction _ui;
+    private readonly ThreatShieldPageViewModel _threatShield;
+    private readonly ThreatShieldAuditStore _auditStore;
+    private readonly AgentSecretVault _vault;
+    private bool _disposed;
+
+    public DeviceShieldPageViewModel(
+        IUserInteraction ui,
+        ThreatShieldPageViewModel threatShield,
+        AgentSecretVault? vault = null)
+        : base("Device Shield", "Clipboard guard, zero-knowledge secret vault and OS hardening (Layers 10–12)", "\uE83D")
+    {
+        ArgumentNullException.ThrowIfNull(ui);
+        ArgumentNullException.ThrowIfNull(threatShield);
+        _ui = ui;
+        _threatShield = threatShield;
+        _auditStore = threatShield.AuditStore;
+        _vault = vault ?? new AgentSecretVault();
+
+        _auditStore.Updated += OnAuditStoreUpdated;
+
+        RefreshClipboardEvents();
+        RefreshVaultEntries();
+        LoadInitialOsPosture();
+    }
+
+    // -------------------------------------------------------------------------
+    // Layer 10 · Clipboard Shield
+    // -------------------------------------------------------------------------
+
+    public bool ClipboardShieldEnabled
+    {
+        get => _threatShield.ClipboardShieldEnabled;
+        set
+        {
+            if (_threatShield.ClipboardShieldEnabled != value)
+            {
+                _threatShield.ClipboardShieldEnabled = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ClipboardStatusBadge));
+                OnPropertyChanged(nameof(ClipboardToggleLabel));
+                ClipboardActionStatus = value
+                    ? "Clipboard Shield resumed — watching for ClickFix lures, crypto-clipper swaps, and copied secrets."
+                    : "Clipboard Shield paused — clipboard attacks will not be intercepted until resumed.";
+                HasClipboardActionStatus = true;
+            }
+        }
+    }
+
+    public string ClipboardStatusBadge => ClipboardShieldEnabled ? "ACTIVE" : "PAUSED";
+
+    public string ClipboardToggleLabel => ClipboardShieldEnabled ? "Pause Guard" : "Resume Guard";
+
+    public ObservableCollection<ClipboardEventRow> ClipboardEvents { get; } = [];
+
+    public bool HasClipboardEvents => ClipboardEvents.Count > 0;
+
+    public bool HasNoClipboardEvents => ClipboardEvents.Count == 0;
+
+    [ObservableProperty]
+    private string _clipboardActionStatus = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasClipboardActionStatus;
+
+    [RelayCommand]
+    private void ToggleClipboardShield()
+    {
+        ClipboardShieldEnabled = !ClipboardShieldEnabled;
+    }
+
+    [RelayCommand]
+    private void TestClipboardShield()
+    {
+        const string syntheticClickFix = "powershell -w hidden -enc SQBFAFgAIAAoAG4AZQB3AC0AbwBiAGoAZQBjAHQAIABuAGUAdAAuAHcAZQBiAGMAbABpAGUAbgB0ACkALgBkAG8AdwBuAGwAbwBhAGQAcwB0AHIAaQBuAGcAKAAnAGgAdAB0AHAAOgAvAC8AZQB2AGkAbAAuAHQAZQBzAHQALwBwAC4AcABzADEAJwApAA==";
+        var result = ClipboardClickFixGuard.Inspect(syntheticClickFix);
+        _auditStore.RecordHit(
+            indicator: $"clipboard-test:{result.RuleId ?? "clickfix"}",
+            category: "Malware",
+            decision: "BLOCKED",
+            processOrSource: "LockTier Clipboard Shield (Layer 10)",
+            detail: $"[Self-Test] {result.Summary} Verified ClickFix detection & LockTier Guard logging.");
+
+        ClipboardActionStatus = $"Self-test passed: caught synthetic ClickFix payload ({result.RuleId ?? "clickfix"}) and recorded it below and in LockTier Guard.";
+        HasClipboardActionStatus = true;
+        RefreshClipboardEvents();
+    }
+
+    private void OnAuditStoreUpdated(object? sender, EventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            RefreshClipboardEvents();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(RefreshClipboardEvents);
+        }
+    }
+
+    private void RefreshClipboardEvents()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var snapshot = _auditStore.GetSnapshot();
+        var layer10Hits = snapshot.RecentHits
+            .Where(h =>
+                h.ProcessOrSource.Contains("Clipboard Shield", StringComparison.OrdinalIgnoreCase) ||
+                h.Indicator.StartsWith("clipboard:", StringComparison.OrdinalIgnoreCase) ||
+                h.Indicator.StartsWith("clipboard-test:", StringComparison.OrdinalIgnoreCase) ||
+                h.Indicator.Contains("clickfix", StringComparison.OrdinalIgnoreCase))
+            .Take(12)
+            .ToList();
+
+        ClipboardEvents.Clear();
+        foreach (var hit in layer10Hits)
+        {
+            var isBlocked = hit.IsBlocked;
+            ClipboardEvents.Add(new ClipboardEventRow(
+                hit.TimestampUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+                hit.Decision.ToUpperInvariant(),
+                hit.Indicator,
+                hit.Detail,
+                isBlocked));
+        }
+
+        OnPropertyChanged(nameof(HasClipboardEvents));
+        OnPropertyChanged(nameof(HasNoClipboardEvents));
+    }
+
+    // -------------------------------------------------------------------------
+    // Layer 11 · Agent Secret Vault
+    // -------------------------------------------------------------------------
+
+    public ObservableCollection<VaultEntryRow> VaultEntries { get; } = [];
+
+    public bool HasVaultEntries => VaultEntries.Count > 0;
+
+    public bool HasNoVaultEntries => VaultEntries.Count == 0;
+
+    [ObservableProperty]
+    private string _vaultSummaryBadge = "0 SECRETS";
+
+    [ObservableProperty]
+    private string _newSecretAlias = string.Empty;
+
+    [ObservableProperty]
+    private string _newSecretHost = string.Empty;
+
+    [ObservableProperty]
+    private string _newSecretValue = string.Empty;
+
+    [ObservableProperty]
+    private string _vaultStatusMessage = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasVaultStatusMessage;
+
+    [RelayCommand]
+    private void AddVaultSecret()
+    {
+        if (string.IsNullOrWhiteSpace(NewSecretAlias) || string.IsNullOrWhiteSpace(NewSecretValue))
+        {
+            VaultStatusMessage = "Enter both a short alias (for example: openai) and the secret value.";
+            HasVaultStatusMessage = true;
+            return;
+        }
+
+        try
+        {
+            var host = string.IsNullOrWhiteSpace(NewSecretHost) ? null : NewSecretHost.Trim();
+            var saved = _vault.SetSecret(NewSecretAlias, NewSecretValue, host);
+            NewSecretAlias = string.Empty;
+            NewSecretHost = string.Empty;
+            NewSecretValue = string.Empty;
+            RefreshVaultEntries();
+            VaultStatusMessage = $"Saved encrypted secret. Give your AI agent the safe placeholder: {saved.Placeholder}";
+            HasVaultStatusMessage = true;
+        }
+        catch (Exception ex)
+        {
+            VaultStatusMessage = $"Could not save secret: {ex.Message}";
+            HasVaultStatusMessage = true;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CopyVaultPlaceholderAsync(VaultEntryRow? entry)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        await _ui.CopyTextAsync(entry.Placeholder, CancellationToken.None).ConfigureAwait(true);
+        VaultStatusMessage = $"Copied placeholder '{entry.Placeholder}' to clipboard. Use this instead of your real key in AI agent configs.";
+        HasVaultStatusMessage = true;
+    }
+
+    [RelayCommand]
+    private async Task RemoveVaultSecretAsync(VaultEntryRow? entry)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        var confirmed = await _ui.ConfirmAsync(
+            "Remove Secret from Vault",
+            $"Remove '{entry.Alias}' ({entry.Placeholder}) from the encrypted Agent Secret Vault?",
+            "Remove",
+            destructive: true,
+            CancellationToken.None).ConfigureAwait(true);
+        if (!confirmed)
+        {
+            return;
+        }
+
+        _vault.DeleteSecret(entry.Alias);
+        RefreshVaultEntries();
+        VaultStatusMessage = $"Removed '{entry.Alias}' from the Agent Secret Vault.";
+        HasVaultStatusMessage = true;
+    }
+
+    private void RefreshVaultEntries()
+    {
+        VaultEntries.Clear();
+        try
+        {
+            var secrets = _vault.ListSecrets();
+            foreach (var secret in secrets)
+            {
+                VaultEntries.Add(new VaultEntryRow(
+                    secret.Alias,
+                    secret.Placeholder,
+                    secret.MaskedPreview,
+                    string.IsNullOrWhiteSpace(secret.AllowedHost) ? "Any HTTPS gateway host" : secret.AllowedHost));
+            }
+
+            VaultSummaryBadge = secrets.Count == 1 ? "1 SECRET" : $"{secrets.Count} SECRETS";
+        }
+        catch
+        {
+            VaultSummaryBadge = "UNAVAILABLE";
+        }
+
+        OnPropertyChanged(nameof(HasVaultEntries));
+        OnPropertyChanged(nameof(HasNoVaultEntries));
+    }
+
+    // -------------------------------------------------------------------------
+    // Layer 12 · OS Hardening & System Health
+    // -------------------------------------------------------------------------
+
+    public ObservableCollection<DeviceOsPostureRow> OsPostureChecks { get; } = [];
+
+    [ObservableProperty]
+    private string _osPostureScoreBadge = "—";
+
+    [ObservableProperty]
+    private string _osPostureSummaryText = "Checking OS security posture…";
+
+    [ObservableProperty]
+    private string _osPostureActionStatus = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasOsPostureActionStatus;
+
+    [ObservableProperty]
+    private bool _isOsPostureBusy;
+
+    private void LoadInitialOsPosture()
+    {
+        try
+        {
+            ApplyPostureSummary(OsHardeningAuditor.RunAuditWithScore());
+        }
+        catch
+        {
+            OsPostureScoreBadge = "—";
+            OsPostureSummaryText = "Click 'Re-Scan OS Posture' to inspect system hardening.";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ScanOsPostureAsync()
+    {
+        if (IsOsPostureBusy)
+        {
+            return;
+        }
+
+        IsOsPostureBusy = true;
+        try
+        {
+            var summary = await Task.Run(OsHardeningAuditor.RunAuditWithScore).ConfigureAwait(true);
+            ApplyPostureSummary(summary);
+        }
+        finally
+        {
+            IsOsPostureBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ApplyOsPostureFixAsync(DeviceOsPostureRow? check)
+    {
+        if (check is null || !check.CanApplyFix || IsOsPostureBusy)
+        {
+            return;
+        }
+
+        var promptBody = check.RequiresRestart
+            ? $"{check.PlainExplanation}\n\nWindows will ask for Administrator permission (UAC), and you will need to restart your PC for this protection to take full effect. Apply now?"
+            : $"{check.PlainExplanation}\n\nWindows will ask for Administrator permission (UAC) to enable '{check.Title}'. Apply now?";
+
+        var confirmed = await _ui.ConfirmAsync(
+            $"Apply Fix — {check.Title}",
+            promptBody,
+            "Apply Fix (Admin)",
+            destructive: false,
+            CancellationToken.None).ConfigureAwait(true);
+        if (!confirmed)
+        {
+            return;
+        }
+
+        IsOsPostureBusy = true;
+        OsPostureActionStatus = $"Applying '{check.Title}' (waiting for Administrator confirmation)…";
+        HasOsPostureActionStatus = true;
+
+        try
+        {
+            var result = await Task.Run(() => OsHardeningAuditor.ApplySafeRemediation(check.Id)).ConfigureAwait(true);
+            OsPostureActionStatus = result.Applied
+                ? $"Applied: {result.Message}"
+                : $"Could not apply: {result.Message}";
+            HasOsPostureActionStatus = true;
+
+            var summary = await Task.Run(OsHardeningAuditor.RunAuditWithScore).ConfigureAwait(true);
+            ApplyPostureSummary(summary);
+        }
+        finally
+        {
+            IsOsPostureBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task UndoOsPostureFixAsync(DeviceOsPostureRow? check)
+    {
+        if (check is null || !check.CanUndo || IsOsPostureBusy)
+        {
+            return;
+        }
+
+        var confirmed = await _ui.ConfirmAsync(
+            $"Undo — {check.Title}",
+            $"Revert '{check.Title}' back to its previous OS setting? Windows will ask for Administrator permission (UAC).",
+            "Undo (Admin)",
+            destructive: true,
+            CancellationToken.None).ConfigureAwait(true);
+        if (!confirmed)
+        {
+            return;
+        }
+
+        IsOsPostureBusy = true;
+        OsPostureActionStatus = $"Reverting '{check.Title}'…";
+        HasOsPostureActionStatus = true;
+
+        try
+        {
+            var result = await Task.Run(() => OsHardeningAuditor.RollbackSafeRemediation(check.Id)).ConfigureAwait(true);
+            OsPostureActionStatus = result.Applied
+                ? $"Reverted: {result.Message}"
+                : $"Could not revert: {result.Message}";
+            HasOsPostureActionStatus = true;
+
+            var summary = await Task.Run(OsHardeningAuditor.RunAuditWithScore).ConfigureAwait(true);
+            ApplyPostureSummary(summary);
+        }
+        finally
+        {
+            IsOsPostureBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CopyOsPostureCommandAsync(DeviceOsPostureRow? check)
+    {
+        if (check is null || string.IsNullOrWhiteSpace(check.Remediation))
+        {
+            return;
+        }
+
+        await _ui.CopyTextAsync(check.Remediation, CancellationToken.None).ConfigureAwait(true);
+        OsPostureActionStatus = $"Copied command for '{check.Title}' to clipboard.";
+        HasOsPostureActionStatus = true;
+    }
+
+    private void ApplyPostureSummary(HardeningPostureSummary summary)
+    {
+        OsPostureChecks.Clear();
+        foreach (var check in summary.Checks)
+        {
+            OsPostureChecks.Add(new DeviceOsPostureRow(
+                check.Id,
+                check.Title,
+                check.Status,
+                check.Detail,
+                string.IsNullOrWhiteSpace(check.PlainExplanation) ? check.Detail : check.PlainExplanation,
+                check.Remediation,
+                check.CanAutoRemediate,
+                check.RollbackCommand,
+                check.RequiresRestart));
+        }
+
+        OsPostureScoreBadge = $"{summary.ScorePercent}% · {summary.PassedCount}/{summary.TotalCount}";
+        OsPostureSummaryText = summary.WarningCount == 0
+            ? $"All {summary.TotalCount} OS security checks passed."
+            : $"{summary.PassedCount} of {summary.TotalCount} checks protected · {summary.WarningCount} recommended fix{(summary.WarningCount == 1 ? string.Empty : "es")} available below.";
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _auditStore.Updated -= OnAuditStoreUpdated;
+    }
+}

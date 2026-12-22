@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.Versioning;
+using System.Security.Principal;
 using Microsoft.Win32;
 
 namespace LockTier.Presentation;
@@ -13,7 +15,9 @@ public sealed record HardeningCheckItem(
     string Detail,
     string Remediation,
     bool CanAutoRemediate = false,
-    string? RollbackCommand = null);
+    string? RollbackCommand = null,
+    bool RequiresRestart = false,
+    string PlainExplanation = "");
 
 public sealed record HardeningPostureSummary(
     int ScorePercent,
@@ -60,6 +64,7 @@ public static class OsHardeningAuditor
         if (OperatingSystem.IsWindows())
         {
             var powershellPath = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            var regPath = Path.Combine(Environment.SystemDirectory, "reg.exe");
             return id switch
             {
                 "win.defender.cfa" => RunRemediationCommand(
@@ -68,6 +73,12 @@ public static class OsHardeningAuditor
                     "-NoProfile -NonInteractive -Command \"Set-MpPreference -EnableControlledFolderAccess Enabled\"",
                     "Enabled Windows Defender Controlled Folder Access.",
                     "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\""),
+                "win.lsa.ppl" => RunRemediationCommand(
+                    id,
+                    regPath,
+                    @"add HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v RunAsPPL /t REG_DWORD /d 1 /f",
+                    "Enabled LSA Protection (RunAsPPL). Restart Windows for this change to take full effect.",
+                    @"reg add HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v RunAsPPL /t REG_DWORD /d 0 /f"),
                 "win.smb1" => RunRemediationCommand(
                     id,
                     powershellPath,
@@ -121,6 +132,66 @@ public static class OsHardeningAuditor
         return new HardeningRemediationResult(id, false, "Safe auto-remediation is not supported on this OS.");
     }
 
+    /// <summary>
+    /// Reverts a previously applied OS hardening change for <paramref name="checkId"/>.
+    /// </summary>
+    public static HardeningRemediationResult RollbackSafeRemediation(string checkId)
+    {
+        if (string.IsNullOrWhiteSpace(checkId))
+        {
+            return new HardeningRemediationResult(string.Empty, false, "Check ID cannot be empty.");
+        }
+
+        var id = checkId.Trim().ToLowerInvariant();
+        if (OperatingSystem.IsWindows())
+        {
+            var powershellPath = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            var regPath = Path.Combine(Environment.SystemDirectory, "reg.exe");
+            return id switch
+            {
+                "win.defender.cfa" => RunRemediationCommand(
+                    id,
+                    powershellPath,
+                    "-NoProfile -NonInteractive -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\"",
+                    "Reverted Windows Defender Controlled Folder Access to Disabled.",
+                    null),
+                "win.lsa.ppl" => RunRemediationCommand(
+                    id,
+                    regPath,
+                    @"add HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v RunAsPPL /t REG_DWORD /d 0 /f",
+                    "Reverted LSA Protection (RunAsPPL = 0). Restart Windows to apply.",
+                    null),
+                "win.smb1" => RunRemediationCommand(
+                    id,
+                    powershellPath,
+                    "-NoProfile -NonInteractive -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\"",
+                    "Re-enabled legacy SMBv1 server protocol.",
+                    null),
+                _ => new HardeningRemediationResult(id, false, $"Rollback is not available for '{id}'."),
+            };
+        }
+
+        return new HardeningRemediationResult(id, false, "Interactive rollback is currently supported on Windows.");
+    }
+
+    private static bool IsWindowsAdministrator()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static string ResolveExistingTool(params string[] absoluteCandidates)
     {
         foreach (var candidate in absoluteCandidates)
@@ -139,10 +210,15 @@ public static class OsHardeningAuditor
         string fileName,
         string arguments,
         string successMessage,
-        string rollbackCommand)
+        string? rollbackCommand)
     {
         try
         {
+            if (OperatingSystem.IsWindows() && !IsWindowsAdministrator())
+            {
+                return RunElevatedWindowsRemediation(checkId, fileName, arguments, successMessage, rollbackCommand);
+            }
+
             using var proc = new Process();
             proc.StartInfo = new ProcessStartInfo
             {
@@ -209,6 +285,69 @@ public static class OsHardeningAuditor
             return new HardeningRemediationResult(checkId, false, ex.Message, rollbackCommand);
         }
     }
+
+    [SupportedOSPlatform("windows")]
+    private static HardeningRemediationResult RunElevatedWindowsRemediation(
+        string checkId,
+        string fileName,
+        string arguments,
+        string successMessage,
+        string? rollbackCommand)
+    {
+        try
+        {
+            using var proc = new Process();
+            proc.StartInfo = new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            };
+            if (!proc.Start())
+            {
+                return new HardeningRemediationResult(checkId, false, $"Failed to start elevated {Path.GetFileName(fileName)}.", rollbackCommand);
+            }
+
+            if (!proc.WaitForExit(30_000))
+            {
+                try
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                }
+
+                return new HardeningRemediationResult(
+                    checkId,
+                    false,
+                    "Elevated remediation timed out after 30 seconds.",
+                    rollbackCommand);
+            }
+
+            return proc.ExitCode == 0
+                ? new HardeningRemediationResult(checkId, true, successMessage, rollbackCommand)
+                : new HardeningRemediationResult(
+                    checkId,
+                    false,
+                    $"Elevated command exited with code {proc.ExitCode}.",
+                    rollbackCommand);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            return new HardeningRemediationResult(
+                checkId,
+                false,
+                "Administrator confirmation (UAC) was canceled — no system setting was changed.",
+                rollbackCommand);
+        }
+        catch (Exception ex)
+        {
+            return new HardeningRemediationResult(checkId, false, ex.Message, rollbackCommand);
+        }
+    }
     public static IReadOnlyList<HardeningCheckItem> RunAudit()
     {
         if (OperatingSystem.IsWindows())
@@ -245,34 +384,108 @@ public static class OsHardeningAuditor
         // 1. Windows Defender Real-Time Protection
         var rtpDisabled = ReadDword(@"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring");
         items.Add(rtpDisabled == 1
-            ? new HardeningCheckItem("win.defender.rtp", "Windows Defender Real-Time Protection", "WARN", "Real-Time Protection appears disabled.", "Enable Real-Time Protection in Windows Security -> Virus & threat protection.")
-            : new HardeningCheckItem("win.defender.rtp", "Windows Defender Real-Time Protection", "PASS", "Real-Time Protection is not disabled by policy.", "Keep Defender Real-Time Protection active alongside LockTier."));
+            ? new HardeningCheckItem(
+                "win.defender.rtp",
+                "Windows Defender Real-Time Protection",
+                "WARN",
+                "Real-Time Protection appears disabled.",
+                "Open Windows Security -> Virus & threat protection -> Manage settings -> turn on Real-time protection.",
+                PlainExplanation: "Scans files and processes for malware alongside LockTier's network and AI-agent shields.")
+            : new HardeningCheckItem(
+                "win.defender.rtp",
+                "Windows Defender Real-Time Protection",
+                "PASS",
+                "Real-Time Protection is active.",
+                "Keep Defender Real-Time Protection active alongside LockTier.",
+                PlainExplanation: "Scans files and processes for malware alongside LockTier's network and AI-agent shields."));
 
         // 2. Controlled Folder Access (Ransomware Protection)
         var cfa = ReadDword(@"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access", "EnableControlledFolderAccess");
         items.Add(cfa == 1
-            ? new HardeningCheckItem("win.defender.cfa", "Controlled Folder Access", "PASS", "Windows Defender Controlled Folder Access is enabled (Block mode).", "None required.", CanAutoRemediate: true, RollbackCommand: "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\"")
-            : new HardeningCheckItem("win.defender.cfa", "Controlled Folder Access", "WARN", "Controlled Folder Access is not enabled.", "Enable via `locktier harden --apply win.defender.cfa` or Windows Security -> Ransomware protection.", CanAutoRemediate: true, RollbackCommand: "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\""));
+            ? new HardeningCheckItem(
+                "win.defender.cfa",
+                "Controlled Folder Access (Anti-Ransomware)",
+                "PASS",
+                "Windows Defender Controlled Folder Access is enabled.",
+                "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Enabled\"",
+                CanAutoRemediate: true,
+                RollbackCommand: "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\"",
+                PlainExplanation: "Blocks untrusted apps and ransomware from modifying or encrypting files in Documents and Desktop.")
+            : new HardeningCheckItem(
+                "win.defender.cfa",
+                "Controlled Folder Access (Anti-Ransomware)",
+                "WARN",
+                "Controlled Folder Access is off.",
+                "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Enabled\"",
+                CanAutoRemediate: true,
+                RollbackCommand: "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\"",
+                PlainExplanation: "Blocks untrusted apps and ransomware from modifying or encrypting files in Documents and Desktop."));
 
         // 3. LSA Protection (RunAsPPL)
         var ppl = ReadDword(@"SYSTEM\CurrentControlSet\Control\Lsa", "RunAsPPL");
         items.Add(ppl is 1 or 2
-            ? new HardeningCheckItem("win.lsa.ppl", "LSA Protection (RunAsPPL)", "PASS", "Local Security Authority runs as Protected Process Light.", "None required.")
-            : new HardeningCheckItem("win.lsa.ppl", "LSA Protection (RunAsPPL)", "WARN", "LSA Protection is not enabled.", "Enable Local Security Authority protection in Windows Security -> Core isolation."));
+            ? new HardeningCheckItem(
+                "win.lsa.ppl",
+                "LSA Credential Protection (RunAsPPL)",
+                "PASS",
+                "Local Security Authority runs in protected mode.",
+                @"reg add HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v RunAsPPL /t REG_DWORD /d 1 /f",
+                CanAutoRemediate: true,
+                RollbackCommand: @"reg add HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v RunAsPPL /t REG_DWORD /d 0 /f",
+                RequiresRestart: true,
+                PlainExplanation: "Prevents infostealers and malware from reading Windows passwords out of memory. Takes effect after a PC restart.")
+            : new HardeningCheckItem(
+                "win.lsa.ppl",
+                "LSA Credential Protection (RunAsPPL)",
+                "WARN",
+                "LSA Protection is off.",
+                @"reg add HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v RunAsPPL /t REG_DWORD /d 1 /f",
+                CanAutoRemediate: true,
+                RollbackCommand: @"reg add HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v RunAsPPL /t REG_DWORD /d 0 /f",
+                RequiresRestart: true,
+                PlainExplanation: "Prevents infostealers and malware from reading Windows passwords out of memory. Takes effect after a PC restart."));
 
         // 4. SMBv1 Server disabled
         var smb1 = ReadDword(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1");
         items.Add(smb1 == 1
-            ? new HardeningCheckItem("win.smb1", "SMBv1 Protocol", "WARN", "Legacy SMBv1 server protocol is enabled.", "Disable via `locktier harden --apply win.smb1`.", CanAutoRemediate: true, RollbackCommand: "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\"")
-            : new HardeningCheckItem("win.smb1", "SMBv1 Protocol", "PASS", "Legacy SMBv1 server is disabled or absent.", "None required.", CanAutoRemediate: true, RollbackCommand: "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\""));
+            ? new HardeningCheckItem(
+                "win.smb1",
+                "Legacy SMBv1 Network Protocol",
+                "WARN",
+                "Outdated SMBv1 protocol is enabled.",
+                "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force\"",
+                CanAutoRemediate: true,
+                RollbackCommand: "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\"",
+                PlainExplanation: "Disables an obsolete Windows file-sharing protocol commonly exploited by network worms and ransomware.")
+            : new HardeningCheckItem(
+                "win.smb1",
+                "Legacy SMBv1 Network Protocol",
+                "PASS",
+                "Legacy SMBv1 protocol is disabled.",
+                "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force\"",
+                CanAutoRemediate: true,
+                RollbackCommand: "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\"",
+                PlainExplanation: "Disables an obsolete Windows file-sharing protocol commonly exploited by network worms and ransomware."));
 
         // 5. Privacy Shield / LockTier Local DNS
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var privacyJson = Path.Combine(localAppData, "LockTier", "privacy-shield.json");
         var privacyConfigured = File.Exists(privacyJson);
         items.Add(privacyConfigured
-            ? new HardeningCheckItem("locktier.dns", "LockTier Privacy Shield DNS", "PASS", "Local Privacy Shield configuration is present.", "None required.")
-            : new HardeningCheckItem("locktier.dns", "LockTier Privacy Shield DNS", "WARN", "Privacy Shield configuration not found.", "Enable Privacy Shield in LockTier Desktop or CLI."));
+            ? new HardeningCheckItem(
+                "locktier.dns",
+                "LockTier Privacy Shield DNS",
+                "PASS",
+                "Local Privacy Shield DNS configuration is active.",
+                "Manage in the Privacy Shield tab.",
+                PlainExplanation: "Encrypts DNS queries via DoH and blocks ad, tracker, and phishing domains locally before connections open.")
+            : new HardeningCheckItem(
+                "locktier.dns",
+                "LockTier Privacy Shield DNS",
+                "WARN",
+                "Privacy Shield DNS is not configured yet.",
+                "Open the Privacy Shield tab in LockTier and switch it On.",
+                PlainExplanation: "Encrypts DNS queries via DoH and blocks ad, tracker, and phishing domains locally before connections open."));
 
         return items;
     }

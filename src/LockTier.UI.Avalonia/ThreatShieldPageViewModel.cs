@@ -26,6 +26,10 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 {
     private readonly LockTierGuardModeStore _modeStore;
     private readonly ThreatShieldAuditStore _auditStore;
+
+    internal ThreatShieldAuditStore AuditStore => _auditStore;
+
+    public bool ClipboardShieldEnabled { get; set; } = true;
     private readonly LocalQuarantineStore _quarantineStore;
     private readonly HttpClient _http;
     private readonly string _relayBaseUrl;
@@ -331,6 +335,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             {
                 await Task.Delay(pollDelay, ct).ConfigureAwait(false);
                 if (_disposed || ct.IsCancellationRequested) break;
+                if (!ClipboardShieldEnabled) continue;
 
                 if (OperatingSystem.IsWindows())
                 {

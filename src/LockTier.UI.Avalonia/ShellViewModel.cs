@@ -174,6 +174,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             getEcosystemStatus: () => (Security.BlackboxConnected, Security.DkgConnected),
             getDetectedAgentCount: () => Security.ProtectedAgents.Count(a =>
                 !string.Equals(a.Status, "NOT DETECTED", StringComparison.OrdinalIgnoreCase)));
+        DeviceShield = new DeviceShieldPageViewModel(interaction, ThreatShield);
         Agents = new AgentsPageViewModel(
             Security,
             agentSessions,
@@ -249,6 +250,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             AiAnalyst,
             Firewall,
             PrivacyShield,
+            DeviceShield,
             Security,
             Settings,
             Support,
@@ -932,6 +934,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public PrivacyShieldPageViewModel PrivacyShield { get; }
 
     public ThreatShieldPageViewModel ThreatShield { get; }
+
+    public DeviceShieldPageViewModel DeviceShield { get; }
 
     public SecurityPageViewModel Security { get; }
 

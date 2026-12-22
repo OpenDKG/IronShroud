@@ -63,7 +63,7 @@ public sealed class AvaloniaPageTests
     {
         var shell = new ShellViewModel(new FakeSource(), new FakeTimerFactory());
 
-        Assert.Equal(16, shell.Pages.Count);
+        Assert.Equal(17, shell.Pages.Count);
         Assert.Contains(shell.Pages, page => page.Title == "Agent Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Network Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Privacy Dashboard");
@@ -93,6 +93,7 @@ public sealed class AvaloniaPageTests
                 "AI Analyst",
                 "Network Control",
                 "Privacy Shield",
+                "Device Shield",
                 "Integrations",
                 "Settings",
                 "How to Use",
