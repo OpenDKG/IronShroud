@@ -19,6 +19,12 @@ public sealed class DnsProxyServer : IAsyncDisposable
 {
     private const int MaxUpstreamResponseBytes = 4096;
 
+    // Bound concurrent in-flight lookups so a loopback packet flood cannot pin one outbound socket
+    // and task per query inside the privileged service (resource exhaustion/DoS).
+    public const int MaxInFlightQueries = 256;
+
+    private readonly SemaphoreSlim _inFlight = new(MaxInFlightQueries, MaxInFlightQueries);
+
     private static readonly TimeSpan UpstreamTimeout = TimeSpan.FromSeconds(5);
 
     private static readonly TimeSpan TcpClientTimeout = TimeSpan.FromSeconds(10);
@@ -368,6 +374,13 @@ public sealed class DnsProxyServer : IAsyncDisposable
                 continue;
             }
 
+            if (!_inFlight.Wait(0, CancellationToken.None))
+            {
+                Interlocked.Increment(ref _errors);
+                _ = SendAsync(client, DnsProtocol.BuildError(request.Buffer, 2), request.RemoteEndPoint);
+                continue;
+            }
+
             _ = HandleQueryAsync(client, request, cancellationToken);
         }
     }
@@ -395,11 +408,30 @@ public sealed class DnsProxyServer : IAsyncDisposable
                 continue;
             }
 
+            if (!_inFlight.Wait(0, CancellationToken.None))
+            {
+                Interlocked.Increment(ref _errors);
+                client.Dispose();
+                continue;
+            }
+
             _ = HandleTcpClientAsync(client, cancellationToken);
         }
     }
 
     private async Task HandleTcpClientAsync(TcpClient client, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await HandleTcpClientCoreAsync(client, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _inFlight.Release();
+        }
+    }
+
+    private async Task HandleTcpClientCoreAsync(TcpClient client, CancellationToken cancellationToken)
     {
         var queryReceived = false;
         using (client)
@@ -776,6 +808,21 @@ public sealed class DnsProxyServer : IAsyncDisposable
     }
 
     private async Task HandleQueryAsync(
+        UdpClient client,
+        UdpReceiveResult request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await HandleQueryCoreAsync(client, request, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _inFlight.Release();
+        }
+    }
+
+    private async Task HandleQueryCoreAsync(
         UdpClient client,
         UdpReceiveResult request,
         CancellationToken cancellationToken)

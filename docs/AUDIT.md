@@ -1,16 +1,16 @@
 # IronShroud Security Audit & Assurance Summary
 
-This document provides the public executive summary of IronShroud's **28 consecutive internal red-team hardening, architecture, fuzzing, and adversarial audit rounds** across IronShroud Desktop, IronShroud CLI, AI Security Gateway, Enterprise Fleet Console, and ThreatBridge Edge.
+This document provides the public executive summary of IronShroud's **29 consecutive internal red-team hardening, architecture, fuzzing, and adversarial audit rounds** across IronShroud Desktop, IronShroud CLI, AI Security Gateway, Enterprise Fleet Console, and ThreatBridge Edge.
 
 > **Responsible Disclosure Policy:** In line with industry security practice, this public summary reports verified scope, security domains, benchmarks, and architectural boundaries without publishing exploit recipes, internal implementation thresholds, or unpatched-version attack blueprints. Full technical remediation dossiers are available to Enterprise security teams under NDA. Report suspected vulnerabilities through [`SECURITY.md`](../SECURITY.md).
 
 ---
 
-## 1. Assurance Snapshot (`v1.1.0`)
+## 1. Assurance Snapshot (`v1.1.1`)
 
 | Metric | Verified Result |
 | --- | --- |
-| **Internal Red-Team Rounds Completed** | **28 / 28** (Nov–Dec 2026) · **0 open Critical or High findings** |
+| **Internal Red-Team Rounds Completed** | **29 / 29** (Nov–Dec 2026) · **0 open Critical or High findings** |
 | **Automated Regression Suite** | **1,500+ tests** passing (`0` build warnings, `0` errors) |
 | **Live Workstation Capture** | **378,337** outbound flows across **1,265** processes and **17,028** endpoints |
 | **AI Coding-Agent Audit** | **1,923** live tool calls audited (**32.5%** shell executions) |

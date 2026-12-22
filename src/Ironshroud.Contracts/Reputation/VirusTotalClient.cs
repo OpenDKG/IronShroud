@@ -50,6 +50,11 @@ public sealed class VirusTotalClient : IDisposable
 
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
 
+        if (StrictOfflineGate.IsActive())
+        {
+            throw new InvalidOperationException("Strict Offline Mode is active; VirusTotal lookups are blocked.");
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(BaseUri, sha256.ToUpperInvariant()));
         request.Headers.TryAddWithoutValidation("x-apikey", apiKey.Trim());
 

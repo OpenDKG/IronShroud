@@ -25,6 +25,15 @@ public sealed class PipeServer
 
     private const int BufferSize = 64 * 1024;
 
+    // Same-user read-only processes must not be able to occupy every pipe slot and starve the
+    // desktop app and host-hook callers (whose enforcement adapter fails open when the service is
+    // unreachable): cap concurrent read-only connections per SID.
+    private const int MaxReadOnlyClientsPerSid = 8;
+
+    private readonly object _readOnlyGate = new();
+
+    private readonly Dictionary<string, int> _readOnlyBySid = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly string _pipeName;
 
     private readonly string _allowedSid;
@@ -245,14 +254,33 @@ public sealed class PipeServer
                 }
 
                 var caller = WindowsPipeCaller.ForPeer(clientSid!, clientImagePath, AppContext.BaseDirectory, isElevatedAdmin);
+                var holdsReadOnlySlot = false;
                 if (!caller.CanWrite)
                 {
+                    if (!TryAcquireReadOnlySlot(clientSid!))
+                    {
+                        _log?.Invoke(
+                            $"Rejected read-only pipe client '{clientImagePath ?? "unknown"}': more than {MaxReadOnlyClientsPerSid} concurrent read-only connections for this SID.");
+                        return;
+                    }
+
+                    holdsReadOnlySlot = true;
                     _log?.Invoke($"Admitted same-user pipe client '{clientImagePath ?? "unknown"}' as read-only.");
                 }
 
-                await _dispatcher
-                    .HandleConnectionAsync(server, caller, cancellationToken)
-                    .ConfigureAwait(false);
+                try
+                {
+                    await _dispatcher
+                        .HandleConnectionAsync(server, caller, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (holdsReadOnlySlot)
+                    {
+                        ReleaseReadOnlySlot(clientSid!);
+                    }
+                }
             }
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)
@@ -267,6 +295,41 @@ public sealed class PipeServer
             }
             catch (ObjectDisposedException)
             {
+            }
+        }
+    }
+
+    private bool TryAcquireReadOnlySlot(string sid)
+    {
+        lock (_readOnlyGate)
+        {
+            var active = _readOnlyBySid.GetValueOrDefault(sid);
+            if (active >= MaxReadOnlyClientsPerSid)
+            {
+                return false;
+            }
+
+            _readOnlyBySid[sid] = active + 1;
+            return true;
+        }
+    }
+
+    private void ReleaseReadOnlySlot(string sid)
+    {
+        lock (_readOnlyGate)
+        {
+            if (!_readOnlyBySid.TryGetValue(sid, out var active))
+            {
+                return;
+            }
+
+            if (active <= 1)
+            {
+                _readOnlyBySid.Remove(sid);
+            }
+            else
+            {
+                _readOnlyBySid[sid] = active - 1;
             }
         }
     }

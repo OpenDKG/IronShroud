@@ -174,12 +174,78 @@ public sealed class LocalQuarantineStore
             s = s["sha256:".Length..];
         }
 
-        return s;
+        return s.Length == 64 && s.All(Uri.IsHexDigit) ? s : string.Empty;
+    }
+
+    private static bool IsValidEntryId(string? id) =>
+        !string.IsNullOrEmpty(id) &&
+        id.Length <= 64 &&
+        id.All(character => char.IsAsciiLetterOrDigit(character) || character == '-');
+
+    private static bool IsReparsePointInPath(string path)
+    {
+        try
+        {
+            var current = Path.GetFullPath(path);
+            while (!string.IsNullOrEmpty(current))
+            {
+                if (Directory.Exists(current) || File.Exists(current))
+                {
+                    if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    {
+                        return true;
+                    }
+                }
+
+                current = Path.GetDirectoryName(current);
+            }
+
+            return false;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    private bool IsContainedQuarantineFile(string entryId, out string quarPath)
+    {
+        quarPath = string.Empty;
+        if (!IsValidEntryId(entryId))
+        {
+            return false;
+        }
+
+        var root = Path.GetFullPath(QuarantineDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var candidate = Path.GetFullPath(Path.Combine(QuarantineDirectory, entryId + ".quar"));
+        if (!candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        quarPath = candidate;
+        return true;
     }
 
     public static bool IsProtectedSystemPath(string path)
     {
-        var full = Path.GetFullPath(path).Replace('/', Path.DirectorySeparatorChar);
+        var candidate = (path ?? string.Empty).Trim();
+        if (OperatingSystem.IsWindows() &&
+            (candidate.StartsWith(@"\\?\", StringComparison.Ordinal) ||
+             candidate.StartsWith(@"\\.\", StringComparison.Ordinal)))
+        {
+            candidate = candidate[4..];
+        }
+
+        // UNC/device shares (\\localhost\c$\Windows, \\server\share) cannot be proven local and safe.
+        if (candidate.StartsWith(@"\\", StringComparison.Ordinal) ||
+            candidate.StartsWith("//", StringComparison.Ordinal) ||
+            candidate.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var full = Path.GetFullPath(candidate).Replace('/', Path.DirectorySeparatorChar);
         var lower = full.ToLowerInvariant();
         if (ProtectedPrefixes.Any(p => lower.StartsWith(p.Replace('/', Path.DirectorySeparatorChar), StringComparison.Ordinal)))
         {
@@ -218,16 +284,9 @@ public sealed class LocalQuarantineStore
             return new QuarantineResult(false, $"File not found: {fullPath}");
         }
 
-        try
+        if (IsReparsePointInPath(fullPath))
         {
-            if ((File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
-            {
-                return new QuarantineResult(false, "Refused: cannot quarantine symbolic links or reparse points.");
-            }
-        }
-        catch
-        {
-            // Continue to normal IO error handling below.
+            return new QuarantineResult(false, "Refused: cannot quarantine symbolic links or reparse points.");
         }
 
         try
@@ -299,7 +358,11 @@ public sealed class LocalQuarantineStore
             return new QuarantineResult(false, "Quarantine entry not found.");
         }
 
-        var quarPath = Path.Combine(QuarantineDirectory, entry.Id + ".quar");
+        if (!IsContainedQuarantineFile(entry.Id, out var quarPath))
+        {
+            return new QuarantineResult(false, "Refused: invalid quarantine entry id.");
+        }
+
         if (!File.Exists(quarPath))
         {
             RemoveEntry(entry.Id);
@@ -308,7 +371,32 @@ public sealed class LocalQuarantineStore
 
         try
         {
-            var dest = entry.OriginalPath;
+            var dest = (entry.OriginalPath ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(dest) ||
+                !Path.IsPathFullyQualified(dest) ||
+                IsProtectedSystemPath(dest) ||
+                IsReparsePointInPath(dest))
+            {
+                return new QuarantineResult(false, "Refused: restore destination is not allowed.");
+            }
+
+            var expectedSha = NormalizeSha256(entry.Sha256);
+            if (string.IsNullOrEmpty(expectedSha))
+            {
+                return new QuarantineResult(false, "Refused: quarantine entry has no valid SHA-256 digest.");
+            }
+
+            string actualSha;
+            using (var payloadStream = new FileStream(quarPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                actualSha = Convert.ToHexStringLower(SHA256.HashData(payloadStream));
+            }
+
+            if (!string.Equals(actualSha, expectedSha, StringComparison.OrdinalIgnoreCase))
+            {
+                return new QuarantineResult(false, "Refused: quarantined payload failed integrity verification.");
+            }
+
             var destDir = Path.GetDirectoryName(dest);
             if (!string.IsNullOrWhiteSpace(destDir))
             {
@@ -321,9 +409,9 @@ public sealed class LocalQuarantineStore
             }
 
             File.Move(quarPath, dest, overwrite: false);
-            if (trustHash && !string.IsNullOrWhiteSpace(entry.Sha256))
+            if (trustHash)
             {
-                AllowHash(entry.Sha256, entry.FileName);
+                AllowHash(expectedSha, entry.FileName);
             }
 
             RemoveEntry(entry.Id);
@@ -351,7 +439,11 @@ public sealed class LocalQuarantineStore
 
         try
         {
-            var quarPath = Path.Combine(QuarantineDirectory, entry.Id + ".quar");
+            if (!IsContainedQuarantineFile(entry.Id, out var quarPath))
+            {
+                return new QuarantineResult(false, "Refused: invalid quarantine entry id.");
+            }
+
             if (File.Exists(quarPath))
             {
                 File.Delete(quarPath);
@@ -418,7 +510,10 @@ public sealed class LocalQuarantineStore
                 var list = JsonSerializer.Deserialize<List<QuarantinedFileEntry>>(File.ReadAllText(IndexPath), JsonOptions);
                 if (list is not null)
                 {
-                    _entries.AddRange(list);
+                    _entries.AddRange(list.Where(entry =>
+                        entry is not null &&
+                        IsValidEntryId(entry.Id) &&
+                        !string.IsNullOrWhiteSpace(entry.OriginalPath)));
                 }
             }
         }

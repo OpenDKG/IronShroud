@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Microsoft.Win32;
 using Ironshroud.Contracts;
 
@@ -36,12 +39,13 @@ public static class LegacyDataMigration
             Path.Combine(local, DatabasePaths.DataDirectoryName));
         MigrateDirectory(
             Path.Combine(common, LegacyIdentity.DataDirectoryName),
-            Path.Combine(common, DatabasePaths.DataDirectoryName));
+            Path.Combine(common, DatabasePaths.DataDirectoryName),
+            requireTrustedOwner: true);
 
         RemoveLegacyAutostart();
     }
 
-    private static void MigrateDirectory(string oldDirectory, string newDirectory)
+    private static void MigrateDirectory(string oldDirectory, string newDirectory, bool requireTrustedOwner = false)
     {
         // Never follow a junction a standard user could have planted for the legacy name.
         if (PathSafety.IsReparsePointInPath(oldDirectory) ||
@@ -55,6 +59,18 @@ public static class LegacyDataMigration
             return;
         }
 
+        // Machine-wide legacy content is configuration/state input consumed by the SYSTEM service,
+        // while the legacy folder sits in the user-writable ProgramData root (BUILTIN\Users may
+        // create folders there). Only import it when the source and every imported entry are owned
+        // by SYSTEM or Administrators; an unprivileged user planting C:\ProgramData\Netpetra must
+        // not be able to inject trusted settings, snapshots or databases into ProgramData\Ironshroud.
+        if (requireTrustedOwner && !IsTrustedOwner(oldDirectory, isDirectory: true))
+        {
+            TryLog(newDirectory, new InvalidOperationException(
+                "Refused machine-wide legacy data: source directory is not owned by SYSTEM or Administrators."));
+            return;
+        }
+
         try
         {
             if (!Directory.Exists(newDirectory))
@@ -63,7 +79,7 @@ public static class LegacyDataMigration
             }
             else
             {
-                MergeDirectory(oldDirectory, newDirectory);
+                MergeDirectory(oldDirectory, newDirectory, requireTrustedOwner);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -78,12 +94,18 @@ public static class LegacyDataMigration
         MigrateStarterFeed(newDirectory);
     }
 
-    private static void MergeDirectory(string source, string destination)
+    private static void MergeDirectory(string source, string destination, bool requireTrustedOwner = false)
     {
         // Move non-conflicting content into the new tree so the old name disappears after a
         // successful migration. Conflicting files stay in the old tree for manual recovery.
         foreach (var directory in Directory.EnumerateDirectories(source))
         {
+            if (IsReparsePoint(directory) ||
+                (requireTrustedOwner && !IsTrustedOwner(directory, isDirectory: true)))
+            {
+                continue;
+            }
+
             var target = Path.Combine(destination, Path.GetFileName(directory));
             try
             {
@@ -93,7 +115,7 @@ public static class LegacyDataMigration
                 }
                 else
                 {
-                    MergeDirectory(directory, target);
+                    MergeDirectory(directory, target, requireTrustedOwner);
                 }
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -104,6 +126,12 @@ public static class LegacyDataMigration
 
         foreach (var file in Directory.EnumerateFiles(source))
         {
+            if (IsReparsePoint(file) ||
+                (requireTrustedOwner && !IsTrustedOwner(file, isDirectory: false)))
+            {
+                continue;
+            }
+
             var target = Path.Combine(destination, Path.GetFileName(file));
             try
             {
@@ -255,6 +283,59 @@ public static class LegacyDataMigration
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
+        }
+    }
+
+    private static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    private static bool IsTrustedOwner(string path, bool isDirectory)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        return IsTrustedOwnerWindows(path, isDirectory);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool IsTrustedOwnerWindows(string path, bool isDirectory)
+    {
+        try
+        {
+            SecurityIdentifier? owner;
+            if (isDirectory)
+            {
+                owner = new DirectoryInfo(path)
+                    .GetAccessControl(AccessControlSections.Owner)
+                    .GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+            }
+            else
+            {
+                owner = new FileInfo(path)
+                    .GetAccessControl(AccessControlSections.Owner)
+                    .GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+            }
+
+            return owner is not null &&
+                   (owner.IsWellKnown(WellKnownSidType.LocalSystemSid) ||
+                    owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid));
+        }
+        catch (Exception exception) when (exception is
+                     IOException or UnauthorizedAccessException or System.Security.SecurityException or
+                     InvalidOperationException or PlatformNotSupportedException)
+        {
+            return false;
         }
     }
 

@@ -24,6 +24,18 @@ public sealed class JsonLinesProcessSpawnSink : IProcessSpawnAuditSink
     {
         ArgumentNullException.ThrowIfNull(audit);
 
+        var line = Serialize(audit);
+        lock (_writeLock)
+        {
+            _writer.WriteLine(line);
+            _writer.Flush();
+        }
+    }
+
+    internal static string Serialize(ProcessSpawnAudit audit)
+    {
+        ArgumentNullException.ThrowIfNull(audit);
+
         var row = new
         {
             timestampUtc = audit.Spawn.At.UtcDateTime.ToString("O"),
@@ -35,11 +47,6 @@ public sealed class JsonLinesProcessSpawnSink : IProcessSpawnAuditSink
             reason = audit.Decision.Reason,
         };
 
-        var line = JsonSerializer.Serialize(row, Options);
-        lock (_writeLock)
-        {
-            _writer.WriteLine(line);
-            _writer.Flush();
-        }
+        return JsonSerializer.Serialize(row, Options);
     }
 }

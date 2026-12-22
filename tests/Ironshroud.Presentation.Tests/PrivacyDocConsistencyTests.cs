@@ -74,17 +74,12 @@ public sealed class PrivacyDocConsistencyTests
         }
 
         var onByDefault = Section(Privacy, "On by Default After a Complete or Light Install**");
-        Assert.Contains("**DKG node and Blackbox (Complete install only):**", onByDefault, StringComparison.Ordinal);
-        Assert.Contains("installs and starts Blackbox and an OriginTrail DKG node", onByDefault, StringComparison.Ordinal);
-        Assert.Contains("npm", onByDefault, StringComparison.Ordinal);
-        Assert.Contains("PyPI", onByDefault, StringComparison.Ordinal);
-        Assert.Contains("network peers", onByDefault, StringComparison.Ordinal);
+        Assert.Contains("**Optional DKG node and Blackbox (NOT installed by default):**", onByDefault, StringComparison.Ordinal);
+        Assert.Contains("strictly opt-in", onByDefault, StringComparison.OrdinalIgnoreCase);
 
-        // Only the sharing is off by default; no heading may say so about the node or Blackbox itself.
         var sharing = Assert.Single(
-            Items(Privacy), item => FirstLine(item).Contains("OriginTrail DKG", StringComparison.Ordinal));
+            Items(Privacy), item => FirstLine(item).Contains("Automatic Threat Sharing", StringComparison.Ordinal));
         Assert.EndsWith("Sharing Off by Default)**", FirstLine(sharing), StringComparison.Ordinal);
-        Assert.DoesNotContain("when deliberately enabled", Readme, StringComparison.Ordinal);
     }
 
     [Fact]

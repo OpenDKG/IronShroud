@@ -107,6 +107,11 @@ public sealed class CommunityFeedClient : IDisposable
         string? token,
         CancellationToken cancellationToken)
     {
+        if (StrictOfflineGate.IsActive())
+        {
+            throw new InvalidOperationException("Strict Offline Mode is active; community feed fetch is blocked.");
+        }
+
         var urls = SplitUrls(url);
         if (urls.Count == 0)
         {

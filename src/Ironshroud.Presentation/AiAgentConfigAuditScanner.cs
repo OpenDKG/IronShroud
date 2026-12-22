@@ -398,8 +398,9 @@ public static class AiAgentConfigAuditScanner
         }
 
         var fullRoot = Path.GetFullPath(repoRoot);
-        var rootGitConfig = Path.Combine(fullRoot, ".git", "config");
-        if (File.Exists(rootGitConfig))
+        var rootGitDir = Path.Combine(fullRoot, ".git");
+        var rootGitConfig = Path.Combine(rootGitDir, "config");
+        if (!IsReparsePointPath(rootGitDir) && File.Exists(rootGitConfig) && !IsReparsePointPath(rootGitConfig))
         {
             InspectGitConfigFile(rootGitConfig, isNested: false, results);
         }
@@ -428,7 +429,7 @@ public static class AiAgentConfigAuditScanner
                         if (!string.Equals(dir, fullRoot, StringComparison.OrdinalIgnoreCase))
                         {
                             var nestedCfg = Path.Combine(sub, "config");
-                            if (File.Exists(nestedCfg))
+                            if (File.Exists(nestedCfg) && !IsReparsePointPath(nestedCfg))
                             {
                                 InspectGitConfigFile(nestedCfg, isNested: true, results);
                             }
@@ -442,7 +443,8 @@ public static class AiAgentConfigAuditScanner
                     // Detect nested bare Git repository (HEAD + config outside root .git)
                     var headPath = Path.Combine(sub, "HEAD");
                     var cfgPath = Path.Combine(sub, "config");
-                    if (File.Exists(headPath) && File.Exists(cfgPath))
+                    if (File.Exists(headPath) && !IsReparsePointPath(headPath) &&
+                        File.Exists(cfgPath) && !IsReparsePointPath(cfgPath))
                     {
                         var headLine = File.ReadLines(headPath).FirstOrDefault() ?? string.Empty;
                         if (headLine.StartsWith("ref:", StringComparison.Ordinal) || headLine.Length == 40)
@@ -471,6 +473,11 @@ public static class AiAgentConfigAuditScanner
 
     public static void InspectGitConfigFile(string gitConfigPath, bool isNested, List<AiConfigAuditFinding> results)
     {
+        if (IsReparsePointPath(gitConfigPath))
+        {
+            return;
+        }
+
         try
         {
             var info = new FileInfo(gitConfigPath);
@@ -498,6 +505,23 @@ public static class AiAgentConfigAuditScanner
         catch
         {
             // Skip unreadable config safely.
+        }
+    }
+
+    private static bool IsReparsePointPath(string path)
+    {
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            {
+                return true;
+            }
+
+            return new FileInfo(path).LinkTarget is not null;
+        }
+        catch
+        {
+            return true;
         }
     }
 

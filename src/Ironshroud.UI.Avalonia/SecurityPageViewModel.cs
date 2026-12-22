@@ -1890,6 +1890,14 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
     private async Task LoadCommunityAsync(bool updateEntries)
     {
+        if (ThreatBridgeModeStore.IsStrictOfflineActive())
+        {
+            _communityConnected = false;
+            ReplaceCommunityModule();
+            CommunityStatusText = "Strict Offline Mode is active - community feed fetch blocked.";
+            return;
+        }
+
         if (!IsCommunityConfigured)
         {
             _communityConnected = false;

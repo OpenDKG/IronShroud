@@ -51,17 +51,26 @@ public sealed class AgentSecretVault
     {
         "tool_use", "tool_calls", "function_call", "function", "arguments",
         "command", "cmd", "bash", "shell", "script", "url", "uri", "href", "endpoint",
+        "functionCall", "functionResponse", "toolUse", "toolResult",
     };
 
     private static readonly HashSet<string> BlockedRehydrationNodeTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "tool_use", "server_tool_use", "mcp_tool_use", "function_call", "tool_call",
+        "tool_result", "mcp_tool_result", "function_call_output", "computer_call_output",
+        "local_shell_call_output",
     };
 
     private readonly string _vaultDir;
     private readonly string _keyPath;
     private readonly string _dataPath;
     private readonly object _sync = new();
+
+    private static readonly HashSet<string> BlockedRehydrationServerToolNodeTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "web_search_tool_result", "mcp_call", "code_execution_tool_result",
+        "bash_code_execution_tool_result", "text_editor_code_execution_tool_result",
+    };
 
     public AgentSecretVault(string? vaultDirectory = null)
     {
@@ -268,7 +277,7 @@ public sealed class AgentSecretVault
             return SubstituteRawText(input, upstreamHost, injectedSecrets, allowUnsafeContexts: true, out substitutedCount, out blockedContextCount);
         }
 
-        var trimmed = input.TrimStart();
+        var trimmed = input.TrimStart().TrimStart('\uFEFF');
         if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
         {
             try
@@ -286,8 +295,14 @@ public sealed class AgentSecretVault
             }
             catch
             {
-                // Fall through to safe raw-text substitution if body is malformed JSON.
+                // Fail closed below: ambiguous/malformed JSON (duplicate keys, trailing commas,
+                // comments, BOM prefixes) cannot be classified safely.
             }
+
+            // K150 fail-closed: never fall back to raw substitution for JSON-looking bodies,
+            // because blocked keys such as tool_use/arguments/command would be rehydrated.
+            blockedContextCount = PlaceholderRegex.Count(input);
+            return input;
         }
 
         return SubstituteRawText(input, upstreamHost, injectedSecrets, allowUnsafeContexts: false, out substitutedCount, out blockedContextCount);
@@ -305,10 +320,23 @@ public sealed class AgentSecretVault
         {
             var isToolObject = inBlockedContext;
             if (!isToolObject &&
+                obj.TryGetPropertyValue("role", out var roleNode) &&
+                roleNode is System.Text.Json.Nodes.JsonValue roleValue &&
+                roleValue.TryGetValue<string>(out var roleStr) &&
+                (string.Equals(roleStr, "tool", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(roleStr, "function", StringComparison.OrdinalIgnoreCase)))
+            {
+                // OpenAI Chat Completions / legacy function tool-output messages carry their
+                // role at the message level with no type:"tool_result" wrapper object.
+                isToolObject = true;
+            }
+
+            if (!isToolObject &&
                 obj.TryGetPropertyValue("type", out var typeNode) &&
                 typeNode is System.Text.Json.Nodes.JsonValue tv &&
                 tv.TryGetValue<string>(out var typeStr) &&
-                BlockedRehydrationNodeTypes.Contains(typeStr))
+                (BlockedRehydrationNodeTypes.Contains(typeStr) ||
+                 BlockedRehydrationServerToolNodeTypes.Contains(typeStr)))
             {
                 isToolObject = true;
             }

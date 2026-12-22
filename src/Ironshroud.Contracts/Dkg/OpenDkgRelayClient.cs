@@ -158,12 +158,7 @@ public sealed class OpenDkgRelayClient : IDisposable
         };
     }
 
-    private static bool IsOfflineEnvActive()
-    {
-        var env = Environment.GetEnvironmentVariable("IRONSHROUD_OFFLINE");
-        return string.Equals(env, "1", StringComparison.Ordinal) ||
-               string.Equals(env, "true", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsOfflineEnvActive() => StrictOfflineGate.IsActive();
 
     public async Task<OpenDkgRelayHealthResult> GetHealthAsync(CancellationToken cancellationToken = default)
     {

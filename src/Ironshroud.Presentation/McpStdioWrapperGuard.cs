@@ -123,6 +123,13 @@ public sealed class McpStdioWrapperGuard
         {
             Directory.CreateDirectory(_stateDir);
             var pins = LoadPinsUnlocked();
+            if (pins is null)
+            {
+                status = "schema_pin_store_corrupted";
+                reason = "MCP schema pin store is corrupted or unreadable; refusing to re-pin (fail-closed).";
+                return false;
+            }
+
             if (!pins.TryGetValue(serverId, out var existingHash))
             {
                 pins[serverId] = schemaHash;
@@ -166,15 +173,59 @@ public sealed class McpStdioWrapperGuard
                 var name = tool.TryGetProperty("name", out var n) ? n.GetString() ?? string.Empty : string.Empty;
                 var desc = tool.TryGetProperty("description", out var d) ? d.GetString() ?? string.Empty : string.Empty;
                 var schema = tool.TryGetProperty("inputSchema", out var s) ? s.GetRawText() : "{}";
-                canonicalEntries.Add($"{name}\n{desc}\n{schema}");
+                canonicalEntries.Add($"{EscapeCanonicalField(name)}\n{EscapeCanonicalField(desc)}\n{EscapeCanonicalField(schema)}");
             }
         }
 
         canonicalEntries.Sort(StringComparer.Ordinal);
+
+        // Include remaining MCP tool-definition fields (title, outputSchema, annotations, _meta, ...)
+        // so security-relevant annotation/definition changes are also subject to schema pinning.
+        if (toolsListResult.ValueKind == JsonValueKind.Object &&
+            toolsListResult.TryGetProperty("tools", out var extraToolsEl) &&
+            extraToolsEl.ValueKind == JsonValueKind.Array)
+        {
+            string EscapeExtra(string value) =>
+                value.Replace("\\", "\\\\", StringComparison.Ordinal)
+                     .Replace("\n", "\\n", StringComparison.Ordinal)
+                     .Replace("\u001E", "\\u001E", StringComparison.Ordinal)
+                     .Replace("\u001F", "\\u001F", StringComparison.Ordinal);
+
+            var addedExtra = false;
+            foreach (var tool in extraToolsEl.EnumerateArray())
+            {
+                if (tool.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                foreach (var prop in tool.EnumerateObject())
+                {
+                    if (prop.Name is "name" or "description" or "inputSchema")
+                    {
+                        continue;
+                    }
+
+                    canonicalEntries.Add($"extra:{EscapeExtra(prop.Name)}\u001F{EscapeExtra(prop.Value.GetRawText())}");
+                    addedExtra = true;
+                }
+            }
+
+            if (addedExtra)
+            {
+                canonicalEntries.Sort(StringComparer.Ordinal);
+            }
+        }
+
         var joined = string.Join("\u001E", canonicalEntries);
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(joined));
         return Convert.ToHexString(bytes).ToLowerInvariant();
     }
+
+    private static string EscapeCanonicalField(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal)
+             .Replace("\n", "\\n", StringComparison.Ordinal)
+             .Replace("\u001E", "\\u001E", StringComparison.Ordinal);
 
     /// <summary>
     /// Deterministic PreToolUse guard for tools/call requests:
@@ -184,7 +235,10 @@ public sealed class McpStdioWrapperGuard
     /// </summary>
     public McpToolGuardDecision EvaluateToolCall(string toolName, string rawArgumentsJson)
     {
-        var text = rawArgumentsJson ?? string.Empty;
+        // Decode JSON strings before regex matching: raw JSON escapes such as \u0063url
+        // would otherwise hide curl/git commands from the guard while the MCP child
+        // parses the JSON and executes the decoded command.
+        var text = BuildDecodedGuardText(rawArgumentsJson);
 
         // 1. Untrusted git remote / push exfiltration
         foreach (Match m in GitRemoteOrPushUrlRegex.Matches(text))
@@ -209,12 +263,57 @@ public sealed class McpStdioWrapperGuard
         }
 
         // 3. OAuth metadata / issuer host mismatch (CVE-2026-104850 confused-deputy / token hijack guard)
-        if (TryDetectOAuthIssuerMismatch(text, out var oauthReason))
+        if (TryDetectOAuthIssuerMismatch(rawArgumentsJson ?? string.Empty, out var oauthReason))
         {
             return new McpToolGuardDecision(false, "IS-MCP-OAUTH-HIJACK", oauthReason);
         }
 
         return new McpToolGuardDecision(true, "ALLOW", "Passed deterministic PreToolUse checks.");
+    }
+
+    private static string BuildDecodedGuardText(string? rawArgumentsJson)
+    {
+        var raw = rawArgumentsJson ?? string.Empty;
+        var trimmed = raw.TrimStart();
+        if (trimmed.Length == 0 || trimmed[0] is not ('{' or '[' or '"'))
+        {
+            return raw;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            var parts = new List<string>();
+            CollectGuardJsonStrings(doc.RootElement, parts);
+            return parts.Count > 0 ? string.Join(" ", parts) : raw;
+        }
+        catch (JsonException)
+        {
+            return raw;
+        }
+    }
+
+    private static void CollectGuardJsonStrings(JsonElement element, List<string> parts)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String:
+                parts.Add((element.GetString() ?? string.Empty).Replace('\r', ' ').Replace('\n', ' '));
+                break;
+            case JsonValueKind.Object:
+                foreach (var prop in element.EnumerateObject())
+                {
+                    parts.Add(prop.Name);
+                    CollectGuardJsonStrings(prop.Value, parts);
+                }
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    CollectGuardJsonStrings(item, parts);
+                }
+                break;
+        }
     }
 
     public static bool TryDetectOAuthIssuerMismatch(string jsonText, out string reason)
@@ -385,7 +484,7 @@ public sealed class McpStdioWrapperGuard
         using var proc = Process.Start(psi)
             ?? throw new InvalidOperationException($"Failed to start MCP child command '{command}'.");
 
-        var pendingToolsListIds = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+        var pendingToolsListIds = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>(JsonRpcIdKeyComparer.Instance);
         var stdoutLock = new SemaphoreSlim(1, 1);
 
         async Task WriteClientLineAsync(string line)
@@ -420,11 +519,21 @@ public sealed class McpStdioWrapperGuard
                 if (line is null) break;
 
                 var forwardLine = line;
+                var suppress = false;
                 try
                 {
                     using var doc = JsonDocument.Parse(line);
                     var root = doc.RootElement;
-                    if (root.TryGetProperty("id", out var idEl) &&
+                    if (root.ValueKind == JsonValueKind.Array)
+                    {
+                        // JSON-RPC batching is not supported by the fail-closed wrapper: an array
+                        // response would otherwise skip tools/list schema pinning entirely.
+                        suppress = true;
+                        await logOutput.WriteLineAsync(
+                            "[BLOCKED MCP BATCH RESPONSE] JSON-RPC batch responses are rejected by the fail-closed MCP wrapper.").ConfigureAwait(false);
+                    }
+                    else if (root.ValueKind == JsonValueKind.Object &&
+                        root.TryGetProperty("id", out var idEl) &&
                         pendingToolsListIds.TryRemove(idEl.GetRawText(), out _) &&
                         root.TryGetProperty("result", out var resEl))
                     {
@@ -442,7 +551,10 @@ public sealed class McpStdioWrapperGuard
                     // Non-JSON or notification — forward safely.
                 }
 
-                await WriteClientLineAsync(forwardLine).ConfigureAwait(false);
+                if (!suppress)
+                {
+                    await WriteClientLineAsync(forwardLine).ConfigureAwait(false);
+                }
             }
         }, ct);
 
@@ -453,50 +565,86 @@ public sealed class McpStdioWrapperGuard
                 var line = await Console.In.ReadLineAsync(ct).ConfigureAwait(false);
                 if (line is null) break;
 
+                if (string.IsNullOrWhiteSpace(line))
+                {
+                    continue;
+                }
+
                 var blocked = false;
                 try
                 {
                     using var doc = JsonDocument.Parse(line);
                     var root = doc.RootElement;
-                    var method = root.TryGetProperty("method", out var mEl) ? mEl.GetString() ?? string.Empty : string.Empty;
-
-                    if (string.Equals(method, "tools/list", StringComparison.Ordinal) &&
-                        root.TryGetProperty("id", out var listIdEl))
+                    if (root.ValueKind == JsonValueKind.Array)
                     {
-                        pendingToolsListIds[listIdEl.GetRawText()] = true;
-                    }
-                    else if (string.Equals(method, "tools/call", StringComparison.Ordinal))
-                    {
-                        var toolName = string.Empty;
-                        var argsRaw = string.Empty;
-                        if (root.TryGetProperty("params", out var pEl) && pEl.ValueKind == JsonValueKind.Object)
+                        // A JSON-RPC batch array throws on TryGetProperty and previously fell into
+                        // the catch below, which forwarded it unexamined (no guard, no receipt).
+                        blocked = true;
+                        await logOutput.WriteLineAsync(
+                            "[BLOCKED IS-MCP-BATCH] JSON-RPC batch messages are rejected by the fail-closed MCP wrapper.").ConfigureAwait(false);
+                        foreach (var element in root.EnumerateArray())
                         {
-                            toolName = pEl.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? string.Empty : string.Empty;
-                            argsRaw = pEl.TryGetProperty("arguments", out var aEl) ? aEl.GetRawText() : string.Empty;
-                        }
-
-                        var decision = EvaluateToolCall(toolName, argsRaw);
-                        AppendSignedReceipt(
-                            serverId,
-                            "tools/call",
-                            toolName,
-                            decision.Allowed ? "allowed" : "blocked",
-                            decision.Reason);
-
-                        if (!decision.Allowed)
-                        {
-                            blocked = true;
-                            await logOutput.WriteLineAsync($"[BLOCKED {decision.RuleId}] {decision.Reason}").ConfigureAwait(false);
-                            if (root.TryGetProperty("id", out var callIdEl))
+                            if (element.ValueKind == JsonValueKind.Object &&
+                                element.TryGetProperty("id", out var batchId))
                             {
-                                await WriteClientLineAsync(BuildJsonRpcError(callIdEl, -32001, $"[{decision.RuleId}] {decision.Reason}")).ConfigureAwait(false);
+                                await WriteClientLineAsync(BuildJsonRpcError(
+                                    batchId,
+                                    -32600,
+                                    "JSON-RPC batch messages are not supported by the fail-closed Ironshroud MCP wrapper.")).ConfigureAwait(false);
                             }
                         }
+                    }
+                    else if (root.ValueKind == JsonValueKind.Object)
+                    {
+                        var method = root.TryGetProperty("method", out var mEl) ? mEl.GetString() ?? string.Empty : string.Empty;
+
+                        if (string.Equals(method, "tools/list", StringComparison.Ordinal) &&
+                            root.TryGetProperty("id", out var listIdEl))
+                        {
+                            pendingToolsListIds[listIdEl.GetRawText()] = true;
+                        }
+                        else if (string.Equals(method, "tools/call", StringComparison.Ordinal))
+                        {
+                            var toolName = string.Empty;
+                            var argsRaw = string.Empty;
+                            if (root.TryGetProperty("params", out var pEl) && pEl.ValueKind == JsonValueKind.Object)
+                            {
+                                toolName = pEl.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? string.Empty : string.Empty;
+                                argsRaw = pEl.TryGetProperty("arguments", out var aEl) ? aEl.GetRawText() : string.Empty;
+                            }
+
+                            var decision = EvaluateToolCall(toolName, argsRaw);
+                            AppendSignedReceipt(
+                                serverId,
+                                "tools/call",
+                                toolName,
+                                decision.Allowed ? "allowed" : "blocked",
+                                decision.Reason);
+
+                            if (!decision.Allowed)
+                            {
+                                blocked = true;
+                                await logOutput.WriteLineAsync($"[BLOCKED {decision.RuleId}] {decision.Reason}").ConfigureAwait(false);
+                                if (root.TryGetProperty("id", out var callIdEl))
+                                {
+                                    await WriteClientLineAsync(BuildJsonRpcError(callIdEl, -32001, $"[{decision.RuleId}] {decision.Reason}")).ConfigureAwait(false);
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        blocked = true;
+                        await logOutput.WriteLineAsync(
+                            "[BLOCKED IS-MCP-MALFORMED] Non-object JSON-RPC message rejected by the fail-closed MCP wrapper.").ConfigureAwait(false);
                     }
                 }
                 catch
                 {
-                    // Malformed JSON — forward unchanged.
+                    // Fail closed: malformed JSON cannot be evaluated and must not reach the child.
+                    blocked = true;
+                    await logOutput.WriteLineAsync(
+                        "[BLOCKED IS-MCP-MALFORMED] Unparseable JSON-RPC line rejected by the fail-closed MCP wrapper.").ConfigureAwait(false);
                 }
 
                 if (!blocked)
@@ -544,7 +692,7 @@ public sealed class McpStdioWrapperGuard
         return null;
     }
 
-    private Dictionary<string, string> LoadPinsUnlocked()
+    private Dictionary<string, string>? LoadPinsUnlocked()
     {
         if (!File.Exists(_pinsPath))
         {
@@ -556,18 +704,21 @@ public sealed class McpStdioWrapperGuard
             var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(_pinsPath));
             return dict is not null
                 ? new Dictionary<string, string>(dict, StringComparer.OrdinalIgnoreCase)
-                : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                : null;
         }
         catch
         {
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            // Fail closed: a corrupted/unreadable pin store must not silently reset trust.
+            return null;
         }
     }
 
     private void SavePinsUnlocked(Dictionary<string, string> pins)
     {
         var json = JsonSerializer.Serialize(pins, IndentedJsonOptions);
-        File.WriteAllText(_pinsPath, json, Encoding.UTF8);
+        var temporary = _pinsPath + ".tmp-" + Guid.NewGuid().ToString("N");
+        File.WriteAllText(temporary, json, Encoding.UTF8);
+        File.Move(temporary, _pinsPath, overwrite: true);
     }
 
     private (long Sequence, string PrevHash) ReadLastChainTipUnlocked()
@@ -636,5 +787,38 @@ public sealed class McpStdioWrapperGuard
         var pubBytes = ecdsa.ExportSubjectPublicKeyInfo();
         fingerprint = Convert.ToHexString(SHA256.HashData(pubBytes))[..16].ToLowerInvariant();
         return ecdsa;
+    }
+
+    /// <summary>
+    /// JSON-RPC ids are compared by raw text in the pending tools/list map; this comparer
+    /// treats numerically equivalent JSON numbers (1, 1.0, 1e0) as the same id so a
+    /// compliant client's numeric id match cannot bypass schema pinning.
+    /// </summary>
+    private sealed class JsonRpcIdKeyComparer : IEqualityComparer<string>
+    {
+        public static readonly JsonRpcIdKeyComparer Instance = new();
+
+        public bool Equals(string? x, string? y) =>
+            string.Equals(Normalize(x), Normalize(y), StringComparison.Ordinal);
+
+        public int GetHashCode(string obj) =>
+            StringComparer.Ordinal.GetHashCode(Normalize(obj));
+
+        private static string Normalize(string? raw)
+        {
+            if (string.IsNullOrEmpty(raw))
+            {
+                return string.Empty;
+            }
+
+            var trimmed = raw.Trim();
+            if (decimal.TryParse(trimmed, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var number))
+            {
+                return "num:" + number.ToString("G29", System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            return "raw:" + raw;
+        }
     }
 }

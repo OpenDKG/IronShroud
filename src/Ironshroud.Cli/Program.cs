@@ -503,6 +503,12 @@ internal static class Program
             return 2;
         }
 
+        if (ThreatBridgeModeStore.IsStrictOfflineActive())
+        {
+            Console.WriteLine($"[OFFLINE] Strict Offline Mode is active — ThreatBridge relay lookup for {canonical} was not sent.");
+            return 1;
+        }
+
         using var http = CreateHttpClient();
         try
         {
@@ -601,8 +607,11 @@ internal static class Program
             }
         }
 
+        var strictOffline = ThreatBridgeModeStore.IsStrictOfflineActive();
         using var http = CreateHttpClient();
-        var shields = await LoadSignedShieldsAsync(http, relay);
+        var shields = strictOffline
+            ? new RuntimeShieldsCatalog()
+            : await LoadSignedShieldsAsync(http, relay);
         var guard = new LocalMcpAgentGuard();
         var findings = guard.ScanConfigs(explicitPaths: explicitPaths, extraContentEvaluator: (content, configPath) =>
         {
@@ -658,9 +667,14 @@ internal static class Program
         var jsonMode = args.Contains("--json", StringComparer.OrdinalIgnoreCase);
         var relay = GetOptionValue(args, "--relay") ?? ThreatBridgeModeStore.DefaultRelayBaseUrl;
 
+        var strictOffline = ThreatBridgeModeStore.IsStrictOfflineActive();
         using var http = CreateHttpClient();
-        var shields = await LoadSignedShieldsAsync(http, relay);
-        var bloom = await LoadVerifiedBloomAsync(http, relay);
+        var shields = strictOffline
+            ? new RuntimeShieldsCatalog()
+            : await LoadSignedShieldsAsync(http, relay);
+        ThreatBridgeBloomFilter? bloom = strictOffline
+            ? null
+            : await LoadVerifiedBloomAsync(http, relay);
         var guard = new LocalExtensionGuard();
         // Match strictly against cryptographically signed Runtime Shields (0% Bloom false-positive rate)
         var findings = guard.ScanInstalledExtensions(
@@ -943,52 +957,26 @@ internal static class Program
         try
         {
             var baseUrl = relayBaseUrl.TrimEnd('/');
-            string? expectedSha = null;
-            using (var metaResp = await http.GetAsync($"{baseUrl}/v1/index/index.json"))
+            // The signed TUF manifest is mandatory: the unsigned index.json hash is never a
+            // trust root for executable Bloom filter data (same rule as ThreatBridgeRelayClient).
+            using var trustResp = await http.GetAsync($"{baseUrl}/v1/trust/manifest.json");
+            if (!trustResp.IsSuccessStatusCode)
             {
-                if (metaResp.IsSuccessStatusCode)
-                {
-                    var metaJson = await metaResp.Content.ReadAsStringAsync();
-                    using var metaDoc = JsonDocument.Parse(metaJson);
-                    if (metaDoc.RootElement.TryGetProperty("bloom", out var b) &&
-                        b.TryGetProperty("sha256", out var shaEl))
-                    {
-                        expectedSha = shaEl.GetString();
-                    }
-                }
+                return null;
             }
 
-            // Verify TUF detached ECDSA P-256 trust manifest & anti-rollback sequence when served.
-            try
+            var trustRaw = await trustResp.Content.ReadAsStringAsync();
+            var trustVerifier = new ThreatBridgeTrustVerifier();
+            var trustRes = trustVerifier.VerifyManifestJson(trustRaw);
+            if (!trustRes.IsValid || string.IsNullOrWhiteSpace(trustRes.BloomSha256))
             {
-                using var trustResp = await http.GetAsync($"{baseUrl}/v1/trust/manifest.json");
-                if (trustResp.IsSuccessStatusCode)
-                {
-                    var trustRaw = await trustResp.Content.ReadAsStringAsync();
-                    var trustVerifier = new ThreatBridgeTrustVerifier();
-                    var trustRes = trustVerifier.VerifyManifestJson(trustRaw);
-                    if (!trustRes.IsValid)
-                    {
-                        return null;
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(trustRes.BloomSha256))
-                    {
-                        expectedSha = trustRes.BloomSha256;
-                    }
-                }
-            }
-            catch
-            {
-                // Preserve compatibility with custom self-hosted relays without /v1/trust/manifest.json.
+                return null;
             }
 
             using var binResp = await http.GetAsync($"{baseUrl}/v1/index/bloom.bin");
             if (!binResp.IsSuccessStatusCode) return null;
             var bytes = await binResp.Content.ReadAsByteArrayAsync();
-
-            if (!string.IsNullOrWhiteSpace(expectedSha) &&
-                !ThreatBridgeTrustVerifier.VerifyTargetSha256(bytes, expectedSha))
+            if (!ThreatBridgeTrustVerifier.VerifyTargetSha256(bytes, trustRes.BloomSha256))
             {
                 return null;
             }
@@ -1023,7 +1011,9 @@ internal static class Program
         var skipDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { ".git", "node_modules", "bin", "obj", ".vs", ".venv", "venv", "dist", "build" };
 
-        using var registryHttp = verifyRegistries ? new HttpClient { Timeout = TimeSpan.FromSeconds(5) } : null;
+        var strictOffline = ThreatBridgeModeStore.IsStrictOfflineActive();
+        var verifyRegistriesOnline = verifyRegistries && !strictOffline;
+        using var registryHttp = verifyRegistriesOnline ? new HttpClient { Timeout = TimeSpan.FromSeconds(5) } : null;
 
         var queue = new Queue<string>();
         queue.Enqueue(root);
@@ -1044,6 +1034,18 @@ internal static class Program
 
                 foreach (var file in Directory.EnumerateFiles(dir))
                 {
+                    try
+                    {
+                        if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                        {
+                            continue;
+                        }
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
                     scannedFiles++;
                     var fn = Path.GetFileName(file).ToLowerInvariant();
                     var norm = file.Replace('\\', '/').ToLowerInvariant();
@@ -1067,7 +1069,7 @@ internal static class Program
                         agentAuditFindings.AddRange(AiAgentConfigAuditScanner.ScanFile(
                             file,
                             bloom: null,
-                            verifyRegistries: verifyRegistries,
+                            verifyRegistries: verifyRegistriesOnline,
                             registryHttp: registryHttp));
                     }
                 }
@@ -1095,9 +1097,11 @@ internal static class Program
         sw.Stop();
 
         var totalIssues = mcpFindings.Count + secretFindings.Count + agentAuditFindings.Count;
-        var offlineNote = verifyRegistries
+        var offlineNote = verifyRegistriesOnline
             ? $"Scanned in {sw.Elapsed.TotalSeconds:0.0}s · Opt-in npm/PyPI HEAD verification enabled"
-            : $"Scanned locally in {sw.Elapsed.TotalSeconds:0.0}s · 0 bytes uploaded";
+            : verifyRegistries
+                ? $"Scanned in {sw.Elapsed.TotalSeconds:0.0}s · Strict Offline Mode active — npm/PyPI registry verification skipped"
+                : $"Scanned locally in {sw.Elapsed.TotalSeconds:0.0}s · 0 bytes uploaded";
 
         if (json)
         {

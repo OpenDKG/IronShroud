@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Net;
+using System.Net.Sockets;
 
 namespace Ironshroud.Service.Hosting.Dns;
 
@@ -86,13 +87,45 @@ public static class DnsUpstream
 
         if (port is < 1 or > 65535 ||
             !IPAddress.TryParse(addressText, out var address) ||
-            IPAddress.IsLoopback(address))
+            IsLoopbackOrIPv4Compatible(address))
         {
             return false;
         }
 
         endpoint = new IPEndPoint(address, port);
         return true;
+    }
+
+    private static bool IsLoopbackOrIPv4Compatible(IPAddress address)
+    {
+        if (IPAddress.IsLoopback(address))
+        {
+            return true;
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            return IPAddress.IsLoopback(address.MapToIPv4());
+        }
+
+        if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            return false;
+        }
+
+        var bytes = address.GetAddressBytes();
+        for (var i = 0; i < 12; i++)
+        {
+            if (bytes[i] != 0)
+            {
+                return false;
+            }
+        }
+
+        // IPv4-compatible IPv6 forms such as ::127.0.0.1 or :: (unspecified) are not reported by
+        // IPAddress.IsLoopback but must never pass as plain DNS upstreams.
+        var embedded = new IPAddress(bytes.AsSpan(12, 4));
+        return IPAddress.IsLoopback(embedded) || embedded.Equals(IPAddress.Any);
     }
 
     public static bool TryParseTarget(string? value, out DnsUpstreamTarget? target)
@@ -299,6 +332,33 @@ public static class DnsUpstream
             return true;
         }
 
-        return IPAddress.TryParse(trimmed, out var address) && IPAddress.IsLoopback(address);
+        if (!IPAddress.TryParse(trimmed, out var address))
+        {
+            return false;
+        }
+
+        if (IPAddress.IsLoopback(address))
+        {
+            return true;
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            return IPAddress.IsLoopback(address.MapToIPv4());
+        }
+
+        // IPv4-compatible IPv6 forms such as ::127.0.0.1 or :: (unspecified) are not reported by
+        // IPAddress.IsLoopback but must never pass as public DoH upstreams.
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            var bytes = address.GetAddressBytes();
+            if (bytes.AsSpan(0, 12).IndexOfAnyExcept((byte)0) < 0)
+            {
+                var embedded = new IPAddress(bytes.AsSpan(12, 4));
+                return IPAddress.IsLoopback(embedded) || embedded.Equals(IPAddress.Any);
+            }
+        }
+
+        return false;
     }
 }

@@ -142,6 +142,12 @@ public sealed class LocalMcpAgentGuard
 
         foreach (var path in paths)
         {
+            if (IsReparsePointFile(path))
+            {
+                // Never follow symlinks/junctions to files outside the scanned workspace.
+                continue;
+            }
+
             string content;
             try
             {
@@ -550,6 +556,23 @@ public sealed class LocalMcpAgentGuard
         catch
         {
             return false;
+        }
+    }
+
+    private static bool IsReparsePointFile(string path)
+    {
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            {
+                return true;
+            }
+
+            return new FileInfo(path).LinkTarget is not null;
+        }
+        catch
+        {
+            return true;
         }
     }
 

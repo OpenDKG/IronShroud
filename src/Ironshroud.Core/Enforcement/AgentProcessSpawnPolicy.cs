@@ -146,5 +146,112 @@ public static class AgentProcessSpawnPolicy
         return index < 0 ? path : path[(index + 1)..];
     }
 
-    private static string Normalize(string? path) => (path ?? string.Empty).Trim().Replace('/', '\\');
+    private static string Normalize(string? path)
+    {
+        var raw = (path ?? string.Empty).Trim().Trim('"', '\'');
+        if (raw.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        raw = StripExtendedPrefix(raw.Replace('/', '\\'));
+        var resolved = TryResolveRealPath(raw) ?? raw;
+        resolved = StripExtendedPrefix(resolved.Replace('/', '\\'));
+
+        var isUnc = resolved.StartsWith(@"\\", StringComparison.Ordinal);
+        var body = isUnc ? resolved[2..] : resolved;
+        var driveEnd = !isUnc && body.Length >= 2 && char.IsAsciiLetter(body[0]) && body[1] == ':' ? 1 : 0;
+        var parts = body.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        var stack = new List<string>(parts.Length);
+        for (var index = 0; index < parts.Length; index++)
+        {
+            var part = parts[index];
+            if (part == ".")
+            {
+                continue;
+            }
+
+            if (part == "..")
+            {
+                if (stack.Count > driveEnd)
+                {
+                    stack.RemoveAt(stack.Count - 1);
+                }
+
+                continue;
+            }
+
+            if (!(driveEnd == 1 && index == 0))
+            {
+                // Win32 strips trailing dots/spaces per component, and NTFS streams ("::$DATA",
+                // ":stream") alias the same file; both must not hide a staging path or extension.
+                part = part.TrimEnd('.', ' ');
+                var colon = part.IndexOf(':', StringComparison.Ordinal);
+                if (colon >= 0)
+                {
+                    part = part[..colon];
+                }
+            }
+
+            if (part.Length > 0)
+            {
+                stack.Add(part);
+            }
+        }
+
+        var joined = string.Join('\\', stack);
+        return isUnc ? @"\\" + joined : joined;
+    }
+
+    private static string StripExtendedPrefix(string value)
+    {
+        if (value.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+        {
+            return @"\\" + value[8..];
+        }
+
+        if (value.StartsWith(@"\\?\", StringComparison.Ordinal) || value.StartsWith(@"\\.\", StringComparison.Ordinal))
+        {
+            return value[4..];
+        }
+
+        return value;
+    }
+
+    private static string? TryResolveRealPath(string raw)
+    {
+        try
+        {
+            if (File.Exists(raw))
+            {
+                var file = new FileInfo(raw);
+                var target = file.ResolveLinkTarget(returnFinalTarget: true);
+                return target?.FullName ?? file.FullName;
+            }
+
+            if (Directory.Exists(raw))
+            {
+                var directory = new DirectoryInfo(raw);
+                var target = directory.ResolveLinkTarget(returnFinalTarget: true);
+                return target?.FullName ?? directory.FullName;
+            }
+
+            var parent = Path.GetDirectoryName(raw);
+            var name = Path.GetFileName(raw);
+            if (!string.IsNullOrEmpty(parent) && !string.IsNullOrEmpty(name) && Directory.Exists(parent))
+            {
+                var directory = new DirectoryInfo(parent);
+                var target = directory.ResolveLinkTarget(returnFinalTarget: true);
+                if (target is not null)
+                {
+                    return Path.Combine(target.FullName, name);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+
+        return null;
+    }
 }

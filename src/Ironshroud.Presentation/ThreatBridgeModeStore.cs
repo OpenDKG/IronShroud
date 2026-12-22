@@ -73,25 +73,43 @@ public sealed class ThreatBridgeModeStore
             return true;
         }
 
+        // Strict Offline Mode may be supplied by an alternative config file path
+        // (IRONSHROUD_OFFLINE_CONFIG) for portable/test deployments; honor it before the
+        // default threatbridge-mode.json so gateway/scanners see the same offline state.
+        var overrideConfigPath = Environment.GetEnvironmentVariable("IRONSHROUD_OFFLINE_CONFIG");
+        if (!string.IsNullOrWhiteSpace(overrideConfigPath))
+        {
+            var overrideMode = ReadOfflineModeFromFile(overrideConfigPath.Trim());
+            if (overrideMode.HasValue)
+            {
+                return overrideMode.Value;
+            }
+        }
+
+        return ReadOfflineModeFromFile(ConfigPath) ?? false;
+    }
+
+    private static bool? ReadOfflineModeFromFile(string path)
+    {
         try
         {
-            if (!File.Exists(ConfigPath))
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             {
-                return false;
+                return null;
             }
 
-            using var doc = JsonDocument.Parse(File.ReadAllText(ConfigPath));
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
             if (doc.RootElement.TryGetProperty("offlineMode", out var prop) &&
                 prop.ValueKind is JsonValueKind.True or JsonValueKind.False)
             {
                 return prop.GetBoolean();
             }
 
-            return false;
+            return null;
         }
         catch
         {
-            return false;
+            return null;
         }
     }
 

@@ -58,6 +58,11 @@ public sealed class IronshroudGatewayEngine : IDisposable
         "Location", "Content-Location", "Refresh", "Link",
     };
 
+    private static readonly Regex WrappedBase64CandidateRegex = new(
+        @"(?<![A-Za-z0-9+/_-])(?:[A-Za-z0-9+/_-]+(?:\\[rnt]|[ \t\r\n])+){1,}[A-Za-z0-9+/_-]+={0,2}(?![A-Za-z0-9+/=_-])",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
     private static readonly (string Name, Regex Pattern)[] RedactablePatterns =
     [
         ("PEM-PRIVATE-KEY", new Regex(@"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]{0,8192}?-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----", RegexOptions.Compiled, RegexTimeout)),
@@ -119,7 +124,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
     // K149: Match continuous hex, 0xNN C-style arrays, \xNN / \\xNN escape sequences, and comma-separated pairs.
     private static readonly Regex HexCandidateRegex = new(
         @"(?<![0-9a-fA-F])(?:(?:0x|\\{1,2}x)?[0-9a-fA-F]{2}[\s,:;-]{0,3}){16,}(?![0-9a-fA-F])",
-        RegexOptions.Compiled,
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     private readonly Uri _upstreamBaseUri;
@@ -352,6 +357,38 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 }
             }
 
+            // 3b. Whitespace-wrapped Base64 (spaces/tabs/newlines or JSON \n escapes between short chunks):
+            // standard Base64 decoders ignore ASCII whitespace, so collapse wrapped chunks and decode.
+            if (view.Length >= 24)
+            {
+                foreach (Match match in WrappedBase64CandidateRegex.Matches(view))
+                {
+                    if (match.Value.Length > MaxInspectedBodyBytes)
+                    {
+                        continue;
+                    }
+
+                    var compact = Regex.Replace(match.Value, @"(?:\\[rnt]|[ \t\r\n])+", string.Empty);
+                    if (compact.Length < 24 || compact.Length > MaxInspectedBodyBytes ||
+                        !LooksLikeStructuredBase64(compact) || !seenCandidates.Add("b64w:" + compact))
+                    {
+                        continue;
+                    }
+
+                    if (!TryDecodeBase64Text(compact, out var wrappedDecoded))
+                    {
+                        continue;
+                    }
+
+                    decodedCount++;
+                    if (decodedCount > maxBase64Candidates || !TryEnqueueDerived(wrappedDecoded, depth + 1))
+                    {
+                        budgetExceeded = true;
+                        return sb.ToString();
+                    }
+                }
+            }
+
             // 4. K145: MIME / line-wrapped Base64 blocks (40/76-col LF/CRLF/space/tab or JSON \n)
             if (view.Contains('\n', StringComparison.Ordinal) || view.Contains('\r', StringComparison.Ordinal) || view.Contains(@"\n", StringComparison.Ordinal))
             {
@@ -426,6 +463,35 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 {
                     budgetExceeded = true;
                     return sb.ToString();
+                }
+            }
+
+            // 6b. Wide-separator hex forms: standard hex decoders ignore arbitrary whitespace runs.
+            if (view.Length >= 32)
+            {
+                foreach (Match wideMatch in Regex.Matches(
+                             view,
+                             @"(?<![0-9a-fA-F])(?:(?:0x|\\{1,2}x)?[0-9a-fA-F]{2}(?:[\s,:;-]|\\[rnt])*){16,}(?![0-9a-fA-F])",
+                             RegexOptions.IgnoreCase,
+                             RegexTimeout))
+                {
+                    var wideToken = wideMatch.Value;
+                    if (!seenCandidates.Add("hexw:" + wideToken))
+                    {
+                        continue;
+                    }
+
+                    if (!TryDecodeHexText(wideToken, out var wideDecoded))
+                    {
+                        continue;
+                    }
+
+                    hexCount++;
+                    if (hexCount > maxHexCandidates || !TryEnqueueDerived(wideDecoded, depth + 1))
+                    {
+                        budgetExceeded = true;
+                        return sb.ToString();
+                    }
                 }
             }
         }
@@ -516,6 +582,30 @@ public sealed class IronshroudGatewayEngine : IDisposable
         {
             return false;
         }
+    }
+
+    private static bool LooksLikeStructuredBase64(string candidate)
+    {
+        var hasDigitOrSymbol = false;
+        var hasUpper = false;
+        var hasLower = false;
+        foreach (var ch in candidate)
+        {
+            if (char.IsDigit(ch) || ch is '+' or '/' or '=')
+            {
+                hasDigitOrSymbol = true;
+            }
+            else if (char.IsUpper(ch))
+            {
+                hasUpper = true;
+            }
+            else if (char.IsLower(ch))
+            {
+                hasLower = true;
+            }
+        }
+
+        return hasDigitOrSymbol && hasUpper && hasLower;
     }
 
     private static bool TryDecodeHexText(string candidate, out string decoded)
@@ -1052,6 +1142,25 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 return;
             }
 
+            // Secret-bearing HTTP header names cannot be redacted without breaking protocol fields.
+            var requestHeaderNameFindings = InspectDlpHeaderNames(req.Headers.AllKeys, "request-header-name");
+            if (requestHeaderNameFindings.Count > 0 && string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase))
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                await logOutput.WriteLineAsync($"[BLOCKED OUTBOUND HEADER NAME] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", requestHeaderNameFindings)}").ConfigureAwait(false);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_blocked",
+                        message = "Request header name blocked by Ironshroud AI Security Gateway (DLP policy).",
+                        findings = requestHeaderNameFindings,
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 403, errJson, "blocked", requestHeaderNameFindings.Count, ct).ConfigureAwait(false);
+                return;
+            }
+
             // H22: Reject HTTP request smuggling attempts combining Content-Length and Transfer-Encoding.
             if (!string.IsNullOrEmpty(req.Headers["Content-Length"]) &&
                 !string.IsNullOrEmpty(req.Headers["Transfer-Encoding"]))
@@ -1076,6 +1185,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
             var sanitizedHeaders = new List<(string Name, string Value)>();
             var headerFindings = new List<string>();
             var headerRedactedCount = 0;
+            var headerResidualFinding = false;
             foreach (string? headerName in req.Headers.AllKeys)
             {
                 if (string.IsNullOrWhiteSpace(headerName) ||
@@ -1152,6 +1262,26 @@ public sealed class IronshroudGatewayEngine : IDisposable
                     }
                 }
 
+                // Post-redaction fail-closed check: a finding that survives redaction in this header
+                // (regex mismatch, normalization budget failure, non-redactable secret/PII) must not
+                // be masked by another header's successful redaction.
+                var residualHits = LocalDataProtectionGuard.ScanText(
+                    BuildNormalizedDlpView(val, out var residualBudgetExceeded),
+                    $"header:{headerName}");
+                var residualActionable = isUpstreamAuth
+                    ? residualHits.Where(h => !AllowedUpstreamAuthSecretTypes.Contains(h.SecretType)).ToList()
+                    : residualHits;
+                if (residualActionable.Count > 0 || hdrBudgetExceeded || residualBudgetExceeded)
+                {
+                    headerResidualFinding = true;
+                }
+
+                if ((_enablePiiDlp || _customDlpRules.Count > 0) &&
+                    EnterpriseDlpEngine.Inspect(val, _enablePiiDlp, _customDlpRules, redact: false).Findings.Count > 0)
+                {
+                    headerResidualFinding = true;
+                }
+
                 sanitizedHeaders.Add((headerName, val));
             }
 
@@ -1160,7 +1290,8 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 Interlocked.Add(ref _secretsRedacted, headerRedactedCount);
             }
 
-            if (headerFindings.Count > 0 && headerRedactedCount == 0 && string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase) &&
+                ((headerFindings.Count > 0 && headerRedactedCount == 0) || headerResidualFinding))
             {
                 Interlocked.Increment(ref _requestsBlocked);
                 await logOutput.WriteLineAsync($"[BLOCKED OUTBOUND HEADER] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", headerFindings)}").ConfigureAwait(false);
@@ -1367,8 +1498,9 @@ public sealed class IronshroudGatewayEngine : IDisposable
             using var upstreamResp = await _upstreamHttp.SendAsync(upstreamReq, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
 
             // H3: Inspect upstream response headers BEFORE returning them to the client.
-            var respHeaderFindings = InspectResponseHeaders(upstreamResp, out var redactedRespHeaders);
-            if (respHeaderFindings.Count > 0 && !_redactSecrets && string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase))
+            var respHeaderFindings = InspectResponseHeaders(upstreamResp, out var redactedRespHeaders, out var responseHeaderResidual);
+            if ((respHeaderFindings.Count > 0 && !_redactSecrets || responseHeaderResidual) &&
+                string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase))
             {
                 Interlocked.Increment(ref _requestsBlocked);
                 await logOutput.WriteLineAsync($"[BLOCKED INBOUND HEADER] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", respHeaderFindings)}").ConfigureAwait(false);
@@ -1385,12 +1517,57 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 return;
             }
 
+            // Inspect upstream response header names for secrets; names cannot be value-redacted.
+            var responseHeaderNames = new List<string>();
+            foreach (var header in upstreamResp.Headers) responseHeaderNames.Add(header.Key);
+            foreach (var header in upstreamResp.Content.Headers) responseHeaderNames.Add(header.Key);
+            var responseHeaderNameFindings = InspectDlpHeaderNames(responseHeaderNames, "response-header-name");
+            if (responseHeaderNameFindings.Count > 0 && string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase))
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                await logOutput.WriteLineAsync($"[BLOCKED INBOUND HEADER NAME] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", responseHeaderNameFindings)}").ConfigureAwait(false);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_response_blocked",
+                        message = "AI response header name blocked by Ironshroud AI Security Gateway (DLP policy).",
+                        findings = responseHeaderNameFindings,
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 502, errJson, "blocked", responseHeaderNameFindings.Count, ct).ConfigureAwait(false);
+                return;
+            }
+
             var upstreamCt = upstreamResp.Content.Headers.ContentType?.MediaType ?? string.Empty;
             var isStreaming = upstreamCt.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase);
 
             var respLen = upstreamResp.Content.Headers.ContentLength;
-            if (!isStreaming && IsTextLikeContentType(upstreamCt) && (!respLen.HasValue || respLen.Value <= MaxInspectedBodyBytes))
+            // Fail closed on an oversized declared Content-Length (same cap as the chunked/bounded
+            // reader) instead of falling through to the uninspected binary pass-through.
+            if (!isStreaming && respLen.HasValue && respLen.Value > MaxInspectedBodyBytes)
             {
+                Interlocked.Increment(ref _requestsBlocked);
+                await logOutput.WriteLineAsync(
+                    $"[BLOCKED INBOUND] {req.HttpMethod} {safeLogPath} :: ironshroud_gateway_response_too_large: declared Content-Length {respLen.Value} exceeds cap").ConfigureAwait(false);
+                var tooLargeJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "ironshroud_gateway_response_too_large",
+                        message = $"Upstream response exceeds Ironshroud Gateway inspection cap ({MaxInspectedBodyBytes / (1024 * 1024)} MiB).",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 502, tooLargeJson, "blocked", 1, ct).ConfigureAwait(false);
+                return;
+            }
+
+            // Inspect every non-streaming response up to the cap, regardless of Content-Type: a
+            // non-text Content-Type must not bypass inbound DLP (bytes are scanned as decoded text
+            // and forwarded byte-for-byte unchanged when clean).
+            if (!isStreaming)
+            {
+                var textLike = IsTextLikeContentType(upstreamCt);
                 var readInbound = await TryReadBoundedInboundResponseAsync(upstreamResp, ct).ConfigureAwait(false);
                 if (!readInbound.Success)
                 {
@@ -1410,7 +1587,10 @@ public sealed class IronshroudGatewayEngine : IDisposable
 
                 var respText = readInbound.Text;
                 var inbound = InspectInboundResponse(respText, rawPath);
-                if (inbound.Blocked)
+                var nonTextContentBlocked = !textLike &&
+                    string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase) &&
+                    inbound.Findings.Count > 0;
+                if (inbound.Blocked || nonTextContentBlocked)
                 {
                     Interlocked.Increment(ref _requestsBlocked);
                     await logOutput.WriteLineAsync($"[BLOCKED INBOUND] {req.HttpMethod} {safeLogPath} :: {string.Join(" | ", inbound.Findings)}").ConfigureAwait(false);
@@ -1451,10 +1631,19 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 resp.Headers["X-Ironshroud-Action"] = combinedAction;
                 resp.Headers["X-Ironshroud-Findings"] = combinedFindings.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-                var finalBody = injectedSecrets is { Count: > 0 }
-                    ? AgentSecretVault.ScrubInjectedSecrets(inbound.ProcessedBody, injectedSecrets)
-                    : inbound.ProcessedBody;
-                var bytes = Encoding.UTF8.GetBytes(finalBody);
+                byte[] bytes;
+                if (textLike)
+                {
+                    var finalBody = injectedSecrets is { Count: > 0 }
+                        ? AgentSecretVault.ScrubInjectedSecrets(inbound.ProcessedBody, injectedSecrets)
+                        : inbound.ProcessedBody;
+                    bytes = Encoding.UTF8.GetBytes(finalBody);
+                }
+                else
+                {
+                    bytes = readInbound.Bytes ?? Array.Empty<byte>();
+                }
+
                 resp.ContentLength64 = bytes.Length;
                 await resp.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false);
                 resp.Close();
@@ -1471,11 +1660,26 @@ public sealed class IronshroudGatewayEngine : IDisposable
                 resp.Headers["X-Ironshroud-Action"] = "streamed-inspected";
                 await using var sseStream = await upstreamResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 using var sseReader = new StreamReader(sseStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
+                const int maxStreamingSseLineChars = 512 * 1024;
+                var boundedSseReader = new BoundedSseLineReader(sseReader);
                 var slidingTail = string.Empty;
                 var semanticBuffer = string.Empty;
                 while (!ct.IsCancellationRequested)
                 {
-                    var line = await sseReader.ReadLineAsync(ct).ConfigureAwait(false);
+                    var (lineTooLong, line) = await boundedSseReader.ReadLineAsync(maxStreamingSseLineChars, ct).ConfigureAwait(false);
+                    if (lineTooLong)
+                    {
+                        Interlocked.Increment(ref _requestsBlocked);
+                        await logOutput.WriteLineAsync(
+                            $"[BLOCKED SSE] {req.HttpMethod} {safeLogPath} :: streaming SSE line exceeds {maxStreamingSseLineChars} character cap").ConfigureAwait(false);
+                        var tooLargeEvent = Encoding.UTF8.GetBytes(
+                            "event: error\ndata: {\"error\":{\"code\":\"ironshroud_gateway_response_too_large\",\"message\":\"SSE stream line exceeded Ironshroud Gateway bounded-line cap.\"}}\n\n");
+                        await resp.OutputStream.WriteAsync(tooLargeEvent, ct).ConfigureAwait(false);
+                        await resp.OutputStream.FlushAsync(ct).ConfigureAwait(false);
+                        resp.Close();
+                        return;
+                    }
+
                     if (line is null) break;
 
                     var outLine = line;
@@ -1683,10 +1887,12 @@ public sealed class IronshroudGatewayEngine : IDisposable
 
     private List<string> InspectResponseHeaders(
         HttpResponseMessage upstreamResp,
-        out Dictionary<string, string> redactedOverrides)
+        out Dictionary<string, string> redactedOverrides,
+        out bool hasUnredactedSecret)
     {
         var findings = new List<string>();
         var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var residual = false;
 
         void InspectHeaderCollection(HttpHeaders headers)
         {
@@ -1755,6 +1961,23 @@ public sealed class IronshroudGatewayEngine : IDisposable
                         }
                     }
                 }
+
+                // Post-redaction fail-closed check: a DLP/PII finding that survives redaction in
+                // this response header (regex mismatch, budget failure) must block in block mode
+                // instead of being returned raw just because redactSecrets is enabled.
+                var finalVal = overrides.TryGetValue(h.Key, out var overridden) ? overridden : currentVal;
+                var finalNorm = BuildNormalizedDlpView(finalVal, out var finalBudgetExceeded);
+                var residualHits = LocalDataProtectionGuard.ScanText(finalNorm, $"response-header:{h.Key}");
+                if (residualHits.Count > 0 || hdrBudgetExceeded || finalBudgetExceeded)
+                {
+                    residual = true;
+                }
+
+                if ((_enablePiiDlp || _customDlpRules.Count > 0) &&
+                    EnterpriseDlpEngine.Inspect(finalVal, _enablePiiDlp, _customDlpRules, redact: false).Findings.Count > 0)
+                {
+                    residual = true;
+                }
             }
         }
 
@@ -1766,6 +1989,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
         }
 
         redactedOverrides = overrides;
+        hasUnredactedSecret = residual;
         return findings;
     }
 
@@ -2012,6 +2236,46 @@ public sealed class IronshroudGatewayEngine : IDisposable
         resp.Close();
     }
 
+    private List<string> InspectDlpHeaderNames(IEnumerable<string?>? headerNames, string surface)
+    {
+        var findings = new List<string>();
+        if (headerNames is null)
+        {
+            return findings;
+        }
+
+        foreach (var headerName in headerNames)
+        {
+            if (string.IsNullOrWhiteSpace(headerName))
+            {
+                continue;
+            }
+
+            var normalized = BuildNormalizedDlpView(headerName, out var budgetExceeded);
+            if (budgetExceeded)
+            {
+                findings.Add($"{surface} DLP ({headerName}): Normalization budget exceeded (fail-closed)");
+            }
+
+            var hits = LocalDataProtectionGuard.ScanText(normalized, $"{surface}:{headerName}");
+            foreach (var hit in hits)
+            {
+                findings.Add($"{surface} DLP ({headerName}): {hit.SecretType} ({hit.MaskedPreview})");
+            }
+
+            if (_enablePiiDlp || _customDlpRules.Count > 0)
+            {
+                var enterprise = EnterpriseDlpEngine.Inspect(headerName, _enablePiiDlp, _customDlpRules, redact: false);
+                foreach (var finding in enterprise.Findings)
+                {
+                    findings.Add($"{surface} {finding} ({headerName})");
+                }
+            }
+        }
+
+        return findings;
+    }
+
     /// <summary>K54: Strip query string before logging so API keys or tokens in URLs never leak to logs.</summary>
     public static string SanitizePathForLog(string? rawPath)
     {
@@ -2067,7 +2331,8 @@ public sealed class IronshroudGatewayEngine : IDisposable
         bool Success,
         string Text,
         string ErrorCode,
-        string ErrorMessage);
+        string ErrorMessage,
+        byte[]? Bytes = null);
 
     /// <summary>
     /// K128 &amp; K129: Reads and explicitly decodes inbound HTTP response bodies layer-by-layer
@@ -2178,7 +2443,7 @@ public sealed class IronshroudGatewayEngine : IDisposable
         }
 
         var text = DecodeTextBytesSafely(currentBytes);
-        return new BoundedInboundReadResult(true, text, string.Empty, string.Empty);
+        return new BoundedInboundReadResult(true, text, string.Empty, string.Empty, currentBytes);
     }
 
     private static async Task<(bool Ok, byte[] Bytes)> TryReadBoundedBytesAsync(
@@ -2332,6 +2597,18 @@ public sealed class IronshroudGatewayEngine : IDisposable
             }
         }
 
+        // Ollama /api/generate stream: {"response":"<chunk>"}
+        ProcessStringProperty(obj, "response");
+
+        // Hugging Face TGI token stream: {"token":{"text":"<chunk>"}}
+        if (obj["token"] is JsonObject tgiToken)
+        {
+            ProcessStringProperty(tgiToken, "text");
+        }
+
+        // llama.cpp /completion stream: {"content":"<chunk>"}
+        ProcessStringProperty(obj, "content");
+
         // OpenAI format: choices[*].delta.{content, reasoning_content, tool_calls[*].function.arguments}, choices[*].text
         if (obj["choices"] is JsonArray choices)
         {
@@ -2365,12 +2642,66 @@ public sealed class IronshroudGatewayEngine : IDisposable
             }
         }
 
+        // OpenAI Responses API streaming: {"type":"response.output_text.delta","delta":"<chunk>"}
+        // carries delta as a plain string (not an object); reassemble it like chat/anthropic deltas
+        // so a secret split across streamed chunks is still detected by semanticBuffer.
+        if (obj["delta"] is JsonValue deltaValue && deltaValue.TryGetValue<string>(out _))
+        {
+            ProcessStringProperty(obj, "delta");
+        }
+
         // Anthropic format: delta.{text, partial_json, thinking}
         if (obj["delta"] is JsonObject anthropicDelta)
         {
             ProcessStringProperty(anthropicDelta, "text");
             ProcessStringProperty(anthropicDelta, "partial_json");
             ProcessStringProperty(anthropicDelta, "thinking");
+        }
+
+        // Gemini native stream: candidates[].content.parts[].text
+        if (obj["candidates"] is JsonArray candidates)
+        {
+            foreach (var candidateNode in candidates)
+            {
+                if (candidateNode is not JsonObject candidateObj ||
+                    candidateObj["content"] is not JsonObject candidateContent ||
+                    candidateContent["parts"] is not JsonArray parts)
+                {
+                    continue;
+                }
+
+                foreach (var partNode in parts)
+                {
+                    if (partNode is JsonObject partObj)
+                    {
+                        ProcessStringProperty(partObj, "text");
+                    }
+                }
+            }
+        }
+
+        // Cohere v1 stream: {"text":"..."}
+        ProcessStringProperty(obj, "text");
+
+        // Ollama stream: {"message":{"content":"..."}}
+        if (obj["message"] is JsonObject ollamaMessage)
+        {
+            ProcessStringProperty(ollamaMessage, "content");
+        }
+
+        // Bedrock Converse stream: {"contentBlockDelta":{"delta":{"text":"..."}}}
+        if (obj["contentBlockDelta"] is JsonObject contentBlockDelta &&
+            contentBlockDelta["delta"] is JsonObject contentBlockDeltaObj)
+        {
+            ProcessStringProperty(contentBlockDeltaObj, "text");
+        }
+
+        // Cohere v2 stream: {"delta":{"message":{"content":{"text":"..."}}}}
+        if (obj["delta"] is JsonObject cohereDelta &&
+            cohereDelta["message"] is JsonObject cohereMessage &&
+            cohereMessage["content"] is JsonObject cohereMessageContent)
+        {
+            ProcessStringProperty(cohereMessageContent, "text");
         }
 
         hadFindings = localFindings;
@@ -2390,6 +2721,68 @@ public sealed class IronshroudGatewayEngine : IDisposable
         if (_ownsHttp)
         {
             _upstreamHttp.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Bounded character line reader for streaming SSE responses: enforces a hard per-line
+    /// character cap before buffering/scanning/forwarding, unlike StreamReader.ReadLineAsync
+    /// which buffers an unbounded line in memory.
+    /// </summary>
+    private sealed class BoundedSseLineReader(StreamReader reader)
+    {
+        private readonly char[] _buffer = new char[4096];
+        private int _pos;
+        private int _len;
+        private bool _skipLf;
+
+        public async Task<(bool TooLong, string? Line)> ReadLineAsync(int maxChars, CancellationToken ct)
+        {
+            var sb = new StringBuilder();
+            while (true)
+            {
+                if (_pos >= _len)
+                {
+                    _len = await reader.ReadAsync(_buffer.AsMemory(0, _buffer.Length), ct).ConfigureAwait(false);
+                    _pos = 0;
+                    if (_len == 0)
+                    {
+                        _skipLf = false;
+                        return (false, sb.Length == 0 ? null : sb.ToString());
+                    }
+                }
+
+                while (_pos < _len)
+                {
+                    var ch = _buffer[_pos++];
+                    if (_skipLf)
+                    {
+                        _skipLf = false;
+                        if (ch == '\n')
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (ch == '\r')
+                    {
+                        _skipLf = true;
+                        return (false, sb.ToString());
+                    }
+
+                    if (ch == '\n')
+                    {
+                        return (false, sb.ToString());
+                    }
+
+                    if (sb.Length >= maxChars)
+                    {
+                        return (true, null);
+                    }
+
+                    sb.Append(ch);
+                }
+            }
         }
     }
 }

@@ -193,12 +193,15 @@ signing or network extension activation details.
 
 ## Security audit results
 
-Across **28 internal red-team hardening, architecture, fuzzing, and adversarial audit rounds** completed through
+Across **29 internal red-team hardening, architecture, fuzzing, and adversarial audit rounds** completed through
 December 2026 (`1,500+` automated regression tests passing; `0` build warnings/errors), every Critical
-and High finding across OS firewall enforcement, DoH DNS, AI agent runtime protection, AI Gateway 2-way DLP
-(including nested fixed-point encoding normalization, MIME-wrapped Base64, UTF-16/hex decoding, Anti-DNS-Rebinding,
-Vault Rehydration Boundary, and RFC 3986 / redirect URL inspection), fail-closed `mcp-wrap` schema pinning,
-Fleet Console hardening, and offline commercial licensing has been remediated and verified.
+and High finding across OS firewall enforcement, DoH DNS, Strict Offline zero-egress, Windows service/IPC
+isolation, mandatory TUF Bloom verification, NTFS/symlink path canonicalization, AI agent runtime protection,
+AI Gateway 2-way DLP (including multi-vendor SSE reassembly, nested fixed-point encoding normalization,
+MIME/whitespace-wrapped Base64, UTF-16/hex decoding, Anti-DNS-Rebinding, Vault Rehydration Boundary across
+tool-call/tool-output/malformed-JSON contexts, and RFC 3986 / redirect URL inspection), fail-closed `mcp-wrap`
+schema pinning (including batch rejection and `\uXXXX` escape decoding), Fleet Console hardening, and offline
+commercial licensing has been remediated and verified.
 The November 2026 controlled VM benchmark also recorded **3,189 blocks** and **810 allows** from
 **3,999 explicit hook decisions** across 11 harness categories.
 The [public audit summary and limits](docs/AUDIT.md) explain the verified security domains, and the

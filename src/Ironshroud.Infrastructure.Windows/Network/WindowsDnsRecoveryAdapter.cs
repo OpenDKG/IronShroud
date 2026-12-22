@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security;
+using System.Text;
 using Ironshroud.Contracts.NetworkRecovery;
 using Microsoft.Win32;
 
@@ -501,5 +502,23 @@ public sealed class WindowsDnsRecoveryAdapter : INetworkRecoveryDnsAdapter
         }
     }
 
-    private static string Escape(string value) => value.Replace("'", "''", StringComparison.Ordinal);
+    private static string Escape(string value)
+    {
+        // Windows PowerShell accepts the Unicode smart single quotes U+2018..U+201B as string
+        // delimiters too, while doubling only ASCII ' left them able to terminate the
+        // -InterfaceAlias literal and inject commands. Normalise every variant to ' and double it.
+        var builder = new StringBuilder(value.Length);
+        foreach (var character in value)
+        {
+            if (character is '\'' or '\u2018' or '\u2019' or '\u201A' or '\u201B')
+            {
+                builder.Append("''");
+                continue;
+            }
+
+            builder.Append(character);
+        }
+
+        return builder.ToString();
+    }
 }

@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using Microsoft.Win32.SafeHandles;
+
 namespace Ironshroud.Core.Enforcement;
 
 /// <summary>One ordered rule for a single agent.</summary>
@@ -190,12 +194,16 @@ internal static class EnforcementScopeMatcher
 
         // K61: Resolve real filesystem junctions/symlinks and Windows 8.3 short paths when present on disk.
         var resolvedReal = TryResolveRealFilesystemPath(candidate);
-        if (!string.IsNullOrWhiteSpace(resolvedReal))
+        if (!string.IsNullOrWhiteSpace(resolvedReal) &&
+            MatchesNormalizedPath(normalizedScope, NormalizePath(resolvedReal)))
         {
-            return MatchesNormalizedPath(normalizedScope, NormalizePath(resolvedReal));
+            return true;
         }
 
-        return false;
+        // NTFS hard links have no textual relation to the protected path: the same file is reachable
+        // from any directory on the volume. Compare file identities when the candidate has more than
+        // one link (single-link files, the common case, pay only for one open/info call).
+        return IsHardLinkAliasOfScope(normalizedScope, candidate);
     }
 
     private static bool MatchesNormalizedPath(string normalizedScope, string normalizedCandidate)
@@ -218,6 +226,10 @@ internal static class EnforcementScopeMatcher
             {
                 expanded = Environment.ExpandEnvironmentVariables(expanded);
             }
+
+            // Win32 volume GUID (\\?\Volume{GUID}\...) and GLOBALROOT/Device paths alias a drive
+            // path; map them back before the exists/symlink resolution so scopes stay comparable.
+            expanded = ResolveWindowsDeviceAlias(expanded) ?? expanded;
 
             if (string.IsNullOrWhiteSpace(expanded) || !Path.IsPathRooted(expanded))
             {
@@ -257,6 +269,225 @@ internal static class EnforcementScopeMatcher
 
         return null;
     }
+
+    private static string? ResolveWindowsDeviceAlias(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        return ResolveWindowsDeviceAliasCore(path);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static string? ResolveWindowsDeviceAliasCore(string path)
+    {
+        try
+        {
+            if (path.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase))
+            {
+                var close = path.IndexOf('}');
+                if (close > 0 && close + 2 < path.Length && path[close + 1] == '\\')
+                {
+                    var volumeRoot = path[..(close + 2)];
+                    var names = new char[1024];
+                    if (GetVolumePathNamesForVolumeNameW(volumeRoot, names, (uint)names.Length, out var nameLength) &&
+                        nameLength > 1)
+                    {
+                        var terminator = Array.IndexOf(names, '\0', 0, (int)Math.Min(nameLength, (uint)names.Length));
+                        if (terminator > 0)
+                        {
+                            var mountPoint = new string(names, 0, terminator).TrimEnd('\\');
+                            return mountPoint + "\\" + path[(close + 2)..];
+                        }
+                    }
+                }
+
+                return null;
+            }
+
+            string remainder;
+            if (path.StartsWith(@"\\?\GLOBALROOT\Device\", StringComparison.OrdinalIgnoreCase))
+            {
+                remainder = path[@"\\?\GLOBALROOT".Length..];
+            }
+            else if (path.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase))
+            {
+                remainder = path;
+            }
+            else
+            {
+                return null;
+            }
+
+            // remainder = \Device\HarddiskVolumeN\rest; match the device against each drive letter.
+            var volumeEnd = remainder.IndexOf('\\', @"\Device\".Length);
+            if (volumeEnd < 0)
+            {
+                return null;
+            }
+
+            var volumeDevice = remainder[..volumeEnd];
+            var tail = remainder[(volumeEnd + 1)..];
+            for (var letter = 'A'; letter <= 'Z'; letter++)
+            {
+                var drive = string.Concat(letter, ":");
+                var buffer = new char[1024];
+                var length = QueryDosDeviceW(drive, buffer, (uint)buffer.Length);
+                if (length == 0)
+                {
+                    continue;
+                }
+
+                var device = new string(buffer, 0, (int)Math.Min(length, (uint)buffer.Length)).TrimEnd('\0');
+                if (string.Equals(device, volumeDevice, StringComparison.OrdinalIgnoreCase))
+                {
+                    return drive + "\\" + tail;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+
+        return null;
+    }
+
+    private static bool IsHardLinkAliasOfScope(string normalizedScope, string rawCandidate)
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(normalizedScope))
+        {
+            return false;
+        }
+
+        return IsHardLinkAliasOfScopeWindows(normalizedScope, rawCandidate);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool IsHardLinkAliasOfScopeWindows(string normalizedScope, string rawCandidate)
+    {
+        try
+        {
+            var expanded = rawCandidate.Trim().Trim('"', '\'');
+            if (expanded.Length == 0)
+            {
+                return false;
+            }
+
+            if (expanded.Contains('%', StringComparison.Ordinal))
+            {
+                expanded = Environment.ExpandEnvironmentVariables(expanded);
+            }
+
+            expanded = ResolveWindowsDeviceAliasCore(expanded) ?? expanded;
+            if (!File.Exists(expanded))
+            {
+                return false;
+            }
+
+            using var candidateHandle = File.OpenHandle(
+                expanded,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            if (!GetFileInformationByHandle(candidateHandle, out var candidateInfo) ||
+                candidateInfo.NumberOfLinks <= 1)
+            {
+                return false;
+            }
+
+            var scopePath = normalizedScope.Replace('/', '\\');
+            if (File.Exists(scopePath))
+            {
+                return HasSameFileIdentity(candidateInfo, scopePath);
+            }
+
+            if (!Directory.Exists(scopePath))
+            {
+                return false;
+            }
+
+            var scanned = 0;
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                MaxRecursionDepth = 4,
+                ReturnSpecialDirectories = false,
+            };
+            foreach (var file in Directory.EnumerateFiles(scopePath, "*", options))
+            {
+                if (++scanned > 4096)
+                {
+                    break;
+                }
+
+                if (HasSameFileIdentity(candidateInfo, file))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+
+        return false;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool HasSameFileIdentity(ByHandleFileInformation candidateInfo, string scopePath)
+    {
+        try
+        {
+            using var scopeHandle = File.OpenHandle(
+                scopePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            return GetFileInformationByHandle(scopeHandle, out var scopeInfo) &&
+                   scopeInfo.VolumeSerialNumber == candidateInfo.VolumeSerialNumber &&
+                   scopeInfo.FileIndexHigh == candidateInfo.FileIndexHigh &&
+                   scopeInfo.FileIndexLow == candidateInfo.FileIndexLow;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ByHandleFileInformation
+    {
+        public uint FileAttributes;
+        public uint CreationTimeLow;
+        public uint CreationTimeHigh;
+        public uint LastAccessTimeLow;
+        public uint LastAccessTimeHigh;
+        public uint LastWriteTimeLow;
+        public uint LastWriteTimeHigh;
+        public uint VolumeSerialNumber;
+        public uint FileSizeHigh;
+        public uint FileSizeLow;
+        public uint NumberOfLinks;
+        public uint FileIndexHigh;
+        public uint FileIndexLow;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(SafeFileHandle hFile, out ByHandleFileInformation fileInformation);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint QueryDosDeviceW(string lpDeviceName, [Out] char[] lpTargetPath, uint ucchMax);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool GetVolumePathNamesForVolumeNameW(
+        string lpszVolumeName,
+        [Out] char[] lpszVolumePathNames,
+        uint cchBufferLength,
+        out uint lpcchReturnLength);
 
     private static string NormalizePath(string value)
     {
@@ -315,10 +546,27 @@ internal static class EnforcementScopeMatcher
 
         var isDriveRoot = !isUnc && !isUnixRoot && parts[0].Length == 2 && parts[0][1] == ':';
         var anchorCount = isDriveRoot ? 1 : 0;
+        var stripStreams = isDriveRoot || isUnc;
         var resolved = new List<string>(parts.Length);
 
-        foreach (var part in parts)
+        for (var index = 0; index < parts.Length; index++)
         {
+            var part = parts[index];
+            // NTFS alternate data streams ("file::$DATA" / "file:stream:$DATA") open the same file;
+            // strip the stream suffix so protected-scope matching cannot be bypassed with it.
+            if (stripStreams && !(isDriveRoot && index == 0))
+            {
+                var colon = part.IndexOf(':', StringComparison.Ordinal);
+                if (colon >= 0)
+                {
+                    part = part[..colon];
+                    if (part.Length == 0)
+                    {
+                        continue;
+                    }
+                }
+            }
+
             if (part == ".")
             {
                 continue;

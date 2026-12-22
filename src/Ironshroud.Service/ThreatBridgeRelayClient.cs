@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -79,12 +80,7 @@ public sealed class ThreatBridgeRelayClient : IDisposable
 
     public void SetBloom(ThreatBridgeBloomFilter bloom) => _bloom = bloom;
 
-    private static bool IsOfflineEnvActive()
-    {
-        var env = Environment.GetEnvironmentVariable("IRONSHROUD_OFFLINE");
-        return string.Equals(env, "1", StringComparison.Ordinal) ||
-               string.Equals(env, "true", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsOfflineEnvActive() => Ironshroud.Contracts.StrictOfflineGate.IsActive();
 
     private const string PinnedFeedSpkiBase64 =
         "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErYEzEoZDVWkcoho4W1QsmIYFFKQ3xxb5+oraqkYezPRkOMSy32PWNzkrzhvaZwsjsFn+Oi6X4/OjmE1T8xQVjQ==";
@@ -98,40 +94,27 @@ public sealed class ThreatBridgeRelayClient : IDisposable
 
         try
         {
-            string? expectedSha256 = null;
-
-            // Prefer the ECDSA P-256 signed TUF trust manifest (/v1/trust/manifest.json) as the
-            // authoritative bloom.bin hash so the service does not rely solely on unsigned index.json.
-            using (var trustReq = BuildGet("/v1/trust/manifest.json"))
-            using (var trustResp = await _http.SendAsync(trustReq, cancellationToken).ConfigureAwait(false))
+            // The ECDSA P-256 signed TUF trust manifest (/v1/trust/manifest.json) is mandatory: the
+            // unsigned index.json fallback let a compromised relay/CDN pick the Bloom filter without
+            // any signature, and a manifest without a valid expiry or sequence defeated anti-freeze
+            // and anti-rollback checks.
+            using var trustReq = BuildGet("/v1/trust/manifest.json");
+            using var trustResp = await _http.SendAsync(trustReq, cancellationToken).ConfigureAwait(false);
+            if (!trustResp.IsSuccessStatusCode)
             {
-                if (trustResp.IsSuccessStatusCode)
-                {
-                    var trustJson = await trustResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                    if (!TryVerifyTufBloomSha256(trustJson, out var tufBloomSha))
-                    {
-                        // Trust manifest was served but failed signature/expiry verification -> fail closed.
-                        return false;
-                    }
-
-                    expectedSha256 = tufBloomSha;
-                }
+                return false;
             }
 
-            if (string.IsNullOrWhiteSpace(expectedSha256))
+            var trustJson = await trustResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (!TryVerifyTufBloomSha256(trustJson, out var expectedSha256, out var sequence) ||
+                string.IsNullOrWhiteSpace(expectedSha256))
             {
-                using var metaReq = BuildGet("/v1/index/index.json");
-                using var metaResp = await _http.SendAsync(metaReq, cancellationToken).ConfigureAwait(false);
-                if (metaResp.IsSuccessStatusCode)
-                {
-                    var metaJson = await metaResp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                    using var doc = JsonDocument.Parse(metaJson);
-                    if (doc.RootElement.TryGetProperty("bloom", out var bloomObj) &&
-                        bloomObj.TryGetProperty("sha256", out var shaProp))
-                    {
-                        expectedSha256 = shaProp.GetString();
-                    }
-                }
+                return false;
+            }
+
+            if (sequence < ReadLastAcceptedSequence())
+            {
+                return false;
             }
 
             using var binReq = BuildGet("/v1/index/bloom.bin");
@@ -142,16 +125,14 @@ public sealed class ThreatBridgeRelayClient : IDisposable
             }
 
             var raw = await binResp.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(expectedSha256))
+            var actual = Convert.ToHexStringLower(SHA256.HashData(raw));
+            if (!string.Equals(actual, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
             {
-                var actual = Convert.ToHexStringLower(SHA256.HashData(raw));
-                if (!string.Equals(actual, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    return false;
-                }
+                return false;
             }
 
             _bloom = ThreatBridgeBloomFilter.FromBytes(raw);
+            WriteLastAcceptedSequence(sequence);
             return true;
         }
         catch
@@ -160,14 +141,67 @@ public sealed class ThreatBridgeRelayClient : IDisposable
         }
     }
 
-    private static bool TryVerifyTufBloomSha256(string rawJson, out string? bloomSha256)
+    private static string SequenceStatePath
+    {
+        get
+        {
+            var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(baseDir))
+            {
+                baseDir = Path.GetTempPath();
+            }
+
+            return Path.Combine(baseDir, "Ironshroud", "threatbridge-relay-sequence.txt");
+        }
+    }
+
+    private static long ReadLastAcceptedSequence()
+    {
+        try
+        {
+            var path = SequenceStatePath;
+            if (File.Exists(path) && long.TryParse(File.ReadAllText(path).Trim(), out var value) && value > 0)
+            {
+                return value;
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return 0;
+    }
+
+    private static void WriteLastAcceptedSequence(long sequence)
+    {
+        try
+        {
+            var path = SequenceStatePath;
+            var directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, sequence.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            File.Move(temp, path, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static bool TryVerifyTufBloomSha256(string rawJson, out string? bloomSha256, out long sequence)
     {
         bloomSha256 = null;
+        sequence = 0;
         try
         {
             using var doc = JsonDocument.Parse(rawJson);
             var root = doc.RootElement;
-            if (!root.TryGetProperty("payload", out var payloadEl) || payloadEl.ValueKind != JsonValueKind.Object ||
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("payload", out var payloadEl) || payloadEl.ValueKind != JsonValueKind.Object ||
                 !root.TryGetProperty("signature_b64", out var sigEl) || sigEl.ValueKind != JsonValueKind.String)
             {
                 return false;
@@ -182,8 +216,19 @@ public sealed class ThreatBridgeRelayClient : IDisposable
                 return false;
             }
 
-            if (payloadEl.TryGetProperty("expires_utc", out var expEl) &&
-                DateTimeOffset.TryParse(expEl.GetString(), out var expUtc) &&
+            if (!payloadEl.TryGetProperty("sequence", out var seqEl) ||
+                !seqEl.TryGetInt64(out var seq) || seq <= 0)
+            {
+                return false;
+            }
+
+            if (!payloadEl.TryGetProperty("expires_utc", out var expEl) ||
+                expEl.ValueKind != JsonValueKind.String ||
+                !DateTimeOffset.TryParse(
+                    expEl.GetString(),
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                    out var expUtc) ||
                 expUtc < DateTimeOffset.UtcNow)
             {
                 return false;
@@ -192,10 +237,19 @@ public sealed class ThreatBridgeRelayClient : IDisposable
             if (payloadEl.TryGetProperty("targets", out var targets) &&
                 targets.ValueKind == JsonValueKind.Object &&
                 targets.TryGetProperty("bloom.bin", out var bloomTarget) &&
-                bloomTarget.TryGetProperty("sha256", out var shaEl))
+                bloomTarget.ValueKind == JsonValueKind.Object &&
+                bloomTarget.TryGetProperty("sha256", out var shaEl) &&
+                shaEl.ValueKind == JsonValueKind.String)
             {
-                bloomSha256 = shaEl.GetString();
-                return !string.IsNullOrWhiteSpace(bloomSha256);
+                var sha = (shaEl.GetString() ?? string.Empty).Trim();
+                if (sha.Length != 64 || !sha.All(Uri.IsHexDigit))
+                {
+                    return false;
+                }
+
+                bloomSha256 = sha;
+                sequence = seq;
+                return true;
             }
 
             return false;

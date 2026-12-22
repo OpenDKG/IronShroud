@@ -249,6 +249,13 @@ public static class LocalDataProtectionGuard
 
     private static string? TryReadScannableText(string filePath, long fileLength)
     {
+        if (fileLength <= 0)
+        {
+            // Zero-length regular files carry no secrets; FIFOs/special files report length 0
+            // and opening one for read blocks indefinitely (DoS on explicit scan-secrets paths).
+            return null;
+        }
+
         if (fileLength <= MaxFullReadBytes)
         {
             var raw = File.ReadAllBytes(filePath);
@@ -304,6 +311,11 @@ public static class LocalDataProtectionGuard
             try
             {
                 var info = new FileInfo(rootPath);
+                if ((File.GetAttributes(rootPath) & FileAttributes.ReparsePoint) != 0 || info.LinkTarget is not null)
+                {
+                    return findings;
+                }
+
                 if (info.Length > MaxWindowedFileBytes)
                 {
                     LastSkippedLargeFiles = 1;
@@ -401,6 +413,11 @@ public static class LocalDataProtectionGuard
 
                 try
                 {
+                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                    {
+                        continue;
+                    }
+
                     var info = new FileInfo(file);
                     if (!info.Exists || info.Length == 0)
                     {
@@ -447,6 +464,15 @@ public static class LocalDataProtectionGuard
         if (string.IsNullOrEmpty(secretOrPassword))
         {
             return new BreachExposureResult(false, false, 0, "Enter a password or token to check anonymously.");
+        }
+
+        if (ThreatBridgeModeStore.IsStrictOfflineActive())
+        {
+            return new BreachExposureResult(
+                false,
+                false,
+                0,
+                "Strict Offline Mode is active — the breach check requires an outbound request and was not sent.");
         }
 
 #pragma warning disable CA5350 // HIBP k-anonymity range API protocol mandates 5-char SHA-1 prefix

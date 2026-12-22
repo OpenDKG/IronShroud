@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
+using Ironshroud.Contracts;
 using Ironshroud.Contracts.Privacy;
 
 namespace Ironshroud.Service;
@@ -106,6 +107,15 @@ public sealed class PrivacyShieldSourceUpdater : IDisposable
         IReadOnlyList<PrivacyShieldSourceInfo> sources,
         CancellationToken cancellationToken)
     {
+        if (StrictOfflineGate.IsActive())
+        {
+            return new PrivacyShieldSourceUpdateResult(
+                false,
+                [],
+                [],
+                "Strict Offline Mode is active; blocklist source updates are blocked.");
+        }
+
         if (sources.Count == 0)
         {
             return new PrivacyShieldSourceUpdateResult(

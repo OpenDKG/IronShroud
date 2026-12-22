@@ -182,6 +182,21 @@ public sealed class McpPinStore
                 return false;
             }
 
+            // System.Text.Json replaces the initialized dictionary with a default case-sensitive one,
+            // losing OrdinalIgnoreCase; rebuild it so serverId casing cannot open a new baseline.
+            var servers = new Dictionary<string, PinnedServerRecord>(StringComparer.OrdinalIgnoreCase);
+            if (parsed.Servers is not null)
+            {
+                foreach (var pair in parsed.Servers)
+                {
+                    if (!string.IsNullOrWhiteSpace(pair.Key) && pair.Value is not null)
+                    {
+                        servers[pair.Key.Trim()] = pair.Value;
+                    }
+                }
+            }
+
+            parsed.Servers = servers;
             document = parsed;
             return true;
         }

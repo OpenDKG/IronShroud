@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Ironshroud.Contracts;
 using Ironshroud.Contracts.Threat;
 
 namespace Ironshroud.Service;
@@ -45,9 +46,7 @@ public sealed class ThreatBridgePushClient : IDisposable
     {
         // K14/K22: Strict opt-in for service realtime push (disabled by default unless explicitly
         // enabled by caller or THREATBRIDGE_REALTIME_PUSH=1/true), and always disabled under IRONSHROUD_OFFLINE=1.
-        var offlineEnv = Environment.GetEnvironmentVariable("IRONSHROUD_OFFLINE");
-        var isOffline = string.Equals(offlineEnv, "1", StringComparison.Ordinal) ||
-                        string.Equals(offlineEnv, "true", StringComparison.OrdinalIgnoreCase);
+        var isOffline = StrictOfflineGate.IsActive();
         var envEnabled = Environment.GetEnvironmentVariable("THREATBRIDGE_REALTIME_PUSH");
         _enabled = !isOffline && (enabled ?? (string.Equals(envEnabled, "1", StringComparison.Ordinal) ||
             string.Equals(envEnabled, "true", StringComparison.OrdinalIgnoreCase)));

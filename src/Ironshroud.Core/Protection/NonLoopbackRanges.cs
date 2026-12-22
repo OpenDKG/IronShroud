@@ -10,7 +10,8 @@ public static class NonLoopbackRanges
 {
     public static IReadOnlyList<string> All { get; } =
     [
-        // IPv4 1.0.0.0 - 126.255.255.255 and 128.0.0.0 - 255.255.255.255.
+        // IPv4 0.0.0.0 - 126.255.255.255 and 128.0.0.0 - 255.255.255.255.
+        "0.0.0.0/8",
         "1.0.0.0/8",
         "2.0.0.0/7",
         "4.0.0.0/6",
@@ -29,5 +30,11 @@ public static class NonLoopbackRanges
         "2000::/3",
         "fc00::/7",
         "fe80::/10",
+        // NAT64 well-known/local-use prefixes, deprecated site-local and multicast are non-loopback
+        // destinations that otherwise fall outside the lockdown block rule's RemoteAddresses scope.
+        "64:ff9b::/96",
+        "64:ff9b:1::/48",
+        "fec0::/10",
+        "ff00::/8",
     ];
 }

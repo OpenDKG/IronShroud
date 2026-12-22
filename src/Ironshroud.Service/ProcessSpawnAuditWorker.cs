@@ -38,20 +38,14 @@ public sealed partial class ProcessSpawnAuditWorker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         ProcessSpawnAuditRuntime? runtime = null;
-        StreamWriter? writer = null;
+        RotatingProcessSpawnAuditSink? sink = null;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_auditPath) ?? ".");
-            writer = new StreamWriter(
-                new FileStream(_auditPath, FileMode.Append, FileAccess.Write, FileShare.Read),
-                new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
-            {
-                AutoFlush = true,
-            };
-
+            sink = new RotatingProcessSpawnAuditSink(_auditPath);
             var handler = new ProcessSpawnAuditHandler(
                 new AgentProcessSpawnMonitor(),
-                new JsonLinesProcessSpawnSink(writer));
+                sink);
             runtime = new ProcessSpawnAuditRuntime(
                 new WmiProcessStartSource(ResolveImagePath),
                 handler);
@@ -63,12 +57,8 @@ public sealed partial class ProcessSpawnAuditWorker : BackgroundService
         {
             runtime?.Dispose();
             runtime = null;
-            if (writer is not null)
-            {
-                await writer.DisposeAsync().ConfigureAwait(false);
-                writer = null;
-            }
-
+            sink?.Dispose();
+            sink = null;
             LogStartFailed(exception);
         }
 
@@ -82,10 +72,7 @@ public sealed partial class ProcessSpawnAuditWorker : BackgroundService
         finally
         {
             runtime?.Dispose();
-            if (writer is not null)
-            {
-                await writer.DisposeAsync().ConfigureAwait(false);
-            }
+            sink?.Dispose();
         }
     }
 

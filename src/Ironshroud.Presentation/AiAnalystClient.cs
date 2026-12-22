@@ -94,6 +94,20 @@ public sealed class AiAnalystClient : IDisposable
             return ErrorFinding("AI analyst is disabled or its endpoint/model is not configured.");
         }
 
+        if (ThreatBridgeModeStore.IsStrictOfflineActive())
+        {
+            if (settings.Provider == AiProviderKind.OpenChamberLocal)
+            {
+                return ErrorFinding("Strict Offline Mode is active: the OpenCode analyst CLI may use external providers and is disabled.");
+            }
+
+            if (!TryValidateEndpoint(settings, out var strictOfflineEndpoint, out _) ||
+                !strictOfflineEndpoint.IsLoopback)
+            {
+                return ErrorFinding("Strict Offline Mode is active: AI Analyst requests to non-loopback endpoints are blocked.");
+            }
+        }
+
         if (!AiProviderCompliancePolicy.ValidateRequest(settings, apiKey, out var complianceError))
         {
             return ErrorFinding(complianceError);
