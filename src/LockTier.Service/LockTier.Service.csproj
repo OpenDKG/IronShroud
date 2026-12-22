@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    One service, two hosts (docs/MACOS_ARCHITECTURE.md):
+      net10.0-windows  Windows service "LockTier" (unchanged): named pipe, Windows Firewall, IP Helper.
+      net10.0          macOS launchd daemon "locktierd": Unix socket, LockTierFilter, libproc, networksetup.
+    Shared workers live here; transport/adapters come from the platform infrastructure projects.
+    Publish macOS with: dotnet publish -f net10.0 -r osx-x64|osx-arm64 -c Release
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-windows;net10.0</TargetFrameworks>
+    <RootNamespace>LockTier.Service</RootNamespace>
+    <AssemblyTitle>LockTier Service</AssemblyTitle>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>LockTier.Service</AssemblyName>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <OutputType>Exe</OutputType>
+    <AssemblyName>locktierd</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LockTier.Contracts\LockTier.Contracts.csproj" />
+    <ProjectReference Include="..\LockTier.Core\LockTier.Core.csproj" />
+    <ProjectReference Include="..\LockTier.Persistence\LockTier.Persistence.csproj" />
+    <ProjectReference Include="..\LockTier.Service.Hosting\LockTier.Service.Hosting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <ProjectReference Include="..\LockTier.Infrastructure.Windows\LockTier.Infrastructure.Windows.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <Compile Remove="Platform\ServicePlatform.Unix.cs;Platform\ServicePlatform.Linux.cs;Platform\SystemdReadyNotifier.cs;Platform\MachineStateSecurity.Unix.cs;Platform\FilterEventWorker.cs;Platform\NftEnforcementWorker.cs;Platform\UnixAssemblyInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <ProjectReference Include="..\LockTier.Infrastructure.Unix\LockTier.Infrastructure.Unix.csproj" />
+    <ProjectReference Include="..\LockTier.Infrastructure.MacOS\LockTier.Infrastructure.MacOS.csproj" />
+    <ProjectReference Include="..\LockTier.Infrastructure.Linux\LockTier.Infrastructure.Linux.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <Compile Remove="Platform\ServicePlatform.Windows.cs;Platform\ServiceInfo.Windows.cs;Platform\AccountSid.Windows.cs;ServiceInstaller.cs;ServiceImageProtection.cs;MachineStateSecurity.cs;PrivacyDnsFailSafe.cs;AgentFirewallEnforcer.cs;ProcessSpawnAuditWorker.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Required for self-contained single-file publish under central package management. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

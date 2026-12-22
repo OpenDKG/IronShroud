@@ -1,18 +1,18 @@
 # Network recovery
 
-IronShroud saves a small, machine-wide recovery baseline **before** it changes DNS or Windows Firewall
+LockTier saves a small, machine-wide recovery baseline **before** it changes DNS or Windows Firewall
 state. Restoring that baseline is the supported fallback when a protection change leaves a machine
-without working name resolution. IronShroud never resets the Windows Firewall, never removes a rule it
+without working name resolution. LockTier never resets the Windows Firewall, never removes a rule it
 cannot prove it owns, and never invents DNS servers.
 
 ## Where the baseline lives
 
 | Item | Value |
 | --- | --- |
-| Snapshot | `%ProgramData%\IronShroud\network-recovery.txt` |
-| Writer | The elevated IronShroud Windows service (or the explicit administrator command) |
+| Snapshot | `%ProgramData%\LockTier\network-recovery.txt` |
+| Writer | The elevated LockTier Windows service (or the explicit administrator command) |
 | Reader | The service, and the administrator recovery command |
-| Contents | Adapter ids, IPv4/IPv6 DNS mode and servers, IronShroud rule identities, protection intent |
+| Contents | Adapter ids, IPv4/IPv6 DNS mode and servers, LockTier rule identities, protection intent |
 
 The snapshot is written once. A second capture keeps the existing valid baseline instead of
 overwriting it with state that may already have been changed. A corrupt or unreadable file is
@@ -22,7 +22,7 @@ Capture also refuses a missing baseline when Privacy Shield is enabled and the a
 point only at the loopback resolver. Recording that state would make the outage look like the
 baseline; stop Privacy Shield before resetting the baseline.
 
-The previous per-user file `%LOCALAPPDATA%\IronShroud\network-recovery.txt` is legacy. It is not read
+The previous per-user file `%LOCALAPPDATA%\LockTier\network-recovery.txt` is legacy. It is not read
 by the service and is not deleted automatically.
 
 ## Snapshot format
@@ -33,11 +33,11 @@ duplicates, and a per-family rule that automatic DNS has no static servers and s
 least one valid server of the right family.
 
 ```text
-ironshroud-network-recovery=2
+locktier-network-recovery=2
 captured=2026-11-11T20:00:00.0000000+00:00
 protection=active
 adapter|11111111-1111-1111-1111-111111111111|Ethernet|Intel(R) Ethernet|static|192.168.0.1;1.1.1.1|auto|
-rule|22222222-2222-2222-2222-222222222222|OUT|IronShroud
+rule|22222222-2222-2222-2222-222222222222|OUT|LockTier
 checksum=<sha-256 of the preceding lines>
 ```
 
@@ -46,7 +46,7 @@ checksum=<sha-256 of the preceding lines>
 * `static` means the captured addresses are authoritative; restore sets exactly those addresses for
   that family.
 * A rule is stored as managed id + direction + the observed OS ownership group. The rule name is
-  derived as `IronShroud::{id}::{OUT|IN}`.
+  derived as `LockTier::{id}::{OUT|IN}`.
 
 Do not edit the file by hand. The checksum and parser will refuse it, and the recovery command has
 no option to accept unvalidated DNS or rule names.
@@ -55,12 +55,12 @@ no option to accept unvalidated DNS or rule names.
 
 Capture accepts a firewall rule only when **both** conditions hold:
 
-1. Its OS name parses exactly as `IronShroud::{managed-rule-id}::{OUT|IN}` (the legacy `Netpetra::`
+1. Its OS name parses exactly as `LockTier::{managed-rule-id}::{OUT|IN}` (the legacy `Netpetra::`
    prefix maps to the same identity), and the id/direction match the stored managed rule.
-2. The OS metadata still carries IronShroud ownership evidence: the group is `IronShroud` (or legacy
-   `Netpetra`), or the description starts with `IronShroud`/`Netpetra`.
+2. The OS metadata still carries LockTier ownership evidence: the group is `LockTier` (or legacy
+   `Netpetra`), or the description starts with `LockTier`/`Netpetra`.
 
-The `IronShroud::` prefix alone is not enough. Before removing a captured rule, restore re-reads the
+The `LockTier::` prefix alone is not enough. Before removing a captured rule, restore re-reads the
 exact rule and repeats the metadata check. If the metadata changed, the rule is skipped and a
 `rule.not_owned` problem is reported; it is never removed. Removal is limited to the captured
 id **and direction**, so a later rule in the other direction is untouched.
@@ -109,17 +109,17 @@ The desktop no longer contains the old rollback timer, so closing it cannot trig
 
 ## Emergency recovery when the service or desktop cannot run
 
-Use an elevated PowerShell, stop the IronShroud service first, then run the service binary:
+Use an elevated PowerShell, stop the LockTier service first, then run the service binary:
 
 ```powershell
-& "C:\Program Files\IronShroud\Service\IronShroud.Service.exe" --recover-network
+& "C:\Program Files\LockTier\Service\LockTier.Service.exe" --recover-network
 ```
 
-This is a dry run: it prints the captured adapters and IronShroud rule identities and changes nothing.
+This is a dry run: it prints the captured adapters and LockTier rule identities and changes nothing.
 Apply only after reviewing the plan:
 
 ```powershell
-& "C:\Program Files\IronShroud\Service\IronShroud.Service.exe" --recover-network --apply
+& "C:\Program Files\LockTier\Service\LockTier.Service.exe" --recover-network --apply
 ```
 
 The command refuses to run when the service process is still running, refuses a missing/corrupt
@@ -136,7 +136,7 @@ Exit codes:
 | 3 | Snapshot corrupt or unreadable; refused |
 | 4 | `--apply` without administrator rights |
 | 5 | Restore partial or failed; review the output |
-| 6 | IronShroud service still running |
+| 6 | LockTier service still running |
 
 ## Verification
 
@@ -146,19 +146,19 @@ After a restore, confirm the result from an elevated prompt:
 Get-DnsClientServerAddress -AddressFamily IPv4,IPv6 |
   Select-Object InterfaceAlias, AddressFamily, ServerAddresses
 
-Get-NetFirewallRule -Name 'IronShroud::*' |
+Get-NetFirewallRule -Name 'LockTier::*' |
   Select-Object Name, DisplayName, Direction, Action, Enabled, Group
 ```
 
-Only IronShroud-owned rules should be affected, and only the captured directions. Other products' rules
+Only LockTier-owned rules should be affected, and only the captured directions. Other products' rules
 are outside this check and are never touched.
 
 ## Rollback of this feature
 
 There is no schema migration and no change to the Windows Firewall policy. To roll back the code:
 
-1. Stop the IronShroud service.
-2. Deploy the previous build (the old build simply ignores `%ProgramData%\IronShroud\network-recovery.txt`).
+1. Stop the LockTier service.
+2. Deploy the previous build (the old build simply ignores `%ProgramData%\LockTier\network-recovery.txt`).
 3. Start the service again.
 
 The snapshot file is inert data. Never delete firewall rules by prefix as a rollback step, and do

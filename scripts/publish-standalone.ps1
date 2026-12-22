@@ -3,7 +3,7 @@
     Publishes the standalone (self-contained) Windows x64 shell.
 
 .DESCRIPTION
-    Produces a single Ironshroud.Desktop.exe (Avalonia Windows host) that runs without a .NET runtime
+    Produces a single LockTier.Desktop.exe (Avalonia Windows host) that runs without a .NET runtime
     installed. The output lands in artifacts\publish\win-x64 by default.
 
 .PARAMETER Output
@@ -13,7 +13,7 @@
     .\scripts\publish-standalone.ps1
 
 .EXAMPLE
-    .\scripts\publish-standalone.ps1 -Output D:\Dist\Ironshroud
+    .\scripts\publish-standalone.ps1 -Output D:\Dist\LockTier
 #>
 param(
     [string]$Output
@@ -21,7 +21,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$project = Join-Path $root "src\Ironshroud.Desktop.Avalonia.Windows\Ironshroud.Desktop.Avalonia.Windows.csproj"
+$project = Join-Path $root "src\LockTier.Desktop.Avalonia.Windows\LockTier.Desktop.Avalonia.Windows.csproj"
 
 $arguments = @(
     "publish", $project,
@@ -68,7 +68,7 @@ if (-not $Output) {
     $Output = Join-Path $root "artifacts\publish\win-x64"
 }
 
-$exe = Join-Path $Output "Ironshroud.Desktop.exe"
+$exe = Join-Path $Output "LockTier.Desktop.exe"
 if (-not (Test-Path $exe)) { throw "Expected executable not found: $exe" }
 
 & (Join-Path $PSScriptRoot "verify-publish-natives.ps1") -PublishDir $Output

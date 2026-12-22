@@ -1,6 +1,6 @@
-# IronShroud Enterprise Silent Deployment Guide (Intune, SCCM, Jamf, Linux MDM)
+# LockTier Enterprise Silent Deployment Guide (Intune, SCCM, Jamf, Linux MDM)
 
-IronShroud supports fully unattended, zero-telemetry deployment across Windows, macOS, and Linux endpoints with machine-wide cryptographic licensing (`islic1.`) and tamper-resistant MDM policy locking (`managed-policy.json`).
+LockTier supports fully unattended, zero-telemetry deployment across Windows, macOS, and Linux endpoints with machine-wide cryptographic licensing (`islic1.`) and tamper-resistant MDM policy locking (`managed-policy.json`).
 
 ---
 
@@ -8,9 +8,9 @@ IronShroud supports fully unattended, zero-telemetry deployment across Windows, 
 
 ### Silent Install (Complete + Enterprise MDM Provisioning)
 ```powershell
-IronShroud-Setup.exe --silent --accept-risk --complete --no-launch `
-  --license-file "\\fileserver\deploy\ironshroud\license.key" `
-  --policy-file "\\fileserver\deploy\ironshroud\managed-policy.json"
+LockTier-Setup.exe --silent --accept-risk --complete --no-launch `
+  --license-file "\\fileserver\deploy\locktier\license.key" `
+  --policy-file "\\fileserver\deploy\locktier\managed-policy.json"
 ```
 
 Supported silent aliases: `--silent`, `/silent`, `/S`, `/qn`, `/quiet`.
@@ -24,8 +24,8 @@ Supported silent aliases: `--silent`, `/silent`, `/S`, `/qn`, `/quiet`.
 | `--no-launch` | Do not launch the desktop UI during SYSTEM/Intune deployment. |
 | `--no-shortcut` | Skip desktop shortcut creation. |
 | `--install-dir=<path>` | Custom installation directory. |
-| `--license-file=<path>` | Verifies the signed `islic1.` key offline and installs it atomically to `%ProgramData%\Ironshroud\license.key`. Fails closed if invalid. |
-| `--policy-file=<path>` | Validates JSON and installs it atomically to `%ProgramData%\Ironshroud\managed-policy.json`. |
+| `--license-file=<path>` | Verifies the signed `islic1.` key offline and installs it atomically to `%ProgramData%\LockTier\license.key`. Fails closed if invalid. |
+| `--policy-file=<path>` | Validates JSON and installs it atomically to `%ProgramData%\LockTier\managed-policy.json`. |
 | `--uninstall --silent` | Unattended removal (add `--remove-data` to purge local data). |
 
 ### Exit Codes (Intune / SCCM)
@@ -34,24 +34,24 @@ Supported silent aliases: `--silent`, `/silent`, `/S`, `/qn`, `/quiet`.
 | `0` | Success (all components + Enterprise MDM files provisioned cleanly). |
 | `1` | Installation or MDM license/policy verification failed. |
 | `2` | Invalid CLI arguments or missing `--accept-risk`. |
-| `3` | Another IronShroud Setup instance is already running. |
+| `3` | Another LockTier Setup instance is already running. |
 | `4` | Partial success (core installed; inspect stderr log for optional warnings). |
 
 ### Microsoft Intune Win32 App (`.intunewin`) Detection Rule
 - **Rule Type:** File
-- **Path:** `%ProgramData%\Ironshroud` (or `%LocalAppData%\Programs\Ironshroud`)
-- **File:** `Ironshroud.Service.exe` (or Windows Service `Ironshroud` exists)
+- **Path:** `%ProgramData%\LockTier` (or `%LocalAppData%\Programs\LockTier`)
+- **File:** `LockTier.Service.exe` (or Windows Service `LockTier` exists)
 
 ---
 
 ## 2. macOS Silent Deployment (Jamf Pro / Kandji / Mosyle)
 
-Deploy the notarized IronShroud `.pkg` via MDM, then provision the root-owned Enterprise files:
+Deploy the notarized LockTier `.pkg` via MDM, then provision the root-owned Enterprise files:
 ```bash
-sudo mkdir -p /etc/ironshroud
-sudo install -m 0644 -o root -g wheel /path/to/license.key /etc/ironshroud/license.key
-sudo install -m 0644 -o root -g wheel /path/to/managed-policy.json /etc/ironshroud/managed-policy.json
-sudo launchctl kickstart -k system/org.opendkg.ironshroudd
+sudo mkdir -p /etc/locktier
+sudo install -m 0644 -o root -g wheel /path/to/license.key /etc/locktier/license.key
+sudo install -m 0644 -o root -g wheel /path/to/managed-policy.json /etc/locktier/managed-policy.json
+sudo launchctl kickstart -k system/org.opendkg.locktierd
 ```
 
 ---
@@ -59,10 +59,10 @@ sudo launchctl kickstart -k system/org.opendkg.ironshroudd
 ## 3. Linux Silent Deployment (Ansible / Puppet / systemd)
 
 ```bash
-sudo mkdir -p /etc/ironshroud
-sudo install -m 0644 -o root -g root /path/to/license.key /etc/ironshroud/license.key
-sudo install -m 0644 -o root -g root /path/to/managed-policy.json /etc/ironshroud/managed-policy.json
-sudo systemctl restart ironshroudd
+sudo mkdir -p /etc/locktier
+sudo install -m 0644 -o root -g root /path/to/license.key /etc/locktier/license.key
+sudo install -m 0644 -o root -g root /path/to/managed-policy.json /etc/locktier/managed-policy.json
+sudo systemctl restart locktierd
 ```
 
 ---
@@ -89,13 +89,13 @@ sudo systemctl restart ironshroudd
 
 Start the AI Security Gateway with an HTTPS SIEM webhook (Microsoft Sentinel, Splunk HEC, Datadog):
 ```bash
-ironshroud gateway \
+locktier gateway \
   --upstream https://your-org.openai.azure.com \
   --mode block \
   --redact \
   --pii-dlp \
-  --dlp-rules /etc/ironshroud/custom-dlp.json \
-  --siem-webhook https://siem.internal.corp/ingest/ironshroud \
+  --dlp-rules /etc/locktier/custom-dlp.json \
+  --siem-webhook https://siem.internal.corp/ingest/locktier \
   --auth-token "$GATEWAY_TOKEN"
 ```
 All SIEM events are secret-free structured JSON — raw prompts, API keys, and PII values are **never** emitted, webhook URLs strip query strings (`?sig=`/`?token=`) on log/diagnostic serialization, dispatch uses a bounded 16-slot async queue, and custom `--dlp-rules` patterns compile fail-closed with `RegexOptions.NonBacktracking` (preventing ReDoS).
@@ -107,12 +107,12 @@ All SIEM events are secret-free structured JSON — raw prompts, API keys, and P
 For organizations managing 50–5,000+ endpoints that want a central green/red compliance view **without** sending telemetry to any third-party cloud (accessible from **Enterprise → Fleet Console** in the desktop UI or in any browser with **Dark Sovereign**, **Light Sovereign Warm**, and **Crisp Light** themes, custom ThreatGraph / ThinRelay node notes, and 1-click SHA-256 SOC2 / ISO 27001 / GDPR compliance export):
 
 ```bash
-docker build -f Dockerfile.fleet -t ironshroud-fleet:latest .
-docker run -d --name ironshroud-fleet \
+docker build -f Dockerfile.fleet -t locktier-fleet:latest .
+docker run -d --name locktier-fleet \
   -p 8443:8443 \
-  -v ironshroud_fleet_data:/data \
-  -e IRONSHROUD_FLEET_TOKEN="$(openssl rand -hex 24)" \
-  ironshroud-fleet:latest
+  -v locktier_fleet_data:/data \
+  -e LOCKTIER_FLEET_TOKEN="$(openssl rand -hex 24)" \
+  locktier-fleet:latest
 ```
 
 Place behind your internal TLS reverse proxy (Nginx, Caddy, Envoy, Azure App Gateway) and point `managed-policy.json` to your internal HTTPS endpoint:

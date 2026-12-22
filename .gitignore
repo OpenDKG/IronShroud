@@ -79,5 +79,5 @@ DEEPSEEK.md
 .env.*
 !.env.example
 
-# Private commercial Enterprise overlay (checked out from a-51-50/IronShroud-Enterprise during official release builds)
+# Private commercial Enterprise overlay (checked out from a-51-50/LockTier-Enterprise during official release builds)
 enterprise/

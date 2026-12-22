@@ -38,10 +38,10 @@ function Resolve-Dotnet {
 }
 
 $dotnet = Resolve-Dotnet
-$serviceProject = Join-Path $root "src\Ironshroud.Service\Ironshroud.Service.csproj"
-$desktopProject = Join-Path $root "src\Ironshroud.Desktop.Avalonia.Windows\Ironshroud.Desktop.Avalonia.Windows.csproj"
-$serviceLog = Join-Path $env:TEMP "ironshroud-service.log"
-$serviceError = Join-Path $env:TEMP "ironshroud-service.err.log"
+$serviceProject = Join-Path $root "src\LockTier.Service\LockTier.Service.csproj"
+$desktopProject = Join-Path $root "src\LockTier.Desktop.Avalonia.Windows\LockTier.Desktop.Avalonia.Windows.csproj"
+$serviceLog = Join-Path $env:TEMP "locktier-service.log"
+$serviceError = Join-Path $env:TEMP "locktier-service.err.log"
 
 Write-Host "Starting the service (console mode)..." -ForegroundColor Cyan
 $service = Start-Process -FilePath $dotnet `
@@ -51,7 +51,7 @@ $service = Start-Process -FilePath $dotnet `
 try {
     $ready = $false
     for ($i = 0; $i -lt 60; $i++) {
-        if (Test-Path "\\.\pipe\Ironshroud.Service.v1") { $ready = $true; break }
+        if (Test-Path "\\.\pipe\LockTier.Service.v1") { $ready = $true; break }
         if ($service.HasExited) { break }
         Start-Sleep -Milliseconds 250
     }

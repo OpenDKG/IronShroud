@@ -15,11 +15,11 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$logs = Join-Path ([System.IO.Path]::GetTempPath()) ("ironshroud-smoke-" + [Guid]::NewGuid().ToString("N"))
+$logs = Join-Path ([System.IO.Path]::GetTempPath()) ("locktier-smoke-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
-$crashLog = Join-Path $env:LOCALAPPDATA "Ironshroud\logs\crash.log"
+$crashLog = Join-Path $env:LOCALAPPDATA "LockTier\logs\crash.log"
 Remove-Item -LiteralPath $crashLog -Force -ErrorAction SilentlyContinue
-$env:IRONSHROUD_DATA_DIR = Join-Path $logs "data"
+$env:LOCKTIER_DATA_DIR = Join-Path $logs "data"
 
 function Test-StaysUp([string]$Name, [string]$Path, [string]$Library) {
     $out = Join-Path $logs "$Name.out.txt"
@@ -41,6 +41,6 @@ function Test-StaysUp([string]$Name, [string]$Path, [string]$Library) {
     }
 }
 
-Test-StaysUp "Ironshroud desktop" $Desktop "libSkiaSharp.dll"
-Test-StaysUp "Ironshroud service" $Service "e_sqlite3.dll"
+Test-StaysUp "LockTier desktop" $Desktop "libSkiaSharp.dll"
+Test-StaysUp "LockTier service" $Service "e_sqlite3.dll"
 if (Test-Path -LiteralPath $crashLog) { throw "The desktop wrote a crash log:`n$(Get-Content -LiteralPath $crashLog -Raw)" }

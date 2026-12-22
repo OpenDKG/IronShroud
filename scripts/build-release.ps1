@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 <#
 .SYNOPSIS
-    Builds the portable Ironshroud release archive and checksum file.
+    Builds the portable LockTier release archive and checksum file.
 
 .DESCRIPTION
     Publishes the standalone Windows x64 desktop and service builds, packs both executables with the
@@ -88,15 +88,15 @@ $dotnet = Resolve-Dotnet
 # Publish locks from an earlier run would be checked as if they came from this one.
 Get-ChildItem -Path (Join-Path $root "src") -Recurse -File -Filter "publish.packages.lock.json" |
     Where-Object { $_.Directory.Name -eq "obj" } | Remove-Item -Force
-$project = Join-Path $root "src\Ironshroud.Desktop.Avalonia.Windows\Ironshroud.Desktop.Avalonia.Windows.csproj"
-$serviceProject = Join-Path $root "src\Ironshroud.Service\Ironshroud.Service.csproj"
+$project = Join-Path $root "src\LockTier.Desktop.Avalonia.Windows\LockTier.Desktop.Avalonia.Windows.csproj"
+$serviceProject = Join-Path $root "src\LockTier.Service\LockTier.Service.csproj"
 
-Write-Host "Publishing Ironshroud $Version (win-x64)..." -ForegroundColor Cyan
+Write-Host "Publishing LockTier $Version (win-x64)..." -ForegroundColor Cyan
 & $dotnet publish $project -c Release -p:PublishProfile=win-x64-selfcontained `
     -p:RestoreLockedMode=false -p:RestorePackagesWithLockFile=true -p:NuGetLockFilePath=obj/publish.packages.lock.json
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE." }
 
-Write-Host "Publishing Ironshroud service $Version (win-x64, self-contained)..." -ForegroundColor Cyan
+Write-Host "Publishing LockTier service $Version (win-x64, self-contained)..." -ForegroundColor Cyan
 $serviceOutput = Join-Path $root "artifacts\publish\service"
 Remove-Item $serviceOutput -Recurse -Force -ErrorAction SilentlyContinue
 & $dotnet publish $serviceProject -c Release -f net10.0-windows -r win-x64 --self-contained true `
@@ -108,13 +108,13 @@ Remove-Item $serviceOutput -Recurse -Force -ErrorAction SilentlyContinue
     -o $serviceOutput
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish (service) failed with exit code $LASTEXITCODE." }
 
-$exe = Join-Path $root "artifacts\publish\win-x64\Ironshroud.Desktop.exe"
+$exe = Join-Path $root "artifacts\publish\win-x64\LockTier.Desktop.exe"
 if (-not (Test-Path $exe)) { throw "Published executable not found: $exe" }
 
-$serviceExe = Join-Path $serviceOutput "Ironshroud.Service.exe"
+$serviceExe = Join-Path $serviceOutput "LockTier.Service.exe"
 if (-not (Test-Path $serviceExe)) { throw "Published service not found: $serviceExe" }
 
-Write-Host "Publishing single-file Ironshroud Setup..." -ForegroundColor Cyan
+Write-Host "Publishing single-file LockTier Setup..." -ForegroundColor Cyan
 $setupScript = Join-Path $PSScriptRoot "publish-setup.ps1"
 $setupOutput = Join-Path $root "artifacts\publish\setup"
 & powershell -NoProfile -ExecutionPolicy Bypass -File $setupScript -OutputDir $setupOutput -ReusePayload
@@ -124,7 +124,7 @@ if ($LASTEXITCODE -ne 0) { throw "Setup publish failed with exit code $LASTEXITC
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "verify-publish-locks.ps1") -Root $root
 if ($LASTEXITCODE -ne 0) { throw "Publish lock verification failed." }
 
-$setupExe = Join-Path $setupOutput "Ironshroud.Setup.exe"
+$setupExe = Join-Path $setupOutput "LockTier.Setup.exe"
 if (-not (Test-Path $setupExe)) { throw "Published setup not found: $setupExe" }
 
 $communityDir = Join-Path $root "artifacts\publish\win-x64\community"
@@ -138,12 +138,12 @@ Remove-Item $licensesDir -Recurse -Force -ErrorAction SilentlyContinue
 & (Join-Path $PSScriptRoot "collect-dotnet-licenses.ps1") -Program $exe, $serviceExe, $setupExe -OutputDir $licensesDir
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-$zipName = "Ironshroud-$Version-win-x64.zip"
+$zipName = "LockTier-$Version-win-x64.zip"
 $zipPath = Join-Path $OutputDir $zipName
-$publicSetupExe = Join-Path $OutputDir "Ironshroud-Setup.exe"
+$publicSetupExe = Join-Path $OutputDir "LockTier-Setup.exe"
 Copy-Item $setupExe $publicSetupExe -Force
 
-# Keep the portable ZIP separate from Ironshroud-Setup.exe so the archive does not duplicate the
+# Keep the portable ZIP separate from LockTier-Setup.exe so the archive does not duplicate the
 # embedded Desktop and Service executables.
 $serviceNativeDlls = @(Get-ChildItem -Path $serviceOutput -Filter "*.dll" -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
 $files = @(
@@ -169,7 +169,7 @@ $setupHash = (Get-FileHash $publicSetupExe -Algorithm SHA256).Hash
 $checksumPath = Join-Path $OutputDir "SHA256SUMS.txt"
 @(
     "$hash  $zipName",
-    "$setupHash  Ironshroud-Setup.exe"
+    "$setupHash  LockTier-Setup.exe"
 ) | Set-Content $checksumPath -Encoding ASCII
 
 Write-Host "Release: $zipPath" -ForegroundColor Green

@@ -4,8 +4,8 @@
     Explicitly save, enable or restore Windows DNS settings for Privacy Shield.
 
 .DESCRIPTION
-    This is a manual, administrator-only helper. It is never called by Ironshroud automatically.
-    Save first, enable only after the Ironshroud Privacy Shield resolver is listening on port 53,
+    This is a manual, administrator-only helper. It is never called by LockTier automatically.
+    Save first, enable only after the LockTier Privacy Shield resolver is listening on port 53,
     and restore immediately if resolution fails. The saved file contains interface aliases and
     DNS addresses, not query history.
 
@@ -34,7 +34,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 
 if (-not $BackupPath) {
-    $BackupPath = Join-Path $env:LOCALAPPDATA "Ironshroud\privacy-shield-dns-backup.json"
+    $BackupPath = Join-Path $env:LOCALAPPDATA "LockTier\privacy-shield-dns-backup.json"
 }
 
 function Get-DnsSnapshot {

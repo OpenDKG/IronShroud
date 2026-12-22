@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 <#
 .SYNOPSIS
-    Installs Ironshroud as a per-user portable application.
+    Installs LockTier as a per-user portable application.
 
 .DESCRIPTION
-    Copies the published Ironshroud.Desktop.exe and Ironshroud.Service.exe into
-    %LOCALAPPDATA%\Programs\Ironshroud, writes a small install manifest with their SHA-256 hashes,
+    Copies the published LockTier.Desktop.exe and LockTier.Service.exe into
+    %LOCALAPPDATA%\Programs\LockTier, writes a small install manifest with their SHA-256 hashes,
     and creates a Start Menu shortcut. No administrator rights, Windows service registration,
     firewall changes or network access are required.
 
 .PARAMETER Source
-    Path to Ironshroud.Desktop.exe. Defaults to the standalone build in artifacts\publish\win-x64.
+    Path to LockTier.Desktop.exe. Defaults to the standalone build in artifacts\publish\win-x64.
 
 .PARAMETER ServiceSource
-    Path to Ironshroud.Service.exe. Defaults to artifacts\publish\service.
+    Path to LockTier.Service.exe. Defaults to artifacts\publish\service.
 
 .PARAMETER InstallDir
-    Target directory. Defaults to %LOCALAPPDATA%\Programs\Ironshroud.
+    Target directory. Defaults to %LOCALAPPDATA%\Programs\LockTier.
 
 .PARAMETER NoShortcut
     Skip the Start Menu shortcut.
@@ -25,12 +25,12 @@
     .\scripts\install-portable.ps1
 
 .EXAMPLE
-    .\scripts\install-portable.ps1 -Source D:\Dist\Ironshroud.Desktop.exe -NoShortcut
+    .\scripts\install-portable.ps1 -Source D:\Dist\LockTier.Desktop.exe -NoShortcut
 #>
 param(
     [string]$Source = "",
     [string]$ServiceSource = "",
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\Ironshroud"),
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\LockTier"),
     [switch]$NoShortcut
 )
 
@@ -65,31 +65,31 @@ if (Test-ReparsePath $InstallDir) {
 }
 
 if (-not $Source) {
-    $Source = Join-Path $root "artifacts\publish\win-x64\Ironshroud.Desktop.exe"
+    $Source = Join-Path $root "artifacts\publish\win-x64\LockTier.Desktop.exe"
 }
 
 if (-not $ServiceSource) {
-    $candidate = Join-Path (Split-Path $Source -Parent) "Ironshroud.Service.exe"
+    $candidate = Join-Path (Split-Path $Source -Parent) "LockTier.Service.exe"
     if (Test-Path $candidate) {
         $ServiceSource = $candidate
     }
     else {
-        $ServiceSource = Join-Path $root "artifacts\publish\service\Ironshroud.Service.exe"
+        $ServiceSource = Join-Path $root "artifacts\publish\service\LockTier.Service.exe"
     }
 }
 
 if (-not (Test-Path $Source -PathType Leaf)) {
-    throw "Ironshroud.Desktop.exe was not found at '$Source'. Run .\scripts\publish-standalone.ps1 first or pass -Source."
+    throw "LockTier.Desktop.exe was not found at '$Source'. Run .\scripts\publish-standalone.ps1 first or pass -Source."
 }
 
 $hasService = Test-Path $ServiceSource -PathType Leaf
 if (-not $hasService) {
-    Write-Warning "Ironshroud.Service.exe was not found at '$ServiceSource'. Installing the desktop in-process mode only."
+    Write-Warning "LockTier.Service.exe was not found at '$ServiceSource'. Installing the desktop in-process mode only."
 }
 
-$legacyProcesses = Get-Process -Name "Ironshroud.Desktop","Ironshroud.Service","Netpetra.Desktop","Netpetra.Service" -ErrorAction SilentlyContinue
+$legacyProcesses = Get-Process -Name "LockTier.Desktop","LockTier.Service","Netpetra.Desktop","Netpetra.Service" -ErrorAction SilentlyContinue
 if ($legacyProcesses) {
-    throw "Ironshroud is running. Close it before installing."
+    throw "LockTier is running. Close it before installing."
 }
 
 $sourceItem = Get-Item $Source
@@ -100,7 +100,7 @@ if ([string]::IsNullOrWhiteSpace($version)) {
 }
 
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-$target = Join-Path $InstallDir "Ironshroud.Desktop.exe"
+$target = Join-Path $InstallDir "LockTier.Desktop.exe"
 Copy-Item $sourceItem.FullName $target -Force
 
 $communitySource = Join-Path (Split-Path -Parent $sourceItem.FullName) "community"
@@ -124,14 +124,14 @@ foreach ($document in "LICENSE", "NOTICE", "AUTHORS.md", "THIRD_PARTY_NOTICES.md
 }
 
 $serviceHash = $null
-$serviceTarget = Join-Path $InstallDir "Ironshroud.Service.exe"
+$serviceTarget = Join-Path $InstallDir "LockTier.Service.exe"
 if ($hasService) {
     $serviceHash = (Get-FileHash $ServiceSource -Algorithm SHA256).Hash
     Copy-Item $ServiceSource $serviceTarget -Force
 }
 
 $manifest = [ordered]@{
-    product        = "Ironshroud"
+    product        = "LockTier"
     version        = $version
     sha256         = $hash
     serviceSha256  = $serviceHash
@@ -143,7 +143,7 @@ $manifest | ConvertTo-Json | Set-Content (Join-Path $InstallDir "install.json") 
 if (-not $NoShortcut) {
     $startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
     New-Item -ItemType Directory -Force -Path $startMenu | Out-Null
-    $shortcutPath = Join-Path $startMenu "Ironshroud.lnk"
+    $shortcutPath = Join-Path $startMenu "LockTier.lnk"
     $legacyShortcutPath = Join-Path $startMenu "Netpetra.lnk"
     if (Test-Path $legacyShortcutPath) {
         Remove-Item -LiteralPath $legacyShortcutPath -Force
@@ -153,13 +153,13 @@ if (-not $NoShortcut) {
     $shortcut = $shell.CreateShortcut($shortcutPath)
     $shortcut.TargetPath = $target
     $shortcut.WorkingDirectory = $InstallDir
-    $shortcut.Description = "Ironshroud - Open-Source Firewall & Security Monitor"
+    $shortcut.Description = "LockTier - Open-Source Firewall & Security Monitor"
     $shortcut.Save()
 
     Write-Host "Start Menu shortcut: $shortcutPath"
 }
 
-Write-Host "Installed Ironshroud $version" -ForegroundColor Green
+Write-Host "Installed LockTier $version" -ForegroundColor Green
 Write-Host "  executable: $target"
 Write-Host "  sha256:     $hash"
 if ($hasService) {
@@ -169,7 +169,7 @@ if ($hasService) {
 # Migrate the legacy executable/shortcut names. User data is handled by the app.
 $legacyInstallDir = Join-Path $env:LOCALAPPDATA "Programs\Netpetra"
 if (Test-Path $legacyInstallDir) {
-    foreach ($legacyFile in @("Netpetra.Desktop.exe", "Netpetra.Service.exe", "install.json", "Ironshroud.Desktop.exe", "Ironshroud.Service.exe")) {
+    foreach ($legacyFile in @("Netpetra.Desktop.exe", "Netpetra.Service.exe", "install.json", "LockTier.Desktop.exe", "LockTier.Service.exe")) {
         $candidate = Join-Path $legacyInstallDir $legacyFile
         if (Test-Path $candidate) { Remove-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue }
     }
@@ -184,5 +184,5 @@ if (Test-Path $legacyInstallDir) {
 }
 $legacyRunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 Remove-ItemProperty -Path $legacyRunKey -Name "Netpetra" -ErrorAction SilentlyContinue
-Write-Host "  data:       $(Join-Path $env:LOCALAPPDATA 'Ironshroud') (migrated by the app; legacy data is preserved if migration cannot move it)"
+Write-Host "  data:       $(Join-Path $env:LOCALAPPDATA 'LockTier') (migrated by the app; legacy data is preserved if migration cannot move it)"
 Write-Host "No administrator rights, Windows service registration or firewall rule were used."

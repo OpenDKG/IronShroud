@@ -51,14 +51,14 @@ jobs:
         run: |
           # macOS Unix domain socket paths are limited to 104 characters; the runner
           # temp path is longer, which breaks the IPC tests (same fix as macos-port.yml).
-          mkdir -p /private/tmp/ironshroud-ci
-          echo "TMPDIR=/private/tmp/ironshroud-ci" >> "$GITHUB_ENV"
+          mkdir -p /private/tmp/locktier-ci
+          echo "TMPDIR=/private/tmp/locktier-ci" >> "$GITHUB_ENV"
 
       - name: Restore portable solution (locked mode)
-        run: dotnet restore Ironshroud.Portable.slnx --locked-mode
+        run: dotnet restore LockTier.Portable.slnx --locked-mode
 
       - name: Build portable solution (Release)
-        run: dotnet build Ironshroud.Portable.slnx -c Release --no-restore
+        run: dotnet build LockTier.Portable.slnx -c Release --no-restore
 
       - name: Test portable solution
-        run: dotnet test Ironshroud.Portable.slnx -c Release --no-build --no-restore -m:1
+        run: dotnet test LockTier.Portable.slnx -c Release --no-build --no-restore -m:1

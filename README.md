@@ -1,17 +1,17 @@
-# IronShroud Agent Shield
+# LockTier Agent Shield
 
 **Local-first AI coding-agent shield, zero-privilege CLI scanner, OS firewall, DNS privacy shield, and anti-ransomware guard — by [OpenDKG](https://github.com/OpenDKG).**
 
-> *Note: **IronShroud Agent Shield** (`OpenDKG/IronShroud`) is an independent endpoint & AI-agent security project — not affiliated with `pry0cc/ironshroud` or `ironshroud.co`.*
+> *Note: **LockTier Agent Shield** (`OpenDKG/LockTier`) is an independent endpoint & AI-agent security project — not affiliated with `pry0cc/locktier` or `locktier.co`.*
 
-[Download Latest Release + SHA256SUMS](https://github.com/OpenDKG/IronShroud/releases/latest)
+[Download Latest Release + SHA256SUMS](https://github.com/OpenDKG/LockTier/releases/latest)
 · [CLI & AI Gateway Guide](docs/CLI_AND_GATEWAY.md)
 · [Security Audit](docs/AUDIT.md)
-· [AI DevSecOps](https://opendkg.org/ironshroud/enterprise)
-· [Web3 Shield](https://opendkg.org/ironshroud/web3)
-· [Setup Guides](https://opendkg.org/ironshroud/guides/cursor-claude-code-local-dlp)
+· [AI DevSecOps](https://opendkg.org/locktier/enterprise)
+· [Web3 Shield](https://opendkg.org/locktier/web3)
+· [Setup Guides](https://opendkg.org/locktier/guides/cursor-claude-code-local-dlp)
 · [Optional Integrations (DKG / Blackbox)](docs/INTEGRATIONS.md)
-· [Project Website](https://opendkg.org/ironshroud/)
+· [Project Website](https://opendkg.org/locktier/)
 · [Privacy Policy](PRIVACY.md)
 · [GPL-3.0-or-later](LICENSE)
 
@@ -21,48 +21,48 @@
 
 ### 1. Zero-Privilege CLI Scanner & AI Security Gateway (`Windows`, `Linux`, `macOS`)
 
-Download the single-file `ironshroud` binary for your platform from [GitHub Releases](https://github.com/OpenDKG/IronShroud/releases/latest) and verify its checksum against `SHA256SUMS.txt` (or verify its GitHub SLSA build provenance attestation with `gh attestation verify <file> --owner OpenDKG`). No admin/root privileges, no background daemon, and no account required:
+Download the single-file `locktier` binary for your platform from [GitHub Releases](https://github.com/OpenDKG/LockTier/releases/latest) and verify its checksum against `SHA256SUMS.txt` (or verify its GitHub SLSA build provenance attestation with `gh attestation verify <file> --owner OpenDKG`). No admin/root privileges, no background daemon, and no account required:
 
 ```bash
-# Full 10-second AI & MCP Risk Check (IS-AI-001..008: hooks, settings.local.json secrets, MemoryTrap, rotsquatting, Git RCE/bare repos, devcontainer.json, GhostAction workflows, CDP 9222, 0.0.0.0 Vite/Ollama & IDE extensions; 0 bytes uploaded)
-ironshroud scan-org . --local-audit --format md
+# Full 10-second AI & MCP Risk Check (LT-AI-001..008: hooks, settings.local.json secrets, MemoryTrap, rotsquatting, Git RCE/bare repos, devcontainer.json, GhostAction workflows, CDP 9222, 0.0.0.0 Vite/Ollama & IDE extensions; 0 bytes uploaded)
+locktier scan-org . --local-audit --format md
 
 # Fail-closed stdio MCP wrapper with SHA-256 Schema Pinning, PreToolUse guard & ECDSA-signed action receipts (Zero EDR Conflict)
-ironshroud mcp-wrap --server my-mcp -- npx -y @modelcontextprotocol/server-filesystem .
-ironshroud mcp-wrap --verify-receipts
+locktier mcp-wrap --server my-mcp -- npx -y @modelcontextprotocol/server-filesystem .
+locktier mcp-wrap --verify-receipts
 
 # Audit local AI/MCP configs for hidden Unicode prompt smuggling, tool poisoning, and malicious packages
-ironshroud scan-mcp
+locktier scan-mcp
 
 # Audit installed Browser (12 browsers) & IDE (VS Code, Cursor, Windsurf) extensions
-ironshroud scan-extensions
+locktier scan-extensions
 
 # Audit any local repo/folder for leaked API keys, private keys, or .env tokens (CI exit code 2)
-ironshroud scan-secrets .
+locktier scan-secrets .
 
 # Anonymous HIBP k-anonymity password/token breach check (sends ONLY 5-char SHA-1 prefix)
-ironshroud breach-check
+locktier breach-check
 
 # Layer 10: Inspect clipboard for ClickFix lures, crypto-clipper swaps, or exposed secrets
-ironshroud clipboard-check
+locktier clipboard-check
 
-# Layer 11: Store an API key in the encrypted Agent Secret Vault (agent holds only `is_vault_openai`)
-ironshroud vault set openai --host api.openai.com
+# Layer 11: Store an API key in the encrypted Agent Secret Vault (agent holds only `lt_vault_openai`)
+locktier vault set openai --host api.openai.com
 
 # Layer 12: Cross-platform OS security posture score & safe 1-click hardening (with rollback)
-ironshroud harden
+locktier harden
 
-# Run IronShroud as a local AI Security Gateway reverse proxy in front of Azure OpenAI / OpenAI / Anthropic
-ironshroud gateway --upstream https://<your-resource>.openai.azure.com --listen http://127.0.0.1:8787/ --mode block --redact
+# Run LockTier as a local AI Security Gateway reverse proxy in front of Azure OpenAI / OpenAI / Anthropic
+locktier gateway --upstream https://<your-resource>.openai.azure.com --listen http://127.0.0.1:8787/ --mode block --redact
 ```
 
 ### 2. Windows-First Desktop App (also macOS & Linux)
 
-Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/OpenDKG/IronShroud/releases/latest)** and verify with `SHA256SUMS.txt`:
+Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/OpenDKG/LockTier/releases/latest)** and verify with `SHA256SUMS.txt`:
 
-- **Windows x64 (Primary):** `IronShroud-Setup.exe` (silent-capable MDM & custom-styled Windows installer) or portable `.zip` — native Windows Filtering Platform (WFP) firewall, local DNS/DoH, **307,800+** TUF ECDSA-signed ThreatBridge (`threatbridge.opendkg.org`) Bloom & **17** signed Runtime Shields, OWASP MCP 10/10 + Shadow MCP guard, 12-browser & IDE extension guard, Local 2-Way DLP, offline `GEO` country-flag attribution, and 4-shield Mini Mode. **Zero heavy local servers** — neither DKG nor Blackbox is installed by default.
-- **Ubuntu 24.04 amd64:** `ironshroud-firewall_<version>_amd64.deb` (`nftables`/eBPF firewall + desktop UI).
-- **macOS (Apple Silicon & Intel):** `IronShroud-macOS-*.zip` (ad hoc-signed app archive; Network Extension has separate activation requirements).
+- **Windows x64 (Primary):** `LockTier-Setup.exe` (silent-capable MDM & custom-styled Windows installer) or portable `.zip` — native Windows Filtering Platform (WFP) firewall, local DNS/DoH, **307,800+** TUF ECDSA-signed LockTier Guard (`guard.opendkg.org`) Bloom & **17** signed Runtime Shields, OWASP MCP 10/10 + Shadow MCP guard, 12-browser & IDE extension guard, Local 2-Way DLP, offline `GEO` country-flag attribution, and 4-shield Mini Mode. **Zero heavy local servers** — neither DKG nor Blackbox is installed by default.
+- **Ubuntu 24.04 amd64:** `locktier-firewall_<version>_amd64.deb` (`nftables`/eBPF firewall + desktop UI).
+- **macOS (Apple Silicon & Intel):** `LockTier-macOS-*.zip` (ad hoc-signed app archive; Network Extension has separate activation requirements).
 
 <details>
 <summary>Optional SHA-256 verified install scripts (PowerShell / Bash)</summary>
@@ -71,29 +71,29 @@ If you prefer an automated script installer (inspect the script source before ru
 
 **Desktop App — Windows x64 (PowerShell):**
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-from-github.ps1'))) -PublicRelease
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-from-github.ps1'))) -PublicRelease
 ```
 
 **Desktop App — Ubuntu 24.04 & macOS (Bash):**
 ```bash
-installer="$(curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-from-github.sh)" && bash -c "$installer"
+installer="$(curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-from-github.sh)" && bash -c "$installer"
 ```
 
 **Headless CLI — Windows x64 (PowerShell):** (add `-Profile ai-only` for zero-EDR-conflict AI DevSecOps install)
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-cli.ps1')))
 ```
 
 **Headless CLI — Linux x64 & macOS (Bash):** (add `-s -- --profile ai-only` for zero-EDR-conflict install)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.sh | bash
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-cli.sh | bash
 ```
 
 </details>
 
-IronShroud works **100% standalone** without an account, cloud backend, or third-party integrations. Optional OriginTrail DKG, Umanitek Agent Blackbox, and ThreatBridge Observatory integrations are documented separately in **[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)**.
+LockTier works **100% standalone** without an account, cloud backend, or third-party integrations. Optional OriginTrail DKG, Umanitek Agent Blackbox, and LockTier Guard Observatory integrations are documented separately in **[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)**.
 
-> **Development build - use at your own risk.** IronShroud is under active development and may contain
+> **Development build - use at your own risk.** LockTier is under active development and may contain
 > defects, incomplete features or regressions. Firewall changes can interrupt connectivity, DNS
 > changes can break name resolution, and agent hooks can block tools or files. Do not rely on it as
 > your only security control. Where possible, test firewall and DNS changes in a VM, keep backups
@@ -101,7 +101,7 @@ IronShroud works **100% standalone** without an account, cloud backend, or third
 
 ## Project Leadership & Founding Team
 
-**IronShroud** is an independent, open-source network and AI-agent security project developed by its
+**LockTier** is an independent, open-source network and AI-agent security project developed by its
 founding team.
 
 **Founder & Original Creator**
@@ -116,8 +116,8 @@ Original project creator, initiator and developer of the initial Windows impleme
 
 [@brxtrac](https://github.com/brxtrac)
 
-Members of IronShroud's founding development team, contributing to its long-term technical direction,
-cross-platform development and maintenance. The team is expanding IronShroud across Windows, Linux and
+Members of LockTier's founding development team, contributing to its long-term technical direction,
+cross-platform development and maintenance. The team is expanding LockTier across Windows, Linux and
 macOS; platform-specific responsibilities and actual implementations are documented separately as
 development progresses.
 
@@ -125,7 +125,7 @@ development progresses.
 
 - [@hottogo](https://github.com/hottogo) — Community contributor & issue reporting
 
-**Public source, contributions and downloads:** [OpenDKG/IronShroud](https://github.com/OpenDKG/IronShroud)
+**Public source, contributions and downloads:** [OpenDKG/LockTier](https://github.com/OpenDKG/LockTier)
 
 **Affiliation:** [OpenDKG](https://github.com/OpenDKG)
 
@@ -136,45 +136,45 @@ See [AUTHORS.md](AUTHORS.md) and [Repository Stewardship](docs/REPOSITORY_STEWAR
 additional information.
 
 > These public credits do not replace any applicable signed founder or contributor agreements.
-![IronShroud Dashboard in IronShroud Glass Dark: live sockets, system-wide throughput and local-only counters](docs/assets/screenshots/ironshroud-glass-dark-full.png)
+![LockTier Dashboard in LockTier Glass Dark: live sockets, system-wide throughput and local-only counters](docs/assets/screenshots/locktier-glass-dark-full.png)
 
-IronShroud is a local-first, cross-platform network monitor, firewall policy manager, and AI coding-agent
+LockTier is a local-first, cross-platform network monitor, firewall policy manager, and AI coding-agent
 security suite (**Windows, Linux, macOS & Headless CLI**). It shows which applications use the network,
 which endpoints they talk to, and what happened over time, while protecting AI coding agents (Claude Code,
 Cursor, Codex, OpenCode, Windsurf, Copilot, Gemini CLI, DeepSeek) with zero cloud telemetry. It manages
 only its own rules in the built-in OS firewall; the OS remains the enforcement authority. Core functions
-need no account, no cloud backend, no Python/Node runtime, and no heavy local servers; IronShroud has no
+need no account, no cloud backend, no Python/Node runtime, and no heavy local servers; LockTier has no
 advertising or analytics telemetry. **OriginTrail DKG v10 and Umanitek Agent Blackbox are 100% optional
 and are NOT installed by default** — even in a **Complete** installation. They are only downloaded and
 started if you explicitly choose to install them later from the optional integrations panel.
 
-IronShroud brings together **12 integrated protection layers** across **Windows, macOS (Apple Silicon & Intel), and Linux** (Desktop App + Headless CLI & AI Security Gateway) — working cleanly alongside built-in OS security (such as Windows Defender or existing EDR/VPNs via `--profile ai-only`) with zero telemetry and zero heavy local servers required in **Simple / Light Mode**:
+LockTier brings together **12 integrated protection layers** across **Windows, macOS (Apple Silicon & Intel), and Linux** (Desktop App + Headless CLI & AI Security Gateway) — working cleanly alongside built-in OS security (such as Windows Defender or existing EDR/VPNs via `--profile ai-only`) with zero telemetry and zero heavy local servers required in **Simple / Light Mode**:
 
-- **OS-Level Outbound Firewall Shield** — real-time visibility for TCP/UDP IPv4/IPv6 sockets and applications, enforcing IronShroud-owned firewall rules (`WFP`, `nftables`/`eBPF`, `pf`) with automatic outbound blocking for verified critical threats in **Block** mode.
+- **OS-Level Outbound Firewall Shield** — real-time visibility for TCP/UDP IPv4/IPv6 sockets and applications, enforcing LockTier-owned firewall rules (`WFP`, `nftables`/`eBPF`, `pf`) with automatic outbound blocking for verified critical threats in **Block** mode.
 - **Privacy Shield (Local DNS Blocker + DoH)** — blocks ads, trackers, telemetry, and malicious domains locally before connections open, encrypts DNS via DNS-over-HTTPS (`1.1.1.1` / `9.9.9.9` or system DNS), and **automatically defers to active VPN tunnels** (Proton VPN, Mullvad, WireGuard, OpenVPN, Tailscale) so your VPN's DNS routing is never hijacked.
-- **ThreatShield Cloud Intelligence (ThreatBridge Thin Relay — `https://threatbridge.opendkg.org`)** — read-only sync of a compact `~368 KB` SHA-256 & ECDSA-verified Bloom filter (**`307,800+`** open-license indicators) plus **17 embedded ECDSA P-256 signed Runtime Shields** so 99.9% of clean lookups resolve locally in `~0.01 ms` — with **zero persistent device/node ID**, **zero auto-uploads by default** (community sharing is strictly opt-in), and full **Strict Offline Mode** (`IRONSHROUD_OFFLINE=1` or `"offlineMode": true`).
-- **Local Data Protection (2-Way DLP, Secret Guard & `IS-AI-001..008` Organization Scanner)** — detects leaked API keys, PEM private keys, Luhn/IBAN/SSN/GDPR PII, and cloud/AI tokens in local MCP configs, `.claude/settings.local.json`, command-line exfiltration attempts, custom org JSON regex packs (`NonBacktracking`, fail-closed), and full repo/workstation audits via **`ironshroud scan-org`** (`IS-AI-001`–`IS-AI-008`: multi-agent hooks, MemoryTrap `MEMORY.md`, Skill Rotsquatting, Chrome CDP `9222`, `0.0.0.0` Vite/Ollama/MCP ports, Git config RCE & nested bare repos, `.devcontainer/devcontainer.json` host execution, `.github/workflows/*.yml` GhostAction secret exfil, and IDE extensions) — plus anonymous HIBP `k-anonymity` password breach checks.
-- **Headless CLI, AI Security Gateway (`ironshroud gateway`) & Fail-Closed MCP Wrapper (`ironshroud mcp-wrap`)** — single-file cross-platform CLI (`Windows`, `Linux`, `macOS`) with `--profile ai-only` (**Zero EDR Conflict**): HTTP reverse proxy with strict **Anti-DNS-Rebinding**, 2-Way DLP (`--redact`), and **Vault Rehydration Boundary** (never injects secrets into `tool_use`/URL/Markdown contexts), plus user-space stdio **`ironshroud mcp-wrap`** with **SHA-256 Schema Pinning** (blocks MCP rug pulls), deterministic `PreToolUse` exfil/OAuth guards, and **ECDSA P-256 hash-chained Signed Action Receipts**.
+- **ThreatShield Cloud Intelligence (LockTier Guard Thin Relay — `https://guard.opendkg.org`)** — read-only sync of a compact `~368 KB` SHA-256 & ECDSA-verified Bloom filter (**`307,800+`** open-license indicators) plus **17 embedded ECDSA P-256 signed Runtime Shields** so 99.9% of clean lookups resolve locally in `~0.01 ms` — with **zero persistent device/node ID**, **zero auto-uploads by default** (community sharing is strictly opt-in), and full **Strict Offline Mode** (`LOCKTIER_OFFLINE=1` or `"offlineMode": true`).
+- **Local Data Protection (2-Way DLP, Secret Guard & `LT-AI-001..008` Organization Scanner)** — detects leaked API keys, PEM private keys, Luhn/IBAN/SSN/GDPR PII, and cloud/AI tokens in local MCP configs, `.claude/settings.local.json`, command-line exfiltration attempts, custom org JSON regex packs (`NonBacktracking`, fail-closed), and full repo/workstation audits via **`locktier scan-org`** (`LT-AI-001`–`LT-AI-008`: multi-agent hooks, MemoryTrap `MEMORY.md`, Skill Rotsquatting, Chrome CDP `9222`, `0.0.0.0` Vite/Ollama/MCP ports, Git config RCE & nested bare repos, `.devcontainer/devcontainer.json` host execution, `.github/workflows/*.yml` GhostAction secret exfil, and IDE extensions) — plus anonymous HIBP `k-anonymity` password breach checks.
+- **Headless CLI, AI Security Gateway (`locktier gateway`) & Fail-Closed MCP Wrapper (`locktier mcp-wrap`)** — single-file cross-platform CLI (`Windows`, `Linux`, `macOS`) with `--profile ai-only` (**Zero EDR Conflict**): HTTP reverse proxy with strict **Anti-DNS-Rebinding**, 2-Way DLP (`--redact`), and **Vault Rehydration Boundary** (never injects secrets into `tool_use`/URL/Markdown contexts), plus user-space stdio **`locktier mcp-wrap`** with **SHA-256 Schema Pinning** (blocks MCP rug pulls), deterministic `PreToolUse` exfil/OAuth guards, and **ECDSA P-256 hash-chained Signed Action Receipts**.
 - **Anti-Ransomware Shield & Command-Line Guard** — watches `Documents` & `Desktop` for 48+ known ransomware extensions, ransom note drops, and rapid mass-rename bursts; monitors high-risk binaries (`vssadmin`, `wbadmin`, `wmic`, `bcdedit`, `powershell`, `mshta`, `certutil`, `curl`, `wget`) for shadow-copy deletion, ClickFix, and credential exfiltration.
 - **Real-Time Downloads Watcher & Safe Quarantine Vault** — checks newly downloaded executables/scripts and Temp/Downloads outbound binaries via SHA-256; isolates confirmed threats into `.quar` (never auto-deleted) with one-click **Restore & Trust** (`SHA-256` local allowlist) and **Revoke**.
 - **Standalone Offline AI Agent, MCP & Browser/IDE Extension Guard** — scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for Hidden Unicode prompt smuggling (`U+E0000–E007F`, BiDi overrides), tool poisoning, silent `SHA-256` rug-pull tampering, and malicious `npx`/`uvx`/`pip` packages, plus scans installed browser extensions (**Chrome, Edge, Brave, Vivaldi, Opera / Opera GX, Chromium, Arc, Firefox, LibreWolf, Waterfox, Zen**) and IDE extensions (**VS Code, Cursor, Windsurf**) — with optional **OriginTrail DKG v10 (WM/SWM)** and **Umanitek Blackbox** integration.
 - **Persistence, `hosts` File & Self-Defense (Tamper Protection)** — monitors startup persistence entries, system `hosts` file `SHA-256` baselines, and OS service auto-recovery (`1s/2s/5s`) with unclean-termination alerts.
-- **Layer 10: Clipboard & ClickFix / Crypto-Clipper Shield (`ironshroud clipboard-check`)** — catches fake-CAPTCHA ClickFix shell injections (`powershell -w hidden`, `mshta`, `certutil`), silent EVM/BTC/SOL/TRON wallet address swaps, and accidentally copied API tokens.
-- **Layer 11: Agent Secret Vault (`ironshroud vault`)** — AES-256-GCM local secret vault where AI coding agents hold only opaque placeholders (`is_vault_<alias>`) swapped strictly at the outbound HTTPS gateway boundary and scrubbed on echo.
-- **Layer 12: OS Security Posture & 1-Click Hardening (`ironshroud harden`)** — cross-platform posture scoring (Windows Defender/CFA/LSA, Linux UFW/nftables/SSH, macOS Gatekeeper/SIP/FileVault) with reversible remediations and explicit rollback commands.
+- **Layer 10: Clipboard & ClickFix / Crypto-Clipper Shield (`locktier clipboard-check`)** — catches fake-CAPTCHA ClickFix shell injections (`powershell -w hidden`, `mshta`, `certutil`), silent EVM/BTC/SOL/TRON wallet address swaps, and accidentally copied API tokens.
+- **Layer 11: Agent Secret Vault (`locktier vault`)** — AES-256-GCM local secret vault where AI coding agents hold only opaque placeholders (`lt_vault_<alias>`) swapped strictly at the outbound HTTPS gateway boundary and scrubbed on echo.
+- **Layer 12: OS Security Posture & 1-Click Hardening (`locktier harden`)** — cross-platform posture scoring (Windows Defender/CFA/LSA, Linux UFW/nftables/SSH, macOS Gatekeeper/SIP/FileVault) with reversible remediations and explicit rollback commands.
 
-Blackbox and OriginTrail DKG are optional. IronShroud works without either; when present, they add
+Blackbox and OriginTrail DKG are optional. LockTier works without either; when present, they add
 agent-level guardrails and signed threat-intelligence context respectively.
 
 ## Downloads
 
 | Platform | Published build |
 | --- | --- |
-| Windows x64 | [Latest release](https://github.com/OpenDKG/IronShroud/releases/latest), installer and portable ZIP. |
-| Linux amd64 | [Linux release](https://github.com/OpenDKG/IronShroud/releases/latest), Ubuntu 24.04 Debian package (`ironshroud-firewall_<version>_amd64.deb`). |
-| macOS (Apple Silicon & Intel) | [macOS release](https://github.com/OpenDKG/IronShroud/releases/latest), ad hoc-signed app archives (`arm64` & `x64`) + standalone CLI. The system extension has separate activation and signing requirements. |
+| Windows x64 | [Latest release](https://github.com/OpenDKG/LockTier/releases/latest), installer and portable ZIP. |
+| Linux amd64 | [Linux release](https://github.com/OpenDKG/LockTier/releases/latest), Ubuntu 24.04 Debian package (`locktier-firewall_<version>_amd64.deb`). |
+| macOS (Apple Silicon & Intel) | [macOS release](https://github.com/OpenDKG/LockTier/releases/latest), ad hoc-signed app archives (`arm64` & `x64`) + standalone CLI. The system extension has separate activation and signing requirements. |
 
-For Windows, choose **IronShroud-Setup.exe** for installation or the ZIP for the portable build.
+For Windows, choose **LockTier-Setup.exe** for installation or the ZIP for the portable build.
 Verify the package against its published SHA-256. Check the release notes for platform-specific
 signing or network extension activation details.
 
@@ -184,9 +184,9 @@ signing or network extension activation details.
 - [Install and first-run modes](docs/INSTALL.md) — core vs Complete setup and required privileges.
 - [Architecture](docs/ARCHITECTURE.md) — Avalonia UI, local service, Windows Firewall and optional components.
 - [Security model](docs/SECURITY_MODEL.md) — what stays on-device, what can leave and where protection can fail open.
-- [Threat intelligence lifecycle](docs/THREAT_INTELLIGENCE.md) - IronShroud sightings, Blackbox reports, community sharing, verified graph and SWM/VM provenance.
+- [Threat intelligence lifecycle](docs/THREAT_INTELLIGENCE.md) - LockTier sightings, Blackbox reports, community sharing, verified graph and SWM/VM provenance.
 - [Appearance, Themes & Offline Fonts](docs/APPEARANCE.md) - 10 built-in themes (`Sovereign Platinum`, `Sovereign Light`, `Glass Dark`, `Glass Light`, etc.), 7 bundled zero-network OFL font presets, and tray/taskbar defense status icons.
-- [Support](https://opendkg.org/support) — free and open-source software; back ongoing IronShroud and OpenDKG development.
+- [Support](https://opendkg.org/support) — free and open-source software; back ongoing LockTier and OpenDKG development.
 - [Full historical changelog](docs/CHANGELOG.md) — release-by-release detail from earlier README versions.
 
 > **Do not equate a locally connected module with fresh DKG synchronization, or a signed community report with a verified threat.** Agent hooks can fail open when their local guard is unavailable. A DNS fallback can preserve connectivity while bypassing Privacy Shield filtering.
@@ -205,7 +205,7 @@ commercial licensing has been remediated and verified.
 The November 2026 controlled VM benchmark also recorded **3,189 blocks** and **810 allows** from
 **3,999 explicit hook decisions** across 11 harness categories.
 The [public audit summary and limits](docs/AUDIT.md) explain the verified security domains, and the
-[public audit gallery](https://opendkg.org/ironshroud/audit) publishes the executive overview and benchmark captures.
+[public audit gallery](https://opendkg.org/locktier/audit) publishes the executive overview and benchmark captures.
 
 ## What it covers
 
@@ -241,7 +241,7 @@ The [public audit summary and limits](docs/AUDIT.md) explain the verified securi
 
 ### Agent protection
 
-- Detects supported coding-agent workspaces and installs only IronShroud-managed hook files. Existing
+- Detects supported coding-agent workspaces and installs only LockTier-managed hook files. Existing
   user-authored hooks are preserved and backed up.
 - Supported harnesses: **OpenCode/OpenChamber, Codex, Claude Code, Cursor, GitHub Copilot CLI,
   Gemini CLI, Windsurf Cascade, Cline, ZCode and DeepSeek Harness**.
@@ -253,19 +253,19 @@ The [public audit summary and limits](docs/AUDIT.md) explain the verified securi
   Code-compatible bridge.
 - The **Agents** page separates `HOOKED`, `CONNECTED`, `VERIFIED`, `TRUST REQUIRED`, `AUDIT ONLY`
   and `DEGRADED` states. An installed hook is never presented as proof of runtime blocking.
-- Agent activity is loaded from the local Blackbox audit store, with a separate bounded IronShroud hook
+- Agent activity is loaded from the local Blackbox audit store, with a separate bounded LockTier hook
   evidence feed. Sessions, API steps, tool calls, package installs, file access and threats can be
   filtered and copied from the UI.
 - The **Verified graph sync** card mirrors the local dashboard's state machine: downloaded versus
   compiled assets, triples, verified rules and verified-answer lookup health. It draws the verified
   threat graph natively from the same local `/api/graph` data, grouped by the dashboard's categories
-  and coloured by severity. **Sync now** triggers the dashboard's own `POST /api/sync`; IronShroud does
+  and coloured by severity. **Sync now** triggers the dashboard's own `POST /api/sync`; LockTier does
   not run a second DKG sync loop. **Auto-sync**, off by default, requests incremental catch-up approximately once an hour when enabled, so existing local assets stay in place and new graph entries are fetched without
   repeating the full download. Missing values stay unknown and an offline node is never shown as a
   clean graph.
 - Agent configuration, sessions and databases are fingerprinted during install, hook repair and
   uninstall. Unexpected deletions or edits are reported and, where possible, restored.
-- **Codex still requires its own `/hooks` trust approval.** IronShroud installs the definitions but does
+- **Codex still requires its own `/hooks` trust approval.** LockTier installs the definitions but does
   not bypass, forge or pre-approve Codex trust. DeepSeek Harness also requires the official
   `@deepseek-ai/dsh-hooks-claude-code` bridge package in a DSH profile.
 
@@ -281,17 +281,17 @@ The [public audit summary and limits](docs/AUDIT.md) explain the verified securi
 
 - Rules are path-scoped and bound to a direction and Windows network profile.
 - Every rule owned by the application has a deterministic name,
-  `IronShroud::{rule-id}::{OUT|IN}`, so it can be found and removed without touching anyone
+  `LockTier::{rule-id}::{OUT|IN}`, so it can be found and removed without touching anyone
   else's rules.
 - A rule is reported as applied only after an OS read-back of the created rule; an external block or
   Group Policy remains authoritative.
 - The application never performs wildcard deletes, never resets the Windows Firewall and never
   disables Defender, BFE or another product's filters.
 - Write operations stay off until consent. A **Complete** or **Light / Partial** installation enables
-  **IronShroud Shield** during setup: it registers and starts the IronShroud Windows service (one
-  administrator approval) and then may create or remove `IronShroud::{id}::{OUT|IN}` rules. Only a Windows
+  **LockTier Shield** during setup: it registers and starts the LockTier Windows service (one
+  administrator approval) and then may create or remove `LockTier::{id}::{OUT|IN}` rules. Only a Windows
   **Optional** installation lets you leave Shield off. Every change is confirmed, read back and
-  audited; disabling the shield removes every IronShroud-owned rule and the saved Allow and Block decisions.
+  audited; disabling the shield removes every LockTier-owned rule and the saved Allow and Block decisions.
 
 ### Privacy by default
 
@@ -301,11 +301,11 @@ The [public audit summary and limits](docs/AUDIT.md) explain the verified securi
   DNS-over-HTTPS to Cloudflare and Quad9, and daily blocklist updates) and the Community Feed
   download. The AI Analyst and automatic threat sharing are off until you set them up. See
   [PRIVACY.md](PRIVACY.md).
-- No mandatory IronShroud account, IronShroud-hosted analytics, advertising or data sales. Optional DKG/Blackbox synchronization involves external peers, and optional cloud AI/reputation integrations may make network requests.
+- No mandatory LockTier account, LockTier-hosted analytics, advertising or data sales. Optional DKG/Blackbox synchronization involves external peers, and optional cloud AI/reputation integrations may make network requests.
 - Local storage includes connection metadata, locally blocked DNS history, firewall audit records, AI findings and optional Blackbox-related state. Allowed DNS browsing history is not stored as blocked-event history; packet payloads and TLS contents are not captured. The optional AI evidence package includes process metadata, process command lines (passed through a pattern-based sanitiser), this computer's IP addresses, gateway addresses and DNS suffix, and a local flow baseline. See the detailed [data and egress inventory](docs/SECURITY_MODEL.md).
 - Optional intelligence modules (file reputation, threat feeds, DKG/Blackbox) are separate and never
   sit on the per-connection enforcement path. A Complete or Light install turns on the lightweight
-  read-only ThreatBridge Bloom sync (`~368 KB`); heavy third-party modules (**Blackbox** and **DKG v10**)
+  read-only LockTier Guard Bloom sync (`~368 KB`); heavy third-party modules (**Blackbox** and **DKG v10**)
   are **never** installed automatically and remain strictly opt-in from the optional integrations panel.
 
 ## Optional modules
@@ -372,24 +372,24 @@ cannot change firewall rules, execute commands or read arbitrary files. See
 
 ### Blackbox (Umanitek Guardian Agent Blackbox)
 
-Blackbox is an optional local agent-safety layer. IronShroud does not reimplement it: IronShroud installs thin
+Blackbox is an optional local agent-safety layer. LockTier does not reimplement it: LockTier installs thin
 adapters and calls the guard that Blackbox exposes from its Hermes plugin environment.
 
-- The Blackbox dashboard and guard stay on loopback (`127.0.0.1:9700`); IronShroud never opens it to the
-  network. IronShroud does not run Hermes, OpenClaw, Node or Docker in the background. A short-lived
+- The Blackbox dashboard and guard stay on loopback (`127.0.0.1:9700`); LockTier never opens it to the
+  network. LockTier does not run Hermes, OpenClaw, Node or Docker in the background. A short-lived
   Python adapter runs only when a supported agent hook fires; if Blackbox is absent, it fails open.
-- IronShroud's OpenCode/Codex/Claude/ZCode/DeepSeek and other adapters send **tool and lifecycle events**
+- LockTier's OpenCode/Codex/Claude/ZCode/DeepSeek and other adapters send **tool and lifecycle events**
   to the local Blackbox guard. Blackbox evaluates the policy and records locally redacted audit
-  events; IronShroud shows those events on the Agents and Overview pages.
+  events; LockTier shows those events on the Agents and Overview pages.
 - In **Audit** mode Blackbox records findings without blocking. In **Block** mode it rejects
-  confirmed threats according to its configured severity and policy. IronShroud can switch the mode in
+  confirmed threats according to its configured severity and policy. LockTier can switch the mode in
   `~/.hermes/config.yaml` without reinstalling.
 - Agent hooks are **fail-open**: if the guard, Python runtime or hook process fails, the agent is not
   made unusable. That is a deliberate availability trade-off and is shown as `DEGRADED`, not
   "protected".
 - Blackbox is third-party software. No official partnership or endorsement is implied. Codex trust
   remains a Codex-owned decision.
-- When the dashboard's Python packages go missing, IronShroud reinstalls them from a hash-locked list.
+- When the dashboard's Python packages go missing, LockTier reinstalls them from a hash-locked list.
   **It does not do this on Intel Macs**: the pinned `cryptography` release has no Intel macOS build, and
   the older releases that have one have published security advisories.
 
@@ -400,9 +400,9 @@ is not a firewall engine and is not required for local monitoring or enforcement
 
 - Core Windows Firewall policy and locally stored DNS lists do not require a wallet, TRAC, token, live DKG node or VM publication to work.
 - The local DKG node and Blackbox dashboard are **100% optional and NOT installed by default** (not even in a Complete installation). You only install or start them if you explicitly trigger them from the optional integrations UI or CLI. When present, the dashboard exposes a locally synchronized verified graph and can request incremental sync; offline cached data is last-known evidence, not a fresh consensus check.
-- IronShroud does not yet perform general verified/community graph lookups on every connection or automatically turn graph sightings into Windows Firewall rules.
-- The user may explicitly submit normalized threat reports through Blackbox, but IronShroud does not directly publish paid VM assets or assume TRAC/gas costs. See [Threat intelligence](docs/THREAT_INTELLIGENCE.md).
-- For agent memory continuity across Claude Code, Codex, Cursor, OpenClaw, and Hermes, IronShroud includes an opt-in loopback DKG v10 HTTP client (`DkgMemoryClient`) and 4 cross-platform stdio MCP tools in `IronShroud.McpServer` (`ironshroud_dkg_status`, `ironshroud_record_threat_memory_wm`, `ironshroud_share_threat_memory_swm`, `ironshroud_query_threat_memory`).
+- LockTier does not yet perform general verified/community graph lookups on every connection or automatically turn graph sightings into Windows Firewall rules.
+- The user may explicitly submit normalized threat reports through Blackbox, but LockTier does not directly publish paid VM assets or assume TRAC/gas costs. See [Threat intelligence](docs/THREAT_INTELLIGENCE.md).
+- For agent memory continuity across Claude Code, Codex, Cursor, OpenClaw, and Hermes, LockTier includes an opt-in loopback DKG v10 HTTP client (`DkgMemoryClient`) and 4 cross-platform stdio MCP tools in `LockTier.McpServer` (`locktier_dkg_status`, `locktier_record_threat_memory_wm`, `locktier_share_threat_memory_swm`, `locktier_query_threat_memory`).
 - All Working Memory (WM) writes and Shared Working Memory (SWM) shares scrub home paths, tokens, and private keys before generating PROV-O/RDF quads, perform zero on-chain Verifiable Memory writes, and remain strictly advisory (`EnforcesBlock = false`). See [DESIGN.md](DESIGN.md) and [DKG v10 Demo Guide](docs/DKG_V10_DEMO.md).
 - DKG is never on the per-flow Windows Firewall enforcement path.
 - Signed data is evidence, not automatic truth. Publishing to a test network is a separate,
@@ -410,14 +410,14 @@ is not a firewall engine and is not required for local monitoring or enforcement
 
 **How they fit together:** Blackbox is the local **agent guard and audit trail**; DKG is the
 optional **verified knowledge layer** that can supply signed rules and threat context. They are
-independent: IronShroud works with neither installed, a DKG outage does not disable the firewall, and an
+independent: LockTier works with neither installed, a DKG outage does not disable the firewall, and an
 offline Blackbox does not stop local monitoring.
 
 ### Threat sharing and community intelligence
 
-IronShroud can offer suspicious public indicators for optional sharing through Blackbox. Candidates are stored locally and **are not sent until you choose Share or Send now**. Community reports do not automatically create firewall rules. IronShroud can display the synchronized verified threat graph when Blackbox is available.
+LockTier can offer suspicious public indicators for optional sharing through Blackbox. Candidates are stored locally and **are not sent until you choose Share or Send now**. Community reports do not automatically create firewall rules. LockTier can display the synchronized verified threat graph when Blackbox is available.
 
-Shared Memory is intended for time-limited reports; Verifiable Memory is designed for independently verifiable, longer-lived publications. IronShroud does not publish directly to paid VM or require users to pay TRAC/gas fees. Learn how reports, identity and offline caching work in [Threat intelligence](docs/THREAT_INTELLIGENCE.md).
+Shared Memory is intended for time-limited reports; Verifiable Memory is designed for independently verifiable, longer-lived publications. LockTier does not publish directly to paid VM or require users to pay TRAC/gas fees. Learn how reports, identity and offline caching work in [Threat intelligence](docs/THREAT_INTELLIGENCE.md).
 
 The optional community feed can display reputation evidence from a chosen HTTPS source. The bundled starter feed includes a test indicator only; it is not live threat intelligence.
 
@@ -467,24 +467,24 @@ Windows Service
 
 - Windows 11 x64, or Windows 10 x64 with best-effort support.
 - The published Windows installer is self-contained; installing the core app does not require a separate .NET runtime.
-- Core monitoring runs locally. Turning on IronShroud Shield or changing an adapter's DNS settings can require Windows administrator approval.
+- Core monitoring runs locally. Turning on LockTier Shield or changing an adapter's DNS settings can require Windows administrator approval.
 
 ### Installation (core per-user setup; optional modules require additional consent)
 
-The recommended release asset is **`IronShroud-Setup.exe`** (published alongside **`IronShroud-<version>-win-x64.zip`**, **`Dockerfile.fleet`**, and **`SHA256SUMS.txt`**). Double-click it, choose the profile (**Complete** or **Light / Partial**) in the installer UI, and click **Install IronShroud** (or **Update IronShroud**). Enterprise administrators can also run unattended MDM/Intune/SCCM silent deployment (`IronShroud-Setup.exe --silent /S /qn --accept-risk --license-file <path> --policy-file <path>`); see [Enterprise Deployment](docs/ENTERPRISE_DEPLOYMENT.md). The setup executable embeds the desktop and local service payload; it installs per-user desktop binaries under `%LOCALAPPDATA%\Programs\IronShroud`, creates a Start Menu shortcut, registers Add/Remove Programs uninstall support, preserves user theme/font/sidebar preferences across updates, and blocks accidental downgrades unless `--allow-downgrade` is specified. Core monitoring needs no external runtime; enabling machine-wide Windows Firewall enforcement or Privacy Shield adapter DNS triggers Windows administrator elevation for the local service.
+The recommended release asset is **`LockTier-Setup.exe`** (published alongside **`LockTier-<version>-win-x64.zip`**, **`Dockerfile.fleet`**, and **`SHA256SUMS.txt`**). Double-click it, choose the profile (**Complete** or **Light / Partial**) in the installer UI, and click **Install LockTier** (or **Update LockTier**). Enterprise administrators can also run unattended MDM/Intune/SCCM silent deployment (`LockTier-Setup.exe --silent /S /qn --accept-risk --license-file <path> --policy-file <path>`); see [Enterprise Deployment](docs/ENTERPRISE_DEPLOYMENT.md). The setup executable embeds the desktop and local service payload; it installs per-user desktop binaries under `%LOCALAPPDATA%\Programs\LockTier`, creates a Start Menu shortcut, registers Add/Remove Programs uninstall support, preserves user theme/font/sidebar preferences across updates, and blocks accidental downgrades unless `--allow-downgrade` is specified. Core monitoring needs no external runtime; enabling machine-wide Windows Firewall enforcement or Privacy Shield adapter DNS triggers Windows administrator elevation for the local service.
 
-The desktop connects to the bundled local service, which provisions the machine-scope default enforcement policy (`%ProgramData%\IronShroud\enforcement-policy.json`) if no operator policy exists yet. VirusTotal remains optional; its API key is configured later on the Security page.
+The desktop connects to the bundled local service, which provisions the machine-scope default enforcement policy (`%ProgramData%\LockTier\enforcement-policy.json`) if no operator policy exists yet. VirusTotal remains optional; its API key is configured later on the Security page.
 
 **Linux package:** a `.deb` built by `scripts/linux/package.sh` installs
-the desktop app under `/usr/lib/ironshroud-firewall` (launched through `/usr/bin/ironshroud-firewall`),
+the desktop app under `/usr/lib/locktier-firewall` (launched through `/usr/bin/locktier-firewall`),
 the app-grid entry and icon, the polkit action and registers
-the `ironshroudd` systemd service (nftables + optional eBPF enforcement) in its postinst; no terminal
+the `locktierd` systemd service (nftables + optional eBPF enforcement) in its postinst; no terminal
 or password prompt at first launch. `.rpm` is built with nfpm but untested. Details:
 [docs/LINUX_PACKAGING.md](docs/LINUX_PACKAGING.md).
 
-**Complete installation** installs IronShroud's full **lightweight native 12-layer stack** (Desktop UI, local service, OS Firewall Shield, Privacy Shield DNS/DoH, read-only ThreatBridge Bloom + 17 signed Runtime Shields, native `McpGuard` / `membridged` companions, and AI coding-agent hooks — with **zero Python/Node runtime required** and **NO heavy Blackbox or DKG node downloaded**; community threat sharing remains **opt-in / off by default**). **Light / Partial installation** installs core IronShroud monitoring and firewall/DNS protection while leaving local AI coding-agent config files (OpenCode, Cursor, Claude Code, Codex, Windsurf, DeepSeek) untouched unless you enable them later. Optional third-party integrations (**OriginTrail DKG v10** and **Umanitek Agent Blackbox**) are strictly opt-in and can be installed separately from the UI only if you explicitly choose to use them. Codex still requires its own one-time `/hooks` trust review when agent protection is enabled.
+**Complete installation** installs LockTier's full **lightweight native 12-layer stack** (Desktop UI, local service, OS Firewall Shield, Privacy Shield DNS/DoH, read-only LockTier Guard Bloom + 17 signed Runtime Shields, native `McpGuard` / `membridged` companions, and AI coding-agent hooks — with **zero Python/Node runtime required** and **NO heavy Blackbox or DKG node downloaded**; community threat sharing remains **opt-in / off by default**). **Light / Partial installation** installs core LockTier monitoring and firewall/DNS protection while leaving local AI coding-agent config files (OpenCode, Cursor, Claude Code, Codex, Windsurf, DeepSeek) untouched unless you enable them later. Optional third-party integrations (**OriginTrail DKG v10** and **Umanitek Agent Blackbox**) are strictly opt-in and can be installed separately from the UI only if you explicitly choose to use them. Codex still requires its own one-time `/hooks` trust review when agent protection is enabled.
 
-For installation and recovery details, see [Installing IronShroud](docs/INSTALL.md). A core-only Microsoft Store package, where offered, excludes Blackbox/DKG installation and third-party agent hooks.
+For installation and recovery details, see [Installing LockTier](docs/INSTALL.md). A core-only Microsoft Store package, where offered, excludes Blackbox/DKG installation and third-party agent hooks.
 
 ## Documentation
 
@@ -503,9 +503,9 @@ For installation and recovery details, see [Installing IronShroud](docs/INSTALL.
 
 ## License and copyright
 
-Copyright (C) 2026 The IronShroud contributors.
+Copyright (C) 2026 The LockTier contributors.
 
-IronShroud is an independent open-source project affiliated with the [OpenDKG initiative](https://opendkg.org).
+LockTier is an independent open-source project affiliated with the [OpenDKG initiative](https://opendkg.org).
 
 The desktop application, the Windows service and the core libraries are licensed under
 **GNU GPL v3.0 or later**. See [`LICENSE`](LICENSE) for the full text and [`NOTICE`](NOTICE) for the
@@ -514,7 +514,7 @@ copyright and grant. Third-party components and their licenses are listed in
 [`TRADEMARKS.md`](TRADEMARKS.md). The roles of creators, copyright holders, maintainers and
 contributors are described in [`AUTHORS.md`](AUTHORS.md).
 
-The installed application shows the same information under **Settings → About IronShroud**, including the
+The installed application shows the same information under **Settings → About LockTier**, including the
 full GPL text, the notice, the third-party list and the source repository. Those documents are
 embedded in the application, so they remain readable offline.
 

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
-release_url='https://github.com/OpenDKG/IronShroud/releases/latest/download'
+release_url='https://github.com/OpenDKG/LockTier/releases/latest/download'
 scratch=''
 package=''
 mode='complete'
@@ -12,16 +12,16 @@ install_hooks=true
 blackbox_revision='6df9193f8ba1d0a7adb39701d67c59b560408f8d' # blackbox-v1.5.0
 
 fail() {
-    printf 'Ironshroud installer: %s\n' "$*" >&2
+    printf 'LockTier installer: %s\n' "$*" >&2
     exit 1
 }
 
 usage() {
     printf '%s\n' \
         'Usage: install-from-github.sh [--light|--complete|--optional [--with-blackbox] [--with-dkg] [--with-agent-hooks]]' \
-        '  --complete (default) Install IronShroud with Firewall Shield, Privacy Shield, AI agent hooks, and lightweight native relay stack (ThreatBridge + DKG Edge Lite + Blackbox relay; no heavy local nodes).' \
-        '  --light              Install IronShroud core firewall & DNS without AI agent hooks.' \
-        '  --optional         Customize which AI agent components are installed alongside Ironshroud (--with-*/--no-*).'
+        '  --complete (default) Install LockTier with Firewall Shield, Privacy Shield, AI agent hooks, and lightweight native relay stack (LockTierGuard + DKG Edge Lite + Blackbox relay; no heavy local nodes).' \
+        '  --light              Install LockTier core firewall & DNS without AI agent hooks.' \
+        '  --optional         Customize which AI agent components are installed alongside LockTier (--with-*/--no-*).'
 }
 
 ensure_unix_prerequisites() {
@@ -59,7 +59,7 @@ ensure_unix_prerequisites() {
         return 0
     fi
 
-    prereq_tmp=$(mktemp -d "${TMPDIR:-/tmp}/ironshroud-prereqs.XXXXXX")
+    prereq_tmp=$(mktemp -d "${TMPDIR:-/tmp}/locktier-prereqs.XXXXXX")
     if $need_node; then
         if [[ $os_name == Darwin ]]; then
             if [[ $arch_name == arm64 ]]; then
@@ -177,15 +177,15 @@ ensure_unix_prerequisites() {
 install_agent_modules() (
     local desktop=$1 capability=$2 runtime parent lock checkout python stage='' launcher='' graph_status=''
     [[ -r $capability && $(<"$capability") == 1 ]] ||
-        fail 'Agent module setup requires a newer Ironshroud package. Update Ironshroud first.'
+        fail 'Agent module setup requires a newer LockTier package. Update LockTier first.'
     [[ $EUID -ne 0 ]] || fail 'Run Complete/Optional agent setup as your desktop user.'
-    runtime=$("$desktop" --ironshroud-unix-agent-setup path) ||
-        fail 'Could not locate the Ironshroud agent runtime directory.'
+    runtime=$("$desktop" --locktier-unix-agent-setup path) ||
+        fail 'Could not locate the LockTier agent runtime directory.'
     [[ $runtime = /* && ! -L $runtime ]] ||
-        fail 'The Ironshroud agent runtime directory is invalid.'
+        fail 'The LockTier agent runtime directory is invalid.'
     parent=${runtime%/*}
     mkdir -p -- "$parent"
-    lock="$parent/.ironshroud-complete.lock"
+    lock="$parent/.locktier-complete.lock"
     mkdir "$lock" ||
         fail "Agent module setup is already running. If it was interrupted, remove the empty lock directory at $lock and retry."
     trap '[[ -z $stage ]] || rm -rf -- "$stage"; [[ -z $launcher ]] || rm -f -- "$launcher"; rmdir -- "$lock"' EXIT
@@ -195,10 +195,10 @@ install_agent_modules() (
     if $install_blackbox || $install_dkg; then
         ensure_unix_prerequisites
         graph_status=$(curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:9700/api/graph-status 2>/dev/null) || graph_status=''
-        if [[ -x $runtime/ironshroud-blackbox-python ]] &&
-            "$runtime/ironshroud-blackbox-python" -c 'import json, sys; from plugins.blackbox.guard import hooks; sys.exit(json.load(sys.stdin).get("node_reachable") is not True)' \
+        if [[ -x $runtime/locktier-blackbox-python ]] &&
+            "$runtime/locktier-blackbox-python" -c 'import json, sys; from plugins.blackbox.guard import hooks; sys.exit(json.load(sys.stdin).get("node_reachable") is not True)' \
                 <<< "$graph_status" >/dev/null 2>&1; then
-            printf 'Using the existing Ironshroud-managed Blackbox runtime.\n'
+            printf 'Using the existing LockTier-managed Blackbox runtime.\n'
         else
             command -v git >/dev/null || fail 'Install Git, then rerun setup.'
             if [[ -e $runtime ]]; then
@@ -206,9 +206,9 @@ install_agent_modules() (
                     fail 'An existing runtime has a different revision. Its Blackbox checkout was preserved.'
             else
                 if [[ -n $graph_status || -x $HOME/.local/bin/blackbox ]] || command -v blackbox >/dev/null; then
-                    fail 'Another Blackbox installation was found and preserved. Ironshroud only manages its own runtime.'
+                    fail 'Another Blackbox installation was found and preserved. LockTier only manages its own runtime.'
                 fi
-                stage=$(mktemp -d "$parent/.ironshroud-blackbox.XXXXXX")
+                stage=$(mktemp -d "$parent/.locktier-blackbox.XXXXXX")
             fi
             if [[ -n $stage ]]; then
                 checkout="$stage/agent-blackbox"
@@ -225,33 +225,33 @@ install_agent_modules() (
                 BLACKBOX_SETUP_ONLY=false BLACKBOX_USE_EXISTING_HERMES=0 BLACKBOX_MODE=block \
                     BLACKBOX_HERMES_SETUP=never BLACKBOX_SYNC_MODE=wait \
                     bash scripts/blackbox-install.sh --store oxigraph
-            ) || fail 'Core Ironshroud is installed. Blackbox/DKG setup did not finish. Fix the error above and rerun --complete.'
+            ) || fail 'Core LockTier is installed. Blackbox/DKG setup did not finish. Fix the error above and rerun --complete.'
 
             python=$("$runtime/scripts/run-in-hermes-env" python3 -c \
                 'import sys; from plugins.blackbox.guard import hooks; print(sys.executable)' | tail -n 1) ||
                 fail 'Blackbox was installed, but its Python guard could not be loaded.'
             [[ $python = /* && -x $python ]] || fail 'Blackbox did not report a usable Python interpreter.'
-            launcher=$(mktemp "$runtime/.ironshroud-python.XXXXXX")
+            launcher=$(mktemp "$runtime/.locktier-python.XXXXXX")
             # Pin the interpreter selected by Hermes at setup time so a tool call does not trigger an env sync.
             printf '#!/bin/bash\nexport HERMES_HOME=%q\nexec %q "$@"\n' "${HERMES_HOME:-$HOME/.hermes}" "$python" > "$launcher"
             chmod 0700 "$launcher"
-            [[ ! -d $runtime/ironshroud-blackbox-python ]] || fail 'The Blackbox interpreter launcher path is occupied.'
-            mv -f "$launcher" "$runtime/ironshroud-blackbox-python"
+            [[ ! -d $runtime/locktier-blackbox-python ]] || fail 'The Blackbox interpreter launcher path is occupied.'
+            mv -f "$launcher" "$runtime/locktier-blackbox-python"
             launcher=''
         fi
     fi
 
     if $install_hooks; then
-        "$desktop" --ironshroud-unix-agent-setup refresh ||
-            fail 'Agent setup finished, but Ironshroud could not refresh its agent hooks.'
+        "$desktop" --locktier-unix-agent-setup refresh ||
+            fail 'Agent setup finished, but LockTier could not refresh its agent hooks.'
     fi
-    printf 'Agent module setup (%s) complete. Review each status inside Ironshroud.\n' "$mode"
+    printf 'Agent module setup (%s) complete. Review each status inside LockTier.\n' "$mode"
 )
 
 download_package() {
     local pattern=$1 sha_command=$2 directory=${3:-${TMPDIR:-/tmp}}
     local actual expected entry name='' checksum
-    scratch=$(mktemp -d "$directory/.ironshroud-install.XXXXXX")
+    scratch=$(mktemp -d "$directory/.locktier-install.XXXXXX")
     trap 'rm -rf -- "$scratch"' EXIT
     # Releases publish one SHA256SUMS.txt for every platform. Lines for other platforms do not
     # match the pattern below; the file may have CRLF line endings.
@@ -284,16 +284,16 @@ install_linux() {
     [[ ${ID:-} == ubuntu && ${VERSION_ID:-} == 24.04 && $(uname -m) == x86_64 ]] ||
         fail 'The Linux package requires Ubuntu 24.04 amd64.'
     [[ $EUID -ne 0 ]] || fail 'Run this as your desktop user. The installer calls sudo for APT.'
-    download_package '^ironshroud-firewall_[0-9]+\.[0-9]+\.[0-9]+(\+linux\.preview[0-9]+)?_amd64\.deb$' sha256sum
+    download_package '^locktier-firewall_[0-9]+\.[0-9]+\.[0-9]+(\+linux\.preview[0-9]+)?_amd64\.deb$' sha256sum
     chmod a+rx "$scratch"
     chmod a+r "$package"
     sudo apt-get install -y "$package"
-    [[ -x /usr/bin/ironshroud-firewall ]] || fail 'The Ironshroud desktop launcher is missing.'
-    /usr/bin/ironshroud-firewall --ironshroud-unix-agent-setup profile "$mode" >/dev/null 2>&1 || true
+    [[ -x /usr/bin/locktier-firewall ]] || fail 'The LockTier desktop launcher is missing.'
+    /usr/bin/locktier-firewall --locktier-unix-agent-setup profile "$mode" >/dev/null 2>&1 || true
     if $install_blackbox || $install_dkg || $install_hooks; then
-        install_agent_modules /usr/bin/ironshroud-firewall /usr/lib/ironshroud-firewall/ironshroud-unix-agent-setup
+        install_agent_modules /usr/bin/locktier-firewall /usr/lib/locktier-firewall/locktier-unix-agent-setup
     fi
-    nohup /usr/bin/ironshroud-firewall </dev/null >/dev/null 2>&1 &
+    nohup /usr/bin/locktier-firewall </dev/null >/dev/null 2>&1 &
 }
 
 version_lt() {
@@ -324,35 +324,35 @@ install_macos() {
     [[ $(uname -m) == x86_64 ]] || fail 'The published macOS package is for Intel x64.'
     # The system extension only activates from /Applications (see macos/README.md).
     local applications_dir='/Applications'
-    local application="$applications_dir/Ironshroud.app"
+    local application="$applications_dir/LockTier.app"
     [[ -w $applications_dir ]] ||
         fail 'This account cannot write to /Applications. Run the installer as an administrator account.'
-    download_package '^Ironshroud-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-osx-x64-adhoc\.zip$' shasum "$applications_dir"
+    download_package '^LockTier-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-osx-x64-adhoc\.zip$' shasum "$applications_dir"
     ditto -x -k "$package" "$scratch/unpacked"
-    local bundle="$scratch/unpacked/Ironshroud.app"
-    [[ -x $bundle/Contents/MacOS/Ironshroud ]] || fail 'The downloaded app bundle is incomplete.'
+    local bundle="$scratch/unpacked/LockTier.app"
+    [[ -x $bundle/Contents/MacOS/LockTier ]] || fail 'The downloaded app bundle is incomplete.'
     codesign --verify --deep --strict "$bundle"
 
     if [[ -d $application ]]; then
-        local installed_ver='' new_ver='' backup="$scratch/Ironshroud.app.backup"
+        local installed_ver='' new_ver='' backup="$scratch/LockTier.app.backup"
         installed_ver=$(plutil -extract CFBundleShortVersionString raw "$application/Contents/Info.plist" 2>/dev/null) || installed_ver=''
         new_ver=$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist" 2>/dev/null) || new_ver=''
         if [[ -n $installed_ver && -n $new_ver && $installed_ver != "$new_ver" ]]; then
             if version_lt "$new_ver" "$installed_ver"; then
-                fail "Cannot downgrade installed Ironshroud $installed_ver to older $new_ver."
+                fail "Cannot downgrade installed LockTier $installed_ver to older $new_ver."
             fi
         fi
-        printf 'Updating Ironshroud in /Applications (v%s -> v%s)...\n' "${installed_ver:-unknown}" "${new_ver:-latest}"
-        osascript -e 'tell application "Ironshroud" to quit' >/dev/null 2>&1 || true
+        printf 'Updating LockTier in /Applications (v%s -> v%s)...\n' "${installed_ver:-unknown}" "${new_ver:-latest}"
+        osascript -e 'tell application "LockTier" to quit' >/dev/null 2>&1 || true
         sleep 1
-        pkill -x Ironshroud 2>/dev/null || true
+        pkill -x LockTier 2>/dev/null || true
         pkill -x membridged 2>/dev/null || true
         pkill -x membridge-mcp 2>/dev/null || true
-        pkill -x Ironshroud.McpGuard 2>/dev/null || true
-        mv "$application" "$backup" || fail 'Could not stage existing /Applications/Ironshroud.app for update.'
+        pkill -x LockTier.McpGuard 2>/dev/null || true
+        mv "$application" "$backup" || fail 'Could not stage existing /Applications/LockTier.app for update.'
         if ! mv "$bundle" "$application"; then
             mv "$backup" "$application" >/dev/null 2>&1 || true
-            fail 'Could not replace /Applications/Ironshroud.app; previous version restored.'
+            fail 'Could not replace /Applications/LockTier.app; previous version restored.'
         fi
     else
         # Unpacking on the destination filesystem makes the final move an atomic rename.
@@ -360,9 +360,9 @@ install_macos() {
         [[ ! -e $bundle ]] || fail 'The destination already exists.'
     fi
 
-    "$application/Contents/MacOS/Ironshroud" --ironshroud-unix-agent-setup profile "$mode" >/dev/null 2>&1 || true
+    "$application/Contents/MacOS/LockTier" --locktier-unix-agent-setup profile "$mode" >/dev/null 2>&1 || true
     if $install_blackbox || $install_dkg || $install_hooks; then
-        install_agent_modules "$application/Contents/MacOS/Ironshroud" "$application/Contents/Resources/ironshroud-unix-agent-setup"
+        install_agent_modules "$application/Contents/MacOS/LockTier" "$application/Contents/Resources/locktier-unix-agent-setup"
     fi
     open "$application"
 }

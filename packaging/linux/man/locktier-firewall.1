@@ -1,0 +1,38 @@
+.TH LOCKTIER-FIREWALL 1 "November 2026" "LockTier 0.59.0" "User Commands"
+.SH NAME
+locktier-firewall \- network and AI agent security (desktop application)
+.SH SYNOPSIS
+.B locktier-firewall
+.RI [ options ]
+.SH DESCRIPTION
+.B locktier-firewall
+starts the LockTier desktop application: a per-application firewall with connection
+monitoring, history, Privacy Shield DNS filtering and AI-agent awareness.
+The window talks to the privileged background service
+.B locktierd
+over a local socket; the desktop process itself never runs as root.
+.PP
+The package registers
+.B locktierd
+as a systemd unit and installs the polkit action used to install or upgrade it.
+Rules are enforced with nftables and, where available, a connect-time eBPF layer.
+.SH FILES
+.TP
+.I /usr/lib/locktier-firewall
+Desktop application and the bundled daemon publish tree.
+.TP
+.I /usr/bin/locktier-firewall
+Launcher for the desktop application.
+.TP
+.I /usr/libexec/locktier
+Root-owned copy of the daemon image, installed by
+.B locktierd --install-service
+and audited on every start.
+.TP
+.I /var/lib/locktier
+Rules, settings, history and the Privacy Shield DNS backup.
+.SH SEE ALSO
+.BR systemctl (1),
+.BR nft (8)
+.PP
+Documentation: https://github.com/OpenDKG/LockTier

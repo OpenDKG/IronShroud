@@ -43,15 +43,15 @@ jobs:
 
       - name: Portable solution (restore, build, test)
         run: |
-          dotnet restore Ironshroud.Portable.slnx --locked-mode
-          dotnet build Ironshroud.Portable.slnx -c Release --no-restore
-          dotnet test Ironshroud.Portable.slnx -c Release --no-build --no-restore -m:1
+          dotnet restore LockTier.Portable.slnx --locked-mode
+          dotnet build LockTier.Portable.slnx -c Release --no-restore
+          dotnet test LockTier.Portable.slnx -c Release --no-build --no-restore -m:1
 
       - name: Linux platform tests
         run: |
-          dotnet test tests/Ironshroud.Desktop.Avalonia.Linux.Tests/Ironshroud.Desktop.Avalonia.Linux.Tests.csproj -c Release
-          dotnet test tests/Ironshroud.Infrastructure.Linux.Tests/Ironshroud.Infrastructure.Linux.Tests.csproj -c Release
-          dotnet test tests/Ironshroud.Service.Unix.Tests/Ironshroud.Service.Unix.Tests.csproj -c Release
+          dotnet test tests/LockTier.Desktop.Avalonia.Linux.Tests/LockTier.Desktop.Avalonia.Linux.Tests.csproj -c Release
+          dotnet test tests/LockTier.Infrastructure.Linux.Tests/LockTier.Infrastructure.Linux.Tests.csproj -c Release
+          dotnet test tests/LockTier.Service.Unix.Tests/LockTier.Service.Unix.Tests.csproj -c Release
 
   deb:
     name: Build Ubuntu .deb (x64)
@@ -80,9 +80,9 @@ jobs:
       - name: Checksums and inventory
         run: |
           cd build/linux
-          sha256sum ironshroud-firewall_*.deb > SHA256SUMS.txt
-          dpkg-deb -I ironshroud-firewall_*.deb | sed -n '1,40p' > control.txt
-          dpkg-deb -c ironshroud-firewall_*.deb > contents.txt
+          sha256sum locktier-firewall_*.deb > SHA256SUMS.txt
+          dpkg-deb -I locktier-firewall_*.deb | sed -n '1,40p' > control.txt
+          dpkg-deb -c locktier-firewall_*.deb > contents.txt
           cat SHA256SUMS.txt
 
       - name: Provenance (handoff metadata, no release write)
@@ -93,21 +93,21 @@ jobs:
             echo "commit=$(git rev-parse HEAD)"
             echo "ref=${SOURCE_REF:-$GITHUB_REF}"
             echo "dotnet=$(dotnet --version)"
-            echo "package=$(basename build/linux/ironshroud-firewall_*.deb)"
-            echo "version=$(dpkg-deb -f build/linux/ironshroud-firewall_*.deb Version)"
-            echo "architecture=$(dpkg-deb -f build/linux/ironshroud-firewall_*.deb Architecture)"
-            echo "sha256=$(sha256sum build/linux/ironshroud-firewall_*.deb | cut -d' ' -f1)"
+            echo "package=$(basename build/linux/locktier-firewall_*.deb)"
+            echo "version=$(dpkg-deb -f build/linux/locktier-firewall_*.deb Version)"
+            echo "architecture=$(dpkg-deb -f build/linux/locktier-firewall_*.deb Architecture)"
+            echo "sha256=$(sha256sum build/linux/locktier-firewall_*.deb | cut -d' ' -f1)"
           } | tee build/linux/PROVENANCE.txt
 
-      - name: Install the package and smoke-test ironshroudd and Ironshroud
-        run: scripts/linux/smoke-install.sh build/linux/ironshroud-firewall_*.deb
+      - name: Install the package and smoke-test locktierd and LockTier
+        run: scripts/linux/smoke-install.sh build/linux/locktier-firewall_*.deb
 
       - name: Upload the package artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ironshroud-linux-x64-deb
+          name: locktier-linux-x64-deb
           path: |
-            build/linux/ironshroud-firewall_*.deb
+            build/linux/locktier-firewall_*.deb
             build/linux/SHA256SUMS.txt
             build/linux/control.txt
             build/linux/contents.txt

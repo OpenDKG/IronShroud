@@ -1,4 +1,4 @@
-# Architecture — IronShroud (FND-005)
+# Architecture — LockTier (FND-005)
 
 Current state: read-only inventory in the service, a local Named Pipe, SQLite history, and a UI that
 runs either in-process or through the service. FND-004 (ETW bytes) is deferred because it requires
@@ -8,21 +8,21 @@ elevation.
 
 ```text
 ┌────────────────────────────────────────────────────────┐
-│ IronShroud.Desktop (WinExe, asInvoker)              │
+│ LockTier.Desktop (WinExe, asInvoker)              │
 │ chooses the source: in-process or service              │
 └───────────────┬────────────────────────────────────────┘
                 │
 ┌───────────────▼────────────────────────────────────────┐
-│ IronShroud.UI (WPF library, Contracts only)         │
+│ LockTier.UI (WPF library, Contracts only)         │
 │ Live/Apps/History/Overview · ConnectionMonitor         │
 └───────┬──────────────────────────────┬─────────────────┘
         │ IConnectionSnapshotSource    │ ServicePipeClient
 ┌───────▼──────────────────┐    ┌──────▼──────────────────────┐
-│ Infrastructure.Windows   │    │ \\.\pipe\IronShroud.…    │
+│ Infrastructure.Windows   │    │ \\.\pipe\LockTier.…    │
 │ IP Helper · process      │    └──────┬──────────────────────┘
 │ identity · PipeServer    │           │
 └──────────────────────────┘    ┌──────▼──────────────────────┐
-                                │ IronShroud.Service       │
+                                │ LockTier.Service       │
                                 │ MonitoringWorker → cache    │
                                 │ HistoryWriter → SQLite      │
                                 │ PipeServerWorker            │
@@ -73,7 +73,7 @@ Infrastructure/Service/Desktop.
 
 ## 5. SQLite history (FND-005)
 
-- Path: `IRONSHROUD_DATA_DIR` → otherwise `%LOCALAPPDATA%` (interactive process) or
+- Path: `LOCKTIER_DATA_DIR` → otherwise `%LOCALAPPDATA%` (interactive process) or
   `%ProgramData%` (service).
 - WAL, `foreign_keys=ON`, `busy_timeout=5000`, `synchronous=NORMAL`.
 - Tables:
@@ -96,7 +96,7 @@ Infrastructure/Service/Desktop.
   documented `INetFwPolicy2`/`INetFwRule` COM objects on a dedicated STA thread.
 - Read-only operations: capability probe, owned-rule listing and verification. They need no admin
   on a normal host.
-- Write operations: apply and remove, limited to exact `IronShroud::{id}::{OUT|IN}` names. They are
+- Write operations: apply and remove, limited to exact `LockTier::{id}::{OUT|IN}` names. They are
   refused unless the persisted shield consent is granted **and** the process is the
   non-interactive Windows service. The two environment variables remain a test-only override.
 - `FirewallRuleCoordinator` serialises changes and runs
@@ -135,7 +135,7 @@ Infrastructure/Service/Desktop.
 
 ## 8. MCP server (read-only foundation)
 
-- `IronShroud.McpServer` is a separate local process using the official `ModelContextProtocol` SDK
+- `LockTier.McpServer` is a separate local process using the official `ModelContextProtocol` SDK
   over **stdio**. stdout is JSON-RPC; logs go to stderr.
 - It calls the existing authenticated Named Pipe for status, snapshots, history and read-only rule
   state. It does not open SQLite, Windows Firewall COM, the registry or arbitrary files.

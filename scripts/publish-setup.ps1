@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 <#
 .SYNOPSIS
-    Publishes the single-file Ironshroud Setup executable with an embedded desktop/service payload.
+    Publishes the single-file LockTier Setup executable with an embedded desktop/service payload.
 
 .DESCRIPTION
-    First publishes the self-contained desktop and service, then embeds them into Ironshroud.Setup.exe (internal executable name).
+    First publishes the self-contained desktop and service, then embeds them into LockTier.Setup.exe (internal executable name).
     The resulting setup EXE needs no .NET runtime and installs the application per user.
 #>
 param(
@@ -44,21 +44,21 @@ $OutputDir = $resolvedOutput
 $desktopOut = Join-Path $root "artifacts\publish\win-x64"
 $serviceOut = Join-Path $root "artifacts\publish\service"
 $payloadOut = Join-Path $root "artifacts\publish\setup-payload"
-$setupProject = Join-Path $root "src\Ironshroud.Setup\Ironshroud.Setup.csproj"
+$setupProject = Join-Path $root "src\LockTier.Setup\LockTier.Setup.csproj"
 
 if (-not $ReusePayload) {
     # Publish locks from an earlier run would be checked as if they came from this one.
     Get-ChildItem -Path (Join-Path $root "src") -Recurse -File -Filter "publish.packages.lock.json" |
         Where-Object { $_.Directory.Name -eq "obj" } | Remove-Item -Force
     Write-Host "Publishing desktop payload..." -ForegroundColor Cyan
-    & $dotnet publish (Join-Path $root "src\Ironshroud.Desktop.Avalonia.Windows\Ironshroud.Desktop.Avalonia.Windows.csproj") `
+    & $dotnet publish (Join-Path $root "src\LockTier.Desktop.Avalonia.Windows\LockTier.Desktop.Avalonia.Windows.csproj") `
         -c Release -p:PublishProfile=win-x64-selfcontained `
         -p:RestoreLockedMode=false -p:RestorePackagesWithLockFile=true -p:NuGetLockFilePath=obj/publish.packages.lock.json
     if ($LASTEXITCODE -ne 0) { throw "Desktop publish failed." }
 
     Write-Host "Publishing service payload..." -ForegroundColor Cyan
     Remove-Item $serviceOut -Recurse -Force -ErrorAction SilentlyContinue
-    & $dotnet publish (Join-Path $root "src\Ironshroud.Service\Ironshroud.Service.csproj") `
+    & $dotnet publish (Join-Path $root "src\LockTier.Service\LockTier.Service.csproj") `
         -c Release -f net10.0-windows -r win-x64 --self-contained true `
         -p:RestoreLockedMode=false -p:RestorePackagesWithLockFile=true -p:NuGetLockFilePath=obj/publish.packages.lock.json `
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
@@ -70,15 +70,15 @@ if (-not $ReusePayload) {
 
 Remove-Item $payloadOut -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $payloadOut | Out-Null
-Copy-Item (Join-Path $desktopOut "Ironshroud.Desktop.exe") $payloadOut -Force
-Copy-Item (Join-Path $serviceOut "Ironshroud.Service.exe") $payloadOut -Force
+Copy-Item (Join-Path $desktopOut "LockTier.Desktop.exe") $payloadOut -Force
+Copy-Item (Join-Path $serviceOut "LockTier.Service.exe") $payloadOut -Force
 Get-ChildItem -Path $serviceOut -Filter "*.dll" -File -ErrorAction SilentlyContinue | ForEach-Object {
     Copy-Item $_.FullName $payloadOut -Force
 }
 Copy-Item (Join-Path $desktopOut "community") $payloadOut -Recurse -Force
 $companionsOut = Join-Path $root "artifacts\publish\companions"
 if (Test-Path $companionsOut) {
-    foreach ($companion in "Ironshroud.McpGuard.exe", "membridged.exe", "membridge-mcp.exe") {
+    foreach ($companion in "LockTier.McpGuard.exe", "membridged.exe", "membridge-mcp.exe") {
         $companionPath = Join-Path $companionsOut $companion
         if (Test-Path $companionPath) {
             Copy-Item $companionPath $payloadOut -Force
@@ -89,7 +89,7 @@ if (Test-Path $companionsOut) {
 # Setup installs these into <install folder>\licenses.
 $payloadLicenses = Join-Path $payloadOut "licenses"
 & (Join-Path $PSScriptRoot "collect-dotnet-licenses.ps1") `
-    -Program (Join-Path $payloadOut "Ironshroud.Desktop.exe"), (Join-Path $payloadOut "Ironshroud.Service.exe") `
+    -Program (Join-Path $payloadOut "LockTier.Desktop.exe"), (Join-Path $payloadOut "LockTier.Service.exe") `
     -OutputDir $payloadLicenses
 foreach ($document in "LICENSE", "NOTICE", "AUTHORS.md", "THIRD_PARTY_NOTICES.md") {
     Copy-Item (Join-Path $root $document) $payloadLicenses -Force
@@ -114,14 +114,14 @@ Write-Host "Publishing setup EXE..." -ForegroundColor Cyan
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
     -p:AllowedReferenceRelatedFileExtensions=none `
-    -p:IronshroudPayloadZip="$payloadZip" -o $OutputDir
+    -p:LockTierPayloadZip="$payloadZip" -o $OutputDir
 if ($LASTEXITCODE -ne 0) { throw "Setup publish failed." }
 
 # Runtime-specific publishes cannot restore in locked mode; prove they resolved the tested versions.
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "verify-publish-locks.ps1") -Root $root
 if ($LASTEXITCODE -ne 0) { throw "Publish lock verification failed." }
 
-$setupExe = Join-Path $OutputDir "Ironshroud.Setup.exe"
+$setupExe = Join-Path $OutputDir "LockTier.Setup.exe"
 if (-not (Test-Path $setupExe)) { throw "Setup executable not found: $setupExe" }
 
 & (Join-Path $PSScriptRoot "verify-publish-natives.ps1") -PublishDir $desktopOut, $serviceOut, $OutputDir

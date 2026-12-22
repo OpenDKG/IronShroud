@@ -9,7 +9,7 @@
     fails while the rule exists, removes the rule, and proves the connection works again.
 
     Loopback is deliberately not used: Windows Firewall exempts loopback traffic, so a 127.0.0.x
-    canary can fail to demonstrate anything (observed on Windows 11 26100 in the Ironshroud lab). A
+    canary can fail to demonstrate anything (observed on Windows 11 26100 in the LockTier lab). A
     remote endpoint is required for a real deny.
 
     The rule targets the running PowerShell executable by path. Use -TargetProgram to target
@@ -36,7 +36,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ruleName = "Ironshroud-VM-Validation-Canary"
+$ruleName = "LockTier-VM-Validation-Canary"
 
 if (-not $ExecuteInIsolatedVm) {
     Write-Host "[DRY-RUN] No firewall state was modified." -ForegroundColor Yellow

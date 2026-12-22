@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LockTier.Core</RootNamespace>
+    <EnterpriseDir Condition="'$(EnterpriseDir)' == '' and '$(LOCKTIER_ENTERPRISE_DIR)' != ''">$(LOCKTIER_ENTERPRISE_DIR)</EnterpriseDir>
+    <EnterpriseDir Condition="'$(EnterpriseDir)' == ''">$(MSBuildThisFileDirectory)..\..\enterprise</EnterpriseDir>
+    <HasEnterpriseCore Condition="Exists('$(EnterpriseDir)\core\LockTierLicenseVerifier.cs')">true</HasEnterpriseCore>
+    <DefineConstants Condition="'$(HasEnterpriseCore)' == 'true'">$(DefineConstants);LOCKTIER_ENTERPRISE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(HasEnterpriseCore)' == 'true'">
+    <Compile Remove="LockTierLicenseVerifier.cs;EnterpriseManagedPolicy.cs" />
+    <Compile Include="$(EnterpriseDir)\core\LockTierLicenseVerifier.cs" Link="Enterprise\LockTierLicenseVerifier.cs" />
+    <Compile Include="$(EnterpriseDir)\core\EnterpriseManagedPolicy.cs" Link="Enterprise\EnterpriseManagedPolicy.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LockTier.Contracts\LockTier.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LockTier.UI.Avalonia.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Required for self-contained single-file publish under central package management. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

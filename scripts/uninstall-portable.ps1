@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 <#
 .SYNOPSIS
-    Removes the per-user portable Ironshroud installation.
+    Removes the per-user portable LockTier installation.
 
 .DESCRIPTION
-    Removes only the files installed by install-portable.ps1 (Ironshroud.Desktop.exe,
-    Ironshroud.Service.exe, install.json) and the Start Menu shortcut. User data is kept unless
+    Removes only the files installed by install-portable.ps1 (LockTier.Desktop.exe,
+    LockTier.Service.exe, install.json) and the Start Menu shortcut. User data is kept unless
     -RemoveData is specified. No administrator rights are required and no Windows service or firewall
     rule is touched.
 
 .PARAMETER InstallDir
-    Installation directory. Defaults to %LOCALAPPDATA%\Programs\Ironshroud.
+    Installation directory. Defaults to %LOCALAPPDATA%\Programs\LockTier.
 
 .PARAMETER RemoveData
-    Also remove the local Ironshroud database (ironshroud.db and WAL sidecars). Unknown files are kept.
+    Also remove the local LockTier database (locktier.db and WAL sidecars). Unknown files are kept.
 
 .EXAMPLE
     .\scripts\uninstall-portable.ps1
@@ -22,7 +22,7 @@
     .\scripts\uninstall-portable.ps1 -RemoveData
 #>
 param(
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\Ironshroud"),
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\LockTier"),
     [switch]$RemoveData
 )
 
@@ -74,12 +74,12 @@ function Remove-SafeItem {
     }
 }
 
-if (Get-Process -Name "Ironshroud.Desktop","Ironshroud.Service","Netpetra.Desktop","Netpetra.Service" -ErrorAction SilentlyContinue) {
-    throw "Ironshroud is running. Close it before uninstalling."
+if (Get-Process -Name "LockTier.Desktop","LockTier.Service","Netpetra.Desktop","Netpetra.Service" -ErrorAction SilentlyContinue) {
+    throw "LockTier is running. Close it before uninstalling."
 }
 
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-foreach ($startupName in @("Ironshroud", "Netpetra")) {
+foreach ($startupName in @("LockTier", "Netpetra")) {
     $startupValue = Get-ItemProperty -Path $runKey -Name $startupName -ErrorAction SilentlyContinue
     if ($null -ne $startupValue) {
         Remove-ItemProperty -Path $runKey -Name $startupName -ErrorAction SilentlyContinue
@@ -88,7 +88,7 @@ foreach ($startupName in @("Ironshroud", "Netpetra")) {
 }
 
 $startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
-$shortcutPath = Join-Path $startMenu "Ironshroud.lnk"
+$shortcutPath = Join-Path $startMenu "LockTier.lnk"
 $legacyShortcutPath = Join-Path $startMenu "Netpetra.lnk"
 foreach ($candidate in @($shortcutPath, $legacyShortcutPath)) {
     if (Test-Path $candidate) {
@@ -98,8 +98,8 @@ foreach ($candidate in @($shortcutPath, $legacyShortcutPath)) {
 }
 
 $installedFiles = @(
-    (Join-Path $InstallDir "Ironshroud.Desktop.exe"),
-    (Join-Path $InstallDir "Ironshroud.Service.exe"),
+    (Join-Path $InstallDir "LockTier.Desktop.exe"),
+    (Join-Path $InstallDir "LockTier.Service.exe"),
     (Join-Path $InstallDir "Netpetra.Desktop.exe"),
     (Join-Path $InstallDir "Netpetra.Service.exe"),
     (Join-Path $InstallDir "install.json")
@@ -151,8 +151,8 @@ foreach ($dir in @($InstallDir, $legacyInstallDir)) {
 }
 
 if ($RemoveData) {
-    foreach ($dataDir in @((Join-Path $env:LOCALAPPDATA "Ironshroud"), (Join-Path $env:LOCALAPPDATA "Netpetra"))) {
-        foreach ($name in @("ironshroud.db", "ironshroud.db-wal", "ironshroud.db-shm", "netpetra.db", "netpetra.db-wal", "netpetra.db-shm")) {
+    foreach ($dataDir in @((Join-Path $env:LOCALAPPDATA "LockTier"), (Join-Path $env:LOCALAPPDATA "Netpetra"))) {
+        foreach ($name in @("locktier.db", "locktier.db-wal", "locktier.db-shm", "netpetra.db", "netpetra.db-wal", "netpetra.db-shm")) {
             $path = Join-Path $dataDir $name
             if (Test-Path $path) {
                 Remove-SafeItem -Path $path
@@ -170,7 +170,7 @@ if ($RemoveData) {
     }
 }
 else {
-    Write-Host "Local data was kept at $(Join-Path $env:LOCALAPPDATA 'Ironshroud'). Use -RemoveData to delete it."
+    Write-Host "Local data was kept at $(Join-Path $env:LOCALAPPDATA 'LockTier'). Use -RemoveData to delete it."
 }
 
-Write-Host "Ironshroud portable installation removed." -ForegroundColor Green
+Write-Host "LockTier portable installation removed." -ForegroundColor Green

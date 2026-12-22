@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Build the Linux packages of Ironshroud (docs/LINUX_PACKAGING.md):
+# Build the Linux packages of LockTier (docs/LINUX_PACKAGING.md):
 #
-#   build/linux/ironshroud-firewall_<version>_<amd64|arm64>.deb        (dpkg-deb; fakeroot when present)
-#   build/linux/ironshroud-firewall-<version>-1.<x86_64|aarch64>.rpm   (nfpm, only when `nfpm` is on PATH)
+#   build/linux/locktier-firewall_<version>_<amd64|arm64>.deb        (dpkg-deb; fakeroot when present)
+#   build/linux/locktier-firewall-<version>-1.<x86_64|aarch64>.rpm   (nfpm, only when `nfpm` is on PATH)
 #
 # Usage:
 #   scripts/linux/package.sh [deb|rpm|all] [--arch x64|arm64] [--skip-publish] [--no-bpf] [--snapshot]
@@ -13,22 +13,22 @@
 #   deb (default) / rpm / all   which package formats to produce
 #   --arch x64|arm64            .NET RID linux-<arch> (default x64; the BPF objects are CO-RE and
 #                               arch-neutral, the events helper is compiled for the build host)
-#   --skip-publish              reuse build/linux/ironshroudd and build/linux/Ironshroud from a previous run
+#   --skip-publish              reuse build/linux/locktierd and build/linux/LockTier from a previous run
 #   --no-bpf                    do not build/ship the eBPF objects (daemon degrades to nft-only)
 #   --snapshot                  version <props>~git<yyyymmdd>.<sha> (sorts before the release)
 #   --local <suffix>            version <props>+<suffix> (an upgradable local test build; the
 #                               upstream release version stays 0.59.0 in the app and docs)
 #
 # Steps: 1. `make` the BPF objects when clang is available (otherwise reuse out/ or ship without),
-#        2. `dotnet publish` ironshroudd (self-contained) into build/linux/ironshroudd and the desktop into
-#           build/linux/Ironshroud (its PublishBundledDaemon target copies ironshroudd/ into the bundle),
-#        3. stage the package root under build/linux/root (payload in /usr/lib/ironshroud-firewall,
-#           /usr/bin/ironshroud-firewall, desktop entry, icons, polkit action, docs), 4. compute
+#        2. `dotnet publish` locktierd (self-contained) into build/linux/locktierd and the desktop into
+#           build/linux/LockTier (its PublishBundledDaemon target copies locktierd/ into the bundle),
+#        3. stage the package root under build/linux/root (payload in /usr/lib/locktier-firewall,
+#           /usr/bin/locktier-firewall, desktop entry, icons, polkit action, docs), 4. compute
 #           Depends with dpkg-shlibdeps, 5. dpkg-deb, lintian when present, 6. nfpm for the .rpm
 #           from the same root and maintainer-script logic.
 #
 # Environment: DOTNET (default: dotnet on PATH, then ~/.dotnet/dotnet), DOTNET_WRAPPER (command
-# prefix for dotnet, e.g. a flock wrapper), IRONSHROUD_DOTNET_ARGS (extra dotnet publish arguments,
+# prefix for dotnet, e.g. a flock wrapper), LOCKTIER_DOTNET_ARGS (extra dotnet publish arguments,
 # default "-m:2 -nr:false -p:UseSharedCompilation=false").
 set -euo pipefail
 
@@ -75,12 +75,12 @@ if [[ -n "$LOCAL" ]]; then
 fi
 
 OUT="$ROOT/build/linux"
-DAEMON="$OUT/ironshroudd"
-APP="$OUT/Ironshroud"
+DAEMON="$OUT/locktierd"
+APP="$OUT/LockTier"
 STAGE="$OUT/root"
 PKG="$ROOT/packaging/linux"
-NATIVE="$ROOT/src/Ironshroud.Infrastructure.Linux/Bpf/native"
-DEB="$OUT/ironshroud-firewall_${VERSION}_${DEB_ARCH}.deb"
+NATIVE="$ROOT/src/LockTier.Infrastructure.Linux/Bpf/native"
+DEB="$OUT/locktier-firewall_${VERSION}_${DEB_ARCH}.deb"
 mkdir -p "$OUT"
 
 # ---------------------------------------------------------------------------------------------
@@ -92,8 +92,8 @@ if [[ $NO_BPF -eq 1 ]]; then
 elif command -v clang >/dev/null 2>&1; then
   log "make BPF objects ($NATIVE)"
   make -C "$NATIVE" >/dev/null
-elif [[ -f "$NATIVE/out/ironshroud_connect.bpf.o" ]]; then
-  log "no clang on this host; reusing $NATIVE/out/ironshroud_connect.bpf.o"
+elif [[ -f "$NATIVE/out/locktier_connect.bpf.o" ]]; then
+  log "no clang on this host; reusing $NATIVE/out/locktier_connect.bpf.o"
 else
   log "no clang and no prebuilt BPF objects: the package ships without the eBPF layer (nft-only)"
 fi
@@ -105,33 +105,33 @@ if [[ $SKIP_PUBLISH -eq 0 ]]; then
   DOTNET=${DOTNET:-$(command -v dotnet || echo "$HOME/.dotnet/dotnet")}
   [[ -x "$DOTNET" ]] || die "dotnet not found (set DOTNET or use --skip-publish)"
   read -r -a WRAP <<<"${DOTNET_WRAPPER:-}"
-  read -r -a DOTNET_ARGS <<<"${IRONSHROUD_DOTNET_ARGS:--m:2 -nr:false -p:UseSharedCompilation=false}"
+  read -r -a DOTNET_ARGS <<<"${LOCKTIER_DOTNET_ARGS:--m:2 -nr:false -p:UseSharedCompilation=false}"
   rm -rf "$DAEMON" "$APP"
-  log "dotnet publish Ironshroud.Service -> ironshroudd ($RID)"
-  "${WRAP[@]}" "$DOTNET" publish "$ROOT/src/Ironshroud.Service/Ironshroud.Service.csproj" \
+  log "dotnet publish LockTier.Service -> locktierd ($RID)"
+  "${WRAP[@]}" "$DOTNET" publish "$ROOT/src/LockTier.Service/LockTier.Service.csproj" \
     -f net10.0 -c Release -r "$RID" --self-contained true -nologo -v:q "${DOTNET_ARGS[@]}" \
     -p:UseAppHost=true -o "$DAEMON"
-  log "dotnet publish Ironshroud.Desktop.Avalonia.Linux ($RID, bundles $DAEMON)"
-  "${WRAP[@]}" "$DOTNET" publish "$ROOT/src/Ironshroud.Desktop.Avalonia.Linux/Ironshroud.Desktop.Avalonia.Linux.csproj" \
+  log "dotnet publish LockTier.Desktop.Avalonia.Linux ($RID, bundles $DAEMON)"
+  "${WRAP[@]}" "$DOTNET" publish "$ROOT/src/LockTier.Desktop.Avalonia.Linux/LockTier.Desktop.Avalonia.Linux.csproj" \
     -c Release -r "$RID" --self-contained true -nologo -v:q "${DOTNET_ARGS[@]}" \
-    -p:UseAppHost=true -p:PublishSingleFile=false -p:IronshroudDaemonPublishDir="$DAEMON/" -o "$APP"
+    -p:UseAppHost=true -p:PublishSingleFile=false -p:LockTierDaemonPublishDir="$DAEMON/" -o "$APP"
   "$DOTNET" build-server shutdown >/dev/null 2>&1 || true
   log "note: a RID publish adds sections to packages.lock.json; discard them with: git checkout -- '*.lock.json'"
 fi
-[[ -x "$APP/Ironshroud" ]] || die "missing $APP/Ironshroud (publish first)"
-[[ -x "$APP/ironshroudd/ironshroudd" ]] || die "missing $APP/ironshroudd/ironshroudd (the PublishBundledDaemon target did not run)"
+[[ -x "$APP/LockTier" ]] || die "missing $APP/LockTier (publish first)"
+[[ -x "$APP/locktierd/locktierd" ]] || die "missing $APP/locktierd/locktierd (the PublishBundledDaemon target did not run)"
 
 # ---------------------------------------------------------------------------------------------
 # 3. Stage the package root
 # ---------------------------------------------------------------------------------------------
 log "staging $STAGE"
 rm -rf "$STAGE"
-PAYLOAD="$STAGE/usr/lib/ironshroud-firewall"
+PAYLOAD="$STAGE/usr/lib/locktier-firewall"
 mkdir -p "$PAYLOAD" "$STAGE/usr/bin" "$STAGE/usr/share/applications" "$STAGE/usr/share/polkit-1/actions" \
-  "$STAGE/usr/share/doc/ironshroud-firewall" "$STAGE/usr/share/icons/hicolor" "$STAGE/usr/share/lintian/overrides" \
+  "$STAGE/usr/share/doc/locktier-firewall" "$STAGE/usr/share/icons/hicolor" "$STAGE/usr/share/lintian/overrides" \
   "$STAGE/usr/share/man/man1"
 cp -a "$APP/." "$PAYLOAD/"
-printf '1\n' > "$PAYLOAD/ironshroud-unix-agent-setup"
+printf '1\n' > "$PAYLOAD/locktier-unix-agent-setup"
 # Shared by prerm/%preun: verified BPF pin cleanup (see the file's header). Executable because a
 # maintainer script may run it directly; prerm sources it.
 install -m 0755 "$PKG/bpf-pins.sh" "$PAYLOAD/bpf-pins.sh"
@@ -142,52 +142,52 @@ rm -rf "$PAYLOAD/packaging"
 # LTTng trace provider of the runtime: optional, needs liblttng-ust (not a dependency we want).
 find "$PAYLOAD" -name 'libcoreclrtraceptprovider.so' -delete
 # The app-grid launcher uses the stable /usr/bin name; the real tree stays in /usr/lib.
-ln -s ../lib/ironshroud-firewall/Ironshroud "$STAGE/usr/bin/ironshroud-firewall"
-install -m 0644 "$PKG/com.ironshroud.firewall.desktop" "$STAGE/usr/share/applications/"
+ln -s ../lib/locktier-firewall/LockTier "$STAGE/usr/bin/locktier-firewall"
+install -m 0644 "$PKG/com.locktier.firewall.desktop" "$STAGE/usr/share/applications/"
 # polkitd drops a malformed action file without a word (pkaction then lists nothing): check it.
 if command -v python3 >/dev/null 2>&1; then
-  python3 -I -c 'import sys, xml.dom.minidom; xml.dom.minidom.parse(sys.argv[1])' "$PKG/com.ironshroud.firewall.policy" \
-    || die "$PKG/com.ironshroud.firewall.policy is not well-formed XML"
+  python3 -I -c 'import sys, xml.dom.minidom; xml.dom.minidom.parse(sys.argv[1])' "$PKG/com.locktier.firewall.policy" \
+    || die "$PKG/com.locktier.firewall.policy is not well-formed XML"
 fi
 if command -v desktop-file-validate >/dev/null 2>&1; then
-  desktop-file-validate "$PKG/com.ironshroud.firewall.desktop" || die "desktop entry is invalid"
+  desktop-file-validate "$PKG/com.locktier.firewall.desktop" || die "desktop entry is invalid"
 fi
-install -m 0644 "$PKG/com.ironshroud.firewall.policy" "$STAGE/usr/share/polkit-1/actions/"
+install -m 0644 "$PKG/com.locktier.firewall.policy" "$STAGE/usr/share/polkit-1/actions/"
 cp -a "$PKG/icons/hicolor/." "$STAGE/usr/share/icons/hicolor/"
-install -m 0644 "$PKG/debian/copyright" "$STAGE/usr/share/doc/ironshroud-firewall/copyright"
-install -m 0644 "$ROOT/README.md" "$STAGE/usr/share/doc/ironshroud-firewall/README.md"
-[[ -f "$ROOT/docs/LINUX_PACKAGING.md" ]] && install -m 0644 "$ROOT/docs/LINUX_PACKAGING.md" "$STAGE/usr/share/doc/ironshroud-firewall/"
+install -m 0644 "$PKG/debian/copyright" "$STAGE/usr/share/doc/locktier-firewall/copyright"
+install -m 0644 "$ROOT/README.md" "$STAGE/usr/share/doc/locktier-firewall/README.md"
+[[ -f "$ROOT/docs/LINUX_PACKAGING.md" ]] && install -m 0644 "$ROOT/docs/LINUX_PACKAGING.md" "$STAGE/usr/share/doc/locktier-firewall/"
 # Changelog entry in the package metadata.
 CHANGELOG_NOTE="Upstream Linux release."
 if [[ $SNAPSHOT -eq 1 || -n "$LOCAL" ]]; then
   CHANGELOG_NOTE="Local Linux build; not an upstream release."
 fi
-printf 'ironshroud-firewall (%s) unstable; urgency=medium\n\n  * %s\n\n -- The Ironshroud contributors <51213010+a-51-50@users.noreply.github.com>  %s\n' \
-  "$VERSION" "$CHANGELOG_NOTE" "$(LC_ALL=C date -R)" | gzip -9n >"$STAGE/usr/share/doc/ironshroud-firewall/changelog.gz"
-install -m 0644 "$PKG/debian/lintian-overrides" "$STAGE/usr/share/lintian/overrides/ironshroud-firewall"
-gzip -9n <"$PKG/man/ironshroud-firewall.1" >"$STAGE/usr/share/man/man1/ironshroud-firewall.1.gz"
+printf 'locktier-firewall (%s) unstable; urgency=medium\n\n  * %s\n\n -- The LockTier contributors <51213010+a-51-50@users.noreply.github.com>  %s\n' \
+  "$VERSION" "$CHANGELOG_NOTE" "$(LC_ALL=C date -R)" | gzip -9n >"$STAGE/usr/share/doc/locktier-firewall/changelog.gz"
+install -m 0644 "$PKG/debian/lintian-overrides" "$STAGE/usr/share/lintian/overrides/locktier-firewall"
+gzip -9n <"$PKG/man/locktier-firewall.1" >"$STAGE/usr/share/man/man1/locktier-firewall.1.gz"
 
 # Modes: nothing group/world-writable, directories 0755, files 0644, executables 0755, shared
 # libraries 0644 (Debian Policy 8.1). The daemon tree is audited again by --install-service after
-# it is copied to /usr/libexec/ironshroud.
+# it is copied to /usr/libexec/locktier.
 find "$STAGE" -type d -exec chmod 0755 {} +
 find "$STAGE" -type f -exec chmod 0644 {} +
-chmod 0755 "$PAYLOAD/Ironshroud" "$PAYLOAD/ironshroudd/ironshroudd" "$PAYLOAD/bpf-pins.sh"
-[[ -f "$PAYLOAD/ironshroudd/bpf/ironshroud-bpf-events" ]] && chmod 0755 "$PAYLOAD/ironshroudd/bpf/ironshroud-bpf-events"
+chmod 0755 "$PAYLOAD/LockTier" "$PAYLOAD/locktierd/locktierd" "$PAYLOAD/bpf-pins.sh"
+[[ -f "$PAYLOAD/locktierd/bpf/locktier-bpf-events" ]] && chmod 0755 "$PAYLOAD/locktierd/bpf/locktier-bpf-events"
 find "$PAYLOAD" -type f -name 'createdump' -exec chmod 0755 {} +
 # The .NET publish ships these five with a symbol table lintian reports. --strip-unneeded keeps
 # .dynsym, so P/Invoke, the libbpf helper and the SQLite shim still load. Never strip
-# ironshroud_connect.bpf.o: that removes the BTF/CO-RE metadata the kernel needs.
+# locktier_connect.bpf.o: that removes the BTF/CO-RE metadata the kernel needs.
 if command -v strip >/dev/null 2>&1; then
-  for elf in "$PAYLOAD/libe_sqlite3.so" "$PAYLOAD/ironshroudd/libe_sqlite3.so" \
+  for elf in "$PAYLOAD/libe_sqlite3.so" "$PAYLOAD/locktierd/libe_sqlite3.so" \
              "$PAYLOAD/libHarfBuzzSharp.so" "$PAYLOAD/libSkiaSharp.so" \
-             "$PAYLOAD/ironshroudd/bpf/ironshroud-bpf-events"; do
+             "$PAYLOAD/locktierd/bpf/locktier-bpf-events"; do
     [[ -f "$elf" ]] && strip --strip-unneeded "$elf"
   done
 fi
 # Policy self-checks that do not need lintian on the build host.
 [[ ! -e "$STAGE/opt" ]] || die "payload is staged under /opt"
-[[ -L "$STAGE/usr/bin/ironshroud-firewall" ]] || die "missing /usr/bin/ironshroud-firewall symlink"
+[[ -L "$STAGE/usr/bin/locktier-firewall" ]] || die "missing /usr/bin/locktier-firewall symlink"
 [[ -x "$PAYLOAD/bpf-pins.sh" ]] || die "bpf-pins.sh is not executable"
 if find "$PAYLOAD" -type f \( -name '*.so' -o -name '*.so.*' \) -perm /111 -print -quit | grep -q .; then
   die "a shared library carries an execute bit"
@@ -200,13 +200,13 @@ fi
 DLOPEN_DEPENDS='libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3, zlib1g, libx11-6, libxext6, libxrender1, libxi6, libxcursor1, libxrandr2, libice6, libsm6, libfontconfig1, libfreetype6'
 SHLIBS_DEPENDS=""
 if command -v dpkg-shlibdeps >/dev/null 2>&1; then
-  SHLIBDEPS_DIR=$(mktemp -d "${TMPDIR:-/tmp}/ironshroud-shlibdeps.XXXXXX")
+  SHLIBDEPS_DIR=$(mktemp -d "${TMPDIR:-/tmp}/locktier-shlibdeps.XXXXXX")
   mkdir -p "$SHLIBDEPS_DIR/debian"
-  printf 'Source: ironshroud-firewall\n\nPackage: ironshroud-firewall\nArchitecture: %s\n' "$DEB_ARCH" >"$SHLIBDEPS_DIR/debian/control"
+  printf 'Source: locktier-firewall\n\nPackage: locktier-firewall\nArchitecture: %s\n' "$DEB_ARCH" >"$SHLIBDEPS_DIR/debian/control"
   # Every dynamic ELF object (the BPF object is ELF too but has no dynamic section).
   mapfile -t ELF_FILES < <(find "$PAYLOAD" -type f -not -name '*.bpf.o' -exec sh -c 'head -c 4 "$1" | grep -q "^.ELF" && echo "$1"' _ {} \;)
   SHLIBS_DEPENDS=$(cd "$SHLIBDEPS_DIR" && dpkg-shlibdeps -O --ignore-missing-info --warnings=0 \
-      -l"$PAYLOAD" -l"$PAYLOAD/ironshroudd" "${ELF_FILES[@]}" 2>/dev/null | sed -n 's/^shlibs:Depends=//p') || true
+      -l"$PAYLOAD" -l"$PAYLOAD/locktierd" "${ELF_FILES[@]}" 2>/dev/null | sed -n 's/^shlibs:Depends=//p') || true
   rm -rf "$SHLIBDEPS_DIR"
 fi
 if [[ -z "$SHLIBS_DEPENDS" ]]; then
@@ -261,7 +261,7 @@ build_rpm() {
   fi
   local cfg="$OUT/nfpm.yaml" bpf_line='s| *# @IF_BPF@$||'
   # The libbpf.so.1 requirement only exists when the BPF helper is shipped.
-  [[ -f "$PAYLOAD/ironshroudd/bpf/ironshroud-bpf-events" ]] || bpf_line='/@IF_BPF@/d'
+  [[ -f "$PAYLOAD/locktierd/bpf/locktier-bpf-events" ]] || bpf_line='/@IF_BPF@/d'
   sed -e "s|@VERSION@|${VERSION//\~/_}|" -e "s|@ARCH@|$DEB_ARCH|" -e "s|@STAGE@|$STAGE|" -e "s|@PKG@|$PKG|" \
       -e "$bpf_line" "$PKG/nfpm.yaml.in" >"$cfg"
   for script in postinstall preremove postremove; do bash -n "$PKG/rpm/$script"; done
@@ -276,6 +276,6 @@ case "$FORMATS" in
 esac
 
 log "artifacts:"
-ls -l "$OUT"/ironshroud-firewall_*.deb "$OUT"/ironshroud-firewall-*.rpm 2>/dev/null >&2 || true
+ls -l "$OUT"/locktier-firewall_*.deb "$OUT"/locktier-firewall-*.rpm 2>/dev/null >&2 || true
 [[ -f "$DEB" ]] && dpkg-deb -I "$DEB" >&2
 exit 0

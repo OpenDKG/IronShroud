@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LockTier.Presentation</RootNamespace>
+    <AssemblyName>LockTier.Presentation</AssemblyName>
+    <NoWarn>$(NoWarn);CA1822</NoWarn>
+    <EnterpriseDir Condition="'$(EnterpriseDir)' == '' and '$(LOCKTIER_ENTERPRISE_DIR)' != ''">$(LOCKTIER_ENTERPRISE_DIR)</EnterpriseDir>
+    <EnterpriseDir Condition="'$(EnterpriseDir)' == ''">$(MSBuildThisFileDirectory)..\..\enterprise</EnterpriseDir>
+    <HasEnterprisePresentation Condition="Exists('$(EnterpriseDir)\presentation\EnterpriseDlpEngine.cs')">true</HasEnterprisePresentation>
+    <DefineConstants Condition="'$(HasEnterprisePresentation)' == 'true'">$(DefineConstants);LOCKTIER_ENTERPRISE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(HasEnterprisePresentation)' == 'true'">
+    <Compile Remove="EnterpriseDlpEngine.cs;LocalSemanticPromptGuard.cs" />
+    <Compile Include="$(EnterpriseDir)\presentation\EnterpriseDlpEngine.cs" Link="Enterprise\EnterpriseDlpEngine.cs" />
+    <Compile Include="$(EnterpriseDir)\presentation\LocalSemanticPromptGuard.cs" Link="Enterprise\LocalSemanticPromptGuard.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LockTier.Contracts\LockTier.Contracts.csproj" />
+    <ProjectReference Include="..\LockTier.Core\LockTier.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Required for self-contained single-file publish under central package management. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LockTier.Presentation.Tests" />
+    <InternalsVisibleTo Include="LockTier.UI.Avalonia.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Resources\support-links.json" />
+    <EmbeddedResource Include="Resources\support-links.json"
+                      LogicalName="LockTier.Presentation.Resources.support-links.json" />
+    <EmbeddedResource Include="Resources\dkg\package.json"
+                      LogicalName="LockTier.Presentation.Resources.dkg.package.json" />
+    <EmbeddedResource Include="Resources\dkg\package-lock.json"
+                      LogicalName="LockTier.Presentation.Resources.dkg.package-lock.json" />
+    <EmbeddedResource Include="Resources\blackbox\requirements.lock.txt"
+                      LogicalName="LockTier.Presentation.Resources.blackbox.requirements.lock.txt" />
+    <EmbeddedResource Include="Resources\shields-manifest.json"
+                      LogicalName="LockTier.Presentation.Resources.shields-manifest.json" />
+  </ItemGroup>
+
+</Project>

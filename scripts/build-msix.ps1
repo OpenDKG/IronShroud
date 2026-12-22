@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 <#
 .SYNOPSIS
-    Builds the core-only Ironshroud Microsoft Store MSIX package and Store upload archive.
+    Builds the core-only LockTier Microsoft Store MSIX package and Store upload archive.
 
 .DESCRIPTION
     Publishes the self-contained Desktop and Service executables, stages only the core files,
@@ -16,15 +16,15 @@
     Release version. Defaults to the Version property in Directory.Build.props.
 
 .PARAMETER IdentityName
-    Package Identity Name from Partner Center. Defaults to IRONSHROUD_STORE_IDENTITY_NAME or Ironshroud.
+    Package Identity Name from Partner Center. Defaults to LOCKTIER_STORE_IDENTITY_NAME or LockTier.
 
 .PARAMETER Publisher
-    Package Publisher from Partner Center, including CN=. Defaults to IRONSHROUD_STORE_PUBLISHER or
-    CN=Ironshroud.
+    Package Publisher from Partner Center, including CN=. Defaults to LOCKTIER_STORE_PUBLISHER or
+    CN=LockTier.
 
 .PARAMETER PublisherDisplayName
-    Publisher display name from Partner Center. Defaults to IRONSHROUD_STORE_PUBLISHER_DISPLAY_NAME or
-    Ironshroud.
+    Publisher display name from Partner Center. Defaults to LOCKTIER_STORE_PUBLISHER_DISPLAY_NAME or
+    LockTier.
 
 .PARAMETER OutputDir
     Output directory. Defaults to artifacts\store.
@@ -39,15 +39,15 @@
     .\scripts\build-msix.ps1
 
 .EXAMPLE
-    .\scripts\build-msix.ps1 -IdentityName "12345Publisher.Ironshroud" `
+    .\scripts\build-msix.ps1 -IdentityName "12345Publisher.LockTier" `
         -Publisher "CN=01234567-89ab-cdef-0123-456789abcdef" `
-        -PublisherDisplayName "Ironshroud"
+        -PublisherDisplayName "LockTier"
 #>
 param(
     [string]$Version = "",
-    [string]$IdentityName = $env:IRONSHROUD_STORE_IDENTITY_NAME,
-    [string]$Publisher = $env:IRONSHROUD_STORE_PUBLISHER,
-    [string]$PublisherDisplayName = $env:IRONSHROUD_STORE_PUBLISHER_DISPLAY_NAME,
+    [string]$IdentityName = $env:LOCKTIER_STORE_IDENTITY_NAME,
+    [string]$Publisher = $env:LOCKTIER_STORE_PUBLISHER,
+    [string]$PublisherDisplayName = $env:LOCKTIER_STORE_PUBLISHER_DISPLAY_NAME,
     [string]$OutputDir = "",
     [string]$MakeAppxPath = "",
     [switch]$SkipPublish
@@ -134,11 +134,11 @@ while ($versionParts.Count -lt 4) {
 }
 $packageVersion = ($versionParts[0..3] -join ".")
 
-if (-not $IdentityName) { $IdentityName = "Ironshroud" }
-if (-not $Publisher) { $Publisher = "CN=Ironshroud" }
-if (-not $PublisherDisplayName) { $PublisherDisplayName = "Ironshroud" }
+if (-not $IdentityName) { $IdentityName = "LockTier" }
+if (-not $Publisher) { $Publisher = "CN=LockTier" }
+if (-not $PublisherDisplayName) { $PublisherDisplayName = "LockTier" }
 
-if ($IdentityName -eq "Ironshroud" -and $Publisher -eq "CN=Ironshroud") {
+if ($IdentityName -eq "LockTier" -and $Publisher -eq "CN=LockTier") {
     Write-Warning "Using placeholder package identity. Replace it with the exact Partner Center Name/Publisher values before a Store submission."
 }
 
@@ -153,8 +153,8 @@ $OutputDir = Assert-UnderArtifacts $OutputDir
 
 $dotnet = Resolve-Dotnet
 $makeappx = Resolve-MakeAppx $MakeAppxPath
-$desktopProject = Join-Path $root "src\Ironshroud.Desktop.Avalonia.Windows\Ironshroud.Desktop.Avalonia.Windows.csproj"
-$serviceProject = Join-Path $root "src\Ironshroud.Service\Ironshroud.Service.csproj"
+$desktopProject = Join-Path $root "src\LockTier.Desktop.Avalonia.Windows\LockTier.Desktop.Avalonia.Windows.csproj"
+$serviceProject = Join-Path $root "src\LockTier.Service\LockTier.Service.csproj"
 $desktopOut = Join-Path $root "artifacts\msix\publish\desktop"
 $serviceOut = Join-Path $root "artifacts\msix\publish\service"
 $staging = Join-Path $root "artifacts\msix\staging"
@@ -178,8 +178,8 @@ if (-not $SkipPublish) {
     if ($LASTEXITCODE -ne 0) { throw "Service publish failed with exit code $LASTEXITCODE." }
 }
 
-$desktopExe = Join-Path $desktopOut "Ironshroud.Desktop.exe"
-$serviceExe = Join-Path $serviceOut "Ironshroud.Service.exe"
+$desktopExe = Join-Path $desktopOut "LockTier.Desktop.exe"
+$serviceExe = Join-Path $serviceOut "LockTier.Service.exe"
 if (-not (Test-Path $desktopExe)) { throw "Published Desktop executable not found: $desktopExe" }
 if (-not (Test-Path $serviceExe)) { throw "Published Service executable not found: $serviceExe" }
 
@@ -190,8 +190,8 @@ if (-not (Test-Path (Join-Path $assets "StoreLogo.png"))) {
 
 Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $staging | Out-Null
-Copy-Item $desktopExe (Join-Path $staging "Ironshroud.Desktop.exe")
-Copy-Item $serviceExe (Join-Path $staging "Ironshroud.Service.exe")
+Copy-Item $desktopExe (Join-Path $staging "LockTier.Desktop.exe")
+Copy-Item $serviceExe (Join-Path $staging "LockTier.Service.exe")
 Copy-Item $assets (Join-Path $staging "Assets") -Recurse
 Copy-Item (Join-Path $desktopOut "community") (Join-Path $staging "community") -Recurse -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $root "LICENSE") $staging
@@ -212,9 +212,9 @@ $manifest = $manifest.Replace("__VERSION__", $packageVersion)
     (New-Object System.Text.UTF8Encoding -ArgumentList $false))
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-$msixName = "Ironshroud-$Version-x64.msix"
+$msixName = "LockTier-$Version-x64.msix"
 $msixPath = Join-Path $OutputDir $msixName
-$uploadName = "Ironshroud-$Version-x64.msixupload"
+$uploadName = "LockTier-$Version-x64.msixupload"
 $uploadPath = Join-Path $OutputDir $uploadName
 Remove-Item $msixPath -Force -ErrorAction SilentlyContinue
 Remove-Item $uploadPath -Force -ErrorAction SilentlyContinue
@@ -226,7 +226,7 @@ if (-not (Test-Path $msixPath)) { throw "MSIX was not created: $msixPath" }
 
 # Partner Center accepts an .msixupload container. It is a ZIP containing the .msix and optional
 # .appxsym files; this build has no symbols, so the package alone is sufficient.
-$temporaryUpload = Join-Path $OutputDir "Ironshroud-$Version-x64.upload.zip"
+$temporaryUpload = Join-Path $OutputDir "LockTier-$Version-x64.upload.zip"
 Remove-Item $temporaryUpload -Force -ErrorAction SilentlyContinue
 Compress-Archive -Path $msixPath -DestinationPath $temporaryUpload -Force
 Move-Item $temporaryUpload $uploadPath -Force
@@ -239,13 +239,13 @@ $uploadHash = (Get-FileHash $uploadPath -Algorithm SHA256).Hash
 ) | Set-Content (Join-Path $OutputDir "SHA256SUMS.txt") -Encoding ASCII
 
 $info = [ordered]@{
-    product = "Ironshroud"
+    product = "LockTier"
     version = $Version
     packageVersion = $packageVersion
     identityName = $IdentityName
     publisher = $Publisher
     publisherDisplayName = $PublisherDisplayName
-    identityIsPlaceholder = ($IdentityName -eq "Ironshroud" -and $Publisher -eq "CN=Ironshroud")
+    identityIsPlaceholder = ($IdentityName -eq "LockTier" -and $Publisher -eq "CN=LockTier")
     architecture = "x64"
     package = $msixName
     upload = $uploadName

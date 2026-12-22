@@ -1,10 +1,10 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: Ironshroud
-Upstream-Contact: https://github.com/OpenDKG/IronShroud
-Source: https://github.com/OpenDKG/IronShroud
+Upstream-Name: LockTier
+Upstream-Contact: https://github.com/OpenDKG/LockTier
+Source: https://github.com/OpenDKG/LockTier
 
 Files: *
-Copyright: 2026 The Ironshroud contributors
+Copyright: 2026 The LockTier contributors
 License: GPL-3.0-or-later
 
 License: GPL-3.0-or-later
@@ -24,7 +24,7 @@ License: GPL-3.0-or-later
  On Debian systems, the complete text of the GNU General Public
  License version 3 can be found in "/usr/share/common-licenses/GPL-3".
  .
- The bundle under /usr/lib/ironshroud-firewall also contains the self-contained .NET runtime
+ The bundle under /usr/lib/locktier-firewall also contains the self-contained .NET runtime
  and NuGet dependencies (Avalonia, SkiaSharp, HarfBuzzSharp, Microsoft.*),
  distributed under the MIT License; see the THIRD-PARTY-NOTICES files that
  the upstream release ships next to the application.

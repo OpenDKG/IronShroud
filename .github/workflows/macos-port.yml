@@ -56,25 +56,25 @@ jobs:
         run: |
           # macOS Unix domain socket paths are limited to 104 characters. The GitHub
           # runner temp path is longer than that, so point Path.GetTempPath() at /tmp.
-          mkdir -p /private/tmp/ironshroud-ci
-          echo "TMPDIR=/private/tmp/ironshroud-ci" >> "$GITHUB_ENV"
+          mkdir -p /private/tmp/locktier-ci
+          echo "TMPDIR=/private/tmp/locktier-ci" >> "$GITHUB_ENV"
 
       - name: Build the solution
-        run: dotnet build Ironshroud.sln -c Release -p:EnableWindowsTargeting=true
+        run: dotnet build LockTier.sln -c Release -p:EnableWindowsTargeting=true
 
       - name: Swift filter unit tests
         run: bash macos/build.sh test
 
       - name: macOS infrastructure tests
         run: |
-          dotnet test tests/Ironshroud.Infrastructure.MacOS.Tests/Ironshroud.Infrastructure.MacOS.Tests.csproj \
+          dotnet test tests/LockTier.Infrastructure.MacOS.Tests/LockTier.Infrastructure.MacOS.Tests.csproj \
             -c Release --no-build \
             --logger "trx;LogFileName=macos-infrastructure.trx" \
             --results-directory "${{ runner.temp }}/test-results"
 
       - name: macOS desktop host tests
         run: |
-          dotnet test tests/Ironshroud.Desktop.Avalonia.MacOS.Tests/Ironshroud.Desktop.Avalonia.MacOS.Tests.csproj \
+          dotnet test tests/LockTier.Desktop.Avalonia.MacOS.Tests/LockTier.Desktop.Avalonia.MacOS.Tests.csproj \
             -c Release --no-build \
             --logger "trx;LogFileName=macos-desktop.trx" \
             --results-directory "${{ runner.temp }}/test-results"
@@ -83,12 +83,12 @@ jobs:
         run: |
           status=0
           for project in \
-            tests/Ironshroud.Contracts.Tests/Ironshroud.Contracts.Tests.csproj \
-            tests/Ironshroud.McpServer.Tests/Ironshroud.McpServer.Tests.csproj \
-            tests/Ironshroud.Persistence.Tests/Ironshroud.Persistence.Tests.csproj \
-            tests/Ironshroud.Presentation.Tests/Ironshroud.Presentation.Tests.csproj \
-            tests/Ironshroud.Infrastructure.Unix.Tests/Ironshroud.Infrastructure.Unix.Tests.csproj \
-            tests/Ironshroud.Service.Hosting.Tests/Ironshroud.Service.Hosting.Tests.csproj; do
+            tests/LockTier.Contracts.Tests/LockTier.Contracts.Tests.csproj \
+            tests/LockTier.McpServer.Tests/LockTier.McpServer.Tests.csproj \
+            tests/LockTier.Persistence.Tests/LockTier.Persistence.Tests.csproj \
+            tests/LockTier.Presentation.Tests/LockTier.Presentation.Tests.csproj \
+            tests/LockTier.Infrastructure.Unix.Tests/LockTier.Infrastructure.Unix.Tests.csproj \
+            tests/LockTier.Service.Hosting.Tests/LockTier.Service.Hosting.Tests.csproj; do
             dotnet test "$project" \
               -c Release --no-build \
               --logger "trx;LogFileName=$(basename "$project" .csproj).trx" \
@@ -98,14 +98,14 @@ jobs:
 
       - name: Avalonia UI tests
         run: |
-          dotnet test tests/Ironshroud.UI.Avalonia.Tests/Ironshroud.UI.Avalonia.Tests.csproj \
+          dotnet test tests/LockTier.UI.Avalonia.Tests/LockTier.UI.Avalonia.Tests.csproj \
             -c Release --no-build \
             --logger "trx;LogFileName=avalonia-ui.trx" \
             --results-directory "${{ runner.temp }}/test-results"
 
       - name: Core tests
         run: |
-          dotnet test tests/Ironshroud.Core.Tests/Ironshroud.Core.Tests.csproj \
+          dotnet test tests/LockTier.Core.Tests/LockTier.Core.Tests.csproj \
             -c Release --no-build \
             --logger "trx;LogFileName=core.trx" \
             --results-directory "${{ runner.temp }}/test-results"
@@ -115,13 +115,13 @@ jobs:
           arch=x86_64
           rid=osx-x64
           if [ "$(uname -m)" = "arm64" ]; then arch=arm64; rid=osx-arm64; fi
-          mkdir -p "$RUNNER_TEMP/ironshroud"
-          export TMPDIR="$RUNNER_TEMP/ironshroud"
-          IRONSHROUD_BUILD=26 bash scripts/macos/package-app.sh "$rid" --build-filter
-          app="build/macos/$rid/Ironshroud.app"
+          mkdir -p "$RUNNER_TEMP/locktier"
+          export TMPDIR="$RUNNER_TEMP/locktier"
+          LOCKTIER_BUILD=26 bash scripts/macos/package-app.sh "$rid" --build-filter
+          app="build/macos/$rid/LockTier.app"
           codesign --verify --deep --strict "$app"
-          test -d "$app/Contents/Library/SystemExtensions/com.ironshroud.firewall.filter.systemextension"
-          test "$(lipo -archs "$app/Contents/MacOS/Ironshroud")" = "$arch"
+          test -d "$app/Contents/Library/SystemExtensions/com.locktier.firewall.filter.systemextension"
+          test "$(lipo -archs "$app/Contents/MacOS/LockTier")" = "$arch"
           test "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" = 26
 
       - name: Upload test results

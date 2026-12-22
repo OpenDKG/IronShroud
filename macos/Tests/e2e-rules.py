@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""End-to-end rule tests for an installed, enabled IronshroudFilter.
+"""End-to-end rule tests for an installed, enabled LockTierFilter.
 
-Run as root on a test Mac while Tests/filter-listener.py records events. When the Ironshroud
-daemon is installed it owns /var/run/ironshroud/filter.sock, so stop it first and restart it
+Run as root on a test Mac while Tests/filter-listener.py records events. When the LockTier
+daemon is installed it owns /var/run/locktier/filter.sock, so stop it first and restart it
 afterwards:
 
-    sudo launchctl bootout system/com.ironshroud.service
+    sudo launchctl bootout system/com.locktier.service
     sudo python3 filter-listener.py --out /tmp/flows.jsonl --seconds 300 &
     sudo python3 e2e-rules.py --events /tmp/flows.jsonl
-    sudo launchctl bootstrap system /Library/LaunchDaemons/com.ironshroud.service.plist
+    sudo launchctl bootstrap system /Library/LaunchDaemons/com.locktier.service.plist
 
 Covers: exact/bundle/CIDR/port/direction rules, block-over-allow, invalid documents,
 inbound, loopback exemption (review #13), rejected-rule reporting via filter.rules (#6),
 rule-file identity (#11: non-root owner / world-writable rejected, last table kept),
 case-insensitive path matching and responsible-process attribution (#12).
 
-Writes /Library/Application Support/Ironshroud/filter/rules.json atomically
+Writes /Library/Application Support/LockTier/filter/rules.json atomically
 (temp + rename, like the daemon), waits for the filter.hello carrying the
 new generation (the filter re-sends hello after every reload) to measure the
 reload latency, then checks real traffic. Leaves an empty rule table behind.
@@ -28,7 +28,7 @@ import subprocess
 import sys
 import time
 
-RULES_DIR = "/Library/Application Support/Ironshroud/filter"
+RULES_DIR = "/Library/Application Support/LockTier/filter"
 RULES = os.path.join(RULES_DIR, "rules.json")
 HOST = "example.com"
 

@@ -1,5 +1,5 @@
-IronShroud
-Copyright (C) 2026 The IronShroud contributors
+LockTier
+Copyright (C) 2026 The LockTier contributors
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -14,7 +14,7 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-Repository: https://github.com/OpenDKG/IronShroud
+Repository: https://github.com/OpenDKG/LockTier
 
 Third-party components and their licenses are listed in THIRD_PARTY_NOTICES.md.
 Attribution roles (creators, copyright holders, maintainers, contributors) are described in AUTHORS.md.
