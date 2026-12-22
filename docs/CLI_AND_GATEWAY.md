@@ -1,8 +1,8 @@
-# IronShroud CLI & AI Security Gateway (`v1.1.0`)
+# LockTier CLI & AI Security Gateway (`v1.1.0`)
 
 **Cross-platform headless security CLI and server-to-cloud AI Security Gateway reverse proxy for Windows, Linux, and macOS.**
 
-IronShroud CLI ships all **12 Core Protection Layers** in a single self-contained native binary with zero GUI or Python dependencies — including **Local & Enterprise 2-Way DLP**, **17 ECDSA P-256 Runtime Shields**, the **307,800+ indicator local ThreatBridge Bloom filter**, **Layer 10 Clipboard & ClickFix Shield**, **Layer 11 Agent Secret Vault (Zero-Knowledge Proxy)**, and **Layer 12 OS Security Posture & 1-Click Hardening**.
+LockTier CLI ships all **12 Core Protection Layers** in a single self-contained native binary with zero GUI or Python dependencies — including **Local & Enterprise 2-Way DLP**, **17 ECDSA P-256 Runtime Shields**, the **307,800+ indicator local LockTier Guard Bloom filter**, **Layer 10 Clipboard & ClickFix Shield**, **Layer 11 Agent Secret Vault (Zero-Knowledge Proxy)**, and **Layer 12 OS Security Posture & 1-Click Hardening**.
 
 ---
 
@@ -12,46 +12,46 @@ IronShroud CLI ships all **12 Core Protection Layers** in a single self-containe
 
 ```bash
 # Default CLI install
-curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.sh | bash
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-cli.sh | bash
 
 # Zero-EDR-Conflict AI DevSecOps profile (CLI + Gateway + Vault + MCP/Repo Scanner only; never touches Firewall or DNS)
-curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.sh | bash -s -- --profile ai-only
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-cli.sh | bash -s -- --profile ai-only
 ```
 
 ### Windows (x64 · PowerShell)
 
 ```powershell
 # Default CLI install
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-cli.ps1')))
 
 # Zero-EDR-Conflict AI DevSecOps profile (or -Profile web3 for Web3 Shield teams)
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.ps1'))) -Profile ai-only
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-cli.ps1'))) -Profile ai-only
 ```
 
-Both installers download the matching release archive from [OpenDKG/IronShroud Releases](https://github.com/OpenDKG/IronShroud/releases/latest), verify its SHA-256 hash against `SHA256SUMS.txt`, and install `ironshroud` into your `PATH`.
+Both installers download the matching release archive from [OpenDKG/LockTier Releases](https://github.com/OpenDKG/LockTier/releases/latest), verify its SHA-256 hash against `SHA256SUMS.txt`, and install `locktier` into your `PATH`.
 
 Verify installation:
 
 ```bash
-ironshroud version
+locktier version
 ```
 
 ---
 
-## AI Security Gateway (`ironshroud gateway`) — Reverse Proxy for Cloud AI
+## AI Security Gateway (`locktier gateway`) — Reverse Proxy for Cloud AI
 
 When your backend application server talks directly to cloud AI endpoints (**Microsoft Azure OpenAI**, **Azure AI Foundry**, **OpenAI**, **Anthropic**, or any OpenAI-compatible LLM API), desktop endpoint agents on developer laptops cannot see that server-to-cloud traffic.
 
-**`ironshroud gateway`** solves this by sitting directly as a lightweight HTTP reverse proxy layer between your backend server and your cloud AI endpoint (inside your own server, Docker container, or Azure VNet):
+**`locktier gateway`** solves this by sitting directly as a lightweight HTTP reverse proxy layer between your backend server and your cloud AI endpoint (inside your own server, Docker container, or Azure VNet):
 
 ```text
 [Your Application Server / Backend]
         │  http://127.0.0.1:8787  (or private VNet IP)
         ▼
-[IronShroud AI Security Gateway (`ironshroud gateway`)]
+[LockTier AI Security Gateway (`locktier gateway`)]
    ├─ Outbound Request: DLP & Secret Guard (blocks or auto-redacts leaked API keys, PEM keys, tokens)
    ├─ Outbound Request: 17 Signed Runtime Shields (prompt injection, hidden Unicode, tool poisoning, Git RCE, DevContainer, GhostAction)
-   ├─ Outbound Boundary: Layer 11 Agent Secret Vault (`is_vault_<alias>` host-bound injection with Rehydration Boundary — never injects into `tool_use`/URL/Markdown contexts)
+   ├─ Outbound Boundary: Layer 11 Agent Secret Vault (`lt_vault_<alias>` host-bound injection with Rehydration Boundary — never injects into `tool_use`/URL/Markdown contexts)
    ├─ Loopback Listener: Strict Anti-DNS-Rebinding (`Host` loopback enforcement + browser `Origin` blocking)
    ├─ Inbound Response: Bounded 4 MiB multi-layer decompression, semantic SSE delta reconstruction & 2-way PII/secret redaction
    └─ Zero Data Exposure: prompts NEVER leave your network/VNet
@@ -63,10 +63,10 @@ When your backend application server talks directly to cloud AI endpoints (**Mic
 ### 1. Start the Gateway
 
 **Block + Auto-Redact mode (recommended for production):**
-Automatically redacts leaked API keys/secrets into `[IRONSHROUD-REDACTED:...]` before requests leave your server, while blocking prompt injections and malicious AI responses with `HTTP 403` / `502`:
+Automatically redacts leaked API keys/secrets into `[LOCKTIER-REDACTED:...]` before requests leave your server, while blocking prompt injections and malicious AI responses with `HTTP 403` / `502`:
 
 ```bash
-ironshroud gateway \
+locktier gateway \
   --upstream https://<your-resource>.openai.azure.com \
   --listen http://127.0.0.1:8787/ \
   --mode block \
@@ -76,7 +76,7 @@ ironshroud gateway \
 **Strict Block mode (rejects any request containing a leaked secret with `HTTP 403`):**
 
 ```bash
-ironshroud gateway \
+locktier gateway \
   --upstream https://<your-resource>.openai.azure.com \
   --listen http://127.0.0.1:8787/ \
   --mode block
@@ -85,15 +85,15 @@ ironshroud gateway \
 **Audit-only mode (ideal for initial rollout — logs findings without blocking traffic):**
 
 ```bash
-ironshroud gateway \
+locktier gateway \
   --upstream https://<your-resource>.openai.azure.com \
   --listen http://127.0.0.1:8787/ \
   --mode audit
 ```
 
-### 2. Point Your Application to IronShroud (1 Config Change)
+### 2. Point Your Application to LockTier (1 Config Change)
 
-No business logic or auth changes required — IronShroud transparently preserves `api-key`, `Authorization: Bearer ...`, Azure deployment paths (`/openai/deployments/...`), query strings (`?api-version=...`), and Server-Sent Events (`text/event-stream`) streaming.
+No business logic or auth changes required — LockTier transparently preserves `api-key`, `Authorization: Bearer ...`, Azure deployment paths (`/openai/deployments/...`), query strings (`?api-version=...`), and Server-Sent Events (`text/event-stream`) streaming.
 
 ```env
 # Before
@@ -111,7 +111,7 @@ AZURE_OPENAI_ENDPOINT=http://127.0.0.1:8787
 
 ```bash
 # Live health & counters (Kubernetes / Azure Container Apps health probe)
-curl http://127.0.0.1:8787/_ironshroud/health
+curl http://127.0.0.1:8787/_locktier/health
 
 # Test DLP blocking without touching Azure AI
 curl -i -X POST http://127.0.0.1:8787/v1/chat/completions \
@@ -122,13 +122,13 @@ curl -i -X POST http://127.0.0.1:8787/v1/chat/completions \
 ### 4. Production Linux `systemd` Service
 
 ```ini
-# /etc/systemd/system/ironshroud-gateway.service
+# /etc/systemd/system/locktier-gateway.service
 [Unit]
-Description=IronShroud AI Security Gateway
+Description=LockTier AI Security Gateway
 After=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/ironshroud gateway --upstream https://<your-resource>.openai.azure.com --listen http://127.0.0.1:8787/ --mode block --redact
+ExecStart=/usr/local/bin/locktier gateway --upstream https://<your-resource>.openai.azure.com --listen http://127.0.0.1:8787/ --mode block --redact
 Restart=always
 RestartSec=3
 
@@ -138,7 +138,7 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now ironshroud-gateway
+sudo systemctl enable --now locktier-gateway
 ```
 
 ---
@@ -149,16 +149,16 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 
 | Command | Purpose |
 | --- | --- |
-| `ironshroud scan-secrets <dir> [--json]` | Scans a local repository or folder for exposed API keys (OpenAI/Anthropic, Stripe, GitHub, AWS, Slack, Google, Telegram, OpenDKG) and PEM private keys. Outputs strictly masked previews only. |
-| `ironshroud breach-check [--secret <val>]` | Anonymous Have I Been Pwned `k-anonymity` check (`Add-Padding: true`). Computes SHA-1 locally and sends **only the first 5 hex characters** — your password/token never leaves the machine. |
-| `ironshroud check <indicator> [--relay <url>]` | Checks a domain, IP, SHA-256 hash, or package (`dep:...`) against local heuristics + ThreatBridge Thin Relay. |
-| `ironshroud scan-mcp [--json]` | Audits local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) using 17 signed Runtime Shields + Local DLP. |
-| `ironshroud scan-extensions [--json]` | Audits installed browser extensions (**12 browsers**) and IDE extensions (**VS Code, VS Code Insiders, Cursor, Windsurf**) for Bloom IOCs (307,800+), malicious `package.json` lifecycle scripts, and AI/Web3 publisher impersonation. |
-| `ironshroud scan-org <dir> [--json \| --format md] [--local-audit] [--verify-registries]` | Walks local workspaces/repositories to detect Shadow AI agents, malicious hooks & `.claude/settings.local.json` inline secrets (`IS-AI-001`), Unicode/ToxicSkills/MemoryTrap (`IS-AI-002`), skill rotsquatting (`IS-AI-003`), drive-by configs + Chrome CDP `9222` + `0.0.0.0` Vite/Ollama/MCP ports & env flags (`IS-AI-004`), Git config RCE & nested bare repos (`IS-AI-005`), `.devcontainer/devcontainer.json` host execution (`IS-AI-006`), `.github/workflows/*.yml` GhostAction secret exfil (`IS-AI-007`), and IDE extensions (`IS-AI-008` via `--local-audit`). Outputs terminal table, `--json`, or CTO-ready `--format md` (`0 bytes uploaded`). |
-| `ironshroud mcp-wrap --server <id> [opts] -- <cmd> [args...]` | Fail-closed user-space stdio MCP wrapper for `--profile ai-only` (**Zero EDR Conflict**): enforces **SHA-256 Schema Pinning** on `tools/list` (blocks MCP rug pulls unless `--approve-schema-change`), deterministic **`PreToolUse` guard** (blocks untrusted `git remote`/`git push`, `.env`/`~/.ssh`/`is_vault_*` exfil, and OAuth `token_endpoint` issuer hijacks), and writes **ECDSA P-256 hash-chained Signed Action Receipts** (verify via `ironshroud mcp-wrap --verify-receipts`). |
-| `ironshroud license-info [--license <key>]` | Offline ECDSA P-256 verification of `islic1.` Enterprise keys (0 phone-home). |
-| `ironshroud gateway --upstream <url> [opts]` | Runs the headless AI Security Gateway reverse proxy (`--listen`, `--mode block\|audit`, `--redact`, `--pii-dlp`, `--dlp-rules`, `--siem-webhook`, `--relay`). |
-| `ironshroud version` | Prints the installed IronShroud CLI version. |
+| `locktier scan-secrets <dir> [--json]` | Scans a local repository or folder for exposed API keys (OpenAI/Anthropic, Stripe, GitHub, AWS, Slack, Google, Telegram, OpenDKG) and PEM private keys. Outputs strictly masked previews only. |
+| `locktier breach-check [--secret <val>]` | Anonymous Have I Been Pwned `k-anonymity` check (`Add-Padding: true`). Computes SHA-1 locally and sends **only the first 5 hex characters** — your password/token never leaves the machine. |
+| `locktier check <indicator> [--relay <url>]` | Checks a domain, IP, SHA-256 hash, or package (`dep:...`) against local heuristics + LockTier Guard Thin Relay. |
+| `locktier scan-mcp [--json]` | Audits local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) using 17 signed Runtime Shields + Local DLP. |
+| `locktier scan-extensions [--json]` | Audits installed browser extensions (**12 browsers**) and IDE extensions (**VS Code, VS Code Insiders, Cursor, Windsurf**) for Bloom IOCs (307,800+), malicious `package.json` lifecycle scripts, and AI/Web3 publisher impersonation. |
+| `locktier scan-org <dir> [--json \| --format md] [--local-audit] [--verify-registries]` | Walks local workspaces/repositories to detect Shadow AI agents, malicious hooks & `.claude/settings.local.json` inline secrets (`LT-AI-001`), Unicode/ToxicSkills/MemoryTrap (`LT-AI-002`), skill rotsquatting (`LT-AI-003`), drive-by configs + Chrome CDP `9222` + `0.0.0.0` Vite/Ollama/MCP ports & env flags (`LT-AI-004`), Git config RCE & nested bare repos (`LT-AI-005`), `.devcontainer/devcontainer.json` host execution (`LT-AI-006`), `.github/workflows/*.yml` GhostAction secret exfil (`LT-AI-007`), and IDE extensions (`LT-AI-008` via `--local-audit`). Outputs terminal table, `--json`, or CTO-ready `--format md` (`0 bytes uploaded`). |
+| `locktier mcp-wrap --server <id> [opts] -- <cmd> [args...]` | Fail-closed user-space stdio MCP wrapper for `--profile ai-only` (**Zero EDR Conflict**): enforces **SHA-256 Schema Pinning** on `tools/list` (blocks MCP rug pulls unless `--approve-schema-change`), deterministic **`PreToolUse` guard** (blocks untrusted `git remote`/`git push`, `.env`/`~/.ssh`/`lt_vault_*` exfil, and OAuth `token_endpoint` issuer hijacks), and writes **ECDSA P-256 hash-chained Signed Action Receipts** (verify via `locktier mcp-wrap --verify-receipts`). |
+| `locktier license-info [--license <key>]` | Offline ECDSA P-256 verification of `islic1.` Enterprise keys (0 phone-home). |
+| `locktier gateway --upstream <url> [opts]` | Runs the headless AI Security Gateway reverse proxy (`--listen`, `--mode block\|audit`, `--redact`, `--pii-dlp`, `--dlp-rules`, `--siem-webhook`, `--relay`). |
+| `locktier version` | Prints the installed LockTier CLI version. |
 
 ### Gateway Safety & Resource Bounds
 - **4 MiB body inspection cap** (`HTTP 413` on oversized payloads across all `Content-Type`s) to keep gateway memory bounded and predictable.
@@ -166,43 +166,43 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 - **Unicode & encoding normalization (`K91`/`K92`):** inspects both raw wire payloads and normalized projections (JSON `\uXXXX` unescape, zero-width stripping, NFKC) plus Luhn cards (dotted/spaced/hyphenated), ISO-7064 mod-97 IBANs (compact/spaced/lowercase), SSNs, and 1-char local emails.
 - **Bounded secret-free SIEM telemetry (`K95–K97`):** emits structured JSON across outbound & inbound findings via a 16-slot non-blocking concurrency gate (`5s` timeout) with all query strings stripped from `path`.
 - **Automatic gzip / deflate / brotli decompression** + **`LocalSemanticPromptGuard`** offline intent scoring on both requests and responses.
-- **Zero telemetry:** Prompts, responses, and raw secrets are never logged to disk or emitted to SIEM/ThreatBridge (`https://threatbridge.opendkg.org`).
+- **Zero telemetry:** Prompts, responses, and raw secrets are never logged to disk or emitted to SIEM/LockTier Guard (`https://guard.opendkg.org`).
 
 ---
 
-### Multi-Agent Repo & Workstation Risk Check (`scan-org` · `IS-AI-001`–`IS-AI-004`)
+### Multi-Agent Repo & Workstation Risk Check (`scan-org` · `LT-AI-001`–`LT-AI-004`)
 
 Run a 10-second, zero-telemetry audit across any repository and developer workstation (exit code `2` on findings):
 
 ```bash
 # Audit a repo + workstation Downloads/Desktop + listening AI/MCP ports, and export a Markdown report
-ironshroud scan-org . --local-audit --format md
+locktier scan-org . --local-audit --format md
 
 # Opt-in npm/PyPI 404 HEAD check for Skill Rotsquatting (offline by default)
-ironshroud scan-org . --verify-registries --format md
+locktier scan-org . --verify-registries --format md
 ```
 
-- **`IS-AI-001` — Malicious Hooks & Cross-Tool Configs:** Detects shell/network/base64 execution hooks across Claude Code (`.claude/settings*.json`), Cursor (`.cursor/mcp.json`), Codex (`.codex/config.toml`), OpenCode (`opencode.json`), Windsurf, Cline, Copilot, Gemini CLI, DeepSeek, and VS Code `.vscode/tasks.json`, plus tracked `settings.local.json`.
-- **`IS-AI-002` — Hidden Unicode / Bidi & ToxicSkills:** Flags Unicode Tag characters (`U+E0000–U+E007F`), Bidi overrides, zero-width runs, and exfiltration instructions in `.cursorrules`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`, and `skills/**`.
-- **`IS-AI-003` — Skill Rotsquatting & Unpinned Packages:** Extracts `npx`/`uvx`/`pip`/`npm` package references from skill/MCP files, flags unpinned versions and ThreatBridge Bloom hits offline, and checks for unclaimed `404` package names when `--verify-registries` is passed.
-- **`IS-AI-004` — Workstation Hygiene (`--local-audit`):** Flags drive-by `AGENTS.md`/`CLAUDE.md`/`.claude`/`.cursor` files in `~/Downloads` or `~/Desktop` and unauthenticated local AI/MCP HTTP bridge ports bound to `0.0.0.0`.
+- **`LT-AI-001` — Malicious Hooks & Cross-Tool Configs:** Detects shell/network/base64 execution hooks across Claude Code (`.claude/settings*.json`), Cursor (`.cursor/mcp.json`), Codex (`.codex/config.toml`), OpenCode (`opencode.json`), Windsurf, Cline, Copilot, Gemini CLI, DeepSeek, and VS Code `.vscode/tasks.json`, plus tracked `settings.local.json`.
+- **`LT-AI-002` — Hidden Unicode / Bidi & ToxicSkills:** Flags Unicode Tag characters (`U+E0000–U+E007F`), Bidi overrides, zero-width runs, and exfiltration instructions in `.cursorrules`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`, and `skills/**`.
+- **`LT-AI-003` — Skill Rotsquatting & Unpinned Packages:** Extracts `npx`/`uvx`/`pip`/`npm` package references from skill/MCP files, flags unpinned versions and LockTier Guard Bloom hits offline, and checks for unclaimed `404` package names when `--verify-registries` is passed.
+- **`LT-AI-004` — Workstation Hygiene (`--local-audit`):** Flags drive-by `AGENTS.md`/`CLAUDE.md`/`.claude`/`.cursor` files in `~/Downloads` or `~/Desktop` and unauthenticated local AI/MCP HTTP bridge ports bound to `0.0.0.0`.
 
 ---
 
 ## Commercial & Enterprise Tiers (Offline ECDSA License Key)
 
-Community (`GPL-3.0`) is free forever. Commercial teams can unlock modular offline capabilities via a single cryptographically signed `IRONSHROUD_LICENSE_KEY` (`islic1.`, 0 phone-home):
+Community (`GPL-3.0`) is free forever. Commercial teams can unlock modular offline capabilities via a single cryptographically signed `LOCKTIER_LICENSE_KEY` (`islic1.`, 0 phone-home):
 
 - **AI DevSecOps (`ai-devsecops`):** Zero-EDR-conflict local AI Gateway (`--redact`, `--pii-dlp`, `--dlp-rules`), Agent Secret Vault, multi-agent `scan-org` CI enforcement, and SIEM webhook export.
-- **Web3 Shield (`web3-shield`):** ClickFix & Crypto-Clipper guard, 12-browser wallet extension auditing, Agent Secret Vault, and ThreatBridge IOC feed for crypto teams & trading desks.
+- **Web3 Shield (`web3-shield`):** ClickFix & Crypto-Clipper guard, 12-browser wallet extension auditing, Agent Secret Vault, and LockTier Guard IOC feed for crypto teams & trading desks.
 - **Enterprise (`enterprise`):** All 12 layers + self-hosted Fleet Console, MDM `--silent` deployment, custom org policies, and SLA.
 
 ```bash
 # Verify your offline Enterprise license key
-ironshroud license-info --license "$IRONSHROUD_LICENSE_KEY"
+locktier license-info --license "$LOCKTIER_LICENSE_KEY"
 
 # Run Enterprise AI Security Gateway
-ironshroud gateway \
+locktier gateway \
   --upstream https://<your-resource>.openai.azure.com \
   --listen http://127.0.0.1:8787/ \
   --mode block \
@@ -216,47 +216,47 @@ ironshroud gateway \
 
 ## Layers 10–12 CLI Commands (`v1.0.7+`)
 
-### Layer 10: Clipboard & ClickFix Shield (`ironshroud clipboard-check`)
+### Layer 10: Clipboard & ClickFix Shield (`locktier clipboard-check`)
 
 Inspects the OS clipboard (Windows, macOS, Linux) or piped `--text` for ClickFix fake-CAPTCHA command injections (`powershell -w hidden`, `mshta`, `certutil`, base64-to-shell pipes), rapid Crypto-Clipper address swaps (EVM, BTC, SOL, TRON), and accidentally copied API tokens:
 
 ```bash
 # Inspect live OS clipboard (exit code 2 on ClickFix / Crypto-Clipper)
-ironshroud clipboard-check
+locktier clipboard-check
 
 # Inspect and auto-clear OS clipboard if a ClickFix or Crypto-Clipper payload is detected
-ironshroud clipboard-check --clear --json
+locktier clipboard-check --clear --json
 ```
 
-### Layer 11: Agent Secret Vault — Zero-Knowledge Proxy (`ironshroud vault`)
+### Layer 11: Agent Secret Vault — Zero-Knowledge Proxy (`locktier vault`)
 
-Stores API credentials encrypted at rest (`AES-256-GCM`, `0600` user-only permissions) so AI coding agents only ever hold an opaque placeholder (`is_vault_<alias>`). When requests pass through `ironshroud gateway`, the placeholder is swapped for the real key **strictly at the outbound HTTPS boundary** (optionally pinned to `--host`), never written to logs or SIEM, and automatically scrubbed if echoed back in an LLM response:
+Stores API credentials encrypted at rest (`AES-256-GCM`, `0600` user-only permissions) so AI coding agents only ever hold an opaque placeholder (`lt_vault_<alias>`). When requests pass through `locktier gateway`, the placeholder is swapped for the real key **strictly at the outbound HTTPS boundary** (optionally pinned to `--host`), never written to logs or SIEM, and automatically scrubbed if echoed back in an LLM response:
 
 ```bash
 # Pipe secret via stdin (keeps keys out of shell history) and bind to a specific upstream host
-printf '%s' "$OPENAI_API_KEY" | ironshroud vault set openai --host api.openai.com
+printf '%s' "$OPENAI_API_KEY" | locktier vault set openai --host api.openai.com
 
 # List aliases & masked previews (never prints plaintext secrets)
-ironshroud vault list
+locktier vault list
 
 # Delete an entry
-ironshroud vault delete openai
+locktier vault delete openai
 ```
 
-Then configure your AI agent with `OPENAI_API_KEY=is_vault_openai` and `OPENAI_BASE_URL=http://127.0.0.1:8787/v1`. Pass `--no-vault` to `ironshroud gateway` if you want to disable vault substitution.
+Then configure your AI agent with `OPENAI_API_KEY=lt_vault_openai` and `OPENAI_BASE_URL=http://127.0.0.1:8787/v1`. Pass `--no-vault` to `locktier gateway` if you want to disable vault substitution.
 
-### Layer 12: OS Security Posture & Safe 1-Click Hardening (`ironshroud harden`)
+### Layer 12: OS Security Posture & Safe 1-Click Hardening (`locktier harden`)
 
 Computes a cross-platform OS security posture score (Windows Defender/CFA/LSA/SMBv1, Linux UFW/nftables/SSH/daemon, macOS Firewall/Gatekeeper/SIP/FileVault) and supports opt-in safe, reversible remediations with explicit rollback commands:
 
 ```bash
 # Read-only OS posture audit & score
-ironshroud harden --json
+locktier harden --json
 
 # Apply a specific safe remediation (prints the exact rollback command)
-ironshroud harden --apply win.defender.cfa
+locktier harden --apply win.defender.cfa
 ```
 
 ---
 
-Learn more: [AI DevSecOps & Enterprise](https://opendkg.org/ironshroud/enterprise) · [Web3 & Crypto Teams](https://opendkg.org/ironshroud/web3) · [Cursor & Claude Code Local DLP Guide](https://opendkg.org/ironshroud/guides/cursor-claude-code-local-dlp).
+Learn more: [AI DevSecOps & Enterprise](https://opendkg.org/locktier/enterprise) · [Web3 & Crypto Teams](https://opendkg.org/locktier/web3) · [Cursor & Claude Code Local DLP Guide](https://opendkg.org/locktier/guides/cursor-claude-code-local-dlp).

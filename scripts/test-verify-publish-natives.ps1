@@ -6,7 +6,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $verify = Join-Path $PSScriptRoot "verify-publish-natives.ps1"
 . (Join-Path $PSScriptRoot "lib/SingleFileBundle.ps1")
-$work = Join-Path ([System.IO.Path]::GetTempPath()) ("ironshroud-natives-" + [Guid]::NewGuid().ToString("N"))
+$work = Join-Path ([System.IO.Path]::GetTempPath()) ("locktier-natives-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $script:failures = 0
 

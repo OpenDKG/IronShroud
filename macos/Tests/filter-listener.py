@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Test stand-in for the Ironshroud daemon's flow event listener.
+"""Test stand-in for the LockTier daemon's flow event listener.
 
-Listens on /var/run/ironshroud/filter.sock (root:wheel 0600, as the contract
+Listens on /var/run/locktier/filter.sock (root:wheel 0600, as the contract
 requires), accepts filter connections and appends every received JSON line to
 an output file with a receive timestamp. Exits after --seconds or when the
 stop file exists, so it never needs to be killed.
@@ -17,7 +17,7 @@ import sys
 import time
 
 p = argparse.ArgumentParser()
-p.add_argument("--socket", default="/var/run/ironshroud/filter.sock")
+p.add_argument("--socket", default="/var/run/locktier/filter.sock")
 p.add_argument("--out", required=True)
 p.add_argument("--seconds", type=float, default=120)
 p.add_argument("--stop-file", default="/tmp/filter-listener.stop")

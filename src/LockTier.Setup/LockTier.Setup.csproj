@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>LockTier.Setup</RootNamespace>
+    <AssemblyName>LockTier.Setup</AssemblyName>
+    <AssemblyTitle>LockTier Setup</AssemblyTitle>
+    <ApplicationIcon>..\LockTier.UI.Avalonia\Assets\locktier-neutral.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <StartupObject>LockTier.Setup.Program</StartupObject>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LockTier.Contracts\LockTier.Contracts.csproj" />
+    <ProjectReference Include="..\LockTier.Presentation\LockTier.Presentation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Required for a single-file self-contained setup under central package management. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\LockTier.UI.Avalonia\Assets\locktier-icon-neutral.png"
+                      LogicalName="LockTier.Setup.Logo.png" />
+  </ItemGroup>
+
+  <!--
+    Release publishing compresses the desktop/service payload and community feed into a single
+    SmallestSize ZIP resource (LockTierPayloadZip). Normal developer builds have no embedded
+    payload; the setup then falls back to payload files next to the setup executable.
+  -->
+  <ItemGroup Condition="'$(LockTierPayloadZip)' != ''">
+    <EmbeddedResource Include="$(LockTierPayloadZip)"
+                      LogicalName="LockTier.Setup.Payload.zip" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(LockTierPayloadZip)' == '' and '$(LockTierPayloadDir)' != ''">
+    <EmbeddedResource Include="$(LockTierPayloadDir)\LockTier.Desktop.exe"
+                      LogicalName="LockTier.Setup.Payload.LockTier.Desktop.exe" />
+    <EmbeddedResource Include="$(LockTierPayloadDir)\LockTier.Service.exe"
+                      LogicalName="LockTier.Setup.Payload.LockTier.Service.exe" />
+    <EmbeddedResource Include="$(LockTierPayloadDir)\community\feed.json"
+                      LogicalName="LockTier.Setup.Payload.community.feed.json" />
+  </ItemGroup>
+
+</Project>

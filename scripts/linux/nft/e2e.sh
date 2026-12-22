@@ -4,7 +4,7 @@
 #
 #   scripts/linux/nft/e2e.sh            # as the developer: builds, then re-execs itself under sudo -n
 #
-# Steps (all through the real engine, Ironshroud.Infrastructure.Linux.Nft, driven by the test exe's
+# Steps (all through the real engine, LockTier.Infrastructure.Linux.Nft, driven by the test exe's
 # `e2e` entry point):
 #   1. control: curl reaches $URL (rc=0, HTTP 200)
 #   2. apply a block rule for /usr/bin/curl and one for the shell binary (realpath of /bin/sh), plus
@@ -17,18 +17,18 @@
 #   5. `nft monitor trace` (running during 3+4) → flow.open/flow.close NDJSON events with
 #      verdict=block and the rule id; counters read back through rule.verify
 #   6. remove the rules; curl rc=0 again
-#   7. teardown: `table inet ironshroud` and /sys/fs/cgroup/ironshroud.slice are gone
-# Nothing outside `table inet ironshroud` and `ironshroud.slice` is touched. No process is killed.
+#   7. teardown: `table inet locktier` and /sys/fs/cgroup/locktier.slice are gone
+# Nothing outside `table inet locktier` and `locktier.slice` is touched. No process is killed.
 set -u
-URL=${IRONSHROUD_E2E_URL:-http://example.com}
+URL=${LOCKTIER_E2E_URL:-http://example.com}
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-PROJ="$ROOT/tests/Ironshroud.Infrastructure.Linux.Nft.Tests"
-EXE="$PROJ/bin/Release/net10.0/Ironshroud.Infrastructure.Linux.Nft.Tests"
-STATE=${IRONSHROUD_E2E_STATE:-/tmp/ironshroud-nft-e2e}
+PROJ="$ROOT/tests/LockTier.Infrastructure.Linux.Nft.Tests"
+EXE="$PROJ/bin/Release/net10.0/LockTier.Infrastructure.Linux.Nft.Tests"
+STATE=${LOCKTIER_E2E_STATE:-/tmp/locktier-nft-e2e}
 # A private copy of the shell: a rule on /bin/sh itself would herd every shell on the box (verified:
 # it caught pm2's and the gateway's dash processes), so the "already-running app" is this copy.
 # It lives next to the test exe because /tmp is mounted noexec on Ubuntu.
-SHELL_BIN="$(dirname "$EXE")/ironshroud-e2e-sh"
+SHELL_BIN="$(dirname "$EXE")/locktier-e2e-sh"
 pass() { echo "PASS $*"; }
 fail() { echo "FAIL $*"; FAILED=1; }
 FAILED=0
@@ -39,13 +39,13 @@ if [ "$(id -u)" != 0 ]; then
     dotnet build "$PROJ" -c Release -nologo -v q -m:2 -nr:false -p:UseSharedCompilation=false || exit 1
   fi
   # The user's SDK/runtime (~/.dotnet) is not on root's path: hand the apphost its DOTNET_ROOT.
-  exec sudo -n env IRONSHROUD_E2E_URL="$URL" IRONSHROUD_E2E_STATE="$STATE" DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}" "$0" "$@"
+  exec sudo -n env LOCKTIER_E2E_URL="$URL" LOCKTIER_E2E_STATE="$STATE" DOTNET_ROOT="${DOTNET_ROOT:-$HOME/.dotnet}" "$0" "$@"
 fi
 
 echo "## host: $(. /etc/os-release; echo "$PRETTY_NAME") kernel $(uname -r) $(nft --version) cgroup $(stat -fc %T /sys/fs/cgroup) shell $SHELL_BIN"
 rm -rf "$STATE"; mkdir -p "$STATE"
 cp "$(readlink -f /bin/sh)" "$SHELL_BIN"; chmod 0755 "$SHELL_BIN"
-nft list table inet ironshroud >/dev/null 2>&1 && { echo "table inet ironshroud already exists; refusing to run"; exit 1; }
+nft list table inet locktier >/dev/null 2>&1 && { echo "table inet locktier already exists; refusing to run"; exit 1; }
 
 # Runs curl against $0 (the URL) and prints "<http code> rc=<curl rc>"; usable from a plain sh -c.
 CURL_CMD='curl -sS -m 5 -o /dev/null -w "%{http_code}" "$0" 2>&1; echo " rc=$?"'
@@ -58,8 +58,8 @@ case "$OUT" in *"rc=0"*) pass "control: curl reaches $URL";; *) fail "control cu
 echo "## 2 apply"
 "$EXE" e2e "$STATE" apply "$SHELL_BIN"; RC=$?
 [ $RC = 0 ] && pass "rules applied through the engine (2 applied, 1 rejected)" || fail "apply rc=$RC"
-nft list table inet ironshroud | sed 's/^/  nft: /'
-ls -d /sys/fs/cgroup/ironshroud.slice/a-* 2>/dev/null | sed 's/^/  cgroup: /'
+nft list table inet locktier | sed 's/^/  nft: /'
+ls -d /sys/fs/cgroup/locktier.slice/a-* 2>/dev/null | sed 's/^/  cgroup: /'
 
 TRACE_OUT=$(mktemp)
 "$EXE" e2e "$STATE" trace 12 > "$TRACE_OUT" 2>&1 &
@@ -68,7 +68,7 @@ sleep 0.5
 
 echo "## 3 already-running shell in its own scope, herded while it sleeps; its curl child inherits the cgroup"
 SCOPE_OUT=$(mktemp)
-systemd-run --scope -q --unit="ironshroud-e2e-$$" "$SHELL_BIN" -c "sleep 2; $CURL_CMD" "$URL" > "$SCOPE_OUT" 2>&1 &
+systemd-run --scope -q --unit="locktier-e2e-$$" "$SHELL_BIN" -c "sleep 2; $CURL_CMD" "$URL" > "$SCOPE_OUT" 2>&1 &
 SCOPE_PID=$!
 sleep 0.5
 "$EXE" e2e "$STATE" attribute | sed 's/^/  /'
@@ -81,7 +81,7 @@ RUN_OUT=$(mktemp)
 "$EXE" e2e "$STATE" attribute 3 50 > /dev/null 2>&1 &
 ATTR_PID=$!
 sleep 1
-systemd-run --scope -q --unit="ironshroud-e2e-b-$$" curl -sS -m 5 -o /dev/null -w '%{http_code}' "$URL" > "$RUN_OUT" 2>&1; echo " rc=$?" >> "$RUN_OUT"
+systemd-run --scope -q --unit="locktier-e2e-b-$$" curl -sS -m 5 -o /dev/null -w '%{http_code}' "$URL" > "$RUN_OUT" 2>&1; echo " rc=$?" >> "$RUN_OUT"
 wait $ATTR_PID
 cat "$RUN_OUT"
 grep -q 'rc=7' "$RUN_OUT" && echo "INFO exec-time race won: curl blocked" || echo "INFO exec-time race lost: curl connected before the poll caught it (expected sometimes; P2b closes it)"
@@ -91,7 +91,7 @@ wait $TRACE_PID
 grep '^event {"type":"flow' "$TRACE_OUT" | sed 's/^/  /'
 grep -q '"type":"flow.open".*"verdict":"block".*"ruleId":"' "$TRACE_OUT" \
   && pass "trace monitor emitted flow.open verdict=block with a rule id" || fail "no block flow event: $(cat "$TRACE_OUT")"
-nft list chain inet ironshroud ironshroud_out | grep -E 'counter packets' | sed 's/^ */  counters: /'
+nft list chain inet locktier locktier_out | grep -E 'counter packets' | sed 's/^ */  counters: /'
 "$EXE" e2e "$STATE" verify | sed 's/^/  /'; RC=$?
 [ $RC = 0 ] && pass "rule.verify: present, effective action block" || fail "verify rc=$RC"
 
@@ -102,8 +102,8 @@ case "$OUT" in *"rc=0"*) pass "after remove: curl reaches $URL again";; *) fail 
 
 echo "## 7 teardown"
 "$EXE" e2e "$STATE" teardown | sed 's/^/  /'
-nft list table inet ironshroud >/dev/null 2>&1 && fail "table inet ironshroud still present" || pass "table inet ironshroud removed"
-[ -d /sys/fs/cgroup/ironshroud.slice ] && fail "/sys/fs/cgroup/ironshroud.slice still present" || pass "ironshroud.slice removed"
+nft list table inet locktier >/dev/null 2>&1 && fail "table inet locktier still present" || pass "table inet locktier removed"
+[ -d /sys/fs/cgroup/locktier.slice ] && fail "/sys/fs/cgroup/locktier.slice still present" || pass "locktier.slice removed"
 rm -f "$SCOPE_OUT" "$TRACE_OUT" "$RUN_OUT"
 [ $FAILED = 0 ] && echo "## RESULT: PASS" || echo "## RESULT: FAIL"
 exit $FAILED

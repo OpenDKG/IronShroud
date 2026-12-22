@@ -18,10 +18,10 @@
 # target would prove nothing; the veth peer forces the normal output path (no IPv6 default
 # route is needed on the host).
 #
-# Probes (both are copies of system binaries under /opt/ironshroud-canary, so blocking them does not
+# Probes (both are copies of system binaries under /opt/locktier-canary, so blocking them does not
 # block the system tools):
-#   curl    /opt/ironshroud-canary/curl -g --connect-timeout 2 http://<addr>:18080/
-#   python  /opt/ironshroud-canary/python3 -I -c 'socket.create_connection(...)'
+#   curl    /opt/locktier-canary/curl -g --connect-timeout 2 http://<addr>:18080/
+#   python  /opt/locktier-canary/python3 -I -c 'socket.create_connection(...)'
 #
 # Modes:
 #   unscoped  one unscoped outbound block rule per probe exe (BPF exe key + nft; expect 0 slips
@@ -59,7 +59,7 @@ done
 HERE=$(cd "$(dirname "$0")" && pwd)
 AXIPC=${AXIPC:-$HERE/axipc.py}
 NS=axcanary
-DIR=/opt/ironshroud-canary
+DIR=/opt/locktier-canary
 PORT=18080
 V4=10.231.0.2
 V6=fd00:a51:a51::2

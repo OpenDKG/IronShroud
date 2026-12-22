@@ -1,21 +1,21 @@
-Package: ironshroud-firewall
+Package: locktier-firewall
 Version: @VERSION@
 Architecture: @ARCH@
-Maintainer: The Ironshroud contributors <51213010+a-51-50@users.noreply.github.com>
+Maintainer: The LockTier contributors <51213010+a-51-50@users.noreply.github.com>
 Installed-Size: @INSTALLED_SIZE@
 Section: net
 Priority: optional
-Homepage: https://github.com/OpenDKG/IronShroud
+Homepage: https://github.com/OpenDKG/LockTier
 Depends: @SHLIBS_DEPENDS@, nftables, polkitd | policykit-1, pkexec | policykit-1, systemd
-Conflicts: ironshroud (<< 1000)
-Replaces: ironshroud (<< 1000)
+Conflicts: locktier (<< 1000)
+Replaces: locktier (<< 1000)
 Recommends: linux-tools-common | bpftool, libsecret-1-0, gnome-shell-extension-appindicator | plasma-workspace
-Description: Network and AI agent security (desktop app + ironshroudd service)
- Ironshroud is a free, open-source per-application firewall with connection
+Description: Network and AI agent security (desktop app + locktierd service)
+ LockTier is a free, open-source per-application firewall with connection
  monitoring, history, Privacy Shield DNS filtering and AI-agent awareness.
  .
- This package installs the desktop application under /usr/lib/ironshroud-firewall
- and a launcher in /usr/bin, plus the privileged background service ironshroudd as
- a systemd unit (root-owned image in /usr/libexec/ironshroud, data in
- /var/lib/ironshroud). Rules are enforced with nftables (socket cgroupv2) and, when
+ This package installs the desktop application under /usr/lib/locktier-firewall
+ and a launcher in /usr/bin, plus the privileged background service locktierd as
+ a systemd unit (root-owned image in /usr/libexec/locktier, data in
+ /var/lib/locktier). Rules are enforced with nftables (socket cgroupv2) and, when
  bpftool and a BTF-enabled kernel are available, a connect-time eBPF layer.

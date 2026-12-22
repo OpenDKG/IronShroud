@@ -1,7 +1,7 @@
 # Versioning
 
-IronShroud uses `MAJOR.MINOR.PATCH`. Minor versions mark development milestones and patch versions
-ship focused fixes within a minor series. The public [v1.4.x releases](https://github.com/OpenDKG/IronShroud/releases)
+LockTier uses `MAJOR.MINOR.PATCH`. Minor versions mark development milestones and patch versions
+ship focused fixes within a minor series. The public [v1.4.x releases](https://github.com/OpenDKG/LockTier/releases)
 include both minor and patch updates.
 
 ## Release checklist
@@ -13,7 +13,7 @@ For a release `X.Y.Z`:
 3. Update `docs/CHANGELOG.md` for user-facing changes.
 4. Merge the release changes into `main` and build the distribution packages from the release commit.
 5. Tag that commit as `vX.Y.Z` and publish the packages, checksums and notes on
-   [OpenDKG/IronShroud Releases](https://github.com/OpenDKG/IronShroud/releases).
+   [OpenDKG/LockTier Releases](https://github.com/OpenDKG/LockTier/releases).
 6. Record validation results in the release notes or link to reproducible CI evidence.
 
 Use one focused commit per fix. The release tag, package source commit and release version

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    macOS adapters of the locktierd launchd daemon: the LockTierFilter rule table and flow-event socket,
+    the Unix-socket IPC transport, libproc connection/process facts and networksetup DNS control.
+    Targets plain net10.0 so it builds (and its pure logic is tested) on Linux; macOS-only runtime
+    code is marked [SupportedOSPlatform("macos")] and guarded with OperatingSystem.IsMacOS().
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LockTier.Infrastructure.MacOS</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LockTier.Contracts\LockTier.Contracts.csproj" />
+    <ProjectReference Include="..\LockTier.Core\LockTier.Core.csproj" />
+    <ProjectReference Include="..\LockTier.Service.Hosting\LockTier.Service.Hosting.csproj" />
+    <ProjectReference Include="..\LockTier.Infrastructure.Unix\LockTier.Infrastructure.Unix.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Unix-generic types (moved to LockTier.Infrastructure.Unix) keep their short names here. -->
+    <Using Include="LockTier.Infrastructure.Unix" />
+    <Using Include="LockTier.Infrastructure.Unix.Diagnostics" />
+    <Using Include="LockTier.Infrastructure.Unix.Filter" />
+    <Using Include="LockTier.Infrastructure.Unix.Install" />
+    <Using Include="LockTier.Infrastructure.Unix.Interop" />
+    <Using Include="LockTier.Infrastructure.Unix.Ipc" />
+    <Using Include="LockTier.Infrastructure.Unix.Monitoring" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Required for self-contained single-file publish under central package management. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

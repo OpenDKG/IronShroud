@@ -1,6 +1,6 @@
 # Cross-platform status — 17 November 2026
 
-This is a status note, not a merge decision. IronShroud's Windows work does not imply macOS or Linux
+This is a status note, not a merge decision. LockTier's Windows work does not imply macOS or Linux
 parity. Both ports are open and blocked on review and platform CI, not on Windows defects.
 
 ## macOS
@@ -21,7 +21,7 @@ macOS are not set up.
 | #276 Linux port (systemd daemon, nftables + eBPF, Avalonia host) | Open draft stacked on #274; a reconciled branch `recon/linux-main-0.73.0` at `2c908fa` was independently reviewed and approved as a **bounded Ubuntu 24.04 x86_64 local candidate** | Not merged; no release artifact published from it; it is based on an older `main` and needs the same review gate as macOS |
 | #150 Linux desktop handoff | Open enhancement with the implementation handoff | Tracks the port; acceptance still needs Linux CI and an installer/release decision |
 | #175 per-executable firewall enforcement | Branch contains a real eBPF/cgroup backend, re-based on `main` 0.5.2 | Needs the Linux review and a run on a kernel with the required BPF features; nftables alone fails closed by design |
-| #290 `ironshroudd --doctor` false green | Fixed on `feature/linux-port` (#276): the doctor asks the running daemon over IPC instead of counting pin files | The fix rides with #276; it is not on `main` |
+| #290 `locktierd --doctor` false green | Fixed on `feature/linux-port` (#276): the doctor asks the running daemon over IPC instead of counting pin files | The fix rides with #276; it is not on `main` |
 
 ## Common blockers
 

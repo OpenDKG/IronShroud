@@ -1,0 +1,98 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Linux desktop host (docs/LINUX_ARCHITECTURE.md §11). It references only the portable projects:
+    the locktierd systemd daemon owns monitoring, firewall (nftables) and DNS (systemd-resolved); this
+    process talks to it over /run/locktier/locktier.sock and installs it once through pkexec/polkit.
+    Published with dotnet publish -r linux-x64 (self-contained); the daemon image lives in the
+    locktierd/ subdirectory of the publish tree.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LockTier.Desktop.Avalonia.Linux</RootNamespace>
+    <AssemblyName>LockTier</AssemblyName>
+    <AssemblyTitle>LockTier</AssemblyTitle>
+    <UseAppHost>true</UseAppHost>
+    <ApplicationId>com.locktier.firewall</ApplicationId>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LockTier.Contracts\LockTier.Contracts.csproj" />
+    <ProjectReference Include="..\LockTier.UI.Avalonia\LockTier.UI.Avalonia.csproj" />
+    <ProjectReference Include="..\LockTier.Presentation\LockTier.Presentation.csproj" />
+    <ProjectReference Include="..\LockTier.Persistence\LockTier.Persistence.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LockTier.Desktop.Avalonia.Linux.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\community\feed.json"
+             Link="community\feed.json"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\packaging\linux\com.locktier.firewall.policy"
+             Link="packaging\com.locktier.firewall.policy"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\packaging\linux\com.locktier.firewall.desktop"
+             Link="packaging\com.locktier.firewall.desktop"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Keeps packages.lock.json identical for normal restore and self-contained publish. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    Bundled daemon (docs/LINUX_PACKAGING.md §2). A Linux publish of the desktop always carries the
+    locktierd publish tree at <PublishDir>/locktierd/, which is what LinuxDaemonLayout.BundledDaemonPath
+    and the daemon's install-service command expect. Source: $(LockTierDaemonPublishDir) (default
+    build/linux/locktierd, where scripts/linux/package.sh publishes the daemon first); when that
+    directory has no locktierd yet, LockTier.Service is restored and published there for the same RID
+    and configuration. -p:LockTierBundleDaemon=false skips the step (CI jobs that only need the window).
+  -->
+  <PropertyGroup>
+    <LockTierBundleDaemon Condition="'$(LockTierBundleDaemon)' == ''">true</LockTierBundleDaemon>
+    <LockTierDaemonProject>$(MSBuildThisFileDirectory)..\LockTier.Service\LockTier.Service.csproj</LockTierDaemonProject>
+    <LockTierDaemonPublishDir Condition="'$(LockTierDaemonPublishDir)' == ''">$(MSBuildThisFileDirectory)..\..\build\linux\locktierd\</LockTierDaemonPublishDir>
+  </PropertyGroup>
+
+  <Target Name="PublishBundledDaemon"
+          AfterTargets="Publish"
+          Condition="'$(LockTierBundleDaemon)' == 'true' And $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux'))">
+    <PropertyGroup>
+      <_LockTierDaemonPublishDir>$([MSBuild]::EnsureTrailingSlash('$([System.IO.Path]::GetFullPath('$(LockTierDaemonPublishDir)'))'))</_LockTierDaemonPublishDir>
+      <_LockTierDaemonProperties>Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=true;TargetFramework=net10.0;PublishDir=$(_LockTierDaemonPublishDir);_IsPublishing=true</_LockTierDaemonProperties>
+    </PropertyGroup>
+
+    <Message Importance="high" Condition="!Exists('$(_LockTierDaemonPublishDir)locktierd')" Text="Publishing locktierd ($(RuntimeIdentifier)) into $(_LockTierDaemonPublishDir)" />
+    <MSBuild Condition="!Exists('$(_LockTierDaemonPublishDir)locktierd')"
+             Projects="$(LockTierDaemonProject)" Targets="Restore"
+             Properties="$(_LockTierDaemonProperties);MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Condition="!Exists('$(_LockTierDaemonPublishDir)locktierd')"
+             Projects="$(LockTierDaemonProject)" Targets="Publish"
+             Properties="$(_LockTierDaemonProperties)" />
+
+    <ItemGroup>
+      <_LockTierDaemonFile Include="$(_LockTierDaemonPublishDir)**" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(_LockTierDaemonPublishDir)locktierd')"
+           Text="The daemon publish tree $(_LockTierDaemonPublishDir) has no locktierd; publish LockTier.Service first or pass -p:LockTierBundleDaemon=false." />
+    <Copy SourceFiles="@(_LockTierDaemonFile)"
+          DestinationFiles="@(_LockTierDaemonFile->'$(PublishDir)locktierd/%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="Bundled locktierd: @(_LockTierDaemonFile->Count()) files copied into $(PublishDir)locktierd/" />
+  </Target>
+
+</Project>

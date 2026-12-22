@@ -1,4 +1,4 @@
-# IronShroud repository stewardship and project provenance
+# LockTier repository stewardship and project provenance
 
 **Status:** Documentation of the current development arrangement. Not a contract or copyright assignment.
 
@@ -27,7 +27,7 @@ administration, revenue rights or legal ownership.
 
 ## Ownership boundaries
 
-[OpenDKG/IronShroud](https://github.com/OpenDKG/IronShroud) is the public source, contribution and release repository. Project titles do
+[OpenDKG/LockTier](https://github.com/OpenDKG/LockTier) is the public source, contribution and release repository. Project titles do
 not transfer GitHub ownership, copyright, trademarks, signing authority or legal rights, and the
 existing signed founder agreements and contributor obligations are unaffected.
 
@@ -58,7 +58,7 @@ review, would look like:
 |---|---|---|
 | Linux infrastructure, desktop host, packaging and tests | `@dreddster` after confirmation | proposed |
 | macOS infrastructure, desktop host, Network Extension, packaging and tests | `@brxtrac` after confirmation | proposed |
-| Shared `IronShroud.Core`, `IronShroud.Contracts`, `IronShroud.Presentation`, `IronShroud.UI.Avalonia` | `@a-51-50` plus the relevant platform lead | proposed |
+| Shared `LockTier.Core`, `LockTier.Contracts`, `LockTier.Presentation`, `LockTier.UI.Avalonia` | `@a-51-50` plus the relevant platform lead | proposed |
 | Repository administration, releases and CI security | `@a-51-50` | current |
 
 CODEOWNERS does not establish legal ownership. Listing several owners requests review from eligible
@@ -67,7 +67,7 @@ separately and must not prevent a platform maintainer from working on their plat
 
 ## OpenDKG working repository
 
-[OpenDKG/IronShroud](https://github.com/OpenDKG/IronShroud) hosts team development and official public
+[OpenDKG/LockTier](https://github.com/OpenDKG/LockTier) hosts team development and official public
 release builds and downloads. Original discussion history stays in the repository where it began.
 
 The upstream importer advances the separate `opendkg/sync-main` review branch from
@@ -75,7 +75,7 @@ OpenDKG's `main`. A maintainer opens and reviews the corresponding upstream PR.
 Organization owners administer the OpenDKG repository. Upstream collaborator access
 is managed separately. See the [working-repository guide](OPENDKG_WORKFLOW.md).
 
-## Checklist before making IronShroud public
+## Checklist before making LockTier public
 
 - Review **all Git history**, not just the latest tree, for secrets, access tokens,
   private identities, paths, internal endpoints and accidentally committed data;

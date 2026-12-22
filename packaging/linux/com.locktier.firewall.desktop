@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=LockTier
+GenericName=Network and AI agent security
+Comment=Free open-source network and AI agent security
+Exec=/usr/bin/locktier-firewall
+Icon=com.locktier.firewall
+Terminal=false
+Categories=Network;Security;Monitor;
+StartupWMClass=com.locktier.firewall
+Keywords=firewall;dns;privacy;agent;

@@ -1,4 +1,4 @@
-# Test matrix — IronShroud (`v0.50.0` Baseline + Historical `FND-005` Scenario Matrix)
+# Test matrix — LockTier (`v0.50.0` Baseline + Historical `FND-005` Scenario Matrix)
 
 Date: 2026-11-15 (`v0.50.0` / `9e070ed`; original `FND-005` baseline: 2026-11-06 on Windows 10 IoT Enterprise LTSC 2021, 10.0.19044, x64).
 SDK: `10.0` (`global.json`). Configuration: `Release`.
@@ -9,10 +9,10 @@ SDK: `10.0` (`global.json`). Configuration: `Release`.
 
 | Command | Result |
 |---|---|
-| `dotnet restore IronShroud.sln --locked-mode` & `IronShroud.Portable.slnx --locked-mode` | passed (enforced in `windows-ci.yml`) |
-| `dotnet build IronShroud.sln -c Release --no-restore` | **0 warning(s), 0 error(s)** across all 21 projects |
-| `dotnet test IronShroud.sln -c Release -m:1 --nologo` | **1,089/1,089 passed** (`0` failed, `0` skipped) |
-| GitHub Actions `Windows CI` (`43713621875` / `43715943949`) | **passed** (`Build, Analyze & Test` + `Setup Packaging & Safe CLI Check` on `ironshroud-d-runner`) |
+| `dotnet restore LockTier.sln --locked-mode` & `LockTier.Portable.slnx --locked-mode` | passed (enforced in `windows-ci.yml`) |
+| `dotnet build LockTier.sln -c Release --no-restore` | **0 warning(s), 0 error(s)** across all 21 projects |
+| `dotnet test LockTier.sln -c Release -m:1 --nologo` | **1,089/1,089 passed** (`0` failed, `0` skipped) |
+| GitHub Actions `Windows CI` (`43713621875` / `43715943949`) | **passed** (`Build, Analyze & Test` + `Setup Packaging & Safe CLI Check` on `locktier-d-runner`) |
 
 | Test project | Count | Notes |
 |---|---|---|
@@ -70,11 +70,11 @@ SDK: `10.0` (`global.json`). Configuration: `Release`.
 
 - MCP over stdio: `initialize` and `tools/list` were executed against the built server; nine
   read-only tools were advertised.
-- `tools/call` for `ironshroud_get_threat_alerts`, `ironshroud_get_reputation`, `ironshroud_get_status` and
-  `ironshroud_list_connections` returned structured JSON. With the service stopped, status and
+- `tools/call` for `locktier_get_threat_alerts`, `locktier_get_reputation`, `locktier_get_status` and
+  `locktier_list_connections` returned structured JSON. With the service stopped, status and
   connections returned `UNAVAILABLE`; the process did not crash and stdout stayed JSON-RPC only.
 - A raw JSON-RPC harness was run against a temporary console service (separate
-  `IRONSHROUD_DATA_DIR`, stopped afterwards): status, current connections, history and report returned
+  `LOCKTIER_DATA_DIR`, stopped afterwards): status, current connections, history and report returned
   real observations with limitations attached.
 - Unit tests cover endpoint host/port parsing (IPv4 and bracketed IPv6), private/loopback/ULA
   classification, SHA-256 indicator inference, invalid date rejection, missing-selector rejection,
@@ -100,13 +100,13 @@ Service in console mode + published standalone UI with `--service`.
 | E10 | The redundant Files tab is absent; the working local SHA-256 scan remains on Security and background tracking is explicitly disabled | PASS | `security-local-scan.png` |
 | E11 | Connections shows the unknown country placeholder | ✅ | `fnd006-connections.png` |
 | E12 | Overview 5m chart shows `LIVE COUNTERS` from timestamped system-wide interface samples; longer ranges show an explicit unavailable state; markers use first-seen time | ✅ | `traffic-live2.png` |
-| E13 | Firewall page reads capability `Available`, 0 owned rules and write path `disabled` | ✅ no rule changed | `ironshroud-firewall.png` |
-| E14 | Gate-open service: Applications block buttons enabled, Firewall shows `TEST VM` and write path enabled; no click | ✅ 0 owned rules after | `ironshroud-applications-writes-enabled.png`, `ironshroud-firewall-writes-enabled.png` |
-| E15 | Advanced scope panel: protocol, ports, CIDR/addresses and profile checkboxes; block buttons disabled with the gate closed | ✅ no rule written | `ironshroud-applications-scope-expanded.png` |
-| E16 | Security page probes a mock DKG node on loopback and shows `CONNECTED` with version/peer/role; Blackbox stays `NOT RUNNING`; no module started | ✅ loopback-only | `ironshroud-security-connected.png` |
-| E17 | Security page shows Install for a non-connected module, Restart IronShroud, and the last-30-checks activity strip; installer not clicked | ✅ no installer run | `ironshroud-security-install-activity.png` |
-| E19 | Uninstall button visible for an installed Blackbox; cleanup is scoped to its folder/shortcut/`.hermes\blackbox`/scheduled task | ✅ no uninstall clicked | `ironshroud-uninstall-button.png` |
-| E20 | Audit and Block buttons visible next to installed Blackbox; switching wrote `plugins.entries.blackbox.mode` and restored audit | ✅ config only | `ironshroud-audit-block-buttons.png` |
+| E13 | Firewall page reads capability `Available`, 0 owned rules and write path `disabled` | ✅ no rule changed | `locktier-firewall.png` |
+| E14 | Gate-open service: Applications block buttons enabled, Firewall shows `TEST VM` and write path enabled; no click | ✅ 0 owned rules after | `locktier-applications-writes-enabled.png`, `locktier-firewall-writes-enabled.png` |
+| E15 | Advanced scope panel: protocol, ports, CIDR/addresses and profile checkboxes; block buttons disabled with the gate closed | ✅ no rule written | `locktier-applications-scope-expanded.png` |
+| E16 | Security page probes a mock DKG node on loopback and shows `CONNECTED` with version/peer/role; Blackbox stays `NOT RUNNING`; no module started | ✅ loopback-only | `locktier-security-connected.png` |
+| E17 | Security page shows Install for a non-connected module, Restart LockTier, and the last-30-checks activity strip; installer not clicked | ✅ no installer run | `locktier-security-install-activity.png` |
+| E19 | Uninstall button visible for an installed Blackbox; cleanup is scoped to its folder/shortcut/`.hermes\blackbox`/scheduled task | ✅ no uninstall clicked | `locktier-uninstall-button.png` |
+| E20 | Audit and Block buttons visible next to installed Blackbox; switching wrote `plugins.entries.blackbox.mode` and restored audit | ✅ config only | `locktier-audit-block-buttons.png` |
 
 ## 3. FND-005 definition of done
 
@@ -129,7 +129,7 @@ Service in console mode + published standalone UI with `--service`.
 | Requirement | Status |
 |---|---|
 | COM adapter with STA executor | ✅ read-only paths tested |
-| Exact `IronShroud::{id}::{OUT|IN}` names, no wildcard | ✅ |
+| Exact `LockTier::{id}::{OUT|IN}` names, no wildcard | ✅ |
 | Two-variable write gate | ✅ tested refusal |
 | Coordinator pending/applied/failed + audit | ✅ fake adapter tests |
 | UI block/unblock/remove | ✅ code; disabled unless `WritesEnabled=true` |
@@ -185,8 +185,8 @@ Therefore:
 ## 8. Reproduction
 
 ```powershell
-dotnet restore IronShroud.sln --locked-mode
-dotnet build IronShroud.sln -c Release --no-restore
-dotnet test IronShroud.sln -c Release --no-build
+dotnet restore LockTier.sln --locked-mode
+dotnet build LockTier.sln -c Release --no-restore
+dotnet test LockTier.sln -c Release --no-build
 .\scripts\run-service.ps1
 ```

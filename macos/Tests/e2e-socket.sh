@@ -1,6 +1,6 @@
 #!/bin/bash
 # End-to-end check of the filter -> daemon socket resilience (run as root, filter enabled,
-# no other listener on /var/run/ironshroud/filter.sock):
+# no other listener on /var/run/locktier/filter.sock):
 #   1. no socket file      -> traffic unaffected, extension keeps running
 #   2. stale socket file   -> (ECONNREFUSED) same
 #   3. listener appears    -> filter connects within ~2 s, sends filter.hello, then the
@@ -8,12 +8,12 @@
 #   4. listener restarts   -> filter reconnects and says hello again
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
-SOCK=/var/run/ironshroud/filter.sock
+SOCK=/var/run/locktier/filter.sock
 OUT=/tmp/e2e-socket.jsonl
 fail=0
 pass() { echo "[PASS] $*"; }
 failed() { echo "[FAIL] $*"; fail=1; }
-extpid() { pgrep -f 'com.ironshroud.firewall.filter.systemextension/Contents/MacOS' | head -1; }
+extpid() { pgrep -f 'com.locktier.firewall.filter.systemextension/Contents/MacOS' | head -1; }
 
 [[ $EUID -eq 0 ]] || { echo "run as root"; exit 2; }
 rm -f "$OUT" "$SOCK"

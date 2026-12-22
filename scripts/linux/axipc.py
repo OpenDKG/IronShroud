@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tiny ironshroudd IPC client for Linux: one request over the Unix socket, raw JSON reply.
+"""Tiny locktierd IPC client for Linux: one request over the Unix socket, raw JSON reply.
 
 The daemon speaks the Windows pipe protocol unchanged (newline-delimited JSON envelopes,
 docs/LINUX_ARCHITECTURE.md §4). Usage:
@@ -8,9 +8,9 @@ docs/LINUX_ARCHITECTURE.md §4). Usage:
     scripts/linux/axipc.py serviceHealth
     scripts/linux/axipc.py capabilities
     scripts/linux/axipc.py snapshot
-    IRONSHROUD_IPC_SOCKET=$TMPDIR/ironshroud/run/ironshroud.sock scripts/linux/axipc.py serviceHealth '{"foo":1}'
+    LOCKTIER_IPC_SOCKET=$TMPDIR/locktier/run/locktier.sock scripts/linux/axipc.py serviceHealth '{"foo":1}'
 
-The socket is $IRONSHROUD_IPC_SOCKET or /run/ironshroud/ironshroud.sock. Exit code 0 on a reply, 1 on a
+The socket is $LOCKTIER_IPC_SOCKET or /run/locktier/locktier.sock. Exit code 0 on a reply, 1 on a
 transport error, 2 on usage; the reply is printed as returned (indented when it parses).
 """
 import json
@@ -20,7 +20,7 @@ import sys
 import uuid
 from datetime import datetime, timezone
 
-DEFAULT_SOCKET = "/run/ironshroud/ironshroud.sock"
+DEFAULT_SOCKET = "/run/locktier/locktier.sock"
 MAX_REPLY = 256 * 1024
 
 
@@ -30,7 +30,7 @@ def main(argv):
         return 2
     request_type = argv[1]
     payload = json.loads(argv[2]) if len(argv) > 2 else None
-    path = os.environ.get("IRONSHROUD_IPC_SOCKET") or DEFAULT_SOCKET
+    path = os.environ.get("LOCKTIER_IPC_SOCKET") or DEFAULT_SOCKET
     envelope = {
         "version": 1,
         "id": str(uuid.uuid4()),

@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    macOS desktop host (Contents/MacOS/LockTier inside LockTier.app). It references only the portable
+    projects: the locktierd daemon owns monitoring, firewall and DNS; this process talks to it over
+    /var/run/locktier/locktier.sock and manages the LockTierFilter system extension through locktier-sysext.
+    Plain net10.0 so it builds on Linux (dotnet publish -r osx-x64|osx-arm64).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LockTier.Desktop.Avalonia.MacOS</RootNamespace>
+    <AssemblyName>LockTier</AssemblyName>
+    <AssemblyTitle>LockTier</AssemblyTitle>
+    <UseAppHost>true</UseAppHost>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LockTier.Contracts\LockTier.Contracts.csproj" />
+    <ProjectReference Include="..\LockTier.UI.Avalonia\LockTier.UI.Avalonia.csproj" />
+    <ProjectReference Include="..\LockTier.Presentation\LockTier.Presentation.csproj" />
+    <ProjectReference Include="..\LockTier.Persistence\LockTier.Persistence.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LockTier.Desktop.Avalonia.MacOS.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\community\feed.json"
+             Link="community\feed.json"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Keeps packages.lock.json identical for normal restore and self-contained publish. -->
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

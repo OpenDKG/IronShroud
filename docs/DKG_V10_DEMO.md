@@ -1,14 +1,14 @@
-# IronShroud + OriginTrail DKG v10 Live Demo & Verification Guide
+# LockTier + OriginTrail DKG v10 Live Demo & Verification Guide
 
-This walkthrough demonstrates IronShroud reading and writing sanitized AI-agent threat findings in a local **OriginTrail DKG v10.1.2+ Edge Node** across **Working Memory (WM)** and **Shared Working Memory (SWM)** using public HTTP and MCP interfaces on **Windows**, **Linux**, or **macOS**.
+This walkthrough demonstrates LockTier reading and writing sanitized AI-agent threat findings in a local **OriginTrail DKG v10.1.2+ Edge Node** across **Working Memory (WM)** and **Shared Working Memory (SWM)** using public HTTP and MCP interfaces on **Windows**, **Linux**, or **macOS**.
 
 ---
 
 ## 1. Prerequisites
 
-1. **IronShroud `v1.5.4+`** (installed from [Releases](https://github.com/OpenDKG/IronShroud/releases) or built from source with `.NET 10`).
+1. **LockTier `v1.5.4+`** (installed from [Releases](https://github.com/OpenDKG/LockTier/releases) or built from source with `.NET 10`).
 2. **Node.js (`>= 22.23.5`, `24.22.3`, or `26.13.1` per DKG `10.1.2` `node-security` check)** and a running **OriginTrail DKG v10.1.2+ Edge Node** (`--role edge --store oxigraph`).
-   - Standalone IronShroud DKG home listens on `http://127.0.0.1:9200` (`~/.dkg`, `%LOCALAPPDATA%\IronShroud\modules\dkg-home`, or `$DKG_HOME`).
+   - Standalone LockTier DKG home listens on `http://127.0.0.1:9200` (`~/.dkg`, `%LOCALAPPDATA%\LockTier\modules\dkg-home`, or `$DKG_HOME`).
    - Optional Blackbox-bundled DKG home listens on `http://127.0.0.1:9320`.
 3. Verify the local node responds with its agent identity:
 
@@ -26,7 +26,7 @@ Run the gated live integration test suite against your local running DKG v10 Edg
 ```powershell
 .\scripts\test-dkg-live.ps1
 # Optional custom DKG_HOME:
-.\scripts\test-dkg-live.ps1 -DkgHome "$env:LOCALAPPDATA\IronShroud\modules\dkg-home"
+.\scripts\test-dkg-live.ps1 -DkgHome "$env:LOCALAPPDATA\LockTier\modules\dkg-home"
 ```
 
 **Linux / macOS (Bash):**
@@ -40,7 +40,7 @@ chmod +x ./scripts/test-dkg-live.sh
 Expected flow executed by `DkgMemoryLiveIntegrationTests`:
 1. Connects to `127.0.0.1:{api.port}` with `Authorization: Bearer <auth.token>` from DKG home.
 2. Calls `GET /api/agent/identity` and verifies active agent DID/address.
-3. Ensures private Context Graph `ironshroud-live-test-cg` exists (`POST /api/context-graph/create`).
+3. Ensures private Context Graph `locktier-live-test-cg` exists (`POST /api/context-graph/create`).
 4. Writes a redacted PROV-O threat finding into Working Memory (`POST /api/knowledge-assets` + `wm/finalize`).
 5. Reads back WM quads via `GET /api/knowledge-assets/{name}/wm/quads`.
 6. Shares the finalized asset to Shared Working Memory (`POST /api/knowledge-assets/{name}/swm/share` with `{ "entities": "all", "skipSeal": false }`).
@@ -50,22 +50,22 @@ Expected flow executed by `DkgMemoryLiveIntegrationTests`:
 
 ## 3. MCP Interactive Walkthrough (3–5 Minute Demo Script)
 
-Start IronShroud's cross-platform stdio MCP server (`src/IronShroud.McpServer`):
+Start LockTier's cross-platform stdio MCP server (`src/LockTier.McpServer`):
 
 ```bash
-dotnet run --project src/IronShroud.McpServer -c Release
+dotnet run --project src/LockTier.McpServer -c Release
 ```
 
 Connect your agent client (**OpenClaw**, **Hermes**, **Claude Code**, **Claude Desktop**, **Cursor**, or a JSON-RPC stdin session) and run the 4 DKG memory steps:
 
-1. **Verify DKG node & Context Graphs (`ironshroud_dkg_status`):**
+1. **Verify DKG node & Context Graphs (`locktier_dkg_status`):**
    - Expect `status: "OK"`, active `agentAddress`, `agentDid`, and `contextGraphCount`.
-2. **Record a sanitized finding into private Working Memory (`ironshroud_record_threat_memory_wm`):**
-   - Arguments: `contextGraphId: "ironshroud-security-memory"`, `assetName: "demo-c2-finding"`, `indicator: "evil-c2.example"`, `indicatorType: "domain"`, `category: "c2-beaconing"`, `severity: "high"`, `summary: "Blocked suspicious script under C:\\Users\\alice\\agent with Bearer secret-token-12345"`.
+2. **Record a sanitized finding into private Working Memory (`locktier_record_threat_memory_wm`):**
+   - Arguments: `contextGraphId: "locktier-security-memory"`, `assetName: "demo-c2-finding"`, `indicator: "evil-c2.example"`, `indicatorType: "domain"`, `category: "c2-beaconing"`, `severity: "high"`, `summary: "Blocked suspicious script under C:\\Users\\alice\\agent with Bearer secret-token-12345"`.
    - Note that user paths (`alice`) and tokens (`secret-token-12345`) are automatically redacted before quads hit the DKG node.
-3. **Promote the finding to Shared Working Memory (`ironshroud_share_threat_memory_swm`):**
-   - Arguments: `contextGraphId: "ironshroud-security-memory"`, `assetName: "demo-c2-finding"`.
+3. **Promote the finding to Shared Working Memory (`locktier_share_threat_memory_swm`):**
+   - Arguments: `contextGraphId: "locktier-security-memory"`, `assetName: "demo-c2-finding"`.
    - Expect `swmShared: true` and `promotedCount > 0`.
-4. **Query from a peer agent (`ironshroud_query_threat_memory`):**
-   - Arguments: `contextGraphId: "ironshroud-security-memory"`, `indicator: "evil-c2.example"`, `view: "shared-working-memory"`.
+4. **Query from a peer agent (`locktier_query_threat_memory`):**
+   - Arguments: `contextGraphId: "locktier-security-memory"`, `indicator: "evil-c2.example"`, `view: "shared-working-memory"`.
    - Expect structured match telemetry plus `enforcesBlock: false` (advisory-only).

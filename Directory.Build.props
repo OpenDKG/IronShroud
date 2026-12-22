@@ -20,9 +20,9 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
 
-    <Company>IronShroud</Company>
-    <Product>IronShroud</Product>
-    <Copyright>Copyright (C) 2026 The IronShroud contributors</Copyright>
+    <Company>LockTier</Company>
+    <Product>LockTier</Product>
+    <Copyright>Copyright (C) 2026 The LockTier contributors</Copyright>
     <Version>1.1.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <NeutralLanguage>en</NeutralLanguage>

@@ -1,0 +1,29 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LockTier.Cli/LockTier.Cli.csproj" />
+    <Project Path="src/LockTier.Contracts/LockTier.Contracts.csproj" />
+    <Project Path="src/LockTier.Core/LockTier.Core.csproj" />
+    <Project Path="src/LockTier.Desktop.Avalonia.MacOS/LockTier.Desktop.Avalonia.MacOS.csproj" />
+    <Project Path="src/LockTier.Infrastructure.MacOS/LockTier.Infrastructure.MacOS.csproj" />
+    <Project Path="src/LockTier.Infrastructure.Unix/LockTier.Infrastructure.Unix.csproj" />
+    <Project Path="src/LockTier.Infrastructure.Linux/LockTier.Infrastructure.Linux.csproj" />
+    <Project Path="src/LockTier.McpServer/LockTier.McpServer.csproj" />
+    <Project Path="src/LockTier.Persistence/LockTier.Persistence.csproj" />
+    <Project Path="src/LockTier.Presentation/LockTier.Presentation.csproj" />
+    <Project Path="src/LockTier.Service.Hosting/LockTier.Service.Hosting.csproj" />
+    <Project Path="src/LockTier.UI.Avalonia/LockTier.UI.Avalonia.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LockTier.Contracts.Tests/LockTier.Contracts.Tests.csproj" />
+    <Project Path="tests/LockTier.Core.Tests/LockTier.Core.Tests.csproj" />
+    <Project Path="tests/LockTier.Desktop.Avalonia.MacOS.Tests/LockTier.Desktop.Avalonia.MacOS.Tests.csproj" />
+    <Project Path="tests/LockTier.Infrastructure.MacOS.Tests/LockTier.Infrastructure.MacOS.Tests.csproj" />
+    <Project Path="tests/LockTier.Infrastructure.Unix.Tests/LockTier.Infrastructure.Unix.Tests.csproj" />
+    <Project Path="tests/LockTier.Infrastructure.Linux.Tests/LockTier.Infrastructure.Linux.Tests.csproj" />
+    <Project Path="tests/LockTier.McpServer.Tests/LockTier.McpServer.Tests.csproj" />
+    <Project Path="tests/LockTier.Persistence.Tests/LockTier.Persistence.Tests.csproj" />
+    <Project Path="tests/LockTier.Presentation.Tests/LockTier.Presentation.Tests.csproj" />
+    <Project Path="tests/LockTier.Service.Hosting.Tests/LockTier.Service.Hosting.Tests.csproj" />
+    <Project Path="tests/LockTier.UI.Avalonia.Tests/LockTier.UI.Avalonia.Tests.csproj" />
+  </Folder>
+</Solution>

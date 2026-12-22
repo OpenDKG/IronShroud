@@ -1,6 +1,6 @@
 # Appearance, Themes & Zero-Network Typography
 
-IronShroud includes **10 curated desktop themes** and **7 bundled free (OFL) font presets**:
+LockTier includes **10 curated desktop themes** and **7 bundled free (OFL) font presets**:
 
 - **Sovereign Platinum** (Italian quiet-luxury piano-obsidian, warm alabaster-platinum & mineral emerald/ruby jewels)
 - **Sovereign Light** (Italian quiet-luxury warm travertine, cashmere ivory & brushed bronze CTAs)
@@ -13,11 +13,11 @@ IronShroud includes **10 curated desktop themes** and **7 bundled free (OFL) fon
 - **Matte Carbon**
 - **Brushed Platinum**
 
-The **top header quick-switch bar** (and **Settings > Appearance**) switches **Theme**, **Font preset**, and **Interface scale** (`Compact`, `Comfortable`, `Large`) live with two-way synchronization. Preferences are stored under `%LOCALAPPDATA%\Ironshroud\` (`theme.txt`, `font-preset.txt`, and `ui-scale.txt`) so your chosen theme, typography, and scale persist across restarts and application updates.
+The **top header quick-switch bar** (and **Settings > Appearance**) switches **Theme**, **Font preset**, and **Interface scale** (`Compact`, `Comfortable`, `Large`) live with two-way synchronization. Preferences are stored under `%LOCALAPPDATA%\LockTier\` (`theme.txt`, `font-preset.txt`, and `ui-scale.txt`) so your chosen theme, typography, and scale persist across restarts and application updates.
 
 ### Bundled Offline Font Presets (OFL — Zero Network Calls)
 
-All font weights are embedded directly inside `IronShroud.UI.Avalonia` (`Assets/Fonts/`):
+All font weights are embedded directly inside `LockTier.UI.Avalonia` (`Assets/Fonts/`):
 - `Auto (Theme Default)` — `Cormorant Garamond` + `Inter` on Sovereign themes; system sans (`Segoe UI Variable Text`) on classic themes
 - `Milano Editorial` (`Cormorant Garamond` + `Inter`)
 - `Inter`
@@ -46,7 +46,7 @@ unchanged.
 | Settings | Settings |
 | Support | Help & Support |
 
-The sidebar groups pages as **OVERVIEW** (Agent Dashboard, ThreatShield Dashboard, Privacy Dashboard, Network Dashboard), **AI** (Agent Protection, Agent Activity, Agent Health, AI Analyst), **NETWORK & PRIVACY** (Network Control, Privacy Shield, Integrations), **GENERAL** (Settings, How to Use, About IronShroud), and **ENTERPRISE** (License & Admin, Deployment Guide). Groups open expanded by default and collapse/expand on click (`▾ / ▸`). The top title bar includes a **1-click `DEFENSE ACTIVE / DEFENSE OFF` master switch** synchronized with edge-to-edge **Emerald Green / Venetian Ruby** taskbar and system-tray icons (plus right-click tray quick actions for toggling defenses and switching Mini/Simple/Advanced views).
+The sidebar groups pages as **OVERVIEW** (Agent Dashboard, ThreatShield Dashboard, Privacy Dashboard, Network Dashboard), **AI** (Agent Protection, Agent Activity, Agent Health, AI Analyst), **NETWORK & PRIVACY** (Network Control, Privacy Shield, Integrations), **GENERAL** (Settings, How to Use, About LockTier), and **ENTERPRISE** (License & Admin, Deployment Guide). Groups open expanded by default and collapse/expand on click (`▾ / ▸`). The top title bar includes a **1-click `DEFENSE ACTIVE / DEFENSE OFF` master switch** synchronized with edge-to-edge **Emerald Green / Venetian Ruby** taskbar and system-tray icons (plus right-click tray quick actions for toggling defenses and switching Mini/Simple/Advanced views).
 
 ## Native backdrop: what is actually used
 
@@ -79,18 +79,18 @@ layers and an opaque base, so the desktop never shows through unblurred.
 | Reduced | `Blur` only |
 | Off | `None`; glass themes keep layered surfaces over an opaque base |
 
-The preference is stored as one word in `%LOCALAPPDATA%\IronShroud\visual-effects.txt`. The status line
+The preference is stored as one word in `%LOCALAPPDATA%\LockTier\visual-effects.txt`. The status line
 under the buttons shows both the preference and the backdrop the window actually reported. All four
 buttons are wired to the same host service used by the window; there are no fake switches.
 
 ## Glass design
 
-- **Shared palette** in `IronShroud.UI.Avalonia/Themes/IronshroudPalette.axaml`: translucent window gradients,
+- **Shared palette** in `LockTier.UI.Avalonia/Themes/LockTierPalette.axaml`: translucent window gradients,
   glass sidebar, card gradients, gradient card borders, soft ambient glow and colour wash.
-- **IronShroud Glass Dark:** smoked obsidian translucent base (`AcrylicBlur` / `Mica` composited underneath),
+- **LockTier Glass Dark:** smoked obsidian translucent base (`AcrylicBlur` / `Mica` composited underneath),
   frosted charcoal-glass sidebar, header and cards, platinum-chrome accent lines (`#E2E8F0`),
   sky/indigo traffic indicators, and cool silver specular ambient light in the upper-left.
-- **IronShroud Glass Light:** frosted ice-quartz translucent base, luminous white frosted glass cards with
+- **LockTier Glass Light:** frosted ice-quartz translucent base, luminous white frosted glass cards with
   titanium edge bevels, gunmetal graphite accents (`#383E46` / `#1E2228`) matched to the monochrome
   shield mark, and crisp crystal sheen and soft shadows.
 - **Cards** take the gradient border and an inset top highlight in glass themes only, plus a soft
@@ -107,14 +107,14 @@ flat surfaces, while Glass adds depth, translucency and light. See `glass-vs-dar
 
 Full-window captures from the running application (not mockups, not cropped dashboards):
 
-- `docs/assets/screenshots/glass-dark-native.png` - IronShroud Glass Dark, Dashboard
-- `docs/assets/screenshots/glass-light-native.png` - IronShroud Glass Light, Dashboard
+- `docs/assets/screenshots/glass-dark-native.png` - LockTier Glass Dark, Dashboard
+- `docs/assets/screenshots/glass-light-native.png` - LockTier Glass Light, Dashboard
 - `docs/assets/screenshots/theme-dark.png` - standard Dark, Dashboard
 - `docs/assets/screenshots/theme-light.png` - standard Light, Dashboard
 - `docs/assets/screenshots/glass-settings-native.png` - Settings with the effects status line
 - `docs/assets/screenshots/glass-vs-dark.png` - side-by-side comparison
 
-The README uses `ironshroud-glass-dark-full.png`, which is the same capture as `glass-dark-native.png`.
+The README uses `locktier-glass-dark-full.png`, which is the same capture as `glass-dark-native.png`.
 
 ## Not implemented yet
 

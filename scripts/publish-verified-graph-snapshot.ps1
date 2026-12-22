@@ -11,7 +11,7 @@ param(
     [switch]$DryRun,
     [string]$Repo = 'a-51-50/axiom-verified-graph',
     [string]$Tag = 'verified-graph-latest',
-    [string]$KeyPath = $(if ($env:IRONSHROUD_GRAPH_SIGNING_KEY_PATH) { $env:IRONSHROUD_GRAPH_SIGNING_KEY_PATH } else { Join-Path $HOME '.ironshroud\verified-graph-curator.key.pem' }),
+    [string]$KeyPath = $(if ($env:LOCKTIER_GRAPH_SIGNING_KEY_PATH) { $env:LOCKTIER_GRAPH_SIGNING_KEY_PATH } else { Join-Path $HOME '.locktier\verified-graph-curator.key.pem' }),
     [string]$BlackboxUrl = 'http://127.0.0.1:9700/',
     [string]$MinClientVersion = '0.54.0',
     [int]$Limit = 500
@@ -19,7 +19,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$toolProject = Join-Path $repoRoot 'tools\Ironshroud.GraphSnapshotTool\Ironshroud.GraphSnapshotTool.csproj'
+$toolProject = Join-Path $repoRoot 'tools\LockTier.GraphSnapshotTool\LockTier.GraphSnapshotTool.csproj'
 $outDir = Join-Path $repoRoot 'artifacts\verified-graph'
 $snapshotPath = Join-Path $outDir 'verified-graph-snapshot.json'
 $checksumPath = $snapshotPath + '.sha256'
@@ -52,7 +52,7 @@ foreach ($candidate in $dotnetCandidates) {
     }
 }
 if (-not $dotnet) {
-    throw '.NET SDK matching global.json is required to run Ironshroud.GraphSnapshotTool.'
+    throw '.NET SDK matching global.json is required to run LockTier.GraphSnapshotTool.'
 }
 
 if ($InitKey) {
@@ -66,7 +66,7 @@ if ($InitKey) {
     }
     Write-Host ''
     Write-Host 'Next step: paste the SPKI public key above into:' -ForegroundColor Cyan
-    Write-Host '  src/Ironshroud.Presentation/VerifiedGraphPeerRelay.cs -> DefaultCuratorPublicKeyDerBase64' -ForegroundColor Yellow
+    Write-Host '  src/LockTier.Presentation/VerifiedGraphPeerRelay.cs -> DefaultCuratorPublicKeyDerBase64' -ForegroundColor Yellow
     return
 }
 
@@ -75,7 +75,7 @@ if (-not (Test-Path $KeyPath)) {
 }
 
 $prevSnapshot = $null
-$tempPrevDir = Join-Path ([System.IO.Path]::GetTempPath()) ("ironshroud-prev-snapshot-" + [guid]::NewGuid().ToString('N'))
+$tempPrevDir = Join-Path ([System.IO.Path]::GetTempPath()) ("locktier-prev-snapshot-" + [guid]::NewGuid().ToString('N'))
 try {
     if (Get-Command gh -ErrorAction SilentlyContinue) {
         if (Test-QuietNativeCommand { & gh release view $Tag -R $Repo --json tagName }) {
@@ -126,7 +126,7 @@ if (-not (Test-QuietNativeCommand { & gh release view $Tag -R $Repo })) {
     Write-Host "Creating rolling release tag '$Tag' on $Repo..." -ForegroundColor Cyan
     & gh release create $Tag -R $Repo `
         --title 'Verified Graph Snapshot (Rolling)' `
-        --notes 'Automated curator-signed public Verified Graph bootstrap snapshot for Ironshroud Tier (a) bootstrap cache.' `
+        --notes 'Automated curator-signed public Verified Graph bootstrap snapshot for LockTier Tier (a) bootstrap cache.' `
         --prerelease
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to create GitHub release '$Tag' on $Repo."

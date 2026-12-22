@@ -1,0 +1,410 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:LockTier.UI.Avalonia.Controls"
+             x:Class="LockTier.UI.Avalonia.Views.AgentDashboardView">
+  <UserControl.Styles>
+    <Style Selector=":is(TextBlock).security">
+      <Setter Property="Foreground" Value="{DynamicResource LockTier.Success}" />
+    </Style>
+    <Style Selector=":is(TextBlock).security.threat">
+      <Setter Property="Foreground" Value="{DynamicResource LockTier.Critical}" />
+    </Style>
+    <Style Selector=":is(TextBlock).security.flagged">
+      <Setter Property="Foreground" Value="{DynamicResource LockTier.Warning}" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer x:Name="PageScroll" BringIntoViewOnFocusChange="False" VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="26,18,26,26" Spacing="14">
+      <Border Classes="card" Padding="16,12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource LockTier.AccentSoft}">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.AgentDashboard}" />
+            </Border>
+            <StackPanel Spacing="2" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:LockTierSelectableTextBlock Text="AI Agent Guard" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                <Border Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                  <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.Enforcement.VerificationLabel}" Foreground="{DynamicResource LockTier.Accent}" FontSize="9.5" FontWeight="Bold" />
+                </Border>
+              </StackPanel>
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.Enforcement.Summary}" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" MaxWidth="560" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Switch AI Agent Guard between active Block enforcement and monitor-only Audit mode">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="Block (On)" Classes="segment" Classes.primary="{Binding AgentActivity.Security.BlackboxModeIsBlock}"
+                        Command="{Binding AgentActivity.Security.SetBlackboxModeCommand}" CommandParameter="block" Padding="12,4" />
+                <Button Content="Audit (Monitor)" Classes="segment" Classes.primary="{Binding AgentActivity.Security.BlackboxModeIsAudit}"
+                        Command="{Binding AgentActivity.Security.SetBlackboxModeCommand}" CommandParameter="audit" Padding="12,4" />
+              </StackPanel>
+            </Border>
+            <Button Content="Test guard" Command="{Binding AgentActivity.TestProtectionCommand}" Padding="11,5" FontSize="11" />
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Border Classes="card" Padding="14,10">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="14">
+          <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LockTierSelectableTextBlock Text="Lightweight Relays &amp; Collective Sharing" FontSize="12" FontWeight="SemiBold"
+                                                      Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Center" />
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.CommunitySharingBadgeText}" FontSize="9" FontWeight="Bold"
+                                                        Foreground="{DynamicResource LockTier.Accent}" />
+              </Border>
+            </StackPanel>
+            <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.CommunitySharingDetailText}" FontSize="10.5"
+                                                    Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <controls:LockTierSelectableTextBlock Text="BLACKBOX RELAY" FontSize="8.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextMuted}" HorizontalAlignment="Center" />
+            <Border Classes="segmented-control" ToolTip.Tip="Connect or disconnect the lightweight Blackbox relay (no heavy local node)">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="On" Classes="segment" Classes.primary="{Binding AgentActivity.Security.BlackboxConnected}"
+                        Command="{Binding AgentActivity.Security.ActOnModuleCommand}" CommandParameter="Blackbox" Padding="9,3" FontSize="10.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding !AgentActivity.Security.BlackboxConnected}"
+                        Command="{Binding AgentActivity.Security.ActOnModuleCommand}" CommandParameter="Blackbox" Padding="9,3" FontSize="10.5" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
+            <controls:LockTierSelectableTextBlock Text="ORIGINTRAIL DKG" FontSize="8.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextMuted}" HorizontalAlignment="Center" />
+            <Border Classes="segmented-control" ToolTip.Tip="Connect or disconnect the lightweight OriginTrail DKG relay (no heavy local node)">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="On" Classes="segment" Classes.primary="{Binding AgentActivity.Security.DkgConnected}"
+                        Command="{Binding AgentActivity.Security.ActOnModuleCommand}" CommandParameter="OriginTrail DKG" Padding="9,3" FontSize="10.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding !AgentActivity.Security.DkgConnected}"
+                        Command="{Binding AgentActivity.Security.ActOnModuleCommand}" CommandParameter="OriginTrail DKG" Padding="9,3" FontSize="10.5" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+          <StackPanel Grid.Column="3" Spacing="2" VerticalAlignment="Center">
+            <controls:LockTierSelectableTextBlock Text="COMMUNITY SHARING" FontSize="8.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextMuted}" HorizontalAlignment="Center" />
+            <Border Classes="segmented-control" ToolTip.Tip="Share anonymized non-PII AI agent &amp; MCP threat indicators. ON by default in Community; OFF by default in Enterprise.">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="On" Classes="segment" Classes.primary="{Binding AgentActivity.IsCommunitySharingEnabled}"
+                        Command="{Binding AgentActivity.SetCommunitySharingOnCommand}" Padding="9,3" FontSize="10.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding AgentActivity.IsCommunitySharingDisabled}"
+                        Command="{Binding AgentActivity.SetCommunitySharingOffCommand}" Padding="9,3" FontSize="10.5" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Grid ColumnDefinitions="*,14,*,14,*,14,*">
+        <Border Grid.Column="0" Classes="card" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <controls:LockTierSelectableTextBlock Text="TOOL CALLS" Classes="kpi-label" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.ToolCallCount}" Classes="kpi-value" FontSize="26" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.SessionCount, StringFormat={}{0} sessions · observed by guard}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="11" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource LockTier.AccentSoft}" VerticalAlignment="Top">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.AgentStats}" />
+            </Border>
+          </Grid>
+        </Border>
+        <Border Grid.Column="2" Classes="card" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <controls:LockTierSelectableTextBlock Text="BLOCKED FINDINGS" Classes="kpi-label" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.BlockedFindingCount}" Classes="kpi-value" FontSize="26" Foreground="{DynamicResource LockTier.Critical}" />
+              <controls:LockTierSelectableTextBlock Text="explicit block decisions in the audit" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="11" />
+            </StackPanel>
+            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource LockTier.SurfaceAlt}" VerticalAlignment="Top">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource LockTier.Critical}" Data="{DynamicResource LockTier.Icon.ShieldCheck}" />
+            </Border>
+          </Grid>
+        </Border>
+        <Border Grid.Column="4" Classes="card" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <controls:LockTierSelectableTextBlock Text="FLAGGED" Classes="kpi-label" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.FlaggedFindingCount}" Classes="kpi-value" FontSize="26" Foreground="{DynamicResource LockTier.Warning}" />
+              <controls:LockTierSelectableTextBlock Text="signals without a block" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="11" />
+            </StackPanel>
+            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource LockTier.SurfaceAlt}" VerticalAlignment="Top">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource LockTier.Warning}" Data="{DynamicResource LockTier.Icon.Bell}" />
+            </Border>
+          </Grid>
+        </Border>
+        <Border Grid.Column="6" Classes="card" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <controls:LockTierSelectableTextBlock Text="ACTIVE RULES" Classes="kpi-label" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.ActiveRulesCountText}" Classes="kpi-value" FontSize="26" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.SyncedIndicatorsSubtext}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="10.5" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource LockTier.SurfaceAlt}" VerticalAlignment="Top">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource LockTier.Success}" Data="{DynamicResource LockTier.Icon.Agents}" />
+            </Border>
+          </Grid>
+        </Border>
+      </Grid>
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <StackPanel Spacing="2">
+            <controls:LockTierSelectableTextBlock Text="Blocked actions by agent" Classes="section-title" />
+            <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.BlockSummaryText}"
+                       FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+          <controls:BlockedActionsChart Bars="{Binding AgentActivity.BlockSummary.ByHarness}"
+                     TextBrush="{DynamicResource LockTier.TextSecondary}"
+                     MutedBrush="{DynamicResource LockTier.TextMuted}"
+                     BarBrush="{DynamicResource LockTier.Critical}" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <controls:LockTierSelectableTextBlock Text="Agent activity" Classes="section-title" />
+              <controls:LockTierSelectableTextBlock Text="Recorded sessions, API calls, tool calls and guard decisions from the local audit."
+                         FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Border Grid.Column="1" Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="5" Padding="8,3" VerticalAlignment="Center">
+              <controls:LockTierSelectableTextBlock Text="Local audit · secrets masked" FontSize="10.5"
+                         Foreground="{DynamicResource LockTier.TextSecondary}" />
+            </Border>
+          </Grid>
+
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <ComboBox ItemsSource="{Binding AgentActivity.ActivityFilters}"
+                      SelectedItem="{Binding AgentActivity.SelectedActivityFilter, Mode=TwoWay}" Width="136"
+                      ToolTip.Tip="Filter by recorded sessions, API calls, tool calls, installs, file access or threats." />
+            <ComboBox ItemsSource="{Binding AgentActivity.AgentFilters}"
+                      SelectedItem="{Binding AgentActivity.SelectedAgentFilter, Mode=TwoWay}" Width="136"
+                      ToolTip.Tip="Filter by agent." />
+            <ComboBox ItemsSource="{Binding AgentActivity.SeverityFilters}"
+                      SelectedItem="{Binding AgentActivity.SelectedSeverityFilter, Mode=TwoWay}" Width="144"
+                      ToolTip.Tip="Filter by severity." />
+          </StackPanel>
+
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.ActivityStatusText}" FontSize="11"
+                         Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.ActivityBreakdownText}" FontSize="10.5"
+                         Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.SummaryText}" FontSize="10.5"
+                         Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.LastBlockedText}" FontSize="10.5"
+                         Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.ProtectedPathViolationsText}" FontSize="10.5"
+                         Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.UnresolvedText}" FontSize="10.5"
+                         Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.ActivityFreshnessText}" FontSize="10.5"
+                         Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap"
+                         IsVisible="{Binding !AgentActivity.HasStaleAgentActivity}" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.ActivityFreshnessText}" FontSize="10.5"
+                         Foreground="{DynamicResource LockTier.Warning}" TextWrapping="Wrap"
+                         IsVisible="{Binding AgentActivity.HasStaleAgentActivity}" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Load more" Padding="10,5" Margin="8,0,0,0"
+                    VerticalAlignment="Top"
+                    Command="{Binding AgentActivity.LoadMoreActivityCommand}"
+                    IsVisible="{Binding AgentActivity.CanLoadMoreActivity}"
+                    ToolTip.Tip="Load the next 100 recorded events, up to the Blackbox dashboard limit." />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,12,360">
+            <StackPanel Grid.Column="0" Spacing="4">
+              <Grid ColumnDefinitions="136,90,110,*,70,76" Margin="8,0,8,2">
+                <controls:LockTierSelectableTextBlock Grid.Column="0" Text="DATE / TIME" Classes="table-header" />
+                <controls:LockTierSelectableTextBlock Grid.Column="1" Text="AGENT" Classes="table-header" />
+                <controls:LockTierSelectableTextBlock Grid.Column="2" Text="EVENT" Classes="table-header" />
+                <controls:LockTierSelectableTextBlock Grid.Column="3" Text="DETAILS" Classes="table-header" />
+                <controls:LockTierSelectableTextBlock Grid.Column="4" Text="SECURITY" Classes="table-header" />
+                <controls:LockTierSelectableTextBlock Grid.Column="5" Text="SEVERITY" Classes="table-header" />
+              </Grid>
+              <ListBox Classes="data-list" x:Name="AgentActivityList"
+                       AutoScrollToSelectedItem="False" ScrollViewer.BringIntoViewOnFocusChange="False"
+                       ItemsSource="{Binding AgentActivity.Activity}"
+                       SelectedItem="{Binding AgentActivity.SelectedActivity, Mode=TwoWay}" Height="260"
+                       Background="Transparent" BorderThickness="0"
+                       controls:DataListSelection.SelectOnPointerPress="True"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Copy event"
+                              Command="{Binding AgentActivity.CopyActivityEventCommand}" />
+                    <MenuItem Header="Copy details"
+                              Command="{Binding AgentActivity.CopyActivityDetailsCommand}" />
+                    <MenuItem Header="Copy raw event JSON"
+                              Command="{Binding AgentActivity.CopyActivityJsonCommand}" />
+                  </ContextMenu>
+                </ListBox.ContextMenu>
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="136,90,110,*,70,76" Margin="0,1"
+                          Background="Transparent">
+                      <TextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="11"
+                                 Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="11"
+                                 Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="2" Text="{Binding EventLabel}" FontSize="11"
+                                 Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="3" Text="{Binding ActionSummary}" FontSize="11.5"
+                                 Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="4" Text="{Binding SecurityOutcome}" FontSize="10.5"
+                                 FontWeight="SemiBold" ToolTip.Tip="{Binding SecurityOutcomeDetail}"
+                                 Classes="security" Classes.threat="{Binding IsSecurityThreat}" />
+                      <TextBlock Grid.Column="5" Text="{Binding Severity}" FontSize="10.5"
+                                 Foreground="{DynamicResource LockTier.TextMuted}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+
+            <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}"
+                    BorderThickness="1" CornerRadius="8" Padding="12" Height="260">
+              <Border.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Copy event" Command="{Binding AgentActivity.CopyActivityEventCommand}" />
+                  <MenuItem Header="Copy details" Command="{Binding AgentActivity.CopyActivityDetailsCommand}" />
+                  <MenuItem Header="Copy raw event JSON" Command="{Binding AgentActivity.CopyActivityJsonCommand}" />
+                </ContextMenu>
+              </Border.ContextMenu>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="6">
+                  <StackPanel Spacing="6" IsVisible="{Binding AgentActivity.HasSelectedActivity}">
+                    <controls:LockTierSelectableTextBlock Text="Activity details" FontSize="12" FontWeight="SemiBold"
+                               Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.SelectedActivityTitle}" FontSize="11"
+                               Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding AgentActivity.SelectedActivityDetails}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Grid ColumnDefinitions="92,*" Margin="0,3,0,0">
+                            <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding Label}" FontSize="10.5"
+                                       Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Top" />
+                            <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontSize="11"
+                                       Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                      <Button Content="Copy event" Padding="8,3" FontSize="11" Margin="0,0,6,0"
+                              Command="{Binding AgentActivity.CopyActivityEventCommand}" />
+                      <Button Content="Copy details" Padding="8,3" FontSize="11"
+                              Command="{Binding AgentActivity.CopyActivityDetailsCommand}" />
+                    </WrapPanel>
+                  </StackPanel>
+                  <controls:LockTierSelectableTextBlock Text="Select a recorded event to see its details."
+                             FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap"
+                             IsVisible="{Binding !AgentActivity.HasSelectedActivity}" />
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+
+          <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}"
+                  BorderThickness="1" CornerRadius="8" Padding="12">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <controls:LockTierSelectableTextBlock Text="Security findings" FontSize="12.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource LockTier.TextPrimary}" />
+                <controls:LockTierSelectableTextBlock Grid.Column="1" Text="blocked is not the same as flagged"
+                           FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+              </Grid>
+              <controls:LockTierSelectableTextBlock
+                         Text="Only a finding with an explicit decision of block counts as blocked. Select or right-click a row to inspect or copy."
+                         FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              <Grid ColumnDefinitions="*,12,320">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <Grid ColumnDefinitions="136,90,94,70,*,84" Margin="8,0,8,2">
+                    <controls:LockTierSelectableTextBlock Grid.Column="0" Text="DATE / TIME" Classes="table-header" />
+                    <controls:LockTierSelectableTextBlock Grid.Column="1" Text="AGENT" Classes="table-header" />
+                    <controls:LockTierSelectableTextBlock Grid.Column="2" Text="CATEGORY" Classes="table-header" />
+                    <controls:LockTierSelectableTextBlock Grid.Column="3" Text="SEVERITY" Classes="table-header" />
+                    <controls:LockTierSelectableTextBlock Grid.Column="4" Text="IDENTIFIER" Classes="table-header" />
+                    <controls:LockTierSelectableTextBlock Grid.Column="5" Text="SECURITY" Classes="table-header" />
+                  </Grid>
+                  <ListBox Classes="data-list" ItemsSource="{Binding AgentActivity.Findings}"
+                           AutoScrollToSelectedItem="False" ScrollViewer.BringIntoViewOnFocusChange="False"
+                           SelectedItem="{Binding AgentActivity.SelectedFinding, Mode=TwoWay}" Height="134"
+                           Background="Transparent" BorderThickness="0"
+                           controls:DataListSelection.SelectOnPointerPress="True"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Copy finding"
+                                  Command="{Binding AgentActivity.CopyFindingCommand}" />
+                      </ContextMenu>
+                    </ListBox.ContextMenu>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <Grid ColumnDefinitions="136,90,94,70,*,84" Margin="0,1"
+                              Background="Transparent">
+                          <TextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="11"
+                                     Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <TextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="11"
+                                     Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="2" Text="{Binding Category}" FontSize="11"
+                                     Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="3" Text="{Binding Severity}" FontSize="11"
+                                     Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <TextBlock Grid.Column="4" Text="{Binding Identifier}" Classes="mono" FontSize="11"
+                                     Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="5" Text="{Binding SecurityOutcome}" FontSize="10.5"
+                                     FontWeight="SemiBold" Classes="security"
+                                     Classes.threat="{Binding IsBlocked}" Classes.flagged="{Binding IsFlagged}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+
+                <Border Grid.Column="2" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}"
+                        BorderThickness="1" CornerRadius="8" Padding="12" Height="156">
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="5">
+                      <StackPanel Spacing="5" IsVisible="{Binding AgentActivity.HasSelectedFinding}">
+                        <controls:LockTierSelectableTextBlock Text="Finding details" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource LockTier.TextPrimary}" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.SelectedFinding.Title}" FontSize="11"
+                                   Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="86,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="3">
+                          <controls:LockTierSelectableTextBlock Grid.Row="0" Grid.Column="0" Text="Date &amp; time" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="0" Grid.Column="1" Text="{Binding AgentActivity.SelectedFinding.DateTimeText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="1" Grid.Column="0" Text="Identifier" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding AgentActivity.SelectedFinding.Identifier}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="2" Grid.Column="0" Text="Category" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding AgentActivity.SelectedFinding.Category}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="3" Grid.Column="0" Text="Severity" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding AgentActivity.SelectedFinding.Severity}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="4" Grid.Column="0" Text="Agent" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding AgentActivity.SelectedFinding.Agent}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="5" Grid.Column="0" Text="Tool" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="5" Grid.Column="1" Text="{Binding AgentActivity.SelectedFinding.Tool}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="6" Grid.Column="0" Text="Session" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="6" Grid.Column="1" Text="{Binding AgentActivity.SelectedFinding.Session}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="7" Grid.Column="0" Text="Source" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="7" Grid.Column="1" Text="{Binding AgentActivity.SelectedFinding.Source}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="8" Grid.Column="0" Text="Security" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Grid.Row="8" Grid.Column="1" Text="{Binding AgentActivity.SelectedFinding.SecurityOutcome}" FontSize="10.5" FontWeight="SemiBold" Classes="security"
+                                     Classes.threat="{Binding AgentActivity.SelectedFinding.IsBlocked}"
+                                     Classes.flagged="{Binding AgentActivity.SelectedFinding.IsFlagged}" />
+                        </Grid>
+                        <Button Content="Copy finding" Padding="8,3" FontSize="11" HorizontalAlignment="Left"
+                                Command="{Binding AgentActivity.CopyFindingCommand}" />
+                      </StackPanel>
+                      <controls:LockTierSelectableTextBlock Text="Select a finding to see its details."
+                                 FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap"
+                                 IsVisible="{Binding !AgentActivity.HasSelectedFinding}" />
+                    </StackPanel>
+                  </ScrollViewer>
+                </Border>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

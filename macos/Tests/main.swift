@@ -1,5 +1,5 @@
-// IronshroudFilter unit tests (Tests/main.swift). Run with `macos/build.sh test` (no XCTest needed).
-// Compiled together with IronshroudFilter/{RuleTable,RuleStore,EventSink}.swift into a stand-alone
+// LockTierFilter unit tests (Tests/main.swift). Run with `macos/build.sh test` (no XCTest needed).
+// Compiled together with LockTierFilter/{RuleTable,RuleStore,EventSink}.swift into a stand-alone
 // executable: rule parsing/matching, loopback exemption, case-insensitive + realpath matching,
 // responsible-path matching, rules file identity checks, the bounded event queue, the sink's
 // in-flight limit, wire framing over a real Unix socket, the filter.rules event, and the
@@ -40,7 +40,7 @@ func json(_ data: Data?) -> [String: Any]? {
     data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
 }
 
-let tmpRoot = NSTemporaryDirectory() + "ironshroud-filter-tests-\(getpid())"
+let tmpRoot = NSTemporaryDirectory() + "locktier-filter-tests-\(getpid())"
 try? FileManager.default.removeItem(atPath: tmpRoot)
 try! FileManager.default.createDirectory(atPath: tmpRoot, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(atPath: tmpRoot) }
@@ -447,7 +447,7 @@ do {
 // --- shared fixtures (Tests/fixtures/rules-cases.json) ----------------------
 let fixturePath = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     .appendingPathComponent("../../Tests/fixtures/rules-cases.json").standardized.path
-let fixtureOverride = ProcessInfo.processInfo.environment["IRONSHROUD_RULE_FIXTURES"]
+let fixtureOverride = ProcessInfo.processInfo.environment["LOCKTIER_RULE_FIXTURES"]
 if let data = FileManager.default.contents(atPath: fixtureOverride ?? fixturePath),
    let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
    let groups = root["groups"] as? [[String: Any]] {

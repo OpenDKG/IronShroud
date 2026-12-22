@@ -5,7 +5,7 @@
 # the exit code is non-zero when a build fails or any test fails.
 #
 # Usage: scripts/ci/run-all.sh [out-dir]            (default: ./artifacts/run-all-<sha>)
-# Env:   CONFIGURATION=Release  UIA_REPEAT=3 (extra runs of Ironshroud.UI.Avalonia.Tests)
+# Env:   CONFIGURATION=Release  UIA_REPEAT=3 (extra runs of LockTier.UI.Avalonia.Tests)
 #        BUILD_WRAPPER="flock -w 3600 /path/lock" (optional prefix for every dotnet call)
 #
 # On Linux/macOS, Windows-only tests (WPF, named-pipe ACLs, Windows Firewall COM, DPAPI) fail by
@@ -28,7 +28,7 @@ rc_all=0
   echo "head $(git log -1 --format='%H %s' 2>/dev/null)"
   echo "host $(uname -srm); dotnet $(dotnet --version)"
 } > "$SUM"
-for s in Ironshroud.sln Ironshroud.Portable.slnx; do
+for s in LockTier.sln LockTier.Portable.slnx; do
   [[ -f "$s" ]] || continue
   $W dotnet build "$s" "${FLAGS[@]}" > "$OUT/build-$s.log" 2>&1; rc=$?
   [[ $rc -ne 0 ]] && rc_all=1
@@ -45,9 +45,9 @@ run_suite() { # <csproj> <trx-name> [--no-build]
 for p in tests/*/*.csproj; do
   run_suite "$p" "$(basename "$p" .csproj)"
 done
-if [[ -f tests/Ironshroud.UI.Avalonia.Tests/Ironshroud.UI.Avalonia.Tests.csproj ]]; then
+if [[ -f tests/LockTier.UI.Avalonia.Tests/LockTier.UI.Avalonia.Tests.csproj ]]; then
   for i in $(seq 2 "${UIA_REPEAT:-3}"); do
-    run_suite tests/Ironshroud.UI.Avalonia.Tests "Ironshroud.UI.Avalonia.Tests.run$i" --no-build
+    run_suite tests/LockTier.UI.Avalonia.Tests "LockTier.UI.Avalonia.Tests.run$i" --no-build
   done
 fi
 python3 - "$OUT" >> "$SUM" <<'PY'

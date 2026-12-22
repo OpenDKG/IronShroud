@@ -69,14 +69,14 @@ jobs:
       - name: Restore solution (locked mode, portable + Windows)
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -command ". '{0}'"
         run: |
-          dotnet restore Ironshroud.Portable.slnx --locked-mode
+          dotnet restore LockTier.Portable.slnx --locked-mode
           if ($LASTEXITCODE -ne 0) { throw "Portable locked-mode restore failed with exit code $LASTEXITCODE" }
-          dotnet restore Ironshroud.sln --locked-mode
+          dotnet restore LockTier.sln --locked-mode
           if ($LASTEXITCODE -ne 0) { throw "Full solution locked-mode restore failed with exit code $LASTEXITCODE" }
 
       - name: Release build (analyzers & TreatWarningsAsErrors)
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -command ". '{0}'"
-        run: dotnet build Ironshroud.sln -c Release --no-restore
+        run: dotnet build LockTier.sln -c Release --no-restore
 
       - name: Run full test suite (strict pass/skip gate)
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -command ". '{0}'"
@@ -84,7 +84,7 @@ jobs:
           $resultsDir = Join-Path $env:RUNNER_TEMP 'test-results'
           New-Item -ItemType Directory -Force -Path $resultsDir | Out-Null
 
-          dotnet test Ironshroud.sln -c Release --no-build -m:1 --logger "trx" --results-directory $resultsDir
+          dotnet test LockTier.sln -c Release --no-build -m:1 --logger "trx" --results-directory $resultsDir
           if ($LASTEXITCODE -ne 0) {
             throw "dotnet test failed with exit code $LASTEXITCODE"
           }
@@ -130,7 +130,7 @@ jobs:
       - name: Check for vulnerable NuGet packages
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -command ". '{0}'"
         run: |
-          $output = dotnet list Ironshroud.sln package --vulnerable --include-transitive 2>&1 | Out-String
+          $output = dotnet list LockTier.sln package --vulnerable --include-transitive 2>&1 | Out-String
           Write-Host $output
           if ($LASTEXITCODE -ne 0) {
             throw "dotnet list package --vulnerable failed with exit code $LASTEXITCODE"
@@ -179,7 +179,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Publish single-file Ironshroud Setup
+      - name: Publish single-file LockTier Setup
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -command ". '{0}'"
         run: .\scripts\publish-setup.ps1
 
@@ -189,47 +189,47 @@ jobs:
 
       - name: Published desktop app and service start
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -command ". '{0}'"
-        run: .\scripts\smoke-published.ps1 -Desktop artifacts\publish\win-x64\Ironshroud.Desktop.exe -Service artifacts\publish\service\Ironshroud.Service.exe
+        run: .\scripts\smoke-published.ps1 -Desktop artifacts\publish\win-x64\LockTier.Desktop.exe -Service artifacts\publish\service\LockTier.Service.exe
 
       - name: A multi-file publish does not contain DiaSymReader
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -command ". '{0}'"
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'service-multi-file'
-          dotnet publish src\Ironshroud.Service\Ironshroud.Service.csproj -c Release -f net10.0-windows -r win-x64 --self-contained true `
+          dotnet publish src\LockTier.Service\LockTier.Service.csproj -c Release -f net10.0-windows -r win-x64 --self-contained true `
               -p:RestoreLockedMode=false -p:RestorePackagesWithLockFile=true -p:NuGetLockFilePath=obj/publish.packages.lock.json `
               -p:PublishSingleFile=false -o $out
           if ($LASTEXITCODE -ne 0) { throw "Multi-file publish failed with exit code $LASTEXITCODE" }
           if (-not (Test-Path (Join-Path $out 'coreclr.dll'))) { throw "Expected a multi-file publish with coreclr.dll" }
           if (Get-ChildItem $out -Recurse -Filter 'Microsoft.DiaSymReader.Native.*') { throw "DiaSymReader was published" }
-          if (Select-String -LiteralPath (Join-Path $out 'Ironshroud.Service.deps.json') -SimpleMatch 'DiaSymReader.Native' -Quiet) {
+          if (Select-String -LiteralPath (Join-Path $out 'LockTier.Service.deps.json') -SimpleMatch 'DiaSymReader.Native' -Quiet) {
             throw "deps.json still lists DiaSymReader"
           }
 
       - name: Verify installer binary, hash & silent acceptance guard
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -command ". '{0}'"
         run: |
-          $setupExe = 'artifacts\publish\setup\Ironshroud.Setup.exe'
+          $setupExe = 'artifacts\publish\setup\LockTier.Setup.exe'
           if (-not (Test-Path $setupExe)) {
             throw "Expected installer binary was not produced: $setupExe"
           }
 
           $sizeBytes = (Get-Item $setupExe).Length
           if ($sizeBytes -lt 50MB -or $sizeBytes -gt 125MB) {
-            throw "Unexpected Ironshroud.Setup.exe size: $sizeBytes bytes"
+            throw "Unexpected LockTier.Setup.exe size: $sizeBytes bytes"
           }
 
           $hash = (Get-FileHash -Path $setupExe -Algorithm SHA256).Hash
-          Write-Host "Ironshroud.Setup.exe: $sizeBytes bytes, SHA256=$hash"
+          Write-Host "LockTier.Setup.exe: $sizeBytes bytes, SHA256=$hash"
 
           # Verify silent mode refuses unattended install without explicit --accept-risk (exit code 2).
           $proc = Start-Process -FilePath (Resolve-Path $setupExe) -ArgumentList '--silent' -Wait -PassThru -NoNewWindow
           if ($proc.ExitCode -ne 2) {
-            throw "Expected Ironshroud.Setup.exe --silent without --accept-risk to exit with code 2, got $($proc.ExitCode)"
+            throw "Expected LockTier.Setup.exe --silent without --accept-risk to exit with code 2, got $($proc.ExitCode)"
           }
 
           @(
             "## Setup Packaging Check",
-            "- Binary: ``Ironshroud.Setup.exe`` ($sizeBytes bytes)",
+            "- Binary: ``LockTier.Setup.exe`` ($sizeBytes bytes)",
             "- SHA-256: ``$hash``",
             "- Silent consent gate (``--silent`` without ``--accept-risk``): exit code ``$($proc.ExitCode)``"
           ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
@@ -241,7 +241,7 @@ jobs:
           $release = Join-Path $env:RUNNER_TEMP 'release'
           .\scripts\build-release.ps1 -Version 99.0.0 -OutputDir $release
           $unpacked = Join-Path $env:RUNNER_TEMP 'unpacked'
-          Expand-Archive -LiteralPath (Join-Path $release 'Ironshroud-99.0.0-win-x64.zip') -DestinationPath $unpacked
+          Expand-Archive -LiteralPath (Join-Path $release 'LockTier-99.0.0-win-x64.zip') -DestinationPath $unpacked
           $documents = 'LICENSE', 'NOTICE', 'AUTHORS.md', 'THIRD_PARTY_NOTICES.md'
           $dotnetTexts = 'dotnet\DOTNET-LIBRARY-LICENSE.txt', 'dotnet\LICENSE.TXT', 'dotnet\THIRD-PARTY-NOTICES.TXT'
           foreach ($file in $documents + @($dotnetTexts | ForEach-Object { "licenses\$_" })) {
@@ -249,11 +249,11 @@ jobs:
           }
 
           $install = Join-Path $env:RUNNER_TEMP 'portable-install'
-          .\scripts\install-portable.ps1 -Source (Join-Path $unpacked 'Ironshroud.Desktop.exe') -InstallDir $install -NoShortcut
+          .\scripts\install-portable.ps1 -Source (Join-Path $unpacked 'LockTier.Desktop.exe') -InstallDir $install -NoShortcut
           foreach ($file in $documents + $dotnetTexts) {
             if (-not (Test-Path (Join-Path $install "licenses\$file"))) { throw "The portable install lacks licenses\$file" }
           }
-          Set-Content -LiteralPath (Join-Path $install 'licenses\kept.txt') -Value 'not installed by Ironshroud'
+          Set-Content -LiteralPath (Join-Path $install 'licenses\kept.txt') -Value 'not installed by LockTier'
           .\scripts\uninstall-portable.ps1 -InstallDir $install
           $left = @(Get-ChildItem -LiteralPath $install -Recurse -File | ForEach-Object { $_.Name })
           if (($left -join ',') -ne 'kept.txt') { throw "Unexpected files after uninstall: $($left -join ', ')" }

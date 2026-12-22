@@ -1,7 +1,7 @@
-# IronShroud development in OpenDKG
+# LockTier development in OpenDKG
 
-[OpenDKG/IronShroud](https://github.com/OpenDKG/IronShroud) is the public repository for source, issues,
-team pull requests and [official downloads](https://github.com/OpenDKG/IronShroud/releases).
+[OpenDKG/LockTier](https://github.com/OpenDKG/LockTier) is the public repository for source, issues,
+team pull requests and [official downloads](https://github.com/OpenDKG/LockTier/releases).
 Keep implementation discussion and review on the originating pull request. Merge reviewed
 public changes into OpenDKG's `main`.
 

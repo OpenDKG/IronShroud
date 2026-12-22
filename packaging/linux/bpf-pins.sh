@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Shared by the Debian prerm and the RPM %preun (sourced, not executed).
 #
-# Removes Ironshroud's own BPF pins only after the kernel confirms that no Ironshroud program is
+# Removes LockTier's own BPF pins only after the kernel confirms that no LockTier program is
 # attached at the cgroup root. A missing bpftool, an unreadable or malformed `cgroup show`,
 # or a remaining attachment is "unknown": the pins are kept for recovery and the caller
 # fails the package operation. Unlinking pins while programs are attached would not detach
@@ -16,31 +16,31 @@
 # else must be a JSON array of objects whose "id" is a non-zero uint32 and whose "name" is a
 # decoded string: a malformed document, a non-array, a non-object element, a missing/duplicate
 # field, a wrong type or an invalid id keeps the pins. Escaped names are decoded before the
-# Ironshroud program names are matched, so "ironshroud_connect\u0034" is still an attachment.
+# LockTier program names are matched, so "locktier_connect\u0034" is still an attachment.
 
 # A daemon that starts while a previous daemon's programs are attached stages its new set in
 # "<pin-dir>-next" (make-before-break, docs/LINUX_EBPF.md section 12); a crash during that start can
 # leave it behind, so both trees are detached and removed together.
 #
-# Usage: ironshroud_bpf_pins_remove <pin-dir> <cgroup-root>
-ironshroud_bpf_pins_remove() {
+# Usage: locktier_bpf_pins_remove <pin-dir> <cgroup-root>
+locktier_bpf_pins_remove() {
     pin_dir=$1
     cgroup_root=$2
     [ -d "$pin_dir" ] || [ -d "$pin_dir-next" ] || return 0
 
     if ! command -v bpftool >/dev/null 2>&1; then
-        echo "ironshroud: bpftool is unavailable; cannot confirm the BPF layer is detached (keeping $pin_dir)" >&2
+        echo "locktier: bpftool is unavailable; cannot confirm the BPF layer is detached (keeping $pin_dir)" >&2
         return 1
     fi
     if ! command -v awk >/dev/null 2>&1; then
-        echo "ironshroud: awk is unavailable; cannot parse the BPF attachment list (keeping $pin_dir)" >&2
+        echo "locktier: awk is unavailable; cannot parse the BPF attachment list (keeping $pin_dir)" >&2
         return 1
     fi
 
     # 1. Detach by pinned path; a stale pin (already detached) fails here and is proven absent below.
     for tree in "$pin_dir" "$pin_dir-next"; do
         for hook in connect4 connect6 sendmsg4 sendmsg6; do
-            pin="$tree/ironshroud_$hook"
+            pin="$tree/locktier_$hook"
             [ -e "$pin" ] || continue
             bpftool cgroup detach "$cgroup_root" "$hook" pinned "$pin" >/dev/null 2>&1 || true
         done
@@ -48,7 +48,7 @@ ironshroud_bpf_pins_remove() {
 
     # 2. Read the kernel's list back. Only a readable JSON array is an answer.
     if ! show=$(bpftool -j cgroup show "$cgroup_root" 2>/dev/null); then
-        echo "ironshroud: cannot read cgroup BPF attachments; keeping $pin_dir" >&2
+        echo "locktier: cannot read cgroup BPF attachments; keeping $pin_dir" >&2
         return 1
     fi
     # bpftool prints no output at all when the cgroup has no attached program.
@@ -64,7 +64,7 @@ ironshroud_bpf_pins_remove() {
         BEGIN { ctrl = ""; for (i = 1; i < 32; i++) ctrl = ctrl sprintf("%c", i) }
         { doc = doc $0 "\n" }
         END {
-            s = doc; n = length(s); p = 1; err = ""; ironshroud = 0
+            s = doc; n = length(s); p = 1; err = ""; locktier = 0
             skipws()
             if (substr(s, p, 1) != "[") bad("top-level value is not an array")
             if (err == "") parse_array(0)
@@ -73,11 +73,11 @@ ironshroud_bpf_pins_remove() {
                 if (p <= n) bad("trailing data after the array")
             }
             if (err != "") {
-                print "ironshroud: unreadable cgroup BPF attachment list: " err > "/dev/stderr"
+                print "locktier: unreadable cgroup BPF attachment list: " err > "/dev/stderr"
                 exit 2
             }
-            if (ironshroud) {
-                print "ironshroud: an Ironshroud BPF program is still attached at the cgroup root" > "/dev/stderr"
+            if (locktier) {
+                print "locktier: an LockTier BPF program is still attached at the cgroup root" > "/dev/stderr"
                 exit 3
             }
             exit 0
@@ -221,8 +221,8 @@ ironshroud_bpf_pins_remove() {
                 if (depth == 0) {
                     if (!ehasid) { bad("array element has no id"); return 0 }
                     if (!ehasname) { bad("array element has no name"); return 0 }
-                    if (ename == "ironshroud_connect4" || ename == "ironshroud_connect6" ||
-                        ename == "ironshroud_sendmsg4" || ename == "ironshroud_sendmsg6") ironshroud = 1
+                    if (ename == "locktier_connect4" || ename == "locktier_connect6" ||
+                        ename == "locktier_sendmsg4" || ename == "locktier_sendmsg6") locktier = 1
                 }
                 skipws()
                 c = substr(s, p, 1)
@@ -232,11 +232,11 @@ ironshroud_bpf_pins_remove() {
             }
         }
     ' >/dev/null; then
-        echo "ironshroud: cannot confirm that Ironshroud BPF programs are detached; keeping $pin_dir" >&2
+        echo "locktier: cannot confirm that LockTier BPF programs are detached; keeping $pin_dir" >&2
         return 1
     fi
 
-    # 3. Confirmed absent. Only Ironshroud's own pin directory is touched.
+    # 3. Confirmed absent. Only LockTier's own pin directory is touched.
     rm -rf "$pin_dir" "$pin_dir-next"
     return 0
 }

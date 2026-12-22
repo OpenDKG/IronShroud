@@ -1,4 +1,4 @@
-# IronShroud Privacy Policy
+# LockTier Privacy Policy
 
 **Effective date:** 2026-12-21
 **Website policy:** https://opendkg.org/privacy/
@@ -6,10 +6,10 @@
 
 ## 1. Summary
 
-IronShroud is a local-first network monitor, firewall policy manager, and AI coding agent protection console affiliated with the OpenDKG open-source initiative.
+LockTier is a local-first network monitor, firewall policy manager, and AI coding agent protection console affiliated with the OpenDKG open-source initiative.
 
-- **No telemetry or user accounts:** OpenDKG and IronShroud do not collect usage analytics, crash telemetry, advertising identifiers, or account profiles.
-- **Local storage by default:** Network history (`ironshroud.db`), local settings, firewall baselines, and non-sensitive hook metadata (`agent-evidence.jsonl`) remain on your device and can be deleted at any time.
+- **No telemetry or user accounts:** OpenDKG and LockTier do not collect usage analytics, crash telemetry, advertising identifiers, or account profiles.
+- **Local storage by default:** Network history (`locktier.db`), local settings, firewall baselines, and non-sensitive hook metadata (`agent-evidence.jsonl`) remain on your device and can be deleted at any time.
 - **Network features:** Some features that connect to the network are **on by default**, including after a Complete or Light install. Section 2 lists them.
 
 ## 2. Network Features and Local Data
@@ -17,24 +17,24 @@ IronShroud is a local-first network monitor, firewall policy manager, and AI cod
 Core local monitoring operates without sending telemetry. Outbound network connections occur for the features below. Items 2 to 4 are active without a separate opt-in.
 
 1. **Automatic Threat Sharing (Strict Opt-In / Sharing Off by Default)**
-   - Automatic community threat sharing is **unchecked (off) by default** in both Setup and First-Run setup. You must explicitly opt in before IronShroud submits any sanitized indicator to ThreatBridge or optional DKG/Blackbox integrations.
+   - Automatic community threat sharing is **unchecked (off) by default** in both Setup and First-Run setup. You must explicitly opt in before LockTier submits any sanitized indicator to LockTier Guard or optional DKG/Blackbox integrations.
    - Shared sightings contain sanitized indicators and structured threat metadata; local custom rules, prompt text, and local credentials are strictly excluded.
    - Public CC0 OriginTrail DKG replicas (when explicitly installed and enabled) may keep published sightings even after retraction.
    - Turning automatic sharing off keeps all 12 local protection layers active without publishing sightings.
 
 2. **Release Update Checks (On by Default, Toggleable)**
-   - IronShroud queries GitHub Releases (`https://api.github.com/repos/OpenDKG/IronShroud/releases/latest`) on startup, every 6 hours while the app runs, and when you click *Check for updates now*. Turn the automatic check off under *Settings -> Updates -> Check for updates*.
-   - No installation ID or hardware identifier is sent; GitHub receives standard HTTP transport metadata and the `IronShroud/<version>` User-Agent header.
+   - LockTier queries GitHub Releases (`https://api.github.com/repos/OpenDKG/LockTier/releases/latest`) on startup, every 6 hours while the app runs, and when you click *Check for updates now*. Turn the automatic check off under *Settings -> Updates -> Check for updates*.
+   - No installation ID or hardware identifier is sent; GitHub receives standard HTTP transport metadata and the `LockTier/<version>` User-Agent header.
 
 3. **Verified Graph Curated Snapshot (Read-Only Fetch / Disableable)**
-   - When Threat Intelligence peer relay initialization runs, IronShroud can fetch a signed curator-verified snapshot from `https://github.com/a-51-50/ironshroud-verified-graph/releases/download/verified-graph-latest/verified-graph-snapshot.json` (ECDSA P-256 signature verified).
-   - No local telemetry or query payload is uploaded; disable anytime via `IRONSHROUD_GRAPH_SNAPSHOT_DISABLE=1` or `IRONSHROUD_GRAPH_SNAPSHOT_URL=off`.
+   - When Threat Intelligence peer relay initialization runs, LockTier can fetch a signed curator-verified snapshot from `https://github.com/a-51-50/locktier-verified-graph/releases/download/verified-graph-latest/verified-graph-snapshot.json` (ECDSA P-256 signature verified).
+   - No local telemetry or query payload is uploaded; disable anytime via `LOCKTIER_GRAPH_SNAPSHOT_DISABLE=1` or `LOCKTIER_GRAPH_SNAPSHOT_URL=off`.
 
 4. **On by Default After a Complete or Light Install**
    - In a Windows Optional install you choose these yourself.
-   - **Privacy Shield DNS:** turned on with the Strict profile and all catalogued blocklist sources. IronShroud **points your network adapters' DNS at its own local resolver (`127.0.0.1`)**. Allowed DNS queries are forwarded over DNS-over-HTTPS to **both default upstreams, Cloudflare (`1.1.1.1`) and Quad9 (`9.9.9.9`)**, unless you change them. Blocklists are downloaded from their publishers and updated automatically every 24 hours.
+   - **Privacy Shield DNS:** turned on with the Strict profile and all catalogued blocklist sources. LockTier **points your network adapters' DNS at its own local resolver (`127.0.0.1`)**. Allowed DNS queries are forwarded over DNS-over-HTTPS to **both default upstreams, Cloudflare (`1.1.1.1`) and Quad9 (`9.9.9.9`)**, unless you change them. Blocklists are downloaded from their publishers and updated automatically every 24 hours.
    - **Community Feed:** Setup saves the feed as enabled (`community-feed.json`) so read-only threat intelligence stays current; disable it anytime in *Settings* or via Strict Offline Mode.
-   - **ThreatBridge Read-Only Bloom & Runtime Shields (`https://threatbridge.opendkg.org`):** When Strict Offline Mode is not enabled, IronShroud downloads the TUF ECDSA P-256 signed Bloom filter (`~368 KB`, `307,800+` open-license indicators) and **17 signed Runtime Shields** over HTTPS. 99.9% of clean checks resolve locally in RAM (`~0.01 ms`) with zero network calls; only Bloom candidates verify via `/v1/check`. Strict Offline Mode (`IRONSHROUD_OFFLINE=1` or `"offlineMode": true`) disables all outbound relay requests.
+   - **LockTier Guard Read-Only Bloom & Runtime Shields (`https://guard.opendkg.org`):** When Strict Offline Mode is not enabled, LockTier downloads the TUF ECDSA P-256 signed Bloom filter (`~368 KB`, `307,800+` open-license indicators) and **17 signed Runtime Shields** over HTTPS. 99.9% of clean checks resolve locally in RAM (`~0.01 ms`) with zero network calls; only Bloom candidates verify via `/v1/check`. Strict Offline Mode (`LOCKTIER_OFFLINE=1` or `"offlineMode": true`) disables all outbound relay requests.
    - **Optional DKG node and Blackbox (NOT installed by default):** Neither OriginTrail DKG nor Umanitek Blackbox is installed automatically — even in a **Complete** installation. They are strictly opt-in integrations downloaded and started only if you explicitly choose to install them later from the optional integrations panel. Installing them does not turn on automatic threat sharing (item 1).
 
 5. **Opt-in External Integrations (Off by Default)**
@@ -42,10 +42,10 @@ Core local monitoring operates without sending telemetry. Outbound network conne
    - **AI Analyst:** Off until you set it up. No AI provider endpoint or model is configured by default. When you run it (or turn on automatic analysis), the provider you chose receives the prompt and an evidence package about current connections. The package includes application names, program paths, process IDs, local and remote addresses and ports, parent processes, signer and product details, **process command lines**, hosted Windows service names, a summary of local connection history, and details of this computer's network: **local IP addresses, subnets, gateway addresses and the DNS suffix**. The *redact paths* setting (on by default) shortens only the program path field to a file name. Command lines are passed through a pattern-based sanitiser, which cannot guarantee that they contain no paths or secrets.
 
 6. **Local Retention and User Deletion**
-   - Network flow history in `ironshroud.db` is kept for 30 days. The installed service stores it in its machine-wide data folder (`%ProgramData%\IronShroud` on Windows), which needs administrator rights to change. Per-user files live under `%LOCALAPPDATA%\IronShroud` (`$XDG_DATA_HOME/ironshroud` on Linux, `~/Library/Application Support/IronShroud` on macOS).
-   - *Settings -> Local data & privacy -> Clear local logs & cache* deletes only per-user items: the `logs`, `evidence`, `cache` and `snapshots` folders, `agent-evidence.jsonl*` and `history.db*`. It **does not remove** `ironshroud.db`, the firewall rule audit or the process-spawn audit.
-   - These records have **no retention limit**; IronShroud does not delete old entries:
-     - the firewall rule audit (the `rule_audit` table in `ironshroud.db`), which records the Windows SID or user ID of the account that made each change;
+   - Network flow history in `locktier.db` is kept for 30 days. The installed service stores it in its machine-wide data folder (`%ProgramData%\LockTier` on Windows), which needs administrator rights to change. Per-user files live under `%LOCALAPPDATA%\LockTier` (`$XDG_DATA_HOME/locktier` on Linux, `~/Library/Application Support/LockTier` on macOS).
+   - *Settings -> Local data & privacy -> Clear local logs & cache* deletes only per-user items: the `logs`, `evidence`, `cache` and `snapshots` folders, `agent-evidence.jsonl*` and `history.db*`. It **does not remove** `locktier.db`, the firewall rule audit or the process-spawn audit.
+   - These records have **no retention limit**; LockTier does not delete old entries:
+     - the firewall rule audit (the `rule_audit` table in `locktier.db`), which records the Windows SID or user ID of the account that made each change;
      - the process start audit, `process-spawn-audit.jsonl` (Windows), stored in the machine-wide data folder when the service runs as a Windows service.
    - To remove all data on Windows, uninstall and choose to remove data (checkbox or `--remove-data`). Without that choice, history and settings are kept.
 
@@ -57,7 +57,7 @@ Optional third-party components and services (including Umanitek Blackbox, Origi
 
 ### European Union and EEA (GDPR)
 
-- **Legal bases:** Under Art. 6(1) GDPR, optional Blackbox/DKG threat sharing and opt-in integrations rely on your **consent** (Art. 6(1)(a)), which you may withdraw anytime in IronShroud settings. Responding to inquiries sent to `contact@opendkg.org` relies on **legitimate interests** (Art. 6(1)(f)).
+- **Legal bases:** Under Art. 6(1) GDPR, optional Blackbox/DKG threat sharing and opt-in integrations rely on your **consent** (Art. 6(1)(a)), which you may withdraw anytime in LockTier settings. Responding to inquiries sent to `contact@opendkg.org` relies on **legitimate interests** (Art. 6(1)(f)).
 - **Rights:** Where OpenDKG holds personal data (for example, correspondence sent to `contact@opendkg.org`), you may request access, rectification, erasure, restriction, portability, or lodge a complaint with your local EU/EEA supervisory authority. Local data on your device stays under your control.
 
 ### Switzerland (revFADP / nDSG)
@@ -67,11 +67,11 @@ Optional third-party components and services (including Umanitek Blackbox, Origi
 
 ### United States (CCPA/CPRA and Federal Transparency)
 
-- OpenDKG and IronShroud do **not** sell personal information, do **not** share personal information for cross-context behavioral advertising, and do **not** track users across third-party apps or websites.
+- OpenDKG and LockTier do **not** sell personal information, do **not** share personal information for cross-context behavioral advertising, and do **not** track users across third-party apps or websites.
 - California and other US residents may contact `contact@opendkg.org` to request access to or deletion of correspondence held by OpenDKG.
 
 ## 5. Contact
 
 - **Email:** contact@opendkg.org
 - **Web privacy policy:** https://opendkg.org/privacy/
-- **Issues:** https://github.com/OpenDKG/IronShroud/issues (avoid posting personal data or private paths; see [SECURITY.md](SECURITY.md))
+- **Issues:** https://github.com/OpenDKG/LockTier/issues (avoid posting personal data or private paths; see [SECURITY.md](SECURITY.md))

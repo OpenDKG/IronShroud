@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 <#
 .SYNOPSIS
-    Generates the MSIX and Microsoft Store image assets from the Ironshroud icon and lockup.
+    Generates the MSIX and Microsoft Store image assets from the LockTier icon and lockup.
 #>
 param(
     [string]$SourceIcon = "",
@@ -12,10 +12,10 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $SourceIcon) {
-    $SourceIcon = Join-Path $root "src\Ironshroud.UI\Resources\ironshroud-icon.png"
+    $SourceIcon = Join-Path $root "src\LockTier.UI\Resources\locktier-icon.png"
 }
 if (-not $SourceLockup) {
-    $SourceLockup = Join-Path $root "src\Ironshroud.UI\Resources\ironshroud-lockup-active.png"
+    $SourceLockup = Join-Path $root "src\LockTier.UI\Resources\locktier-lockup-active.png"
 }
 if (-not $OutputDir) {
     $OutputDir = Join-Path $PSScriptRoot "Assets"
