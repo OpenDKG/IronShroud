@@ -15,23 +15,28 @@
   </UserControl.Styles>
 
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Spacing="16" Margin="0,0,4,12">
+    <StackPanel Margin="26,18,26,26" Spacing="14">
 
-      <!-- Header summary banner -->
-      <Border Classes="card" Padding="16">
+      <!-- Header summary banner (matches LockTier Guard / Privacy / Network Dashboards) -->
+      <Border Classes="card" Padding="16,12">
         <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <StackPanel Grid.Column="0" Spacing="3">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <controls:LockTierSelectableTextBlock Text="Device Shield Overview (Layers 10–12)" Classes="section-title" />
-                <Border CornerRadius="6" Padding="7,2" VerticalAlignment="Center"
-                        Background="{DynamicResource LockTier.SurfaceAlt}">
-                  <controls:LockTierSelectableTextBlock Text="{Binding ClipboardStatusBadge}" FontSize="9.5" FontWeight="Bold"
-                                                          Foreground="{DynamicResource LockTier.Success}" />
-                </Border>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource LockTier.AccentSoft}">
+                <PathIcon Width="15" Height="15" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.ShieldCheck}" />
+              </Border>
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <controls:LockTierSelectableTextBlock Text="Device Dashboard (Layers 10–12)" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                  <Border CornerRadius="10" Padding="8,2" VerticalAlignment="Center"
+                          Background="{DynamicResource LockTier.AccentSoft}">
+                    <controls:LockTierSelectableTextBlock Text="{Binding ClipboardStatusBadge}" FontSize="9.5" FontWeight="Bold"
+                                                            Foreground="{DynamicResource LockTier.Success}" />
+                  </Border>
+                </StackPanel>
+                <controls:LockTierSelectableTextBlock Text="Live Clipboard ClickFix &amp; Crypto-Clipper detections, encrypted Secret Vault count, and cross-platform OS hardening posture."
+                                                        FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
               </StackPanel>
-              <controls:LockTierSelectableTextBlock Text="Live Clipboard ClickFix &amp; Crypto-Clipper detections, encrypted Secret Vault count, and cross-platform OS hardening posture."
-                                                      FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Turn LockTier desktop &amp; tray notifications On or Off">
@@ -58,55 +63,54 @@
       </Border>
 
       <!-- 5 KPI Cards (symmetric with Privacy / Agent / Guard / Network Dashboards) -->
-      <Grid ColumnDefinitions="*,12,*,12,*,12,*,12,*">
-        <Border Grid.Column="0" Classes="card" Padding="14,12">
+      <Grid ColumnDefinitions="*,14,*,14,*,14,*,14,*">
+        <Border Grid.Column="0" Classes="card" Padding="14,10">
           <StackPanel Spacing="3">
             <Border Width="24" Height="2" CornerRadius="1.5" Background="{DynamicResource LockTier.Critical}" HorizontalAlignment="Left" />
             <controls:LockTierSelectableTextBlock Text="CLIPBOARD BLOCKED" Classes="kpi-label" />
-            <controls:LockTierSelectableTextBlock Text="{Binding ClipboardBlockedCount}" FontSize="24" FontWeight="SemiBold"
+            <controls:LockTierSelectableTextBlock Text="{Binding ClipboardBlockedCount}" Classes="kpi-value" FontSize="23"
                                                     Foreground="{DynamicResource LockTier.Critical}" />
-            <controls:LockTierSelectableTextBlock Text="ClickFix &amp; clipper stops" FontSize="10.5"
-                                                    Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Text="ClickFix &amp; clipper stops" FontSize="11"
+                                                    Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="2" Classes="card" Padding="14,12">
+        <Border Grid.Column="2" Classes="card" Padding="14,10">
           <StackPanel Spacing="3">
             <Border Width="24" Height="2" CornerRadius="1.5" Background="{DynamicResource LockTier.Warning}" HorizontalAlignment="Left" />
             <controls:LockTierSelectableTextBlock Text="CLIPBOARD FLAGGED" Classes="kpi-label" />
-            <controls:LockTierSelectableTextBlock Text="{Binding ClipboardFlaggedCount}" FontSize="24" FontWeight="SemiBold"
+            <controls:LockTierSelectableTextBlock Text="{Binding ClipboardFlaggedCount}" Classes="kpi-value" FontSize="23"
                                                     Foreground="{DynamicResource LockTier.Warning}" />
-            <controls:LockTierSelectableTextBlock Text="copied secrets &amp; audits" FontSize="10.5"
-                                                    Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Text="copied secrets &amp; audits" FontSize="11"
+                                                    Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="4" Classes="card" Padding="14,12">
+        <Border Grid.Column="4" Classes="card" Padding="14,10">
           <StackPanel Spacing="3">
             <Border Width="24" Height="2" CornerRadius="1.5" Background="{DynamicResource LockTier.Accent}" HorizontalAlignment="Left" />
             <controls:LockTierSelectableTextBlock Text="VAULT SECRETS" Classes="kpi-label" />
-            <controls:LockTierSelectableTextBlock Text="{Binding VaultSecretsCount}" FontSize="24" FontWeight="SemiBold"
+            <controls:LockTierSelectableTextBlock Text="{Binding VaultSecretsCount}" Classes="kpi-value" FontSize="23"
                                                     Foreground="{DynamicResource LockTier.Accent}" />
-            <controls:LockTierSelectableTextBlock Text="encrypted lt_vault_ keys" FontSize="10.5"
-                                                    Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Text="encrypted lt_vault_ keys" FontSize="11"
+                                                    Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="6" Classes="card" Padding="14,12">
+        <Border Grid.Column="6" Classes="card" Padding="14,10">
           <StackPanel Spacing="3">
-            <Border Width="24" Height="2" CornerRadius="1.5" Background="{DynamicResource LockTier.TextPrimary}" HorizontalAlignment="Left" />
+            <Border Width="24" Height="2" CornerRadius="1.5" Background="{DynamicResource LockTier.Download}" HorizontalAlignment="Left" />
             <controls:LockTierSelectableTextBlock Text="OS POSTURE SCORE" Classes="kpi-label" />
-            <controls:LockTierSelectableTextBlock Text="{Binding OsPostureScoreBadge}" FontSize="22" FontWeight="SemiBold"
-                                                    Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Text="local system hardening" FontSize="10.5"
-                                                    Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Text="{Binding OsPostureScoreBadge}" Classes="kpi-value" FontSize="23" />
+            <controls:LockTierSelectableTextBlock Text="local system hardening" FontSize="11"
+                                                    Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="8" Classes="card" Padding="14,12">
+        <Border Grid.Column="8" Classes="card" Padding="14,10">
           <StackPanel Spacing="3">
             <Border Width="24" Height="2" CornerRadius="1.5" Background="{DynamicResource LockTier.Success}" HorizontalAlignment="Left" />
             <controls:LockTierSelectableTextBlock Text="CHECKS PROTECTED" Classes="kpi-label" />
-            <controls:LockTierSelectableTextBlock Text="{Binding OsChecksPassedSummary}" FontSize="22" FontWeight="SemiBold"
+            <controls:LockTierSelectableTextBlock Text="{Binding OsChecksPassedSummary}" Classes="kpi-value" FontSize="23"
                                                     Foreground="{DynamicResource LockTier.Success}" />
-            <controls:LockTierSelectableTextBlock Text="Layer 12 posture audit" FontSize="10.5"
-                                                    Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Text="Layer 12 posture audit" FontSize="11"
+                                                    Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </Border>
       </Grid>
