@@ -2411,8 +2411,9 @@ public static class AgentCommandGuard
         def _has_read_form(command: str) -> bool:
             # find -exec/-execdir/-ok/-okdir with a file reader bypasses first-verb checks.
             read_targets = (
-                "cat", "head", "tail", "more", "less", "strings", "base64",
-                "xxd", "od", "grep", "rg", "awk", "sed", "cp", "tar", "nl", "tac",
+                "cat", "head", "tail", "more", "less", "strings", "base64", "base32", "basenc",
+                "xxd", "od", "hexdump", "grep", "rg", "awk", "sed", "perl", "cp", "tar", "nl", "tac",
+                "tee", "dd", "zip", "openssl", "cut", "sort", "uniq", "tr",
             )
             for segment in _split_shell_segments(command):
                 tokens = _tokenize_posix(segment)
@@ -2430,11 +2431,16 @@ public static class AgentCommandGuard
         def _reads_protected(command: str, protected) -> bool:
             if _rsync_copies_protected(command, protected, to_other_host=False):
                 return True
+            if _input_redirection_reads_protected(command, protected):
+                return True
             verbs = ("cat", "type", "more", "head", "tail", "get-content", "readalltext",
-                     "open(", ".read(", "copy", "cp", "get-item", "strings", "forfiles",
+                     "open(", ".read(", "readfilesync(", "readfile(", "read_text(", "read_bytes(",
+                     "copy", "cp", "get-item", "strings", "forfiles",
                      "findstr", "select-string", "grep", "rg", "tar", "compress-archive",
                      "copy-item", "move-item", "robocopy", "xcopy", "openssl", "ssh-keygen",
-                     "gpg", "age", "makecab", "expand", "esentutl", "ssh -i", "split", "csplit", "base64")
+                     "gpg", "age", "makecab", "expand", "esetutl", "esentutl", "ssh -i", "split",
+                     "csplit", "base64", "awk", "sed", "perl", "zip", "unzip", "7z", "7za",
+                     "dd", "base32", "basenc", "xxd", "od", "hexdump", "tee", "dig", "nslookup")
             if not (_has_command_verb(command, verbs) or _has_read_form(command)):
                 return False
             tokens = _protected_tokens(protected)
@@ -2443,6 +2449,17 @@ public static class AgentCommandGuard
                 words = text.replace("\\", " ").replace("/", " ").replace('"', " ").replace("'", " ").split()
                 if _any_word_matches(words, tokens) or _glob_hits(text, tokens):
                     return True
+            return False
+
+
+        def _input_redirection_reads_protected(command: str, protected) -> bool:
+            # Any command reading a protected file through stdin redirection ("cmd < file", "tee < file").
+            import re as _re
+            for segment in _split_shell_segments(command):
+                for match in _re.finditer(r"(?<![<])<(?![<(&])\s*([^\s;&|>]+)", segment):
+                    target = match.group(1).strip("\"'")
+                    if target and _text_hits_protected(target, protected):
+                        return True
             return False
 
 
@@ -3219,6 +3236,7 @@ public static class AgentCommandGuard
 
         def _exfiltrates_protected(command: str, protected) -> bool:
             # Uploading or encoding a protected file is exfiltration.
+            import re as _re
             if _rsync_copies_protected(command or "", protected, to_other_host=True):
                 return True
             if not _hits_protected(" ".join((command or "").lower().split()), protected):
@@ -3227,10 +3245,17 @@ public static class AgentCommandGuard
             if any(client in text for client in ("scp ", "sftp ", "ftp ")):
                 return True
             clients = ("curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod", "certutil",
-                       "python", "python3")
+                       "python", "python3", "node ", "nc ", "ncat ", "socat ", "ssh ", "dig ", "nslookup ",
+                       "telnet ", "openssl s_client", "requests.post", "fetch(", "socket(")
+            if not any(client in text for client in clients):
+                return False
             flags = (" -f", "--form", "-d @", "--data @", "--data-binary", "-t ", "--upload-file",
-                     "-infile", "--post-file", "-encode", "upload", "requests.post", ".read()")
-            return any(client in text for client in clients) and any(flag in text for flag in flags)
+                     "-infile", "--post-file", "-encode", "upload", "requests.post", ".read()",
+                     "readfilesync", "read_text(", "read_bytes(")
+            if any(flag in text for flag in flags):
+                return True
+            # Pipes or stdin redirection into a network client also move the protected bytes out.
+            return bool(_re.search(r"(?:\||(?<![<])<(?![<(]))", command or ""))
 
 
         def _escalation_risk(command: str) -> str:
