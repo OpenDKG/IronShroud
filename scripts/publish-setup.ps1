@@ -106,6 +106,19 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zipSize = [math]::Round((Get-Item $payloadZip).Length / 1MB, 1)
 Write-Host "Compressed payload archive: $payloadZip ($zipSize MB)" -ForegroundColor Cyan
 
+# Embedded integrity manifest: Setup verifies every extracted payload file against these hashes.
+# It must be generated over the exact payload tree that was zipped and embedded in Setup.exe.
+$payloadManifest = Join-Path $root "artifacts\publish\payload-sha256.json"
+Remove-Item $payloadManifest -Force -ErrorAction SilentlyContinue
+$payloadHashes = [ordered]@{}
+Get-ChildItem -Path $payloadOut -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
+    $relative = [IO.Path]::GetRelativePath($payloadOut, $_.FullName).Replace('\', '/')
+    $payloadHashes[$relative] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+if ($payloadHashes.Count -eq 0) { throw "Payload tree is empty; refusing to publish Setup." }
+$payloadHashes | ConvertTo-Json | Set-Content -LiteralPath $payloadManifest -Encoding utf8
+if (-not (Test-Path $payloadManifest)) { throw "Payload SHA-256 manifest was not written." }
+
 Remove-Item $OutputDir -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Publishing setup EXE..." -ForegroundColor Cyan
 & $dotnet publish $setupProject `
@@ -114,7 +127,7 @@ Write-Host "Publishing setup EXE..." -ForegroundColor Cyan
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
     -p:AllowedReferenceRelatedFileExtensions=none `
-    -p:LockTierPayloadZip="$payloadZip" -o $OutputDir
+    -p:LockTierPayloadZip="$payloadZip" -p:LockTierPayloadHashManifest="$payloadManifest" -o $OutputDir
 if ($LASTEXITCODE -ne 0) { throw "Setup publish failed." }
 
 # Runtime-specific publishes cannot restore in locked mode; prove they resolved the tested versions.

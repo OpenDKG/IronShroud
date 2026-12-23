@@ -1463,47 +1463,20 @@ public sealed class OptionalModuleInstaller
     public static string ResolvePowerShellExecutable(
         string? pathVariable = null,
         Func<string, bool>? fileExists = null,
-        string? programFiles = null)
+        string? programFiles = null,
+        string? systemDirectory = null)
     {
         var exists = fileExists ?? File.Exists;
-        var path = pathVariable ?? Environment.GetEnvironmentVariable("PATH");
-        if (!string.IsNullOrWhiteSpace(path))
-        {
-            var candidates = OperatingSystem.IsWindows()
-                ? new[] { "pwsh.exe", "pwsh.cmd" }
-                : new[] { "pwsh" };
-            foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            {
-                var trimmed = directory.Trim().Trim('"');
-                if (string.IsNullOrWhiteSpace(trimmed))
-                {
-                    continue;
-                }
-
-                foreach (var name in candidates)
-                {
-                    try
-                    {
-                        var full = Path.Combine(trimmed, name);
-                        if (exists(full))
-                        {
-                            return full;
-                        }
-                    }
-                    catch (ArgumentException)
-                    {
-                    }
-                }
-            }
-        }
+        _ = pathVariable; // PATH is user-writable; never resolve an interpreter from it.
 
         if (OperatingSystem.IsWindows())
         {
             foreach (var root in new[]
                      {
                          programFiles,
-                         Environment.GetEnvironmentVariable("ProgramFiles"),
                          Environment.GetEnvironmentVariable("ProgramW6432"),
+                         Environment.GetEnvironmentVariable("ProgramFiles"),
+                         Environment.GetEnvironmentVariable("ProgramFiles(x86)"),
                      })
             {
                 if (string.IsNullOrWhiteSpace(root))
@@ -1511,17 +1484,54 @@ public sealed class OptionalModuleInstaller
                     continue;
                 }
 
-                var standard = Path.Combine(root, "PowerShell", "7", "pwsh.exe");
-                if (exists(standard))
+                try
                 {
-                    return standard;
+                    var standard = Path.Combine(root, "PowerShell", "7", "pwsh.exe");
+                    if (exists(standard))
+                    {
+                        return standard;
+                    }
+                }
+                catch (ArgumentException)
+                {
                 }
             }
 
-            return "powershell.exe";
+            var windows = systemDirectory ?? Environment.SystemDirectory;
+            if (string.IsNullOrWhiteSpace(windows))
+            {
+                windows = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                    "System32");
+            }
+
+            return Path.Combine(windows, "WindowsPowerShell", "v1.0", "powershell.exe");
         }
 
-        return "pwsh";
+        // macOS/Linux: fixed system locations only; a bare "pwsh" would be resolved from PATH
+        // (where ~/bin, project directories or other user-writable entries can shadow it).
+        foreach (var candidate in new[]
+                 {
+                     "/opt/microsoft/powershell/7/pwsh",
+                     "/usr/bin/pwsh",
+                     "/bin/pwsh",
+                     "/opt/homebrew/bin/pwsh",
+                     "/usr/local/bin/pwsh",
+                 })
+        {
+            try
+            {
+                if (exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+            catch (ArgumentException)
+            {
+            }
+        }
+
+        return "/usr/bin/pwsh";
     }
 
     private static bool IsUnsafeInstallRoot(params string[] paths) =>

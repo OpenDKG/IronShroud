@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\LockTier.Service\LockTier.Service.csproj" />
+    <ProjectReference Include="..\..\src\LockTier.Setup\LockTier.Setup.csproj" />
   </ItemGroup>
 
 </Project>

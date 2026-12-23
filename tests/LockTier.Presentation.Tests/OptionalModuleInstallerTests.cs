@@ -86,28 +86,54 @@ public sealed class OptionalModuleInstallerTests
             return;
         }
 
-        const string pwshInPath = @"C:\Tools\pwsh\pwsh.exe";
-        Assert.Equal(
-            pwshInPath,
-            OptionalModuleInstaller.ResolvePowerShellExecutable(
-                pathVariable: @"C:\Tools\pwsh;C:\Windows\System32\WindowsPowerShell\v1.0",
-                fileExists: p => string.Equals(p, pwshInPath, StringComparison.OrdinalIgnoreCase),
-                programFiles: @"C:\Program Files"));
-
         const string standardPwsh = @"C:\Program Files\PowerShell\7\pwsh.exe";
+        const string fallback = @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
         Assert.Equal(
             standardPwsh,
             OptionalModuleInstaller.ResolvePowerShellExecutable(
-                pathVariable: @"C:\Windows\System32",
+                pathVariable: @"C:\Program Files\PowerShell\7;C:\Windows\System32\WindowsPowerShell\v1.0",
                 fileExists: p => string.Equals(p, standardPwsh, StringComparison.OrdinalIgnoreCase),
-                programFiles: @"C:\Program Files"));
+                programFiles: @"C:\Program Files",
+                systemDirectory: @"C:\Windows\System32"));
 
         Assert.Equal(
-            "powershell.exe",
+            fallback,
             OptionalModuleInstaller.ResolvePowerShellExecutable(
                 pathVariable: @"C:\Windows\System32",
                 fileExists: _ => false,
-                programFiles: @"C:\Program Files"));
+                programFiles: @"C:\Program Files",
+                systemDirectory: @"C:\Windows\System32"));
+    }
+
+    [Fact]
+    public void PowerShell_resolution_ignores_user_writable_path_hijack()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const string maliciousPwsh = @"C:\Users\victim\AppData\Local\Microsoft\WindowsApps\pwsh.exe";
+        const string maliciousCmd = @"C:\Users\victim\AppData\Local\Microsoft\WindowsApps\pwsh.cmd";
+        const string fallback = @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe";
+
+        var resolved = OptionalModuleInstaller.ResolvePowerShellExecutable(
+            pathVariable: @"C:\Users\victim\AppData\Local\Microsoft\WindowsApps;C:\Windows\System32",
+            fileExists: p => string.Equals(p, maliciousPwsh, StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(p, maliciousCmd, StringComparison.OrdinalIgnoreCase),
+            programFiles: @"C:\Program Files",
+            systemDirectory: @"C:\Windows\System32");
+
+        Assert.Equal(fallback, resolved);
+        Assert.DoesNotContain("WindowsApps", resolved, StringComparison.OrdinalIgnoreCase);
+
+        var resolvedWithTrustedPwsh = OptionalModuleInstaller.ResolvePowerShellExecutable(
+            pathVariable: @"C:\Users\victim\AppData\Local\Microsoft\WindowsApps;C:\Windows\System32",
+            fileExists: p => string.Equals(p, maliciousPwsh, StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(p, @"C:\Program Files\PowerShell\7\pwsh.exe", StringComparison.OrdinalIgnoreCase),
+            programFiles: @"C:\Program Files",
+            systemDirectory: @"C:\Windows\System32");
+        Assert.Equal(@"C:\Program Files\PowerShell\7\pwsh.exe", resolvedWithTrustedPwsh);
     }
 
     [Fact]

@@ -1116,9 +1116,39 @@ internal static class SetupInstaller
         Action<string> report,
         out string error)
     {
+        using var manifest = Assembly.GetExecutingAssembly()
+            .GetManifestResourceStream(PayloadPrefix + "payload-sha256.json");
+        using var zipProbe = Assembly.GetExecutingAssembly()
+            .GetManifestResourceStream(PayloadPrefix + "zip");
+        return VerifyExtractedPayloadIntegrityCore(
+            tempDir,
+            payload.DesktopPath,
+            payload.ServicePath,
+            manifest,
+            hasEmbeddedArchive: zipProbe is not null,
+            report,
+            out error);
+    }
+
+    internal static bool VerifyExtractedPayloadIntegrityCore(
+        string tempDir,
+        string? desktopPath,
+        string? servicePath,
+        Stream? manifestStream,
+        bool hasEmbeddedArchive,
+        Action<string> report,
+        out string error)
+    {
         error = string.Empty;
         try
         {
+            if (!Directory.Exists(tempDir))
+            {
+                error = "Setup payload integrity check failed: extraction directory is missing.";
+                report(error);
+                return false;
+            }
+
             // 1. Integrity manifest MUST come from the setup executable's embedded resource.
             // A payload-sha256.json inside the writable extraction directory is attacker-controlled
             // and must never be trusted (fail closed on its presence).
@@ -1131,24 +1161,55 @@ internal static class SetupInstaller
             }
 
             Dictionary<string, string>? expectedHashes = null;
-            using (var resStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadPrefix + "payload-sha256.json"))
+            if (manifestStream is not null)
             {
-                if (resStream is not null)
-                {
-                    expectedHashes = JsonSerializer.Deserialize<Dictionary<string, string>>(resStream);
-                }
+                expectedHashes = JsonSerializer.Deserialize<Dictionary<string, string>>(manifestStream);
             }
+
+            if (hasEmbeddedArchive && (expectedHashes is null || expectedHashes.Count == 0))
+            {
+                error = "Setup payload integrity check failed: embedded payload-sha256.json manifest is missing. Re-download the official LockTier-Setup.exe.";
+                report(error);
+                return false;
+            }
+
+            var root = Path.GetFullPath(tempDir)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var rootPrefix = root + Path.DirectorySeparatorChar;
+            var pathComparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
 
             if (expectedHashes is not null && expectedHashes.Count > 0)
             {
-                foreach (var (fileName, expectedHex) in expectedHashes)
+                var normalized = new Dictionary<string, string>(
+                    OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+                foreach (var (rawName, rawHash) in expectedHashes)
                 {
-                    if (string.IsNullOrWhiteSpace(fileName) || string.IsNullOrWhiteSpace(expectedHex))
+                    var fileName = (rawName ?? string.Empty).Replace('\\', '/').TrimStart('/');
+                    var expectedHex = (rawHash ?? string.Empty).Trim();
+                    if (fileName.Length == 0 ||
+                        fileName.Contains("..", StringComparison.Ordinal) ||
+                        expectedHex.Length != 64 ||
+                        !expectedHex.All(Uri.IsHexDigit) ||
+                        !normalized.TryAdd(fileName, expectedHex))
                     {
-                        continue;
+                        error = $"Setup payload integrity check failed: malformed manifest entry '{rawName}'.";
+                        report(error);
+                        return false;
+                    }
+                }
+
+                foreach (var (fileName, expectedHex) in normalized)
+                {
+                    var targetPath = Path.GetFullPath(Path.Combine(root, fileName));
+                    if (!targetPath.StartsWith(rootPrefix, pathComparison))
+                    {
+                        error = $"Setup payload integrity check failed: manifest path escapes extraction directory '{fileName}'.";
+                        report(error);
+                        return false;
                     }
 
-                    var targetPath = Path.Combine(tempDir, fileName);
                     if (!File.Exists(targetPath))
                     {
                         error = $"Setup payload integrity check failed: missing expected file '{fileName}'.";
@@ -1162,7 +1223,7 @@ internal static class SetupInstaller
                         actualHash = SHA256.HashData(fs);
                     }
 
-                    var expectedHash = Convert.FromHexString(expectedHex.Trim());
+                    var expectedHash = Convert.FromHexString(expectedHex);
                     if (actualHash.Length != expectedHash.Length ||
                         !CryptographicOperations.FixedTimeEquals(actualHash, expectedHash))
                     {
@@ -1172,11 +1233,22 @@ internal static class SetupInstaller
                     }
                 }
 
-                report($"Verified embedded SHA-256 integrity manifest ({expectedHashes.Count} file(s)).");
+                foreach (var extracted in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                {
+                    var relative = Path.GetRelativePath(root, extracted).Replace('\\', '/');
+                    if (!normalized.ContainsKey(relative))
+                    {
+                        error = $"Setup payload integrity check failed: unexpected file '{relative}' in extraction directory.";
+                        report(error);
+                        return false;
+                    }
+                }
+
+                report($"Verified embedded SHA-256 integrity manifest ({normalized.Count} file(s)).");
             }
 
             // 2. Verify extracted core Windows executables carry valid MZ/PE headers.
-            foreach (var exePath in new[] { payload.DesktopPath, payload.ServicePath })
+            foreach (var exePath in new[] { desktopPath, servicePath })
             {
                 if (string.IsNullOrWhiteSpace(exePath) || !HasValidPeHeader(exePath))
                 {
@@ -1188,7 +1260,9 @@ internal static class SetupInstaller
 
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException)
+        catch (Exception ex) when (ex is
+                     IOException or UnauthorizedAccessException or JsonException or FormatException or
+                     ArgumentException or NotSupportedException)
         {
             error = $"Setup payload integrity check failed: {ex.Message}";
             report(error);

@@ -31,6 +31,7 @@
   <ItemGroup>
     <EmbeddedResource Include="..\LockTier.UI.Avalonia\Assets\locktier-icon-neutral.png"
                       LogicalName="LockTier.Setup.Logo.png" />
+    <InternalsVisibleTo Include="LockTier.Service.Tests" />
   </ItemGroup>
 
   <!--
@@ -41,6 +42,10 @@
   <ItemGroup Condition="'$(LockTierPayloadZip)' != ''">
     <EmbeddedResource Include="$(LockTierPayloadZip)"
                       LogicalName="LockTier.Setup.Payload.zip" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(LockTierPayloadZip)' != '' and '$(LockTierPayloadHashManifest)' != ''">
+    <EmbeddedResource Include="$(LockTierPayloadHashManifest)"
+                      LogicalName="LockTier.Setup.Payload.payload-sha256.json" />
   </ItemGroup>
   <ItemGroup Condition="'$(LockTierPayloadZip)' == '' and '$(LockTierPayloadDir)' != ''">
     <EmbeddedResource Include="$(LockTierPayloadDir)\LockTier.Desktop.exe"

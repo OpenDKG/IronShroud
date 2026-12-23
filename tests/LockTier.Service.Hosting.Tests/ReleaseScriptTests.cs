@@ -40,6 +40,24 @@ public sealed class ReleaseScriptTests
         Assert.All(commands, line => Assert.Contains("net10.0-windows", line, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Setup_publish_generates_and_embeds_the_payload_sha256_manifest()
+    {
+        var root = RepositoryRoot();
+        var publish = File.ReadAllText(Path.Combine(root, "scripts", "publish-setup.ps1"));
+        Assert.Contains("payload-sha256.json", publish, StringComparison.Ordinal);
+        Assert.Contains("Get-FileHash", publish, StringComparison.Ordinal);
+        Assert.Contains("LockTierPayloadHashManifest", publish, StringComparison.Ordinal);
+
+        var csproj = File.ReadAllText(Path.Combine(root, "src", "LockTier.Setup", "LockTier.Setup.csproj"));
+        Assert.Contains("LockTierPayloadHashManifest", csproj, StringComparison.Ordinal);
+        Assert.Contains("LogicalName=\"LockTier.Setup.Payload.payload-sha256.json\"", csproj, StringComparison.Ordinal);
+
+        var installer = File.ReadAllText(Path.Combine(root, "src", "LockTier.Setup", "SetupInstaller.cs"));
+        Assert.Contains("embedded payload-sha256.json manifest is missing", installer, StringComparison.Ordinal);
+        Assert.Contains("unexpected file", installer, StringComparison.Ordinal);
+    }
+
     private static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
