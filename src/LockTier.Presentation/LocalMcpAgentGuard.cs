@@ -26,6 +26,13 @@ public sealed record McpGuardFinding(
 /// </summary>
 public sealed class LocalMcpAgentGuard
 {
+    private enum PinStoreLoadState
+    {
+        Missing,
+        Healthy,
+        Corrupt,
+    }
+
     private static readonly Regex NpxPackageRegex = new(
         @"(?:^|\s)(?:npx|bunx|pnpx)\s+(?:-[a-zA-Z0-9]+\s+)*(@?[a-zA-Z0-9][a-zA-Z0-9._/-]*)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -162,8 +169,17 @@ public sealed class LocalMcpAgentGuard
             : DiscoverDefaultMcpConfigPaths();
 
         var findings = new List<McpGuardFinding>();
-        var pins = LoadPins();
+        var (pins, pinStoreState) = LoadPins();
         var pinsChanged = false;
+        if (pinStoreState == PinStoreLoadState.Corrupt)
+        {
+            findings.Add(new McpGuardFinding(
+                "skill:mcp-pin-store-corrupt",
+                "security:ai_supply_chain",
+                "high",
+                $"MCP config pin baseline store is corrupted or unreadable ({Path.GetFileName(_pinStorePath)}); refusing to auto-pin changed configs until the store is repaired or pins are explicitly re-approved.",
+                _pinStorePath));
+        }
 
         foreach (var path in paths)
         {
@@ -335,7 +351,7 @@ public sealed class LocalMcpAgentGuard
                         $"Unapproved workspace Shadow MCP config detected ({Path.GetFileName(path)}) — review and approve with --approve-pins.",
                         path));
                 }
-                else
+                else if (pinStoreState != PinStoreLoadState.Corrupt || approvePins)
                 {
                     pins[path] = hash;
                     pinsChanged = true;
@@ -703,26 +719,49 @@ public sealed class LocalMcpAgentGuard
         }
     }
 
-    private Dictionary<string, string> LoadPins()
+    private (Dictionary<string, string> Pins, PinStoreLoadState State) LoadPins()
     {
+        var empty = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            if (File.Exists(_pinStorePath))
+            if (!File.Exists(_pinStorePath))
             {
-                var json = File.ReadAllText(_pinStorePath);
-                var loaded = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
-                if (loaded is not null)
-                {
-                    return new Dictionary<string, string>(loaded, StringComparer.OrdinalIgnoreCase);
-                }
+                return (empty, PinStoreLoadState.Missing);
             }
-        }
-        catch
-        {
-            // Ignore corrupted pin file
-        }
 
-        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var info = new FileInfo(_pinStorePath);
+            if (!info.Exists || info.Length is <= 0 or > 4 * 1024 * 1024)
+            {
+                return (empty, PinStoreLoadState.Corrupt);
+            }
+
+            var json = File.ReadAllText(_pinStorePath, Encoding.UTF8);
+            var loaded = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+            if (loaded is null)
+            {
+                return (empty, PinStoreLoadState.Corrupt);
+            }
+
+            var pins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (path, hash) in loaded)
+            {
+                if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(hash))
+                {
+                    return (empty, PinStoreLoadState.Corrupt);
+                }
+
+                pins[path] = hash;
+            }
+
+            return (pins, PinStoreLoadState.Healthy);
+        }
+        catch (Exception exception) when (exception is
+                     IOException or UnauthorizedAccessException or JsonException or NotSupportedException or
+                     ArgumentException or InvalidOperationException)
+        {
+            // A crash/truncation mid-save must not reset the pin baseline to empty and silently re-pin tampered configs.
+            return (empty, PinStoreLoadState.Corrupt);
+        }
     }
 
     private void SavePins(Dictionary<string, string> pins)

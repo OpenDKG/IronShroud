@@ -3460,13 +3460,17 @@ public static class AgentCommandGuard
                 policy_file = locktier_dir / "guard-failure-policy.txt"
                 try:
                     if policy_file.is_file():
-                        value = policy_file.read_text(encoding="utf-8-sig").strip().lower()
-                        if value in ("fail-closed", "fail_closed", "strict", "true", "1"):
+                        if policy_file.stat().st_size > 128:
                             return True
+                        value = policy_file.read_text(encoding="utf-8-sig").strip().lower()
                         if value in ("fail-open", "fail_open", "false", "0"):
                             return False
+                        # fail-closed tokens and any truncated/unrecognized existing policy fail closed.
+                        return True
+                    if policy_file.exists():
+                        return True
                 except Exception:
-                    pass
+                    return True
             if env_flag in ("0", "false", "no", "fail-open"):
                 return False
             return False

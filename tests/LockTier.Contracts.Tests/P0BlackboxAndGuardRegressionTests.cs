@@ -95,6 +95,13 @@ assert isinstance(segs, list) and len(segs) <= _MAX_SHELL_UNWRAP_DEPTH + 1, f"un
 assert _is_fail_closed() is True, "expected fail-closed from the persisted guard-failure-policy.txt"
 os.environ["LOCKTIER_GUARD_FAIL_CLOSED"] = "0"
 assert _is_fail_closed() is True, "env downgrade must not override persisted fail-closed policy"
+policy_file = _local_locktier_dirs()[0] / "guard-failure-policy.txt"
+policy_file.write_text("fail-cl", encoding="utf-8")
+assert _is_fail_closed() is True, "truncated existing fail-closed policy must not downgrade to fail-open"
+policy_file.write_text("", encoding="utf-8")
+assert _is_fail_closed() is True, "empty existing fail-closed policy must not downgrade to fail-open"
+policy_file.write_text("fail-open\n", encoding="utf-8")
+assert _is_fail_closed() is False, "explicit fail-open policy must still be honored"
 print("PY_GUARD_OK")
 """;
         await File.WriteAllTextAsync(scriptPath, script, Encoding.UTF8);

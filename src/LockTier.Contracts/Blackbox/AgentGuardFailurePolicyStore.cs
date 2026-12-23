@@ -21,6 +21,7 @@ public static class AgentGuardFailurePolicyStore
     public const string FileName = "guard-failure-policy.txt";
     public const string FailOpenToken = "fail-open";
     public const string FailClosedToken = "fail-closed";
+    public const int MaxPolicyFileBytes = 128;
 
     public static string ResolvePath(string? localAppData = null)
     {
@@ -40,18 +41,37 @@ public static class AgentGuardFailurePolicyStore
                 return AgentGuardFailureMode.FailOpen;
             }
 
-            var value = File.ReadAllText(path).Trim();
-            return value.Equals(FailClosedToken, StringComparison.OrdinalIgnoreCase) ||
-                   value.Equals("fail_closed", StringComparison.OrdinalIgnoreCase) ||
-                   value.Equals("strict", StringComparison.OrdinalIgnoreCase) ||
-                   value.Equals("true", StringComparison.OrdinalIgnoreCase) ||
-                   value.Equals("1", StringComparison.OrdinalIgnoreCase)
-                ? AgentGuardFailureMode.FailClosed
-                : AgentGuardFailureMode.FailOpen;
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length is <= 0 or > MaxPolicyFileBytes)
+            {
+                return AgentGuardFailureMode.FailClosed;
+            }
+
+            var value = File.ReadAllText(path, Encoding.UTF8).Trim();
+            if (value.Equals(FailClosedToken, StringComparison.OrdinalIgnoreCase) ||
+                value.Equals("fail_closed", StringComparison.OrdinalIgnoreCase) ||
+                value.Equals("strict", StringComparison.OrdinalIgnoreCase) ||
+                value.Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                value.Equals("1", StringComparison.OrdinalIgnoreCase))
+            {
+                return AgentGuardFailureMode.FailClosed;
+            }
+
+            if (value.Equals(FailOpenToken, StringComparison.OrdinalIgnoreCase) ||
+                value.Equals("fail_open", StringComparison.OrdinalIgnoreCase) ||
+                value.Equals("false", StringComparison.OrdinalIgnoreCase) ||
+                value.Equals("0", StringComparison.OrdinalIgnoreCase))
+            {
+                return AgentGuardFailureMode.FailOpen;
+            }
+
+            // Existing but truncated/corrupt/unrecognized policy files (e.g., interrupted write)
+            // must never silently downgrade an operator's fail-closed guard back to fail-open.
+            return AgentGuardFailureMode.FailClosed;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return AgentGuardFailureMode.FailOpen;
+            return AgentGuardFailureMode.FailClosed;
         }
     }
 
@@ -60,6 +80,7 @@ public static class AgentGuardFailurePolicyStore
 
     public static bool Write(AgentGuardFailureMode mode, string? localAppData = null)
     {
+        var temp = string.Empty;
         try
         {
             var path = ResolvePath(localAppData);
@@ -70,11 +91,25 @@ public static class AgentGuardFailurePolicyStore
             }
 
             var token = mode == AgentGuardFailureMode.FailClosed ? FailClosedToken : FailOpenToken;
-            File.WriteAllText(path, token + Environment.NewLine, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(temp, token + Environment.NewLine, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(temp, path, overwrite: true);
+            temp = string.Empty;
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            if (!string.IsNullOrEmpty(temp))
+            {
+                try
+                {
+                    File.Delete(temp);
+                }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
             return false;
         }
     }

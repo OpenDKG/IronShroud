@@ -245,10 +245,14 @@ public sealed class OpenCodeProtection
               if (["1", "true", "yes", "fail-closed", "strict"].includes(envFlag)) return true
               if (["0", "false", "no", "fail-open"].includes(envFlag)) return false
               try {
-                const value = readFileSync(policyPath, "utf8").trim().toLowerCase()
-                return ["fail-closed", "fail_closed", "strict", "true", "1"].includes(value)
-              } catch {
-                return false
+                const raw = readFileSync(policyPath, "utf8")
+                if (raw.length > 128) return true
+                const value = raw.trim().toLowerCase()
+                if (["fail-open", "fail_open", "false", "0"].includes(value)) return false
+                // Fail-closed tokens and any truncated/unrecognized existing policy file fail closed.
+                return true
+              } catch (error) {
+                return !(error && error.code === "ENOENT")
               }
             }
 
@@ -366,10 +370,14 @@ public sealed class OpenCodeProtection
               if (["1", "true", "yes", "fail-closed", "strict"].includes(envFlag)) return true
               if (["0", "false", "no", "fail-open"].includes(envFlag)) return false
               try {
-                const value = readFileSync(policyPath, "utf8").trim().toLowerCase()
-                return ["fail-closed", "fail_closed", "strict", "true", "1"].includes(value)
-              } catch {
-                return false
+                const raw = readFileSync(policyPath, "utf8")
+                if (raw.length > 128) return true
+                const value = raw.trim().toLowerCase()
+                if (["fail-open", "fail_open", "false", "0"].includes(value)) return false
+                // Fail-closed tokens and any truncated/unrecognized existing policy file fail closed.
+                return true
+              } catch (error) {
+                return !(error && error.code === "ENOENT")
               }
             }
 

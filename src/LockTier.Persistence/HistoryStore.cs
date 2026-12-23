@@ -175,7 +175,7 @@ public sealed class HistoryStore : IDisposable
             {
                 await MigrateAsync(cancellationToken).ConfigureAwait(false);
             }
-            catch (SqliteException exception) when (exception.SqliteErrorCode == 26)
+            catch (SqliteException exception) when (IsCorruptDatabaseError(exception))
             {
                 RecoverCorruptDatabase();
                 await MigrateAsync(cancellationToken).ConfigureAwait(false);
@@ -981,14 +981,17 @@ public sealed class HistoryStore : IDisposable
         await migration.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    private static bool IsCorruptDatabaseError(SqliteException exception) =>
+        exception.SqliteErrorCode is 11 or 26; // SQLITE_CORRUPT or SQLITE_NOTADB
+
     private void RecoverCorruptDatabase()
     {
         SqliteConnection.ClearAllPools();
 
         if (File.Exists(DatabasePath))
         {
-            var backup = $"{DatabasePath}.corrupt-{DateTimeOffset.UtcNow:yyyyMMddHHmmss}";
-            File.Move(DatabasePath, backup, overwrite: true);
+            var backup = $"{DatabasePath}.corrupt-{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}";
+            File.Move(DatabasePath, backup, overwrite: false);
         }
 
         foreach (var suffix in new[] { "-wal", "-shm" })
