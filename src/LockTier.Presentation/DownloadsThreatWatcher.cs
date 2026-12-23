@@ -17,7 +17,8 @@ public sealed class DownloadsThreatWatcher : IDisposable
 
     private static readonly HashSet<string> WatchedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".exe", ".msi", ".dll", ".com", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jse", ".scr", ".hta",
+        ".exe", ".msi", ".dll", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".psd1", ".vbs", ".vbe",
+        ".js", ".jse", ".wsf", ".wsh", ".scr", ".hta", ".lnk", ".cpl", ".msc", ".reg", ".jar",
         ".dmg", ".pkg", ".appimage", ".deb", ".rpm", ".sh", ".zip", ".7z", ".rar",
     };
 
@@ -25,7 +26,8 @@ public sealed class DownloadsThreatWatcher : IDisposable
     public const string EicarTestSha256 = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f";
 
     private readonly Func<string, string, Task> _onFileHashed;
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _recentFiles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, long> _versions = new(StringComparer.OrdinalIgnoreCase);
+    private long _nextVersion;
     private readonly FileSystemWatcher? _watcher;
     private bool _disposed;
 
@@ -47,6 +49,7 @@ public sealed class DownloadsThreatWatcher : IDisposable
                 EnableRaisingEvents = true,
             };
             _watcher.Created += OnFileEvent;
+            _watcher.Changed += OnFileEvent;
             _watcher.Renamed += OnRenamedEvent;
             IsWatching = true;
         }
@@ -133,16 +136,21 @@ public sealed class DownloadsThreatWatcher : IDisposable
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
-        if (_recentFiles.TryGetValue(fullPath, out var until) && until > now)
+        // Every Created/Changed/Renamed notification starts a new per-file generation so a
+        // slow write (partial hash, then appended/modified bytes) or rename-away-and-back is
+        // re-hashed after the stream settles. Superseded generations skip stale callbacks.
+        var version = Interlocked.Increment(ref _nextVersion);
+        _versions[fullPath] = version;
+        if (_versions.Count > 512)
         {
-            return;
-        }
-
-        _recentFiles[fullPath] = now.AddSeconds(10);
-        if (_recentFiles.Count > 512)
-        {
-            _recentFiles.Clear();
+            foreach (var pair in _versions)
+            {
+                if (pair.Value != version && _versions.TryGetValue(pair.Key, out var current) &&
+                    current < version - 256)
+                {
+                    _versions.TryRemove(pair.Key, out _);
+                }
+            }
         }
 
         _ = Task.Run(async () =>
@@ -151,13 +159,13 @@ public sealed class DownloadsThreatWatcher : IDisposable
             {
                 // Brief settle delay so browsers finish flushing/renaming the download.
                 await Task.Delay(450).ConfigureAwait(false);
-                if (_disposed)
+                if (_disposed || !IsCurrentVersion(fullPath, version))
                 {
                     return;
                 }
 
                 var sha256 = await ComputeSha256Async(fullPath).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(sha256) && !_disposed)
+                if (!string.IsNullOrWhiteSpace(sha256) && !_disposed && IsCurrentVersion(fullPath, version))
                 {
                     await _onFileHashed(fullPath, sha256).ConfigureAwait(false);
                 }
@@ -168,6 +176,9 @@ public sealed class DownloadsThreatWatcher : IDisposable
             }
         });
     }
+
+    private bool IsCurrentVersion(string fullPath, long version) =>
+        _versions.TryGetValue(fullPath, out var current) && current == version;
 
     private static string? ResolveDownloadsPath(string? overridePath)
     {
@@ -192,6 +203,7 @@ public sealed class DownloadsThreatWatcher : IDisposable
         {
             _watcher.EnableRaisingEvents = false;
             _watcher.Created -= OnFileEvent;
+            _watcher.Changed -= OnFileEvent;
             _watcher.Renamed -= OnRenamedEvent;
             _watcher.Dispose();
         }

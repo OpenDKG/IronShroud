@@ -87,19 +87,43 @@ public static class ClipboardClickFixGuard
                 RecommendedClearSeconds: 0);
         }
 
-        var raw = clipboardText.Length > MaxInspectLength
-            ? clipboardText[..MaxInspectLength]
-            : clipboardText;
-        var trimmed = raw.Trim();
+        // Trim BEFORE bounding the inspection window, and inspect both head and tail of oversized
+        // clipboards so whitespace/payload padding (or a lure pasted after long padding) cannot hide
+        // the command or secret in the truncated middle/outside.
+        var fullTrimmed = clipboardText.Trim();
+        var surfaces = fullTrimmed.Length <= MaxInspectLength
+            ? new[] { fullTrimmed }
+            : new[] { fullTrimmed[..MaxInspectLength], fullTrimmed[^MaxInspectLength..] };
+        ClipboardInspectionResult? cleanFallback = null;
+        foreach (var surface in surfaces)
+        {
+            var result = InspectSurface(surface, previousClipboardText, timeSincePrevious);
+            if (result.Verdict != ClipboardVerdict.Clean)
+            {
+                return result;
+            }
 
+            cleanFallback ??= result;
+        }
+
+        return cleanFallback!;
+    }
+
+    private static ClipboardInspectionResult InspectSurface(
+        string trimmed,
+        string? previousClipboardText,
+        TimeSpan? timeSincePrevious)
+    {
         // 1. Crypto-Clipper rapid address-swap detection (highest priority when previous address known)
         var currentChain = DetectStandaloneCryptoAddress(trimmed);
         if (currentChain is not null && !string.IsNullOrWhiteSpace(previousClipboardText))
         {
             var prevTrimmed = previousClipboardText.Trim();
             var prevChain = DetectStandaloneCryptoAddress(prevTrimmed);
-            if (string.Equals(currentChain, prevChain, StringComparison.Ordinal) &&
-                !string.Equals(trimmed, prevTrimmed, StringComparison.Ordinal) &&
+            var sameChain = string.Equals(currentChain, prevChain, StringComparison.Ordinal) ||
+                            IsAmbiguousBtcSolPair(currentChain, prevChain);
+            if (sameChain &&
+                !string.Equals(StripInvisibleAddress(trimmed), StripInvisibleAddress(prevTrimmed), StringComparison.Ordinal) &&
                 (timeSincePrevious is null || timeSincePrevious.Value <= TimeSpan.FromSeconds(5)))
             {
                 return new ClipboardInspectionResult(
@@ -162,6 +186,27 @@ public static class ClipboardClickFixGuard
             DetectedAddressType: currentChain);
     }
 
+    private static bool IsAmbiguousBtcSolPair(string? currentChain, string? previousChain) =>
+        (string.Equals(currentChain, "BTC-Legacy", StringComparison.Ordinal) || string.Equals(currentChain, "SOL", StringComparison.Ordinal)) &&
+        (string.Equals(previousChain, "BTC-Legacy", StringComparison.Ordinal) || string.Equals(previousChain, "SOL", StringComparison.Ordinal));
+
+    private static string StripInvisibleAddress(string value)
+    {
+        var sb = new System.Text.StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            var category = char.GetUnicodeCategory(ch);
+            if (category is System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.Control)
+            {
+                continue;
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
+    }
+
     public static string? DetectStandaloneCryptoAddress(string? candidate)
     {
         if (string.IsNullOrWhiteSpace(candidate))
@@ -169,7 +214,7 @@ public static class ClipboardClickFixGuard
             return null;
         }
 
-        var t = candidate.Trim();
+        var t = StripInvisibleAddress(candidate.Trim());
         if (t.Length < 26 || t.Length > 92 || t.Any(char.IsWhiteSpace))
         {
             return null;
@@ -218,59 +263,89 @@ public static class ClipboardClickFixGuard
 
     private static bool IsClickFixLureCommand(string raw, string normalizedLower)
     {
+        var spaced = Regex.Replace(normalizedLower, @"\s+", " ", RegexOptions.None, RegexTimeout).Trim();
+        var hasHttp = spaced.Contains("http://", StringComparison.Ordinal) || spaced.Contains("https://", StringComparison.Ordinal);
+
         // Classic ClickFix whitespace-padded CAPTCHA comment hiding the payload in Win+R
         if (HiddenWhitespaceLureRegex.IsMatch(raw) &&
-            (normalizedLower.Contains("powershell", StringComparison.Ordinal) ||
-             normalizedLower.Contains("mshta", StringComparison.Ordinal) ||
-             normalizedLower.Contains("cmd ", StringComparison.Ordinal) ||
-             normalizedLower.Contains("curl ", StringComparison.Ordinal) ||
-             normalizedLower.Contains("http://", StringComparison.Ordinal) ||
-             normalizedLower.Contains("https://", StringComparison.Ordinal)))
+            (spaced.Contains("powershell", StringComparison.Ordinal) ||
+             spaced.Contains("pwsh", StringComparison.Ordinal) ||
+             spaced.Contains("mshta", StringComparison.Ordinal) ||
+             spaced.Contains("cmd ", StringComparison.Ordinal) ||
+             spaced.Contains("curl ", StringComparison.Ordinal) ||
+             spaced.Contains("wget ", StringComparison.Ordinal) ||
+             hasHttp))
         {
             return true;
         }
 
-        // Hidden PowerShell window + remote fetch or encoded command
-        if ((normalizedLower.Contains("powershell", StringComparison.Ordinal) ||
-             normalizedLower.Contains("pwsh", StringComparison.Ordinal)) &&
-            (normalizedLower.Contains("-w hidden", StringComparison.Ordinal) ||
-             normalizedLower.Contains("-windowstyle hidden", StringComparison.Ordinal) ||
-             normalizedLower.Contains("-w 1", StringComparison.Ordinal)) &&
-            (normalizedLower.Contains("http://", StringComparison.Ordinal) ||
-             normalizedLower.Contains("https://", StringComparison.Ordinal) ||
-             normalizedLower.Contains("-enc", StringComparison.Ordinal) ||
-             normalizedLower.Contains("iex", StringComparison.Ordinal) ||
-             normalizedLower.Contains("irm ", StringComparison.Ordinal) ||
-             normalizedLower.Contains("iwr ", StringComparison.Ordinal)))
+        // Hidden PowerShell window + remote fetch, encoded command, or expression execution
+        var isPowerShellHidden =
+            (spaced.Contains("powershell", StringComparison.Ordinal) || spaced.Contains("pwsh", StringComparison.Ordinal)) &&
+            (spaced.Contains("-w hidden", StringComparison.Ordinal) ||
+             spaced.Contains("-windowstyle hidden", StringComparison.Ordinal) ||
+             spaced.Contains("-w 1", StringComparison.Ordinal) ||
+             spaced.Contains("-window hidden", StringComparison.Ordinal));
+        if (isPowerShellHidden &&
+            (hasHttp ||
+             spaced.Contains("-enc", StringComparison.Ordinal) ||
+             spaced.Contains("-ec ", StringComparison.Ordinal) ||
+             spaced.Contains("-e ", StringComparison.Ordinal) ||
+             spaced.Contains("/enc", StringComparison.Ordinal) ||
+             spaced.Contains("iex", StringComparison.Ordinal) ||
+             spaced.Contains("invoke-expression", StringComparison.Ordinal) ||
+             spaced.Contains("irm ", StringComparison.Ordinal) ||
+             spaced.Contains("iwr ", StringComparison.Ordinal) ||
+             spaced.Contains("frombase64string", StringComparison.Ordinal) ||
+             spaced.Contains("downloadstring", StringComparison.Ordinal)))
         {
             return true;
         }
 
-        // Direct mshta remote URL execution (very common ClickFix payload)
-        if (normalizedLower.Contains("mshta", StringComparison.Ordinal) &&
-            (normalizedLower.Contains("http://", StringComparison.Ordinal) ||
-             normalizedLower.Contains("https://", StringComparison.Ordinal)))
+        // PowerShell download-and-execute chain without an explicit powershell.exe prefix
+        var isPsDownload = spaced.Contains("iwr ", StringComparison.Ordinal) ||
+                           spaced.Contains("irm ", StringComparison.Ordinal) ||
+                           spaced.Contains("invoke-webrequest", StringComparison.Ordinal) ||
+                           spaced.Contains("invoke-restmethod", StringComparison.Ordinal) ||
+                           spaced.Contains("downloadstring(", StringComparison.Ordinal);
+        var isExpressionExec = spaced.Contains("| iex", StringComparison.Ordinal) ||
+                               spaced.Contains("|iex", StringComparison.Ordinal) ||
+                               spaced.Contains("invoke-expression", StringComparison.Ordinal) ||
+                               Regex.IsMatch(spaced, @"(?:^|[;&|(\s])iex(?:\s|\(|$)", RegexOptions.None, RegexTimeout);
+        if (isPsDownload && isExpressionExec && hasHttp)
+        {
+            return true;
+        }
+
+        // Direct mshta remote / script URL execution (very common ClickFix payload)
+        if (spaced.Contains("mshta", StringComparison.Ordinal) &&
+            (hasHttp ||
+             spaced.Contains("vbscript:", StringComparison.Ordinal) ||
+             spaced.Contains("javascript:", StringComparison.Ordinal)))
         {
             return true;
         }
 
         // certutil -urlcache -f http... (LOLBin downloader)
-        if (normalizedLower.Contains("certutil", StringComparison.Ordinal) &&
-            normalizedLower.Contains("urlcache", StringComparison.Ordinal) &&
-            (normalizedLower.Contains("http://", StringComparison.Ordinal) ||
-             normalizedLower.Contains("https://", StringComparison.Ordinal)))
+        if (spaced.Contains("certutil", StringComparison.Ordinal) &&
+            spaced.Contains("urlcache", StringComparison.Ordinal) &&
+            hasHttp)
         {
             return true;
         }
 
-        // Raw IP pipe-to-shell (curl http://1.2.3.4/... | sh)
-        if ((normalizedLower.Contains("curl ", StringComparison.Ordinal) ||
-             normalizedLower.Contains("wget ", StringComparison.Ordinal)) &&
-            (normalizedLower.Contains("| sh", StringComparison.Ordinal) ||
-             normalizedLower.Contains("| bash", StringComparison.Ordinal) ||
-             normalizedLower.Contains("|sh", StringComparison.Ordinal) ||
-             normalizedLower.Contains("|bash", StringComparison.Ordinal)) &&
-            Regex.IsMatch(normalizedLower, @"https?://\d{1,3}(?:\.\d{1,3}){3}[:/]", RegexOptions.None, RegexTimeout))
+        // Remote script piped into a POSIX shell (curl/wget ... | sh/bash, bash <(curl ...))
+        var isPosixDownload = spaced.Contains("curl ", StringComparison.Ordinal) ||
+                              spaced.Contains("wget ", StringComparison.Ordinal);
+        var pipesToShell = spaced.Contains("| sh", StringComparison.Ordinal) ||
+                           spaced.Contains("| bash", StringComparison.Ordinal) ||
+                           spaced.Contains("|sh", StringComparison.Ordinal) ||
+                           spaced.Contains("|bash", StringComparison.Ordinal) ||
+                           spaced.Contains("sh <(curl", StringComparison.Ordinal) ||
+                           spaced.Contains("bash <(curl", StringComparison.Ordinal) ||
+                           spaced.Contains("sh <(wget", StringComparison.Ordinal) ||
+                           spaced.Contains("bash <(wget", StringComparison.Ordinal);
+        if (isPosixDownload && pipesToShell && hasHttp)
         {
             return true;
         }
