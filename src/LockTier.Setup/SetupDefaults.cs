@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using LockTier.Contracts.Blackbox;
 using LockTier.Contracts.Community;
@@ -45,10 +46,11 @@ internal static class SetupDefaults
         Action<string> report,
         string modeLabel = "Complete protection",
         bool enableShield = true,
-        bool enablePrivacy = true)
+        bool enablePrivacy = true,
+        string? expectedServiceSha256 = null)
     {
         report($"{modeLabel}: registering the LockTier Windows service (one elevation prompt).");
-        return InstallService(installDir, report, enableShield, enablePrivacy);
+        return InstallService(installDir, report, enableShield, enablePrivacy, expectedServiceSha256);
     }
 
     public static Task<CompleteDefaultsResult> ApplyCompleteAsync(
@@ -77,7 +79,8 @@ internal static class SetupDefaults
         bool serviceAlreadyRegistered = false,
         bool blackboxInstalled = false,
         bool dkgInstalled = false,
-        bool hooksInstalled = false)
+        bool hooksInstalled = false,
+        string? expectedServiceSha256 = null)
     {
         var mode = options.EffectiveMode;
         var profileName = mode switch
@@ -185,7 +188,8 @@ internal static class SetupDefaults
                         options.InstallDir,
                         report,
                         options.EffectiveFirewallShield,
-                        options.EffectivePrivacyShield);
+                        options.EffectivePrivacyShield,
+                        expectedServiceSha256);
                 }
 
                 if (!serviceInstalled)
@@ -409,13 +413,45 @@ internal static class SetupDefaults
         string installDir,
         Action<string> report,
         bool enableShield = false,
-        bool enablePrivacy = false)
+        bool enablePrivacy = false,
+        string? expectedServiceSha256 = null)
     {
         var executable = Path.Combine(installDir, "LockTier.Service.exe");
         if (!File.Exists(executable))
         {
             report("LockTier.Service.exe is missing from the install directory.");
             return false;
+        }
+
+        if (StorageSafety.IsReparsePointInPath(executable))
+        {
+            report("Refusing to elevate LockTier.Service.exe through a junction or symbolic link.");
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedServiceSha256))
+        {
+            try
+            {
+                byte[] actualBytes;
+                using (var stream = new FileStream(executable, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    actualBytes = SHA256.HashData(stream);
+                }
+
+                var expectedBytes = Convert.FromHexString(expectedServiceSha256.Trim());
+                if (actualBytes.Length != expectedBytes.Length ||
+                    !CryptographicOperations.FixedTimeEquals(actualBytes, expectedBytes))
+                {
+                    report("LockTier.Service.exe failed SHA-256 verification before elevation. Aborting service registration.");
+                    return false;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException)
+            {
+                report("Could not verify LockTier.Service.exe before elevation: " + exception.Message);
+                return false;
+            }
         }
 
         try

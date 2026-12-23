@@ -13,6 +13,9 @@
   - Stopped lingering `Axiom.Service` / `Ironshroud.Service` / `Netpetra.Service` processes even when `sc query != 0`, migrated trusted legacy `ProgramData\*\privacy-shield.json` before seeding defaults, expanded `StartServerLockedAsync` port-53 retry backoff (`250ms–2s`), added a 3-second startup retry in `PrivacyShieldWorker`, and had `SetupDefaults` send `PrivacyConfigure` when `Enabled && !Running`.
 - **Integrations Hash-Only VirusTotal Drag & Drop + Single-File Check:**
   - Added an Avalonia 12 Drag & Drop zone alongside **`Choose file…`** and **`Choose folder…`** under `Integrations → Local file scan` (strictly local SHA-256 hashing; zero file uploads; auto-queries VirusTotal for single files / up to 4 dropped files when an API key is configured).
+- **Setup UAC & MCP Server Hardening:**
+  - Re-verified `LockTier.Service.exe` SHA-256 and reparse-point safety immediately before elevated service registration in `SetupInstaller` / `SetupDefaults`, preferred protected `Program Files\LockTier\Service\LockTier.Service.exe` during elevated uninstall, removed a duplicate Start Menu shortcut removal line, and replaced `cmd.exe rmdir` in `uninstall-locktier.ps1` with `-EncodedCommand` PowerShell `Remove-Item -LiteralPath`.
+  - Hardened `LockTierTools.IsPrivateOrLoopback` against IPv4-mapped IPv6 (`::ffff:127.0.0.1`, `::ffff:10.0.0.1`, `::ffff:169.254.169.254`), deprecated IPv4-compatible IPv6 (`::127.0.0.1`), unspecified addresses (`0.0.0.0`, `::`), and trailing-dot `localhost.`; made `McpAuditLog` rotation atomic with reparse-point checks.
 
 ## What's in 1.2.3
 

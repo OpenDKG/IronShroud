@@ -202,12 +202,22 @@ internal static class SetupInstaller
                     : "This setup build carries no license files.");
 
                 var version = FileVersionInfo.GetVersionInfo(desktopTarget).ProductVersion ?? "0.0.0";
+                var expectedServiceSha256 = HashFile(payload.ServicePath!);
+                var installedServiceSha256 = HashFile(serviceTarget);
+                if (!string.Equals(expectedServiceSha256, installedServiceSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new SetupInstallResult(
+                        false,
+                        "LockTier.Service.exe changed while copying to the install directory. Installation aborted.",
+                        log);
+                }
+
                 var manifest = new
                 {
                     product = "LockTier",
                     version,
                     sha256 = HashFile(desktopTarget),
-                    serviceSha256 = HashFile(serviceTarget),
+                    serviceSha256 = installedServiceSha256,
                     installedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                     source = "LockTier.Setup",
                 };
@@ -253,7 +263,8 @@ internal static class SetupInstaller
                         Report,
                         modeLabel,
                         options.EffectiveFirewallShield,
-                        options.EffectivePrivacyShield);
+                        options.EffectivePrivacyShield,
+                        expectedServiceSha256);
                 }
 
                 if (options.EffectiveInstallBlackbox || options.EffectiveInstallDkg)
@@ -625,7 +636,8 @@ internal static class SetupInstaller
                         serviceRegisteredEarly,
                         blackboxInstalled,
                         dkgInstalled,
-                        options.EffectiveInstallAgentHooks)
+                        options.EffectiveInstallAgentHooks,
+                        expectedServiceSha256)
                     .ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(defaults.Warning))
                 {
@@ -765,12 +777,12 @@ internal static class SetupInstaller
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                 "LockTier",
                 "LockTier.Service.exe");
-            var uninstallHelper = File.Exists(serviceExe)
-                ? serviceExe
-                : File.Exists(protectedServiceExe)
-                    ? protectedServiceExe
-                    : File.Exists(legacyProtectedServiceExe)
-                        ? legacyProtectedServiceExe
+            var uninstallHelper = File.Exists(protectedServiceExe) && !StorageSafety.IsReparsePointInPath(protectedServiceExe)
+                ? protectedServiceExe
+                : File.Exists(legacyProtectedServiceExe) && !StorageSafety.IsReparsePointInPath(legacyProtectedServiceExe)
+                    ? legacyProtectedServiceExe
+                    : File.Exists(serviceExe) && !StorageSafety.IsReparsePointInPath(serviceExe)
+                        ? serviceExe
                         : null;
 
             var serviceRegistered = await IsWindowsServiceRegisteredAsync(cancellationToken).ConfigureAwait(false);
@@ -1868,11 +1880,12 @@ internal static class SetupInstaller
                 & sc.exe delete 'LockTier' | Out-Null
             }
             Remove-Item -Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'LockTier.lnk') -Force
-            Remove-Item -Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'LockTier.lnk') -Force
             Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'LockTier'
             Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LockTier' -Recurse -Force
-            if (Test-Path $installDir) {
-                Start-Process -FilePath 'cmd.exe' -WindowStyle Hidden -ArgumentList "/c timeout /t 2 /nobreak >nul & rmdir /s /q `"$installDir`""
+            if (Test-Path -LiteralPath $installDir) {
+                $cleanupScript = "Start-Sleep -Seconds 2; Remove-Item -LiteralPath '$escapedDir' -Recurse -Force -ErrorAction SilentlyContinue"
+                $encodedCleanup = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cleanupScript))
+                Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -ArgumentList @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encodedCleanup)
             }
             """;
         File.WriteAllText(scriptPath, script, System.Text.Encoding.UTF8);

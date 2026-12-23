@@ -614,17 +614,23 @@ public sealed class LockTierTools
             return false;
         }
 
-        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        var trimmed = host.Trim();
+        if (trimmed.TrimEnd('.').Equals("localhost", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        if (!IPAddress.TryParse(host, out var address))
+        if (!IPAddress.TryParse(trimmed, out var address))
         {
             return false;
         }
 
-        if (IPAddress.IsLoopback(address))
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.IPv6Any))
         {
             return true;
         }
@@ -632,7 +638,8 @@ public sealed class LockTierTools
         var bytes = address.GetAddressBytes();
         if (address.AddressFamily == AddressFamily.InterNetwork)
         {
-            return bytes[0] == 10 ||
+            return bytes[0] == 0 ||
+                   bytes[0] == 10 ||
                    (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) ||
                    (bytes[0] == 192 && bytes[1] == 168) ||
                    (bytes[0] == 169 && bytes[1] == 254) ||
@@ -640,7 +647,14 @@ public sealed class LockTierTools
                    bytes[0] == 127;
         }
 
-        // IPv6 link-local, site-local, unique-local (fc00::/7) and loopback ::1.
+        // Deprecated IPv4-compatible IPv6 (::a.b.c.d), link-local, site-local, and unique-local (fc00::/7).
+        var isIpv4Compatible = bytes.Length == 16 && bytes[..12].All(static b => b == 0);
+        if (isIpv4Compatible)
+        {
+            var embedded = new IPAddress(bytes[12..16]);
+            return IsPrivateOrLoopback(embedded.ToString());
+        }
+
         return address.IsIPv6LinkLocal ||
                address.IsIPv6SiteLocal ||
                (bytes[0] & 0xFE) == 0xFC;

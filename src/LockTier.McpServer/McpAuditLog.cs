@@ -67,11 +67,18 @@ internal static class McpAuditLog
 
             lock (WriteLock)
             {
+                if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return;
+                }
+
                 if (File.Exists(path) && new FileInfo(path).Length > MaxBytes)
                 {
                     var lines = File.ReadAllLines(path);
                     var tail = lines.Length > KeepLines ? lines[^KeepLines..] : lines;
-                    File.WriteAllLines(path, tail);
+                    var tmpPath = $"{path}.{Guid.NewGuid():N}.tmp";
+                    File.WriteAllLines(tmpPath, tail);
+                    File.Move(tmpPath, path, overwrite: true);
                 }
 
                 var prevHash = ReadLastEntryHash(path);
