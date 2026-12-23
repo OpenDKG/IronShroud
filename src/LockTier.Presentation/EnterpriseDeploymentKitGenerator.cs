@@ -133,8 +133,9 @@ public static class EnterpriseDeploymentKitGenerator
         var fleetDocker =
             $"""
             # Self-Hosted LockTier Fleet Console (Client VPC / On-Prem)
-            # Create ./locktier-fleet.env (chmod 600) containing:
-            #   LOCKTIER_FLEET_TOKEN=<32-char-random-token>
+            # Create ./locktier-fleet.env (chmod 600) containing separate least-privilege tokens:
+            #   LOCKTIER_FLEET_ADMIN_TOKEN=<32-char-random-admin-token>
+            #   LOCKTIER_FLEET_INGEST_TOKEN=<32-char-random-endpoint-heartbeat-token>
             docker run -d --name locktier-fleet --restart unless-stopped \
               -p 8443:8443 \
               --env-file ./locktier-fleet.env \
@@ -155,7 +156,7 @@ public static class EnterpriseDeploymentKitGenerator
                   - uses: actions/checkout@v4
                   - name: Install LockTier CLI (ai-only profile, pinned release)
                     env:
-                      LOCKTIER_VERSION: v1.2.2
+                      LOCKTIER_VERSION: v1.2.3
                     run: bash ./scripts/install-cli.sh --profile ai-only
                   - name: Run LT-AI-001..008 & Secret Audit
                     run: locktier scan-org . --local-audit --format md

@@ -115,11 +115,13 @@ public sealed class AntiRansomwareWatcher : IDisposable
                 var watcher = new FileSystemWatcher(root)
                 {
                     IncludeSubdirectories = true,
+                    InternalBufferSize = 65536,
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime,
                     EnableRaisingEvents = true,
                 };
                 watcher.Created += OnCreated;
                 watcher.Renamed += OnRenamed;
+                watcher.Error += OnWatcherError;
                 _watchers.Add(watcher);
             }
             catch
@@ -344,6 +346,20 @@ public sealed class AntiRansomwareWatcher : IDisposable
         }
     }
 
+    private void OnWatcherError(object sender, ErrorEventArgs e)
+    {
+        if (_disposed || sender is not FileSystemWatcher watcher) return;
+        try
+        {
+            watcher.EnableRaisingEvents = false;
+            watcher.EnableRaisingEvents = true;
+        }
+        catch
+        {
+            // Keep watcher resilient across buffer overflows or transient drive errors.
+        }
+    }
+
     private void DispatchIfAlert(RansomwareAlert? alert)
     {
         if (alert is null) return;
@@ -383,6 +399,7 @@ public sealed class AntiRansomwareWatcher : IDisposable
                 w.EnableRaisingEvents = false;
                 w.Created -= OnCreated;
                 w.Renamed -= OnRenamed;
+                w.Error -= OnWatcherError;
                 w.Dispose();
             }
             catch

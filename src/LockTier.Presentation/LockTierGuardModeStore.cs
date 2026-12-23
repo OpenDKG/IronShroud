@@ -35,6 +35,12 @@ public sealed class LockTierGuardModeStore
 
     public string GetMode()
     {
+        var managedPolicy = EnterpriseManagedPolicy.Load(LockTierLicenseVerifier.LoadFromMachineOrEnvironment());
+        if (managedPolicy.IsEnforced && managedPolicy.LockProtectionOn)
+        {
+            return BlockMode;
+        }
+
         try
         {
             if (!File.Exists(ConfigPath))

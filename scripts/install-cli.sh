@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
+umask 077
+
+# Sanitize PATH so user-writable directories cannot shadow system curl/sha256sum/tar/mktemp.
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin"
 
 REPO="${LOCKTIER_REPO:-OpenDKG/LockTier}"
+if ! printf '%s' "$REPO" | grep -Eq '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'; then
+  echo "ERROR: Invalid LOCKTIER_REPO format: ${REPO}" >&2
+  exit 1
+fi
 VERSION="${LOCKTIER_VERSION:-latest}"
 PROFILE="${LOCKTIER_PROFILE:-standard}"
 

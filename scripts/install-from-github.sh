@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
+# Prefer system tool locations first so user-writable PATH entries cannot hijack curl/shasum/tar.
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin:${PATH:-}"
+
 release_url='https://github.com/OpenDKG/LockTier/releases/latest/download'
 scratch=''
 package=''

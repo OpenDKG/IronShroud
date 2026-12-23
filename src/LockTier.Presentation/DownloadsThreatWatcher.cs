@@ -45,12 +45,14 @@ public sealed class DownloadsThreatWatcher : IDisposable
             _watcher = new FileSystemWatcher(WatchedPath)
             {
                 IncludeSubdirectories = false,
+                InternalBufferSize = 65536,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.LastWrite,
                 EnableRaisingEvents = true,
             };
             _watcher.Created += OnFileEvent;
             _watcher.Changed += OnFileEvent;
             _watcher.Renamed += OnRenamedEvent;
+            _watcher.Error += OnWatcherError;
             IsWatching = true;
         }
         catch
@@ -129,6 +131,20 @@ public sealed class DownloadsThreatWatcher : IDisposable
 
     private void OnRenamedEvent(object sender, RenamedEventArgs e) => ScheduleInspect(e.FullPath);
 
+    private void OnWatcherError(object sender, ErrorEventArgs e)
+    {
+        if (_disposed || _watcher is null) return;
+        try
+        {
+            _watcher.EnableRaisingEvents = false;
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch
+        {
+            // Keep downloads watcher resilient after internal buffer overflow.
+        }
+    }
+
     private void ScheduleInspect(string fullPath)
     {
         if (_disposed || !IsWatchedFile(fullPath))
@@ -205,6 +221,7 @@ public sealed class DownloadsThreatWatcher : IDisposable
             _watcher.Created -= OnFileEvent;
             _watcher.Changed -= OnFileEvent;
             _watcher.Renamed -= OnRenamedEvent;
+            _watcher.Error -= OnWatcherError;
             _watcher.Dispose();
         }
     }

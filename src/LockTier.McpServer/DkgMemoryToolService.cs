@@ -26,7 +26,11 @@ internal sealed class DkgMemoryToolService
     {
         var envUrl = Environment.GetEnvironmentVariable("LOCKTIER_DKG_URL");
         var envToken = Environment.GetEnvironmentVariable("LOCKTIER_DKG_TOKEN");
-        if (!string.IsNullOrWhiteSpace(envUrl) && Uri.TryCreate(envUrl.Trim(), UriKind.Absolute, out var explicitUri))
+        if (!string.IsNullOrWhiteSpace(envUrl) &&
+            Uri.TryCreate(envUrl.Trim(), UriKind.Absolute, out var explicitUri) &&
+            (string.Equals(explicitUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(explicitUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) &&
+            explicitUri.IsLoopback)
         {
             if (string.IsNullOrWhiteSpace(envToken))
             {
