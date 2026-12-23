@@ -177,7 +177,7 @@ public sealed class AntiRansomwareWatcher : IDisposable
 
     private static readonly HashSet<string> AmbiguousDevExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".inc", ".play", ".fog", ".stop", ".vice", ".royal", ".cactus",
+        ".inc", ".play", ".fog", ".stop", ".vice", ".royal", ".cactus", ".enc", ".locked",
     };
 
     private static bool IsLikelyBenignPlaintextDevFile(string fullPath, string ext)
@@ -288,6 +288,10 @@ public sealed class AntiRansomwareWatcher : IDisposable
         @"\.git\", "/.git/", @"\node_modules\", "/node_modules/",
         @"\obj\", "/obj/", @"\bin\", "/bin/", @"\.vs\", "/.vs/",
         @"\target\", "/target/", @"\__pycache__\", "/__pycache__/", @"\.cache\", "/.cache/",
+        @"\.venv\", "/.venv/", @"\venv\", "/venv/", @"\dist\", "/dist/", @"\build\", "/build/",
+        @"\.next\", "/.next/", @"\.nuxt\", "/.nuxt/", @"\.cargo\", "/.cargo/",
+        @"\.gradle\", "/.gradle/", @"\.idea\", "/.idea/", @"\.terraform\", "/.terraform/",
+        @"\vendor\", "/vendor/",
     ];
 
     private static readonly HashSet<string> BenignTempExtensions = new(StringComparer.OrdinalIgnoreCase)

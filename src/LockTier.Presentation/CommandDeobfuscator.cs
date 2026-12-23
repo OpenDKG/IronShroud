@@ -174,10 +174,47 @@ public static class CommandDeobfuscator
     }
 
     /// <summary>
+    /// Returns true when the raw command contains shell/PowerShell obfuscation tricks
+    /// (backticks, cmd carets, empty-quote splitting, ANSI-C quoting, char-array joins,
+    /// inline hex escapes, PowerShell variable-concatenation evasion, or encoded command flags).
+    /// </summary>
+    public static bool HasShellObfuscation(string? rawCommandLine)
+    {
+        if (string.IsNullOrWhiteSpace(rawCommandLine))
+        {
+            return false;
+        }
+
+        var working = rawCommandLine.Trim();
+        if (working.Contains('`', StringComparison.Ordinal) ||
+            working.Contains('^', StringComparison.Ordinal) ||
+            working.Contains("\"\"", StringComparison.Ordinal) ||
+            working.Contains("''", StringComparison.Ordinal) ||
+            AnsiCQuotedRegex.IsMatch(working) ||
+            CharArrayExpressionRegex.IsMatch(working) ||
+            CharConcatExpressionRegex.IsMatch(working) ||
+            CHexEscapeSequenceRegex.IsMatch(working) ||
+            XxdHexPayloadRegex.IsMatch(working) ||
+            StringConcatRegex.IsMatch(working) ||
+            PowerShellVariableAssignmentRegex.IsMatch(working) ||
+            IfsVariableRegex.IsMatch(working) ||
+            HasEncodedCommandOption(working) ||
+            UnixBase64PipeRegex.IsMatch(working))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Evaluates cross-platform LOLBin, reverse-shell, and deobfuscated payload patterns that
     /// evade simple literal substring lists.
     /// </summary>
-    public static LocalHeuristicMatch? EvaluateNormalized(string normalizedLower, string? processName = null)
+    public static LocalHeuristicMatch? EvaluateNormalized(
+        string normalizedLower,
+        string? processName = null,
+        string? rawCommandLine = null)
     {
         if (string.IsNullOrWhiteSpace(normalizedLower))
         {
@@ -251,25 +288,47 @@ public static class CommandDeobfuscator
                 0.93);
         }
 
-        // 4. Deobfuscated PowerShell download-and-execute (catches backtick & string-concat evasion)
+        // 4. PowerShell download-and-execute (distinguish obfuscated/hidden/raw DownloadString
+        //    from plain HTTPS developer one-liners like `irm https://... | iex`)
         var isPs = normalizedLower.Contains("powershell", StringComparison.Ordinal) ||
                    proc.Contains("powershell", StringComparison.Ordinal) ||
                    proc is "pwsh" or "pwsh.exe";
-        if (isPs &&
-            (normalizedLower.Contains("downloadstring", StringComparison.Ordinal) ||
-             normalizedLower.Contains("downloadfile", StringComparison.Ordinal) ||
-             normalizedLower.Contains("invoke-webrequest", StringComparison.Ordinal) ||
-             normalizedLower.Contains("invoke-restmethod", StringComparison.Ordinal) ||
-             normalizedLower.Contains("iwr ", StringComparison.Ordinal) ||
-             normalizedLower.Contains("irm ", StringComparison.Ordinal)) &&
-            (normalizedLower.Contains("invoke-expression", StringComparison.Ordinal) ||
-             normalizedLower.Contains("iex", StringComparison.Ordinal)))
+        var hasRawWebClientDownload = normalizedLower.Contains("downloadstring", StringComparison.Ordinal) ||
+                                      normalizedLower.Contains("downloadfile", StringComparison.Ordinal);
+        var hasPsWebCmdlet = normalizedLower.Contains("invoke-webrequest", StringComparison.Ordinal) ||
+                             normalizedLower.Contains("invoke-restmethod", StringComparison.Ordinal) ||
+                             normalizedLower.Contains("iwr ", StringComparison.Ordinal) ||
+                             normalizedLower.Contains("irm ", StringComparison.Ordinal);
+        var hasPsIex = normalizedLower.Contains("invoke-expression", StringComparison.Ordinal) ||
+                       Regex.IsMatch(normalizedLower, @"(?:^|[;&|(\s'""])iex(?:\s|\(|['"");|&]|$)", RegexOptions.None, RegexTimeout);
+        if (isPs && (hasRawWebClientDownload || hasPsWebCmdlet) && hasPsIex)
         {
+            var isHiddenOrEncoded =
+                normalizedLower.Contains("-w hidden", StringComparison.Ordinal) ||
+                normalizedLower.Contains("-windowstyle hidden", StringComparison.Ordinal) ||
+                normalizedLower.Contains("-w 1", StringComparison.Ordinal) ||
+                normalizedLower.Contains("-window hidden", StringComparison.Ordinal) ||
+                normalizedLower.Contains("frombase64string", StringComparison.Ordinal) ||
+                HasEncodedCommandOption(normalizedLower) ||
+                HasShellObfuscation(rawCommandLine);
+            var hasPlainHttp = normalizedLower.Contains("http://", StringComparison.Ordinal);
+
+            if (hasRawWebClientDownload || isHiddenOrEncoded || hasPlainHttp || rawCommandLine is null)
+            {
+                return new LocalHeuristicMatch(
+                    "ioc:script:powershell-deobfuscated-iex",
+                    "security:malware",
+                    "Deobfuscated PowerShell download-and-execute (IEX) chain detected",
+                    0.94);
+            }
+
+            // Plain, unobfuscated HTTPS `irm/iwr https://... | iex` (e.g. Scoop, uv, installer scripts):
+            // surface as a medium-confidence warning (0.80) rather than auto-killing the developer's shell.
             return new LocalHeuristicMatch(
-                "ioc:script:powershell-deobfuscated-iex",
+                "ioc:script:powershell-remote-iex",
                 "security:malware",
-                "Deobfuscated PowerShell download-and-execute (IEX) chain detected",
-                0.94);
+                "Remote HTTPS script piped to PowerShell Invoke-Expression (verify URL before running)",
+                0.80);
         }
 
         // 5. ARTEX / AOF (Agentic Offensive Framework) webshell drop & automated multi-recon chain
@@ -302,25 +361,54 @@ public static class CommandDeobfuscator
                                normalizedLower.Contains('\n', StringComparison.Ordinal) ||
                                normalizedLower.Contains('\r', StringComparison.Ordinal);
         var reconSignals = 0;
+        var hasHighRiskRecon = false;
         if (normalizedLower.Contains("whoami", StringComparison.Ordinal)) reconSignals++;
         if (normalizedLower.Contains("systeminfo", StringComparison.Ordinal) ||
             normalizedLower.Contains("uname -a", StringComparison.Ordinal)) reconSignals++;
         if (normalizedLower.Contains("net user", StringComparison.Ordinal) ||
             normalizedLower.Contains("net localgroup", StringComparison.Ordinal) ||
-            normalizedLower.Contains("/etc/passwd", StringComparison.Ordinal)) reconSignals++;
+            normalizedLower.Contains("/etc/passwd", StringComparison.Ordinal))
+        {
+            reconSignals++;
+            if (normalizedLower.Contains("net localgroup", StringComparison.Ordinal))
+            {
+                hasHighRiskRecon = true;
+            }
+        }
         if (normalizedLower.Contains("ipconfig", StringComparison.Ordinal) ||
             normalizedLower.Contains("ifconfig", StringComparison.Ordinal) ||
             normalizedLower.Contains("ip addr", StringComparison.Ordinal)) reconSignals++;
         if (normalizedLower.Contains("nltest", StringComparison.Ordinal) ||
-            normalizedLower.Contains("cat /etc/shadow", StringComparison.Ordinal)) reconSignals++;
+            normalizedLower.Contains("cat /etc/shadow", StringComparison.Ordinal))
+        {
+            reconSignals++;
+            hasHighRiskRecon = true;
+        }
 
-        if (hasWebshellPayload || (hasChainOperator && reconSignals >= 2))
+        var isWebServerContext = proc is "nginx" or "apache2" or "httpd" or "w3wp" or "w3wp.exe" or "php-fpm" or "caddy" or "tomcat";
+        var isAutomatedReconChain = hasChainOperator &&
+            (reconSignals >= 3 ||
+             (reconSignals >= 2 && (hasHighRiskRecon || isWebServerContext || HasShellObfuscation(rawCommandLine))));
+
+        if (hasWebshellPayload || isAutomatedReconChain)
         {
             return new LocalHeuristicMatch(
                 "ioc:script:artex-webshell-aof",
                 "security:malware",
                 "ARTEX/AOF webshell drop or automated recon chain detected",
                 0.94);
+        }
+
+        // 2-signal non-privileged recon chain (e.g. `whoami; ipconfig`): surface as low/medium
+        // advisory signal (0.78, below 0.90 auto-kill threshold) so security telemetry keeps
+        // visibility without killing developer terminals or wiping the clipboard.
+        if (hasChainOperator && reconSignals >= 2)
+        {
+            return new LocalHeuristicMatch(
+                "ioc:script:artex-recon-chain",
+                "security:malware",
+                "Chained host-discovery commands detected (advisory — review if unexpected)",
+                0.78);
         }
 
         return null;

@@ -111,6 +111,17 @@
                     </StackPanel>
                   </Grid>
 
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                      <CheckBox Content="Strict: Auto-Clear Plain Remote Install Pipes (curl | bash, irm | iex)"
+                                IsChecked="{Binding ClipboardStrictRemotePipeBlock, Mode=TwoWay}"
+                                IsEnabled="{Binding ClipboardShieldEnabled}"
+                                FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                      <controls:LockTierSelectableTextBlock Text="Off by default so legitimate developer installers (Homebrew, Rustup, Docker, Scoop, LockTier) are logged as amber FLAGGED without wiping your clipboard. Obfuscated, hidden PowerShell, plain HTTP, and fake-CAPTCHA payloads are always blocked."
+                                                              FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" Margin="26,0,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Grid>
+
                   <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
                     <StackPanel Grid.Column="0" Spacing="2">
                       <CheckBox Content="Guard Copied API Keys &amp; Private Keys"

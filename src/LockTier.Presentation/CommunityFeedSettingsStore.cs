@@ -69,6 +69,19 @@ public sealed class CommunityFeedSettingsStore(IApiKeyProtector protector)
             tokenProtected = protectedToken,
         });
 
-        File.WriteAllText(SettingsPath, json);
+        var tempPath = $"{SettingsPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tempPath, json, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tempPath, SettingsPath, overwrite: true);
+            tempPath = null;
+        }
+        finally
+        {
+            if (tempPath is not null)
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
+        }
     }
 }

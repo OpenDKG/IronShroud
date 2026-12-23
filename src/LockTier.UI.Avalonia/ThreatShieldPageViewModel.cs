@@ -26,15 +26,140 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 {
     private readonly LockTierGuardModeStore _modeStore;
     private readonly ThreatShieldAuditStore _auditStore;
+    private readonly ClipboardShieldSettingsStore _clipboardSettingsStore;
+    private readonly object _clipboardRestoreGate = new();
+    private ClipboardShieldSettings _clipboardSettings;
+    private string? _lastClearedClipboardText;
+    private string? _lastClearedClipboardRuleId;
+    private DateTimeOffset _lastClearedClipboardUtc = DateTimeOffset.MinValue;
+    private string? _allowedOnceClipboardText;
+    private DateTimeOffset _allowedOnceClipboardUntilUtc = DateTimeOffset.MinValue;
 
     internal ThreatShieldAuditStore AuditStore => _auditStore;
 
-    public bool ClipboardShieldEnabled { get; set; } = true;
-    public bool ClipboardClickFixEnabled { get; set; } = true;
-    public bool ClipboardCryptoClipperEnabled { get; set; } = true;
-    public bool ClipboardAutoClearOnThreat { get; set; } = true;
-    public bool ClipboardSecretAutoClearEnabled { get; set; } = true;
-    public int ClipboardSecretClearSeconds { get; set; } = 45;
+    public bool ClipboardShieldEnabled
+    {
+        get => _clipboardSettings.Enabled;
+        set => UpdateClipboardSettings(_clipboardSettings with { Enabled = value });
+    }
+
+    public bool ClipboardClickFixEnabled
+    {
+        get => _clipboardSettings.ClickFixEnabled;
+        set => UpdateClipboardSettings(_clipboardSettings with { ClickFixEnabled = value });
+    }
+
+    public bool ClipboardCryptoClipperEnabled
+    {
+        get => _clipboardSettings.CryptoClipperEnabled;
+        set => UpdateClipboardSettings(_clipboardSettings with { CryptoClipperEnabled = value });
+    }
+
+    public bool ClipboardAutoClearOnThreat
+    {
+        get => _clipboardSettings.AutoClearOnThreat;
+        set => UpdateClipboardSettings(_clipboardSettings with { AutoClearOnThreat = value });
+    }
+
+    public bool ClipboardStrictRemotePipeBlock
+    {
+        get => _clipboardSettings.StrictRemotePipeBlock;
+        set => UpdateClipboardSettings(_clipboardSettings with { StrictRemotePipeBlock = value });
+    }
+
+    public bool ClipboardSecretAutoClearEnabled
+    {
+        get => _clipboardSettings.SecretAutoClearEnabled;
+        set => UpdateClipboardSettings(_clipboardSettings with { SecretAutoClearEnabled = value });
+    }
+
+    public int ClipboardSecretClearSeconds
+    {
+        get => _clipboardSettings.SecretClearSeconds;
+        set => UpdateClipboardSettings(_clipboardSettings with { SecretClearSeconds = value });
+    }
+
+    public bool HasRestorableClipboardPayload
+    {
+        get
+        {
+            lock (_clipboardRestoreGate)
+            {
+                return !string.IsNullOrEmpty(_lastClearedClipboardText) &&
+                       DateTimeOffset.UtcNow - _lastClearedClipboardUtc <= TimeSpan.FromMinutes(5);
+            }
+        }
+    }
+
+    public event EventHandler? ClipboardRestoreStateChanged;
+
+    private void UpdateClipboardSettings(ClipboardShieldSettings next)
+    {
+        if (next == _clipboardSettings)
+        {
+            return;
+        }
+
+        _clipboardSettings = next;
+        _ = _clipboardSettingsStore.Save(next);
+    }
+
+    internal void RememberClearedClipboardPayload(string payload, string ruleId)
+    {
+        lock (_clipboardRestoreGate)
+        {
+            _lastClearedClipboardText = payload;
+            _lastClearedClipboardRuleId = ruleId;
+            _lastClearedClipboardUtc = DateTimeOffset.UtcNow;
+        }
+
+        ClipboardRestoreStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal string? ConsumeRestorableClipboardPayload(out string? ruleId)
+    {
+        string? restored;
+        lock (_clipboardRestoreGate)
+        {
+            if (string.IsNullOrEmpty(_lastClearedClipboardText) ||
+                DateTimeOffset.UtcNow - _lastClearedClipboardUtc > TimeSpan.FromMinutes(5))
+            {
+                _lastClearedClipboardText = null;
+                _lastClearedClipboardRuleId = null;
+                ruleId = null;
+                return null;
+            }
+
+            restored = _lastClearedClipboardText;
+            ruleId = _lastClearedClipboardRuleId;
+            _allowedOnceClipboardText = restored;
+            _allowedOnceClipboardUntilUtc = DateTimeOffset.UtcNow.AddSeconds(60);
+            _lastClearedClipboardText = null;
+            _lastClearedClipboardRuleId = null;
+        }
+
+        ClipboardRestoreStateChanged?.Invoke(this, EventArgs.Empty);
+        return restored;
+    }
+
+    private bool IsTemporarilyAllowedClipboardPayload(string current)
+    {
+        lock (_clipboardRestoreGate)
+        {
+            if (string.IsNullOrEmpty(_allowedOnceClipboardText))
+            {
+                return false;
+            }
+
+            if (DateTimeOffset.UtcNow > _allowedOnceClipboardUntilUtc)
+            {
+                _allowedOnceClipboardText = null;
+                return false;
+            }
+
+            return string.Equals(_allowedOnceClipboardText, current, StringComparison.Ordinal);
+        }
+    }
     private readonly LocalQuarantineStore _quarantineStore;
     private readonly HttpClient _http;
     private readonly string _relayBaseUrl;
@@ -256,11 +381,14 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         Func<string, string?, string, Task<bool>>? onBlockThreatEndpoint = null,
         IUserInteraction? ui = null,
         Func<(bool BlackboxActive, bool DkgActive)>? getEcosystemStatus = null,
-        Func<int>? getDetectedAgentCount = null)
+        Func<int>? getDetectedAgentCount = null,
+        ClipboardShieldSettingsStore? clipboardSettingsStore = null)
         : base("LockTier Guard Dashboard", "Cloud threat shield, verified sync & live hit dashboard", "T")
     {
         _modeStore = modeStore ?? new LockTierGuardModeStore();
         _auditStore = auditStore ?? new ThreatShieldAuditStore();
+        _clipboardSettingsStore = clipboardSettingsStore ?? new ClipboardShieldSettingsStore();
+        _clipboardSettings = _clipboardSettingsStore.Load();
         _quarantineStore = quarantineStore ?? new LocalQuarantineStore();
         _onBlockThreatEndpoint = onBlockThreatEndpoint;
         _getEcosystemStatus = getEcosystemStatus;
@@ -367,15 +495,29 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 }
 
                 lastText = current;
+                if (IsTemporarilyAllowedClipboardPayload(current))
+                {
+                    continue;
+                }
+
                 var elapsedSinceCrypto = lastCryptoAddress is not null
                     ? DateTimeOffset.UtcNow - lastCryptoAt
                     : (TimeSpan?)null;
 
-                var result = ClipboardClickFixGuard.Inspect(current, lastCryptoAddress, elapsedSinceCrypto);
+                var result = ClipboardClickFixGuard.Inspect(
+                    current,
+                    lastCryptoAddress,
+                    elapsedSinceCrypto,
+                    strictRemotePipeBlock: ClipboardStrictRemotePipeBlock);
                 if (result.DetectedAddressType is not null && result.Verdict == ClipboardVerdict.Clean)
                 {
                     lastCryptoAddress = current.Trim();
                     lastCryptoAt = DateTimeOffset.UtcNow;
+                    continue;
+                }
+
+                if (_auditStore.IsTrusted(result.RuleId))
+                {
                     continue;
                 }
 
@@ -396,6 +538,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     var enforced = IsBlockMode && ClipboardAutoClearOnThreat;
                     if (enforced)
                     {
+                        RememberClearedClipboardPayload(current, result.RuleId);
                         _ = ClipboardClickFixGuard.TryClearOsClipboard();
                         lastText = null;
                         if (OperatingSystem.IsWindows())
@@ -410,8 +553,23 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         decision: enforced ? "BLOCKED" : "FLAGGED",
                         processOrSource: "LockTier Clipboard Shield (Layer 10)",
                         detail: enforced
-                            ? $"{result.Summary} Clipboard cleared automatically."
+                            ? $"{result.Summary} Clipboard cleared automatically (use Restore in Device Dashboard if intentional)."
                             : $"{result.Summary} Flagged (auto-clear disabled or Audit mode).");
+                }
+                else if (result.Verdict == ClipboardVerdict.Warn &&
+                         string.Equals(result.Category, "security:clickfix-pipe", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!ClipboardClickFixEnabled)
+                    {
+                        continue;
+                    }
+
+                    _auditStore.RecordHit(
+                        indicator: result.RuleId,
+                        category: result.Category,
+                        decision: "FLAGGED",
+                        processOrSource: "LockTier Clipboard Shield (Layer 10)",
+                        detail: $"{result.Summary} Flagged without clearing clipboard.");
                 }
                 else if (result.Verdict == ClipboardVerdict.Warn && ClipboardSecretAutoClearEnabled)
                 {
@@ -2173,7 +2331,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     match = LocalDataProtectionGuard.EvaluateCommandLineForDataLeak(cmdLine, name);
                     shouldTerminate = match is not null && match.Confidence >= 0.90;
                 }
-                if (match is null)
+                if (match is null || _auditStore.IsTrusted(match.Indicator))
                 {
                     continue;
                 }

@@ -88,15 +88,19 @@ public sealed class FirewallDefaultsStore
             return false;
         }
 
+        string? tempPath = null;
         try
         {
             var directory = Path.GetDirectoryName(_path)
                 ?? throw new InvalidOperationException("Firewall defaults path has no directory.");
             Directory.CreateDirectory(directory);
+            tempPath = $"{_path}.{Guid.NewGuid():N}.tmp";
             File.WriteAllText(
-                _path,
+                tempPath,
                 JsonSerializer.Serialize(defaults, JsonOptions),
                 new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tempPath, _path, overwrite: true);
+            tempPath = null;
             Changed?.Invoke(this, EventArgs.Empty);
             return true;
         }
@@ -104,6 +108,13 @@ public sealed class FirewallDefaultsStore
                      IOException or UnauthorizedAccessException or NotSupportedException)
         {
             return false;
+        }
+        finally
+        {
+            if (tempPath is not null)
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
         }
     }
 }

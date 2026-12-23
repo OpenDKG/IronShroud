@@ -26,18 +26,26 @@ public static class LocalThreatHeuristics
     private static readonly (string Brand, string[] OfficialRoots)[] ProtectedBrands =
     [
         ("metamask", ["metamask.io"]),
-        ("phantom", ["phantom.app"]),
-        ("ledger", ["ledger.com"]),
+        ("phantom", ["phantom.app", "phantomjs.org"]),
+        ("ledger", ["ledger.com", "ledger-cli.org", "ledgerlive.com"]),
         ("trezor", ["trezor.io"]),
         ("binance", ["binance.com", "binance.us"]),
         ("coinbase", ["coinbase.com"]),
-        ("kraken", ["kraken.com"]),
-        ("exodus", ["exodus.com"]),
+        ("kraken", ["kraken.com", "gitkraken.com"]),
+        ("exodus", ["exodus.com", "exodusmovement.com"]),
         ("trustwallet", ["trustwallet.com"]),
         ("uniswap", ["uniswap.org"]),
         ("paypal", ["paypal.com"]),
         ("microsoft", ["microsoft.com", "microsoftonline.com", "microsoftonline.us", "partner.microsoftonline.cn", "microsoftonline.de", "live.com", "office.com", "azure.com", "sharepoint.com", "onedrive.com"]),
     ];
+
+    // Generic English words that also name crypto brands: require a phishing keyword, suspicious
+    // TLD, or brand-token boundary (e.g. ledger-support.com / phantom-wallet.io) so unrelated
+    // technical domains like generalledger.io or gitkraken.com do not false-positive.
+    private static readonly HashSet<string> AmbiguousWordCryptoBrands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "phantom", "ledger", "kraken", "exodus",
+    };
 
     private static readonly string[] PhishKeywords =
     [
@@ -104,7 +112,7 @@ public static class LocalThreatHeuristics
         var proc = (processName ?? string.Empty).Trim().ToLowerInvariant();
 
         // Phase 2: Cross-platform deobfuscated LOLBin, reverse-shell & PowerShell IEX detection
-        var deobfMatch = CommandDeobfuscator.EvaluateNormalized(lower, proc);
+        var deobfMatch = CommandDeobfuscator.EvaluateNormalized(lower, proc, cmd);
         if (deobfMatch is not null)
         {
             return deobfMatch;
@@ -280,8 +288,8 @@ public static class LocalThreatHeuristics
 
             var hasKeyword = PhishKeywords.Any(k => domain.Contains(k, StringComparison.Ordinal));
             var hasSuspiciousTld = SuspiciousTlds.Any(tld => domain.EndsWith(tld, StringComparison.Ordinal));
-            var isHighValueCryptoBrand = HighValueCryptoBrands.Contains(brand);
-            if (hasKeyword || hasSuspiciousTld || isHighValueCryptoBrand)
+            var isStrictCryptoBrand = HighValueCryptoBrands.Contains(brand) && !AmbiguousWordCryptoBrands.Contains(brand);
+            if (hasKeyword || hasSuspiciousTld || isStrictCryptoBrand)
             {
                 return new LocalHeuristicMatch(
                     $"ioc:domain:{domain}",
@@ -565,6 +573,12 @@ public static class LocalThreatHeuristics
         "npmjs.org", "pypi.org", "crates.io", "rust-lang.org", "golang.org", "python.org", "nodejs.org", "brew.sh",
         "docker.com", "docker.io", "jetbrains.com", "proton.me", "protonvpn.com", "mullvad.net", "tailscale.com",
         "amazonaws.com", "cloudfront.net", "openai.com", "anthropic.com", "claude.ai",
+        "vercel.app", "vercel.com", "pages.dev", "r2.dev", "netlify.app", "netlify.com",
+        "azureedge.net", "azurewebsites.net", "googleusercontent.com", "googlevideo.com", "ytimg.com",
+        "fbcdn.net", "twimg.com", "gitlab.com", "bitbucket.org", "sentry.io", "datadoghq.com",
+        "huggingface.co", "hf.co", "cursor.com", "cursor.sh", "windsurf.com", "deepseek.com",
+        "x.ai", "mistral.ai", "groq.com", "openrouter.ai", "supabase.co", "neon.tech",
+        "railway.app", "fly.dev", "render.com", "gitkraken.com", "phantomjs.org", "ledger-cli.org", "exodusmovement.com",
     ];
 
     private static readonly string[] ProtectedIpv6Prefixes =
@@ -590,18 +604,15 @@ public static class LocalThreatHeuristics
             return IPAddress.IsLoopback(ip) || IsPrivateIp(ip) || IsKnownLegitimateServiceIp(ip);
         }
 
-        if (s.StartsWith("ioc:domain:", StringComparison.Ordinal) || s.StartsWith("ioc:url:", StringComparison.Ordinal))
+        var host = ExtractDomain(s);
+        if (!string.IsNullOrWhiteSpace(host))
         {
-            var host = ExtractDomain(s);
-            if (!string.IsNullOrWhiteSpace(host))
+            foreach (var dom in ProtectedDomains)
             {
-                foreach (var dom in ProtectedDomains)
+                if (string.Equals(host, dom, StringComparison.Ordinal) ||
+                    host.EndsWith("." + dom, StringComparison.Ordinal))
                 {
-                    if (string.Equals(host, dom, StringComparison.Ordinal) ||
-                        host.EndsWith("." + dom, StringComparison.Ordinal))
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
         }

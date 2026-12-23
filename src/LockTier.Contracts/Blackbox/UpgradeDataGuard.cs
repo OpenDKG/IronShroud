@@ -109,7 +109,7 @@ public static class UpgradeDataGuard
         }
 
         var manifest = new BackupManifest((now ?? DateTimeOffset.UtcNow), entries);
-        File.WriteAllText(Path.Combine(directory, ManifestName), JsonSerializer.Serialize(manifest, JsonOptions));
+        WriteTextAtomically(Path.Combine(directory, ManifestName), JsonSerializer.Serialize(manifest, JsonOptions));
         Prune(root);
         return new UpgradeDataBackup(directory, entries, notes);
     }
@@ -201,7 +201,7 @@ public static class UpgradeDataGuard
         };
         try
         {
-            File.WriteAllText(Path.Combine(backupDirectory, ReportName), JsonSerializer.Serialize(report, JsonOptions));
+            WriteTextAtomically(Path.Combine(backupDirectory, ReportName), JsonSerializer.Serialize(report, JsonOptions));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -209,6 +209,24 @@ public static class UpgradeDataGuard
         }
 
         return new UpgradeDataRestoreResult(restored, shrunk, failed);
+    }
+
+    private static void WriteTextAtomically(string path, string content)
+    {
+        var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tempPath, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tempPath, path, overwrite: true);
+            tempPath = null;
+        }
+        finally
+        {
+            if (tempPath is not null)
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
+        }
     }
 
     /// <summary>Removes old upgrade backups, keeping the newest <paramref name="keep"/>.</summary>

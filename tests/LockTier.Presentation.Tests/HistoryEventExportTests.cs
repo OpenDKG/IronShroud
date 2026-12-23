@@ -49,6 +49,41 @@ public sealed class HistoryEventExportTests
     }
 
     [Fact]
+    public void Csv_export_neutralizes_spreadsheet_formulas_and_preserves_csv_escaping()
+    {
+        var row = new HistoryRow
+        {
+            AppDisplayName = "=cmd|'/C calc'!A0",
+            AppPath = "  +SUM(1,2)",
+            ProcessId = 42,
+            Protocol = "TCP",
+            LocalEndpoint = "127.0.0.1:50000",
+            RemoteEndpoint = "1.1.1.1:443",
+            Direction = "Outbound",
+            State = "Established",
+            Quality = "Live",
+            FirstSeenUtc = new DateTimeOffset(2026, 11, 17, 9, 0, 0, TimeSpan.Zero),
+            LastSeenUtc = new DateTimeOffset(2026, 11, 17, 9, 5, 0, TimeSpan.Zero),
+        };
+        var quoted = row with
+        {
+            AppDisplayName = "C:\\Apps,\"quoted\".exe",
+            AppPath = "-2+3",
+            LocalEndpoint = "127.0.0.1:50000,evil",
+        };
+
+        var csv = HistoryEventExport.ToCsv([row, quoted]);
+        var lines = csv.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal(HistoryEventExport.CsvHeader, lines[0]);
+        Assert.Contains("'=cmd|'/C calc'!A0", lines[1], StringComparison.Ordinal);
+        Assert.Contains("\"'  +SUM(1,2)\"", lines[1], StringComparison.Ordinal);
+        Assert.Contains("\"C:\\Apps,\"\"quoted\"\".exe\"", lines[2], StringComparison.Ordinal);
+        Assert.Contains("'-2+3", lines[2], StringComparison.Ordinal);
+        Assert.Contains("\"127.0.0.1:50000,evil\"", lines[2], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Empty_history_exports_an_empty_array()
     {
         var json = HistoryEventExport.ToJson([], DateTimeOffset.UnixEpoch);

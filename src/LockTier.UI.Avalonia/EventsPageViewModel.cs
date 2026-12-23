@@ -434,28 +434,8 @@ public sealed partial class EventsPageViewModel : PageViewModel, IActivatablePag
                 return;
             }
 
-            var builder = new StringBuilder();
-            builder.AppendLine("type,app,path,pid,protocol,local,remote,direction,state,quality,first_seen_utc,last_seen_utc");
-
-            foreach (var row in page.Rows)
-            {
-                builder.AppendLine(string.Join(
-                    ',',
-                    "network",
-                    Escape(row.AppDisplayName),
-                    Escape(row.AppPath),
-                    row.ProcessId.ToString(CultureInfo.InvariantCulture),
-                    Escape(row.Protocol),
-                    Escape(row.LocalEndpoint),
-                    Escape(row.RemoteEndpoint),
-                    Escape(row.Direction),
-                    Escape(row.State),
-                    Escape(row.Quality),
-                    Escape(row.FirstSeenUtc.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)),
-                    Escape(row.LastSeenUtc.UtcDateTime.ToString("O", CultureInfo.InvariantCulture))));
-            }
-
-            await File.WriteAllTextAsync(target, builder.ToString(), new UTF8Encoding(true))
+            await File
+                .WriteAllTextAsync(target, HistoryEventExport.ToCsv(page.Rows), new UTF8Encoding(true))
                 .ConfigureAwait(true);
 
             var truncated = page.TotalCount > page.Rows.Count ? " (export limit reached)" : string.Empty;
@@ -572,14 +552,6 @@ public sealed partial class EventsPageViewModel : PageViewModel, IActivatablePag
         "7d" => TimeSpan.FromDays(7),
         _ => TimeSpan.FromHours(1),
     };
-
-    private static string Escape(string value) =>
-        value.Contains('"', StringComparison.Ordinal) ||
-        value.Contains(',', StringComparison.Ordinal) ||
-        value.Contains('\n', StringComparison.Ordinal) ||
-        value.Contains('\r', StringComparison.Ordinal)
-            ? $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\""
-            : value;
 }
 
 /// <summary>One application group in the Events grouped view.</summary>

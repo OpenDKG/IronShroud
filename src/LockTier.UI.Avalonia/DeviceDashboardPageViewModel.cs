@@ -50,6 +50,8 @@ public sealed partial class DeviceDashboardPageViewModel : PageViewModel, IDispo
 
     public bool HasClipboardActionStatus => DeviceShield.HasClipboardActionStatus;
 
+    public bool HasRestorableClipboardPayload => DeviceShield.HasRestorableClipboardPayload;
+
     public ObservableCollection<ClipboardEventRow> ClipboardEvents => DeviceShield.ClipboardEvents;
 
     public ObservableCollection<ClipboardEventRow> FilteredClipboardEvents { get; } = [];
@@ -134,6 +136,14 @@ public sealed partial class DeviceDashboardPageViewModel : PageViewModel, IDispo
                 : "LockTier noticed a rapid crypto wallet address change in your clipboard. Verify the address carefully before pasting or sending funds.";
         }
 
+        if (string.Equals(row.Indicator, "clipboard.clickfix.remote-pipe", StringComparison.OrdinalIgnoreCase) ||
+            row.Category.Contains("clickfix-pipe", StringComparison.OrdinalIgnoreCase))
+        {
+            return row.IsBlocked
+                ? "LockTier blocked and cleared a remote install pipe (curl/wget | sh or irm | iex) under strict policy or plain HTTP. Use 'Restore Cleared Clipboard' if you copied this command intentionally."
+                : "LockTier noticed a remote HTTPS install command (curl/wget | bash or irm | iex) in your clipboard and flagged it for awareness without clearing it. Verify the URL before pasting.";
+        }
+
         if (row.Category.Contains("clickfix", StringComparison.OrdinalIgnoreCase) ||
             row.Indicator.Contains("clickfix", StringComparison.OrdinalIgnoreCase))
         {
@@ -171,6 +181,16 @@ public sealed partial class DeviceDashboardPageViewModel : PageViewModel, IDispo
 
     [RelayCommand]
     private void TestClipboardShield() => DeviceShield.TestClipboardShieldCommand.Execute(null);
+
+    [RelayCommand]
+    private async Task RestoreLastClearedClipboardAsync()
+    {
+        if (DeviceShield.RestoreLastClearedClipboardCommand.CanExecute(null))
+        {
+            await DeviceShield.RestoreLastClearedClipboardCommand.ExecuteAsync(null).ConfigureAwait(true);
+            OnPropertyChanged(nameof(HasRestorableClipboardPayload));
+        }
+    }
 
     [RelayCommand]
     private async Task RescanOsPostureAsync()
@@ -289,6 +309,7 @@ public sealed partial class DeviceDashboardPageViewModel : PageViewModel, IDispo
         OnPropertyChanged(nameof(OsPostureSummaryText));
         OnPropertyChanged(nameof(ClipboardActionStatus));
         OnPropertyChanged(nameof(HasClipboardActionStatus));
+        OnPropertyChanged(nameof(HasRestorableClipboardPayload));
     }
 
     public void Dispose()

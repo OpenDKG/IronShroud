@@ -390,6 +390,7 @@ public sealed class DkgContextAnnotator
             return;
         }
 
+        string? tempPath = null;
         try
         {
             var directory = Path.GetDirectoryName(_falsePositivesPath);
@@ -399,10 +400,20 @@ public sealed class DkgContextAnnotator
             }
 
             var json = JsonSerializer.Serialize(_falsePositives);
-            File.WriteAllText(_falsePositivesPath, json);
+            tempPath = $"{_falsePositivesPath}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tempPath, json, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tempPath, _falsePositivesPath, overwrite: true);
+            tempPath = null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+        }
+        finally
+        {
+            if (tempPath is not null)
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
         }
     }
 }

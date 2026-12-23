@@ -82,6 +82,7 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
         _openDeviceDashboard = openDeviceDashboard;
 
         _auditStore.Updated += OnAuditStoreUpdated;
+        _threatShield.ClipboardRestoreStateChanged += OnClipboardRestoreStateChanged;
 
         RefreshClipboardEvents();
         RefreshVaultEntries();
@@ -180,6 +181,42 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
                 HasClipboardActionStatus = true;
             }
         }
+    }
+
+    public bool ClipboardStrictRemotePipeBlock
+    {
+        get => _threatShield.ClipboardStrictRemotePipeBlock;
+        set
+        {
+            if (_threatShield.ClipboardStrictRemotePipeBlock != value)
+            {
+                _threatShield.ClipboardStrictRemotePipeBlock = value;
+                OnPropertyChanged();
+                ClipboardActionStatus = value
+                    ? "Strict mode enabled — plain curl | bash and irm | iex install pipes will be blocked and auto-cleared."
+                    : "Developer-friendly mode — plain HTTPS install pipes (Homebrew, Rustup, Docker, LockTier) will be flagged without clearing your clipboard.";
+                HasClipboardActionStatus = true;
+            }
+        }
+    }
+
+    public bool HasRestorableClipboardPayload => _threatShield.HasRestorableClipboardPayload;
+
+    [RelayCommand]
+    private async Task RestoreLastClearedClipboardAsync()
+    {
+        var restored = _threatShield.ConsumeRestorableClipboardPayload(out var ruleId);
+        OnPropertyChanged(nameof(HasRestorableClipboardPayload));
+        if (string.IsNullOrEmpty(restored))
+        {
+            ClipboardActionStatus = "No recently auto-cleared clipboard payload is available to restore.";
+            HasClipboardActionStatus = true;
+            return;
+        }
+
+        await _ui.CopyTextAsync(restored, CancellationToken.None).ConfigureAwait(true);
+        ClipboardActionStatus = $"Restored cleared clipboard content (Allow Once for 60s · rule {ruleId ?? "clipboard"}).";
+        HasClipboardActionStatus = true;
     }
 
     public bool ClipboardSecretAutoClearEnabled
@@ -289,6 +326,23 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
         ClipboardActionStatus = $"Self-test passed: caught synthetic ClickFix payload ({result.RuleId ?? "clickfix"}) and recorded it below and in LockTier Guard.";
         HasClipboardActionStatus = true;
         RefreshClipboardEvents();
+    }
+
+    private void OnClipboardRestoreStateChanged(object? sender, EventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            OnPropertyChanged(nameof(HasRestorableClipboardPayload));
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(HasRestorableClipboardPayload)));
+        }
     }
 
     private void OnAuditStoreUpdated(object? sender, EventArgs e)
@@ -688,5 +742,6 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
 
         _disposed = true;
         _auditStore.Updated -= OnAuditStoreUpdated;
+        _threatShield.ClipboardRestoreStateChanged -= OnClipboardRestoreStateChanged;
     }
 }

@@ -94,7 +94,8 @@ public static class ClipboardClickFixGuard
     public static ClipboardInspectionResult Inspect(
         string? clipboardText,
         string? previousClipboardText = null,
-        TimeSpan? timeSincePrevious = null)
+        TimeSpan? timeSincePrevious = null,
+        bool strictRemotePipeBlock = false)
     {
         if (string.IsNullOrWhiteSpace(clipboardText))
         {
@@ -117,7 +118,7 @@ public static class ClipboardClickFixGuard
         ClipboardInspectionResult? cleanFallback = null;
         foreach (var surface in surfaces)
         {
-            var result = InspectSurface(surface, previousClipboardText, timeSincePrevious);
+            var result = InspectSurface(surface, previousClipboardText, timeSincePrevious, strictRemotePipeBlock);
             if (result.Verdict != ClipboardVerdict.Clean)
             {
                 return result;
@@ -132,7 +133,8 @@ public static class ClipboardClickFixGuard
     private static ClipboardInspectionResult InspectSurface(
         string trimmed,
         string? previousClipboardText,
-        TimeSpan? timeSincePrevious)
+        TimeSpan? timeSincePrevious,
+        bool strictRemotePipeBlock)
     {
         // 1. Crypto-Clipper rapid address-swap detection (highest priority when previous address known)
         var currentChain = DetectStandaloneCryptoAddress(trimmed);
@@ -159,9 +161,33 @@ public static class ClipboardClickFixGuard
 
         // 2. ClickFix / Command-Injection detection via CommandDeobfuscator + lure heuristics
         var normalized = CommandDeobfuscator.NormalizeAndDecode(trimmed);
-        var deobfMatch = CommandDeobfuscator.EvaluateNormalized(normalized);
+        var hasObfuscation = CommandDeobfuscator.HasShellObfuscation(trimmed);
+        var deobfMatch = CommandDeobfuscator.EvaluateNormalized(normalized, rawCommandLine: trimmed);
         if (deobfMatch is not null)
         {
+            // Non-privileged 2-command host diagnostics (e.g. `whoami && ipconfig`) should not wipe clipboard.
+            if (string.Equals(deobfMatch.Indicator, "ioc:script:artex-recon-chain", StringComparison.Ordinal) &&
+                !hasObfuscation)
+            {
+                deobfMatch = null;
+            }
+        }
+
+        if (deobfMatch is not null)
+        {
+            if (string.Equals(deobfMatch.Indicator, "ioc:script:powershell-remote-iex", StringComparison.Ordinal) &&
+                !hasObfuscation &&
+                !strictRemotePipeBlock)
+            {
+                return new ClipboardInspectionResult(
+                    ClipboardVerdict.Warn,
+                    "security:clickfix-pipe",
+                    "clipboard.clickfix.remote-pipe",
+                    "Remote install pipe copied to clipboard (irm/iwr | iex). Verify the URL before pasting into PowerShell.",
+                    ShouldAutoClear: false,
+                    RecommendedClearSeconds: 0);
+            }
+
             return new ClipboardInspectionResult(
                 ClipboardVerdict.Block,
                 "security:clickfix",
@@ -171,7 +197,7 @@ public static class ClipboardClickFixGuard
                 RecommendedClearSeconds: 0);
         }
 
-        if (IsClickFixLureCommand(trimmed, normalized))
+        if (IsHardClickFixLureCommand(trimmed, normalized))
         {
             return new ClipboardInspectionResult(
                 ClipboardVerdict.Block,
@@ -179,6 +205,33 @@ public static class ClipboardClickFixGuard
                 "clipboard.clickfix.lure",
                 "ClickFix remote execution command detected in clipboard (hidden PowerShell, mshta, certutil, or disguised CAPTCHA lure).",
                 ShouldAutoClear: true,
+                RecommendedClearSeconds: 0);
+        }
+
+        if (IsRemoteInstallPipeCommand(normalized, out var usesInsecureHttp))
+        {
+            // Plain HTTP remote pipe, obfuscated pipe, or Strict mode -> hard BLOCK + auto-clear.
+            if (strictRemotePipeBlock || hasObfuscation || usesInsecureHttp)
+            {
+                return new ClipboardInspectionResult(
+                    ClipboardVerdict.Block,
+                    "security:clickfix",
+                    "clipboard.clickfix.remote-pipe",
+                    usesInsecureHttp
+                        ? "Insecure HTTP remote install pipe detected in clipboard (curl/wget | sh or irm | iex over plain HTTP)."
+                        : "Remote install pipe blocked by strict Clipboard Shield policy (curl/wget | sh or irm | iex).",
+                    ShouldAutoClear: true,
+                    RecommendedClearSeconds: 0);
+            }
+
+            // Default developer-friendly behavior: flag unobfuscated HTTPS installer pipes (e.g. Homebrew,
+            // Rustup, Docker, Scoop, LockTier) as amber FLAGGED without silently wiping the clipboard.
+            return new ClipboardInspectionResult(
+                ClipboardVerdict.Warn,
+                "security:clickfix-pipe",
+                "clipboard.clickfix.remote-pipe",
+                "Remote HTTPS install pipe copied to clipboard (curl/wget | bash or irm | iex). Verify the source URL before pasting.",
+                ShouldAutoClear: false,
                 RecommendedClearSeconds: 0);
         }
 
@@ -281,7 +334,7 @@ public static class ClipboardClickFixGuard
         return false;
     }
 
-    private static bool IsClickFixLureCommand(string raw, string normalizedLower)
+    private static bool IsHardClickFixLureCommand(string raw, string normalizedLower)
     {
         var spaced = Regex.Replace(normalizedLower, @"\s+", " ", RegexOptions.None, RegexTimeout).Trim();
         var hasHttp = spaced.Contains("http://", StringComparison.Ordinal) || spaced.Contains("https://", StringComparison.Ordinal);
@@ -322,17 +375,13 @@ public static class ClipboardClickFixGuard
             return true;
         }
 
-        // PowerShell download-and-execute chain without an explicit powershell.exe prefix
-        var isPsDownload = spaced.Contains("iwr ", StringComparison.Ordinal) ||
-                           spaced.Contains("irm ", StringComparison.Ordinal) ||
-                           spaced.Contains("invoke-webrequest", StringComparison.Ordinal) ||
-                           spaced.Contains("invoke-restmethod", StringComparison.Ordinal) ||
-                           spaced.Contains("downloadstring(", StringComparison.Ordinal);
-        var isExpressionExec = spaced.Contains("| iex", StringComparison.Ordinal) ||
-                               spaced.Contains("|iex", StringComparison.Ordinal) ||
-                               spaced.Contains("invoke-expression", StringComparison.Ordinal) ||
-                               Regex.IsMatch(spaced, @"(?:^|[;&|(\s])iex(?:\s|\(|$)", RegexOptions.None, RegexTimeout);
-        if (isPsDownload && isExpressionExec && hasHttp)
+        // Direct WebClient.DownloadString(...) | iex (rare in legitimate CLI installers, very common in malware)
+        if (spaced.Contains("downloadstring(", StringComparison.Ordinal) &&
+            (spaced.Contains("| iex", StringComparison.Ordinal) ||
+             spaced.Contains("|iex", StringComparison.Ordinal) ||
+             spaced.Contains("invoke-expression", StringComparison.Ordinal) ||
+             Regex.IsMatch(spaced, @"(?:^|[;&|(\s])iex(?:\s|\(|$)", RegexOptions.None, RegexTimeout)) &&
+            hasHttp)
         {
             return true;
         }
@@ -354,6 +403,35 @@ public static class ClipboardClickFixGuard
             return true;
         }
 
+        return false;
+    }
+
+    private static bool IsRemoteInstallPipeCommand(string normalizedLower, out bool usesInsecureHttp)
+    {
+        usesInsecureHttp = false;
+        var spaced = Regex.Replace(normalizedLower, @"\s+", " ", RegexOptions.None, RegexTimeout).Trim();
+        var hasPlainHttp = spaced.Contains("http://", StringComparison.Ordinal);
+        var hasHttps = spaced.Contains("https://", StringComparison.Ordinal);
+        if (!hasPlainHttp && !hasHttps)
+        {
+            return false;
+        }
+
+        // PowerShell download-and-execute chain without an explicit hidden/encoded prefix
+        var isPsDownload = spaced.Contains("iwr ", StringComparison.Ordinal) ||
+                           spaced.Contains("irm ", StringComparison.Ordinal) ||
+                           spaced.Contains("invoke-webrequest", StringComparison.Ordinal) ||
+                           spaced.Contains("invoke-restmethod", StringComparison.Ordinal);
+        var isExpressionExec = spaced.Contains("| iex", StringComparison.Ordinal) ||
+                               spaced.Contains("|iex", StringComparison.Ordinal) ||
+                               spaced.Contains("invoke-expression", StringComparison.Ordinal) ||
+                               Regex.IsMatch(spaced, @"(?:^|[;&|(\s'""])iex(?:\s|\(|['"");|&]|$)", RegexOptions.None, RegexTimeout);
+        if (isPsDownload && isExpressionExec)
+        {
+            usesInsecureHttp = hasPlainHttp;
+            return true;
+        }
+
         // Remote script piped into a POSIX shell (curl/wget ... | sh/bash, bash <(curl ...))
         var isPosixDownload = spaced.Contains("curl ", StringComparison.Ordinal) ||
                               spaced.Contains("wget ", StringComparison.Ordinal);
@@ -365,8 +443,9 @@ public static class ClipboardClickFixGuard
                            spaced.Contains("bash <(curl", StringComparison.Ordinal) ||
                            spaced.Contains("sh <(wget", StringComparison.Ordinal) ||
                            spaced.Contains("bash <(wget", StringComparison.Ordinal);
-        if (isPosixDownload && pipesToShell && hasHttp)
+        if (isPosixDownload && pipesToShell)
         {
+            usesInsecureHttp = hasPlainHttp;
             return true;
         }
 

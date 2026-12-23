@@ -235,6 +235,10 @@
                   </StackPanel>
 
                   <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <Button Content="Restore Cleared (Allow Once)" Padding="9,4" Margin="0,0,6,6" FontSize="10.5"
+                            Classes="primary"
+                            IsVisible="{Binding HasRestorableClipboardPayload}"
+                            Command="{Binding RestoreLastClearedClipboardCommand}" />
                     <Button Content="Copy Details" Padding="9,4" Margin="0,0,6,6" FontSize="10.5" Command="{Binding CopyClipboardEventCommand}" />
                     <Button Content="Copy Indicator" Padding="9,4" Margin="0,0,6,6" FontSize="10.5" Command="{Binding CopyClipboardIndicatorCommand}" />
                     <Button Content="Copy JSON" Padding="9,4" Margin="0,0,0,6" FontSize="10.5" Command="{Binding CopyClipboardJsonCommand}" />
