@@ -1613,6 +1613,14 @@ public sealed class LockTierGatewayEngine : IDisposable
 
             var upstreamCt = upstreamResp.Content.Headers.ContentType?.MediaType ?? string.Empty;
             var isStreaming = upstreamCt.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase);
+            var hasContentEncoding = upstreamResp.Content.Headers.ContentEncoding.Count > 0 &&
+                !upstreamResp.Content.Headers.ContentEncoding.All(e => string.Equals(e, "identity", StringComparison.OrdinalIgnoreCase));
+            if (isStreaming && hasContentEncoding)
+            {
+                // Compressed SSE must pass through the bounded decoding path so gzip/deflate bytes
+                // cannot bypass per-line DLP inspection or corrupt the stream.
+                isStreaming = false;
+            }
             var isEventStream402 = isStreaming && _paymentGuard is not null && (int)upstreamResp.StatusCode == 402;
             if (isEventStream402)
             {
@@ -1821,7 +1829,7 @@ public sealed class LockTierGatewayEngine : IDisposable
                 const int maxStreamingSseLineChars = 512 * 1024;
                 var boundedSseReader = new BoundedSseLineReader(sseReader);
                 var slidingTail = string.Empty;
-                var semanticBuffer = string.Empty;
+                var semanticBuffers = new Dictionary<string, string>(StringComparer.Ordinal);
                 while (!ct.IsCancellationRequested)
                 {
                     var (lineTooLong, line) = await boundedSseReader.ReadLineAsync(maxStreamingSseLineChars, ct).ConfigureAwait(false);
@@ -1842,22 +1850,13 @@ public sealed class LockTierGatewayEngine : IDisposable
 
                     var outLine = line;
                     var deltaRedactedInPlace = false;
-                    var extractedDelta = ExtractAndOptionallyRedactSseDelta(
+                    var deltaParts = ExtractAndOptionallyRedactSseDelta(
                         line,
                         redact: _redactSecrets,
                         rawPath,
                         out var rewrittenLine,
                         out var deltaHadFindings,
                         out var deltaSecretsRedacted);
-
-                    if (!string.IsNullOrEmpty(extractedDelta))
-                    {
-                        semanticBuffer += extractedDelta;
-                        if (semanticBuffer.Length > 4096)
-                        {
-                            semanticBuffer = semanticBuffer[^4096..];
-                        }
-                    }
 
                     if (_redactSecrets && deltaHadFindings && rewrittenLine is not null)
                     {
@@ -1869,10 +1868,34 @@ public sealed class LockTierGatewayEngine : IDisposable
                         }
                     }
 
-                    // Check reconstructed semantic delta stream (K127)
-                    if (!string.IsNullOrEmpty(semanticBuffer))
+                    // Check each reconstructed semantic delta field separately (K127): filler in
+                    // reasoning/tool fields or other vendors' fields cannot evict a split secret.
+                    var semanticParts = 0;
+                    foreach (var (deltaField, deltaValue) in deltaParts)
                     {
-                        var semanticCheck = InspectInboundResponse(semanticBuffer, $"sse-semantic:{rawPath}");
+                        if (semanticParts++ >= 128)
+                        {
+                            break;
+                        }
+
+                        if (semanticBuffers.Count >= 64 && !semanticBuffers.ContainsKey(deltaField))
+                        {
+                            continue;
+                        }
+
+                        var buffered = (semanticBuffers.TryGetValue(deltaField, out var priorDelta) ? priorDelta : string.Empty) + deltaValue;
+                        if (buffered.Length > 4096)
+                        {
+                            buffered = buffered[^4096..];
+                        }
+
+                        semanticBuffers[deltaField] = buffered;
+                        if (string.IsNullOrEmpty(buffered))
+                        {
+                            continue;
+                        }
+
+                        var semanticCheck = InspectInboundResponse(buffered, $"sse-semantic:{rawPath}:{deltaField}");
                         var semanticHit = semanticCheck.Blocked ||
                             (_redactSecrets && !deltaRedactedInPlace && semanticCheck.Findings.Count > 0);
                         if (semanticHit)
@@ -2751,7 +2774,7 @@ public sealed class LockTierGatewayEngine : IDisposable
             ? line[5..].TrimStart()
             : line;
 
-    private string ExtractAndOptionallyRedactSseDelta(
+    private List<(string Field, string Value)> ExtractAndOptionallyRedactSseDelta(
         string sseLine,
         bool redact,
         string rawPath,
@@ -2762,10 +2785,11 @@ public sealed class LockTierGatewayEngine : IDisposable
         rewrittenLine = null;
         hadFindings = false;
         secretsRedacted = 0;
+        var parts = new List<(string Field, string Value)>();
 
         if (!sseLine.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
         {
-            return string.Empty;
+            return parts;
         }
 
         var payload = sseLine[5..].Trim();
@@ -2773,7 +2797,7 @@ public sealed class LockTierGatewayEngine : IDisposable
             string.Equals(payload, "[DONE]", StringComparison.OrdinalIgnoreCase) ||
             !payload.StartsWith('{'))
         {
-            return string.Empty;
+            return parts;
         }
 
         JsonNode? root;
@@ -2783,30 +2807,23 @@ public sealed class LockTierGatewayEngine : IDisposable
         }
         catch
         {
-            return string.Empty;
+            return parts;
         }
 
         if (root is not JsonObject obj)
         {
-            return string.Empty;
+            return parts;
         }
 
-        var sb = new StringBuilder();
         var modified = false;
         var localFindings = false;
         var localRedacted = 0;
 
-        void ProcessStringProperty(JsonObject parent, string propName)
+        string ProcessValue(string val)
         {
-            if (parent[propName] is not JsonValue jv || !jv.TryGetValue<string>(out var val) || string.IsNullOrEmpty(val))
+            if (!redact || string.IsNullOrEmpty(val))
             {
-                return;
-            }
-
-            sb.Append(val);
-            if (!redact)
-            {
-                return;
+                return val;
             }
 
             var check = InspectInboundResponse(val, $"sse-delta:{rawPath}");
@@ -2814,118 +2831,74 @@ public sealed class LockTierGatewayEngine : IDisposable
             {
                 localFindings = true;
                 localRedacted += Math.Max(check.SecretsRedacted, check.Findings.Count);
-                parent[propName] = check.ProcessedBody;
                 modified = true;
+                return check.ProcessedBody;
             }
+
+            return val;
         }
 
-        // Ollama /api/generate stream: {"response":"<chunk>"}
-        ProcessStringProperty(obj, "response");
-
-        // Hugging Face TGI token stream: {"token":{"text":"<chunk>"}}
-        if (obj["token"] is JsonObject tgiToken)
+        // Every string leaf is extracted by its JSON field path so secrets split across SSE deltas in
+        // any vendor field (OpenAI content/reasoning/tool arguments, Anthropic thinking, Gemini parts,
+        // Cohere, Ollama, Bedrock, or future/custom fields) are reconstructed per field without one
+        // field's filler evicting another field's partial secret.
+        void Walk(JsonNode? node, string path)
         {
-            ProcessStringProperty(tgiToken, "text");
-        }
-
-        // llama.cpp /completion stream: {"content":"<chunk>"}
-        ProcessStringProperty(obj, "content");
-
-        // OpenAI format: choices[*].delta.{content, reasoning_content, tool_calls[*].function.arguments}, choices[*].text
-        if (obj["choices"] is JsonArray choices)
-        {
-            foreach (var choiceNode in choices)
+            if (node is JsonObject childObj)
             {
-                if (choiceNode is not JsonObject choiceObj) continue;
-                ProcessStringProperty(choiceObj, "text");
-
-                if (choiceObj["delta"] is JsonObject deltaObj)
+                foreach (var property in childObj.ToList())
                 {
-                    ProcessStringProperty(deltaObj, "content");
-                    ProcessStringProperty(deltaObj, "reasoning_content");
-                    ProcessStringProperty(deltaObj, "refusal");
-
-                    if (deltaObj["tool_calls"] is JsonArray toolCalls)
+                    var childPath = string.IsNullOrEmpty(path) ? property.Key : path + "." + property.Key;
+                    if (property.Value is JsonValue leaf && leaf.TryGetValue<string>(out var val))
                     {
-                        foreach (var tc in toolCalls)
+                        if (string.IsNullOrEmpty(val))
                         {
-                            if (tc is JsonObject tcObj && tcObj["function"] is JsonObject fnObj)
-                            {
-                                ProcessStringProperty(fnObj, "arguments");
-                            }
+                            continue;
                         }
-                    }
 
-                    if (deltaObj["function_call"] is JsonObject legacyFn)
+                        var processed = ProcessValue(val);
+                        if (!ReferenceEquals(processed, val) && !string.Equals(processed, val, StringComparison.Ordinal))
+                        {
+                            childObj[property.Key] = processed;
+                        }
+
+                        parts.Add((childPath, processed));
+                    }
+                    else
                     {
-                        ProcessStringProperty(legacyFn, "arguments");
+                        Walk(property.Value, childPath);
                     }
                 }
             }
-        }
-
-        // OpenAI Responses API streaming: {"type":"response.output_text.delta","delta":"<chunk>"}
-        // carries delta as a plain string (not an object); reassemble it like chat/anthropic deltas
-        // so a secret split across streamed chunks is still detected by semanticBuffer.
-        if (obj["delta"] is JsonValue deltaValue && deltaValue.TryGetValue<string>(out _))
-        {
-            ProcessStringProperty(obj, "delta");
-        }
-
-        // Anthropic format: delta.{text, partial_json, thinking}
-        if (obj["delta"] is JsonObject anthropicDelta)
-        {
-            ProcessStringProperty(anthropicDelta, "text");
-            ProcessStringProperty(anthropicDelta, "partial_json");
-            ProcessStringProperty(anthropicDelta, "thinking");
-        }
-
-        // Gemini native stream: candidates[].content.parts[].text
-        if (obj["candidates"] is JsonArray candidates)
-        {
-            foreach (var candidateNode in candidates)
+            else if (node is JsonArray childArray)
             {
-                if (candidateNode is not JsonObject candidateObj ||
-                    candidateObj["content"] is not JsonObject candidateContent ||
-                    candidateContent["parts"] is not JsonArray parts)
+                for (var index = 0; index < childArray.Count; index++)
                 {
-                    continue;
-                }
-
-                foreach (var partNode in parts)
-                {
-                    if (partNode is JsonObject partObj)
+                    var childPath = path + "[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
+                    if (childArray[index] is JsonValue leaf && leaf.TryGetValue<string>(out var val))
                     {
-                        ProcessStringProperty(partObj, "text");
+                        if (string.IsNullOrEmpty(val))
+                        {
+                            continue;
+                        }
+
+                        var processed = ProcessValue(val);
+                        if (!string.Equals(processed, val, StringComparison.Ordinal))
+                        {
+                            childArray[index] = processed;
+                        }
+
+                        parts.Add((childPath, processed));
+                    }
+                    else
+                    {
+                        Walk(childArray[index], childPath);
                     }
                 }
             }
         }
 
-        // Cohere v1 stream: {"text":"..."}
-        ProcessStringProperty(obj, "text");
-
-        // Ollama stream: {"message":{"content":"..."}}
-        if (obj["message"] is JsonObject ollamaMessage)
-        {
-            ProcessStringProperty(ollamaMessage, "content");
-        }
-
-        // Bedrock Converse stream: {"contentBlockDelta":{"delta":{"text":"..."}}}
-        if (obj["contentBlockDelta"] is JsonObject contentBlockDelta &&
-            contentBlockDelta["delta"] is JsonObject contentBlockDeltaObj)
-        {
-            ProcessStringProperty(contentBlockDeltaObj, "text");
-        }
-
-        // Cohere v2 stream: {"delta":{"message":{"content":{"text":"..."}}}}
-        if (obj["delta"] is JsonObject cohereDelta &&
-            cohereDelta["message"] is JsonObject cohereMessage &&
-            cohereMessage["content"] is JsonObject cohereMessageContent)
-        {
-            ProcessStringProperty(cohereMessageContent, "text");
-        }
-
+        Walk(obj, string.Empty);
         hadFindings = localFindings;
         secretsRedacted = localRedacted;
         if (modified)
@@ -2933,7 +2906,7 @@ public sealed class LockTierGatewayEngine : IDisposable
             rewrittenLine = "data: " + obj.ToJsonString();
         }
 
-        return sb.ToString();
+        return parts;
     }
 
     public void Dispose()
