@@ -90,8 +90,8 @@ public sealed class LockTierGatewayEngine : IDisposable
     private static readonly HashSet<string> HopByHopHeaders = new(StringComparer.OrdinalIgnoreCase)
     {
         "Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization",
-        "TE", "Trailers", "Transfer-Encoding", "Upgrade", "Host", "Content-Length",
-        "Accept-Encoding", "Content-Encoding",
+        "TE", "Trailer", "Trailers", "Transfer-Encoding", "Upgrade", "Host", "Content-Length",
+        "Accept-Encoding", "Content-Encoding", "Proxy-Connection",
     };
 
     private static readonly HashSet<string> BlockedProxyMethods = new(StringComparer.OrdinalIgnoreCase)
@@ -1185,6 +1185,48 @@ public sealed class LockTierGatewayEngine : IDisposable
                 return;
             }
 
+            // RFC 9112: multiple Content-Length header lines (even with equal values) are ambiguous
+            // across intermediaries; reject them fail-closed rather than trusting http.sys merging.
+            var contentLengthRaw = req.Headers["Content-Length"];
+            if (!string.IsNullOrWhiteSpace(contentLengthRaw) &&
+                (contentLengthRaw.Contains(',', StringComparison.Ordinal) ||
+                 (req.Headers.GetValues("Content-Length")?.Length ?? 0) > 1))
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                await logOutput.WriteLineAsync($"[BLOCKED SMUGGLING] {req.HttpMethod} {safeLogPath} :: Duplicate Content-Length headers").ConfigureAwait(false);
+                var dupClJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "locktier_gateway_smuggling_rejected",
+                        message = "Request rejected: multiple Content-Length headers are forbidden (RFC 9112).",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 400, dupClJson, "blocked", 1, ct).ConfigureAwait(false);
+                return;
+            }
+
+            // RFC 9110 7.6.1: every header nominated by Connection (or Proxy-Connection) is hop-by-hop
+            // and must never be forwarded to the upstream provider.
+            var connectionNominatedHeaders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var connectionHeaderName in new[] { "Connection", "Proxy-Connection" })
+            {
+                var rawConnection = req.Headers[connectionHeaderName];
+                if (string.IsNullOrWhiteSpace(rawConnection))
+                {
+                    continue;
+                }
+
+                foreach (var token in rawConnection.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (token.Length is > 0 and <= 64 &&
+                        token.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_'))
+                    {
+                        connectionNominatedHeaders.Add(token);
+                    }
+                }
+            }
+
             Interlocked.Increment(ref _requestsInspected);
 
             // 0a. H3/H22: Inspect outbound request headers BEFORE forwarding (never forward-then-block).
@@ -1196,6 +1238,7 @@ public sealed class LockTierGatewayEngine : IDisposable
             {
                 if (string.IsNullOrWhiteSpace(headerName) ||
                     HopByHopHeaders.Contains(headerName) ||
+                    connectionNominatedHeaders.Contains(headerName) ||
                     string.Equals(headerName, "X-LockTier-Gateway-Token", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
