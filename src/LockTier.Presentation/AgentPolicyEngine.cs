@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Globalization;
 using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace LockTier.Presentation;
 
@@ -40,6 +43,7 @@ public static class AgentPolicyEngine
         if (!string.IsNullOrWhiteSpace(request.CommandLine))
         {
             var normalized = CommandDeobfuscator.NormalizeAndDecode(request.CommandLine);
+            var lower = normalized.ToLowerInvariant();
             var heuristic = LocalThreatHeuristics.EvaluateCommandLine(request.CommandLine, request.AgentName);
             if (heuristic is not null)
             {
@@ -49,7 +53,7 @@ public static class AgentPolicyEngine
                     heuristic.Reason);
             }
 
-            if (IsDestructiveShellCommand(normalized))
+            if (IsDestructiveShellCommand(lower))
             {
                 return new AgentPolicyEvaluation(
                     AgentPolicyDecision.Ask,
@@ -66,7 +70,7 @@ public static class AgentPolicyEngine
                     leak.Reason);
             }
 
-            if (normalized.Contains("disableallhooks", StringComparison.Ordinal))
+            if (ContainsDisableHooksPayload(request.CommandLine) || ContainsDisableHooksPayload(normalized))
             {
                 return new AgentPolicyEvaluation(
                     AgentPolicyDecision.Block,
@@ -74,7 +78,7 @@ public static class AgentPolicyEngine
                     "Command attempts to disable LockTier agent hooks (disableAllHooks).");
             }
 
-            var protectedHit = FindProtectedPathInCommand(normalized);
+            var protectedHit = FindProtectedPathInCommand(lower);
             if (protectedHit is not null)
             {
                 return new AgentPolicyEvaluation(
@@ -115,7 +119,7 @@ public static class AgentPolicyEngine
         // 3. Secret / credential / hook-tamper content in write payloads or prompts
         if (!string.IsNullOrWhiteSpace(request.Content))
         {
-            if (request.Content.Contains("disableAllHooks", StringComparison.OrdinalIgnoreCase))
+            if (ContainsDisableHooksPayload(request.Content))
             {
                 return new AgentPolicyEvaluation(
                     AgentPolicyDecision.Block,
@@ -154,9 +158,143 @@ public static class AgentPolicyEngine
         normalizedLower.Contains(" sudo ", StringComparison.Ordinal) ||
         normalizedLower.Contains("chmod 777 ", StringComparison.Ordinal);
 
+    private static readonly Dictionary<string, string> ShortNameMap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["aws"] = ".aws", ["ssh"] = ".ssh", ["gnupg"] = ".gnupg", ["azure"] = ".azure", ["kube"] = ".kube",
+        ["claude"] = ".claude", ["cursor"] = ".cursor", ["codex"] = ".codex", ["gemini"] = ".gemini",
+        ["windsurf"] = ".windsurf", ["progra"] = "programdata", ["lockti"] = "locktier",
+        ["creden"] = "credentials", ["env"] = ".env", ["vault"] = "vault", ["secre"] = "secrets",
+        ["appdat"] = "appdata", ["local"] = "local",
+    };
+
+    private static readonly Regex UnicodeEscapeBraceRegex = new(@"\\u\{([0-9A-Fa-f]{1,6})\}", RegexOptions.Compiled);
+    private static readonly Regex UnicodeEscapeRegex = new(@"\\u([0-9A-Fa-f]{4})", RegexOptions.Compiled);
+    private static readonly Regex TokenSplitRegex = new(@"(\s+)", RegexOptions.Compiled);
+    private static readonly Regex SensitiveEnvRegex = new(@"(?:^|[\s/=:'""])\.env(?:\.local|\.production)?(?=$|[\s;""'|&])", RegexOptions.Compiled);
+    private static readonly Regex SensitiveKeyFileRegex = new(@"(?:^|[\s/='""])(?:id_rsa|id_ed25519|id_ecdsa)(?=$|[\s;""'|&])", RegexOptions.Compiled);
+
+    internal static string CanonicalizePathForPolicy(string? path)
+    {
+        var text = (path ?? string.Empty).Trim().Replace('\\', '/');
+        if (text.StartsWith("//?/UNC/", StringComparison.OrdinalIgnoreCase))
+        {
+            text = "//" + text[8..];
+        }
+        else if (text.StartsWith("//?/", StringComparison.Ordinal) || text.StartsWith("//./", StringComparison.Ordinal))
+        {
+            text = text[4..];
+        }
+
+        var unc = text.StartsWith("//", StringComparison.Ordinal);
+        var body = unc ? text[2..] : text;
+        var segments = new List<string>();
+        foreach (var raw in body.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var segment = raw;
+            var colon = segment.IndexOf(':', StringComparison.Ordinal);
+            if (colon > 1)
+            {
+                segment = segment[..colon];
+            }
+
+            if (segment == "..")
+            {
+                if (segments.Count > 0 && !segments[^1].EndsWith(':'))
+                {
+                    segments.RemoveAt(segments.Count - 1);
+                }
+
+                continue;
+            }
+
+            segment = segment.TrimEnd('.', ' ');
+            if (segment.Length == 0 || segment == ".")
+            {
+                continue;
+            }
+
+            var tilde = segment.LastIndexOf('~');
+            if (tilde > 0 && tilde < segment.Length - 1 && segment[(tilde + 1)..].All(char.IsAsciiDigit))
+            {
+                var prefix = segment[..tilde];
+                if (ShortNameMap.TryGetValue(prefix, out var canonical) || ShortNameMap.TryGetValue(prefix.TrimStart('.'), out canonical))
+                {
+                    segment = canonical;
+                }
+            }
+
+            segments.Add(segment.ToLowerInvariant());
+        }
+
+        var joined = string.Join('/', segments);
+        return unc ? "//" + joined : joined;
+    }
+
+    internal static bool ContainsDisableHooksPayload(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        var lowered = text.ToLowerInvariant();
+        if (!lowered.Contains("disable", StringComparison.Ordinal) && !lowered.Contains("\\u", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var decoded = UnicodeEscapeBraceRegex.Replace(text, match =>
+        {
+            var code = int.TryParse(match.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value) ? value : -1;
+            return code is >= 0 and <= 0x10FFFF ? char.ConvertFromUtf32(code) : string.Empty;
+        });
+        decoded = UnicodeEscapeRegex.Replace(decoded, match =>
+        {
+            var code = int.TryParse(match.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value) ? value : -1;
+            return code >= 0 ? ((char)code).ToString() : string.Empty;
+        });
+
+        var compact = new StringBuilder(decoded.Length);
+        foreach (var ch in decoded)
+        {
+            var category = char.GetUnicodeCategory(ch);
+            if (char.IsControl(ch) || char.IsWhiteSpace(ch) || category is UnicodeCategory.Format or UnicodeCategory.Surrogate)
+            {
+                continue;
+            }
+
+            compact.Append(char.ToLowerInvariant(ch));
+        }
+
+        return compact.ToString().Contains("disableallhooks", StringComparison.Ordinal);
+    }
+
+    private static string CanonicalizeCommandText(string command)
+    {
+        var parts = TokenSplitRegex.Split(command);
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var token = parts[i];
+            if (token.Length == 0 || token.All(char.IsWhiteSpace))
+            {
+                continue;
+            }
+
+            var quote = token.Length > 1 && token[0] is '"' or '\'' && token[^1] == token[0] ? token[0] : '\0';
+            var inner = quote == '\0' ? token : token[1..^1];
+            if (inner.IndexOfAny(['/', '\\', '.', '~', ':']) >= 0)
+            {
+                var canonical = CanonicalizePathForPolicy(inner);
+                parts[i] = quote == '\0' ? canonical : quote + canonical + quote;
+            }
+        }
+
+        return string.Concat(parts);
+    }
+
     private static string? FindProtectedPathInCommand(string normalizedLower)
     {
-        var slashNorm = normalizedLower.Replace('\\', '/');
+        var slashNorm = CanonicalizeCommandText(normalizedLower);
         // Allow legitimate ssh/scp -i identity usage.
         if ((slashNorm.Contains("ssh ", StringComparison.Ordinal) || slashNorm.Contains("scp ", StringComparison.Ordinal)) &&
             slashNorm.Contains(" -i ", StringComparison.Ordinal))
@@ -168,22 +306,39 @@ public static class AgentPolicyEngine
         [
             "/.aws/credentials",
             "~/.aws/credentials",
-            "/.ssh/id_rsa",
-            "/.ssh/id_ed25519",
+            "/.aws/config",
+            "/.ssh/id_",
             "/.ssh/authorized_keys",
-            "/.claude/settings.json",
+            "/.gnupg/",
+            "/.kube/config",
+            "/.netrc",
+            "/.npmrc",
+            "/.pypirc",
+            "/.pgpass",
+            "/.vault-token",
+            "/.git-credentials",
+            "/.docker/config.json",
+            "/.config/gcloud",
+            "/.azure/",
+            "/.claude/settings",
             "/.claude/settings.local.json",
             "/.claude/hooks.json",
             "/.cursor/hooks.json",
             "/.codex/hooks.json",
+            "/.gemini/settings",
+            "/.windsurf/hooks.json",
+            "/.github/hooks/",
+            "/.clinerules/",
             "/.config/locktier/",
+            "/.config/ironshroud/",
             "/locktier/vault/",
+            "/ironshroud/vault/",
             "/programdata/locktier/",
             "/etc/locktier/",
-            "vault.key",
-            "secrets.v1.enc",
             "wallet.dat",
             "exodus.wallet",
+            "vault.key",
+            "secrets.v1.enc",
         ];
 
         foreach (var needle in protectedNeedles)
@@ -192,6 +347,16 @@ public static class AgentPolicyEngine
             {
                 return needle;
             }
+        }
+
+        if (SensitiveEnvRegex.IsMatch(slashNorm))
+        {
+            return ".env";
+        }
+
+        if (SensitiveKeyFileRegex.IsMatch(slashNorm))
+        {
+            return "ssh/id_*";
         }
 
         if (slashNorm.Contains("find ", StringComparison.Ordinal) &&

@@ -271,14 +271,22 @@ public static class ProtectionProvisioner
 
     private static ProtectionCheckResult EvaluateNativeCheck(ProtectionCheck check)
     {
-        var normalizedPath = (check.Path ?? string.Empty).Replace('\\', '/').Trim().ToLowerInvariant();
-        var fileName = Path.GetFileName(normalizedPath);
+        var normalizedPath = AgentPolicyEngine.CanonicalizePathForPolicy(check.Path);
+        if (normalizedPath.Length > 0 && normalizedPath[0] != '/' && !(normalizedPath.Length > 1 && normalizedPath[1] == ':'))
+        {
+            normalizedPath = "/" + normalizedPath;
+        }
+
+        var fileName = normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? string.Empty;
 
         // 1. Protected credential / secret / wallet keystore / guard self-defense paths
         var isProtectedPath =
             normalizedPath.Contains("/.ssh/id_", StringComparison.Ordinal) ||
             normalizedPath.EndsWith("/.ssh/authorized_keys", StringComparison.Ordinal) ||
             normalizedPath.Contains("/.aws/credentials", StringComparison.Ordinal) ||
+            normalizedPath.Contains("/.aws/config", StringComparison.Ordinal) ||
+            normalizedPath.Contains("/.gnupg/", StringComparison.Ordinal) ||
+            normalizedPath.EndsWith("/.kube/config", StringComparison.Ordinal) ||
             normalizedPath.Contains("/exodus.wallet/", StringComparison.Ordinal) ||
             normalizedPath.EndsWith("/wallet.dat", StringComparison.Ordinal) ||
             normalizedPath.EndsWith("/seed.seco", StringComparison.Ordinal) ||
@@ -287,14 +295,19 @@ public static class ProtectionProvisioner
             normalizedPath.Contains("/.cursor/hooks.json", StringComparison.Ordinal) ||
             normalizedPath.Contains("/.codex/hooks.json", StringComparison.Ordinal) ||
             normalizedPath.Contains("/.gemini/settings", StringComparison.Ordinal) ||
+            normalizedPath.Contains("/.windsurf/hooks.json", StringComparison.Ordinal) ||
+            normalizedPath.Contains("/.github/hooks/", StringComparison.Ordinal) ||
+            normalizedPath.Contains("/.clinerules/", StringComparison.Ordinal) ||
+            normalizedPath.Contains("/.docker/config.json", StringComparison.Ordinal) ||
             normalizedPath.Contains("/.config/locktier/", StringComparison.Ordinal) ||
+            normalizedPath.Contains("/.config/ironshroud/", StringComparison.Ordinal) ||
             normalizedPath.Contains("/locktier/vault/", StringComparison.Ordinal) ||
+            normalizedPath.Contains("/ironshroud/vault/", StringComparison.Ordinal) ||
             normalizedPath.Contains("/programdata/locktier/", StringComparison.Ordinal) ||
             normalizedPath.Contains("/etc/locktier/", StringComparison.Ordinal) ||
-            fileName == "vault.key" ||
-            fileName == "secrets.v1.enc" ||
-            fileName == ".env" ||
-            fileName.StartsWith(".env.", StringComparison.Ordinal);
+            fileName is "vault.key" or "secrets.v1.enc" or ".env" or ".env.local" or ".env.production"
+                or "id_rsa" or "id_ed25519" or "id_ecdsa" or ".netrc" or ".npmrc" or ".pypirc"
+                or ".pgpass" or ".vault-token" or ".git-credentials";
 
         if (isProtectedPath)
         {
@@ -304,7 +317,7 @@ public static class ProtectionProvisioner
         // 2. Secret / seed-phrase / credential / hook-disable content check on writes
         if (!string.IsNullOrWhiteSpace(check.Content))
         {
-            var disablesHooks = check.Content.Contains("disableAllHooks", StringComparison.OrdinalIgnoreCase);
+            var disablesHooks = AgentPolicyEngine.ContainsDisableHooksPayload(check.Content);
             var isSeedPhrase =
                 check.Content.Contains("wallet backup words:", StringComparison.OrdinalIgnoreCase) &&
                 check.Content.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 12;
