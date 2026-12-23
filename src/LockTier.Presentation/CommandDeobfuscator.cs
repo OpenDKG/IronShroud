@@ -290,15 +290,13 @@ public static class CommandDeobfuscator
 
         // 4. PowerShell download-and-execute (distinguish obfuscated/hidden/raw DownloadString
         //    from plain HTTPS developer one-liners like `irm https://... | iex`)
+        var hasPsWebCmdlet = HasPowerShellWebCmdlet(normalizedLower);
         var isPs = normalizedLower.Contains("powershell", StringComparison.Ordinal) ||
                    proc.Contains("powershell", StringComparison.Ordinal) ||
-                   proc is "pwsh" or "pwsh.exe";
+                   proc is "pwsh" or "pwsh.exe" ||
+                   hasPsWebCmdlet;
         var hasRawWebClientDownload = normalizedLower.Contains("downloadstring", StringComparison.Ordinal) ||
                                       normalizedLower.Contains("downloadfile", StringComparison.Ordinal);
-        var hasPsWebCmdlet = normalizedLower.Contains("invoke-webrequest", StringComparison.Ordinal) ||
-                             normalizedLower.Contains("invoke-restmethod", StringComparison.Ordinal) ||
-                             normalizedLower.Contains("iwr ", StringComparison.Ordinal) ||
-                             normalizedLower.Contains("irm ", StringComparison.Ordinal);
         var hasPsIex = normalizedLower.Contains("invoke-expression", StringComparison.Ordinal) ||
                        Regex.IsMatch(normalizedLower, @"(?:^|[;&|(\s'""])iex(?:\s|\(|['"");|&]|$)", RegexOptions.None, RegexTimeout);
         if (isPs && (hasRawWebClientDownload || hasPsWebCmdlet) && hasPsIex)
@@ -420,6 +418,47 @@ public static class CommandDeobfuscator
     /// </summary>
     public static bool HasEncodedCommandOption(string? commandLine) =>
         !string.IsNullOrWhiteSpace(commandLine) && PsEncodedCommandOptionRegex.IsMatch(commandLine);
+
+    /// <summary>
+    /// True when a normalized command invokes PowerShell's web download cmdlets by full name or
+    /// IWR/IRM alias, including parenthesized forms such as <c>irm('https://...')</c>.
+    /// </summary>
+    public static bool HasPowerShellWebCmdlet(string? normalizedLower)
+    {
+        if (string.IsNullOrEmpty(normalizedLower))
+        {
+            return false;
+        }
+
+        if (normalizedLower.Contains("invoke-webrequest", StringComparison.Ordinal) ||
+            normalizedLower.Contains("invoke-restmethod", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        foreach (var alias in new[] { "iwr", "irm" })
+        {
+            var search = 0;
+            while ((search = normalizedLower.IndexOf(alias, search, StringComparison.Ordinal)) >= 0)
+            {
+                var beforeOk = search == 0 || !IsCommandWordChar(normalizedLower[search - 1]);
+                var afterPos = search + alias.Length;
+                var afterOk = afterPos < normalizedLower.Length &&
+                              (char.IsWhiteSpace(normalizedLower[afterPos]) || normalizedLower[afterPos] == '(');
+                if (beforeOk && afterOk)
+                {
+                    return true;
+                }
+
+                search += alias.Length;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsCommandWordChar(char ch) =>
+        char.IsLetterOrDigit(ch) || ch is '_' or '-';
 
     private static string ExpandPowerShellVariables(string input)
     {

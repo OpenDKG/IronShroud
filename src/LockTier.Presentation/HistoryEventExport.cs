@@ -88,15 +88,16 @@ public static class HistoryEventExport
     public static string EscapeCsvField(string? value)
     {
         var text = value ?? string.Empty;
-        var trimmed = text.AsSpan();
-        while (trimmed.Length > 0 && trimmed[0] is ' ' or '\t' or '\r' or '\n')
+        var index = 0;
+        while (index < text.Length && IsSpreadsheetFormulaPadding(text[index]))
         {
-            trimmed = trimmed[1..];
+            index++;
         }
 
+        var firstSignificant = index < text.Length ? text[index] : '\0';
         if (text.Length > 0 &&
-            (text[0] is '\t' or '\r' or '=' or '+' or '-' or '@' ||
-             (trimmed.Length > 0 && trimmed[0] is '=' or '+' or '-' or '@')))
+            (text[0] is '\t' or '\r' or '\n' or '=' or '+' or '-' or '@' ||
+             firstSignificant is '=' or '+' or '-' or '@'))
         {
             text = "'" + text;
         }
@@ -107,5 +108,19 @@ public static class HistoryEventExport
                text.Contains('\r', StringComparison.Ordinal)
             ? $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\""
             : text;
+    }
+
+    private static bool IsSpreadsheetFormulaPadding(char ch)
+    {
+        if (ch is '\uFEFF' or '\u00AD' or '\u200B' or '\u200C' or '\u200D' or '\u2060')
+        {
+            return true;
+        }
+
+        var category = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch);
+        return char.IsWhiteSpace(ch) ||
+               category is System.Globalization.UnicodeCategory.Control
+                   or System.Globalization.UnicodeCategory.Format
+                   or System.Globalization.UnicodeCategory.SpaceSeparator;
     }
 }

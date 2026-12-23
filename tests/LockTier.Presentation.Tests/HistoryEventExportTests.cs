@@ -83,6 +83,27 @@ public sealed class HistoryEventExportTests
         Assert.Contains("\"127.0.0.1:50000,evil\"", lines[2], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("\u00A0=1+1")]
+    [InlineData("\uFEFF=1+1")]
+    [InlineData("\u200B=1+1")]
+    [InlineData("\u2003+SUM(1,2)")]
+    [InlineData("\u000B-2+3")]
+    [InlineData("\u000C@SUM(1,2)")]
+    public void Csv_export_neutralizes_formulas_hidden_behind_unicode_padding(string payload)
+    {
+        var escaped = HistoryEventExport.EscapeCsvField(payload);
+
+        Assert.Contains("'" + payload, escaped, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Csv_export_keeps_ordinary_unicode_text_unmodified()
+    {
+        Assert.Equal("\u00A0hello", HistoryEventExport.EscapeCsvField("\u00A0hello"));
+        Assert.Equal("caf\u00E9 note", HistoryEventExport.EscapeCsvField("caf\u00E9 note"));
+    }
+
     [Fact]
     public void Empty_history_exports_an_empty_array()
     {

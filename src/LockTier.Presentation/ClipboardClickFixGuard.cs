@@ -173,6 +173,19 @@ public static class ClipboardClickFixGuard
             }
         }
 
+        // A plain, unobfuscated HTTP PowerShell web-cmdlet pipe (`irm('http://...') | iex`) is a
+        // remote install pipe, not an obfuscated payload: let the dedicated remote-pipe rule below
+        // issue the block with the stable clipboard.clickfix.remote-pipe rule id.
+        if (deobfMatch is not null &&
+            string.Equals(deobfMatch.Indicator, "ioc:script:powershell-deobfuscated-iex", StringComparison.Ordinal) &&
+            !hasObfuscation &&
+            !IsHiddenOrEncodedPowerShell(normalized) &&
+            IsRemoteInstallPipeCommand(normalized, out var insecurePowerShellPipe) &&
+            insecurePowerShellPipe)
+        {
+            deobfMatch = null;
+        }
+
         if (deobfMatch is not null)
         {
             if (string.Equals(deobfMatch.Indicator, "ioc:script:powershell-remote-iex", StringComparison.Ordinal) &&
@@ -406,6 +419,14 @@ public static class ClipboardClickFixGuard
         return false;
     }
 
+    private static bool IsHiddenOrEncodedPowerShell(string normalizedLower) =>
+        normalizedLower.Contains("-w hidden", StringComparison.Ordinal) ||
+        normalizedLower.Contains("-windowstyle hidden", StringComparison.Ordinal) ||
+        normalizedLower.Contains("-w 1", StringComparison.Ordinal) ||
+        normalizedLower.Contains("-window hidden", StringComparison.Ordinal) ||
+        normalizedLower.Contains("frombase64string", StringComparison.Ordinal) ||
+        CommandDeobfuscator.HasEncodedCommandOption(normalizedLower);
+
     private static bool IsRemoteInstallPipeCommand(string normalizedLower, out bool usesInsecureHttp)
     {
         usesInsecureHttp = false;
@@ -417,11 +438,8 @@ public static class ClipboardClickFixGuard
             return false;
         }
 
-        // PowerShell download-and-execute chain without an explicit hidden/encoded prefix
-        var isPsDownload = spaced.Contains("iwr ", StringComparison.Ordinal) ||
-                           spaced.Contains("irm ", StringComparison.Ordinal) ||
-                           spaced.Contains("invoke-webrequest", StringComparison.Ordinal) ||
-                           spaced.Contains("invoke-restmethod", StringComparison.Ordinal);
+        // PowerShell download-and-execute chain without an explicit hidden/encoded prefix.
+        var isPsDownload = CommandDeobfuscator.HasPowerShellWebCmdlet(spaced);
         var isExpressionExec = spaced.Contains("| iex", StringComparison.Ordinal) ||
                                spaced.Contains("|iex", StringComparison.Ordinal) ||
                                spaced.Contains("invoke-expression", StringComparison.Ordinal) ||
@@ -432,21 +450,186 @@ public static class ClipboardClickFixGuard
             return true;
         }
 
-        // Remote script piped into a POSIX shell (curl/wget ... | sh/bash, bash <(curl ...))
-        var isPosixDownload = spaced.Contains("curl ", StringComparison.Ordinal) ||
-                              spaced.Contains("wget ", StringComparison.Ordinal);
-        var pipesToShell = spaced.Contains("| sh", StringComparison.Ordinal) ||
-                           spaced.Contains("| bash", StringComparison.Ordinal) ||
-                           spaced.Contains("|sh", StringComparison.Ordinal) ||
-                           spaced.Contains("|bash", StringComparison.Ordinal) ||
-                           spaced.Contains("sh <(curl", StringComparison.Ordinal) ||
-                           spaced.Contains("bash <(curl", StringComparison.Ordinal) ||
-                           spaced.Contains("sh <(wget", StringComparison.Ordinal) ||
-                           spaced.Contains("bash <(wget", StringComparison.Ordinal);
+        // Remote script piped into a shell: curl/wget ... | sh/bash, curl ... | /bin/bash,
+        // sudo/env/zsh variants, or shell command substitution: bash -c "$(curl ...)".
+        var isPosixDownload =
+            ContainsCommandToken(spaced, "curl") ||
+            ContainsCommandToken(spaced, "wget");
+        var pipesToShell = HasShellPipelineTarget(spaced) ||
+                           HasShellCommandSubstitution(spaced);
         if (isPosixDownload && pipesToShell)
         {
             usesInsecureHttp = hasPlainHttp;
             return true;
+        }
+
+        return false;
+    }
+
+    private static readonly string[] ShellExecutableNames = ["sh", "bash", "zsh", "dash", "ksh", "fish", "ash"];
+    private static readonly string[] ShellWrapperNames = ["sudo", "env", "command", "exec", "nohup", "time", "busybox"];
+
+    private static bool ContainsCommandToken(string spaced, string name)
+    {
+        foreach (var candidate in new[] { name, name + ".exe" })
+        {
+            var search = 0;
+            while ((search = spaced.IndexOf(candidate, search, StringComparison.Ordinal)) >= 0)
+            {
+                var beforeOk = search == 0 ||
+                               !(char.IsLetterOrDigit(spaced[search - 1]) || spaced[search - 1] is '_' or '-');
+                var end = search + candidate.Length;
+                var afterOk = end == spaced.Length || char.IsWhiteSpace(spaced[end]);
+                if (beforeOk && afterOk)
+                {
+                    return true;
+                }
+
+                search += candidate.Length;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasShellPipelineTarget(string spaced)
+    {
+        var search = 0;
+        while ((search = spaced.IndexOf('|', search)) >= 0)
+        {
+            var pos = search + 1;
+            while (pos < spaced.Length && spaced[pos] is '|' or '&')
+            {
+                pos++;
+            }
+
+            if (pos < spaced.Length && SegmentStartsWithShell(spaced[pos..Math.Min(spaced.Length, pos + 180)]))
+            {
+                return true;
+            }
+
+            search++;
+        }
+
+        return false;
+    }
+
+    private static bool SegmentStartsWithShell(string segment)
+    {
+        var pos = 0;
+        for (var tokenIndex = 0; tokenIndex < 8 && pos < segment.Length; tokenIndex++)
+        {
+            while (pos < segment.Length && char.IsWhiteSpace(segment[pos]))
+            {
+                pos++;
+            }
+
+            if (pos >= segment.Length || segment[pos] is ';' or '|' or '&')
+            {
+                return false;
+            }
+
+            var start = pos;
+            while (pos < segment.Length && !char.IsWhiteSpace(segment[pos]) && segment[pos] is not (';' or '|' or '&'))
+            {
+                pos++;
+            }
+
+            var token = segment[start..pos].Trim('"', '\'', '(', ')');
+            if (token.Length == 0 || IsEnvironmentAssignment(token))
+            {
+                continue;
+            }
+
+            var baseName = token.Replace('\\', '/');
+            var slash = baseName.LastIndexOf('/');
+            if (slash >= 0)
+            {
+                baseName = baseName[(slash + 1)..];
+            }
+
+            if (baseName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                baseName = baseName[..^4];
+            }
+
+            if (token[0] == '-' ||
+                Array.Exists(ShellWrapperNames, wrapper => string.Equals(wrapper, baseName, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            return Array.Exists(ShellExecutableNames, shell => string.Equals(shell, baseName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return false;
+    }
+
+    private static bool IsEnvironmentAssignment(string token)
+    {
+        var equals = token.IndexOf('=', StringComparison.Ordinal);
+        if (equals <= 0)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < equals; i++)
+        {
+            var ch = token[i];
+            if (!(char.IsLetterOrDigit(ch) || ch == '_') || (i == 0 && char.IsDigit(ch)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasShellCommandSubstitution(string spaced)
+    {
+        foreach (var marker in new[] { "$(", "<(" })
+        {
+            var search = 0;
+            while ((search = spaced.IndexOf(marker, search, StringComparison.Ordinal)) >= 0)
+            {
+                var prefixStart = Math.Max(0, search - 120);
+                var prefix = spaced[prefixStart..search];
+                if (ContainsShellInvocationToken(prefix))
+                {
+                    var innerEnd = Math.Min(spaced.Length, search + marker.Length + 180);
+                    var inner = spaced[(search + marker.Length)..innerEnd];
+                    if (ContainsCommandToken(inner, "curl") || ContainsCommandToken(inner, "wget"))
+                    {
+                        return true;
+                    }
+                }
+
+                search += marker.Length;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ContainsShellInvocationToken(string prefix)
+    {
+        foreach (var name in new[] { "sh", "bash", "zsh", "dash", "ksh", "fish", "ash", "eval", "source" })
+        {
+            var search = 0;
+            while ((search = prefix.IndexOf(name, search, StringComparison.Ordinal)) >= 0)
+            {
+                var beforeOk = search == 0 ||
+                               !(char.IsLetterOrDigit(prefix[search - 1]) || prefix[search - 1] is '_' or '-');
+                var end = search + name.Length;
+                var afterOk = end < prefix.Length &&
+                              (char.IsWhiteSpace(prefix[end]) || prefix[end] is '(' or '"' or '\'');
+                if (beforeOk && afterOk)
+                {
+                    return true;
+                }
+
+                search += name.Length;
+            }
         }
 
         return false;

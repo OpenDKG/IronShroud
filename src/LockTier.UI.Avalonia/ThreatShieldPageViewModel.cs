@@ -154,10 +154,20 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             if (DateTimeOffset.UtcNow > _allowedOnceClipboardUntilUtc)
             {
                 _allowedOnceClipboardText = null;
+                _allowedOnceClipboardUntilUtc = DateTimeOffset.MinValue;
                 return false;
             }
 
-            return string.Equals(_allowedOnceClipboardText, current, StringComparison.Ordinal);
+            if (!string.Equals(_allowedOnceClipboardText, current, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            // Allow-Once is single-use: consume it on the first observed paste so the same
+            // malicious payload cannot bypass auto-clear again later in the 60-second window.
+            _allowedOnceClipboardText = null;
+            _allowedOnceClipboardUntilUtc = DateTimeOffset.MinValue;
+            return true;
         }
     }
     private readonly LocalQuarantineStore _quarantineStore;

@@ -28,7 +28,9 @@ usage() {
 }
 
 ensure_unix_prerequisites() {
-    export PATH="$HOME/.local/nodejs/bin:$HOME/.local/bin:/opt/homebrew/opt/node@22/bin:/opt/homebrew/opt/python@3.12/bin:/opt/homebrew/bin:/usr/local/opt/node@22/bin:/usr/local/opt/python@3.12/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/3.12/bin:$PATH"
+    # Keep user-owned tool folders at the end: system tools must win against planted
+    # curl/tar/shasum/sudo binaries while still allowing a user-installed Node/Python.
+    export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin:/opt/homebrew/opt/node@22/bin:/opt/homebrew/opt/python@3.12/bin:/usr/local/opt/node@22/bin:/usr/local/opt/python@3.12/bin:/Library/Frameworks/Python.framework/Versions/3.12/bin:$HOME/.local/nodejs/bin:$HOME/.local/bin:${PATH:-}"
     local os_name arch_name prereq_tmp url sha tar_flags archive node_dir bin_dir py_pkg brew_bin=''
     local need_node=false need_git=false need_python=false node_major='' py_ver=''
     os_name=$(uname -s)

@@ -573,13 +573,23 @@ public static class LocalThreatHeuristics
         "npmjs.org", "pypi.org", "crates.io", "rust-lang.org", "golang.org", "python.org", "nodejs.org", "brew.sh",
         "docker.com", "docker.io", "jetbrains.com", "proton.me", "protonvpn.com", "mullvad.net", "tailscale.com",
         "amazonaws.com", "cloudfront.net", "openai.com", "anthropic.com", "claude.ai",
-        "vercel.app", "vercel.com", "pages.dev", "r2.dev", "netlify.app", "netlify.com",
-        "azureedge.net", "azurewebsites.net", "googleusercontent.com", "googlevideo.com", "ytimg.com",
+        "vercel.com", "netlify.com", "azureedge.net", "googleusercontent.com", "googlevideo.com", "ytimg.com",
         "fbcdn.net", "twimg.com", "gitlab.com", "bitbucket.org", "sentry.io", "datadoghq.com",
         "huggingface.co", "hf.co", "cursor.com", "cursor.sh", "windsurf.com", "deepseek.com",
-        "x.ai", "mistral.ai", "groq.com", "openrouter.ai", "supabase.co", "neon.tech",
-        "railway.app", "fly.dev", "render.com", "gitkraken.com", "phantomjs.org", "ledger-cli.org", "exodusmovement.com",
+        "x.ai", "mistral.ai", "groq.com", "openrouter.ai", "neon.tech",
+        "render.com", "gitkraken.com", "phantomjs.org", "ledger-cli.org", "exodusmovement.com",
     ];
+
+    /// <summary>
+    /// Shared-hosting/CDN wildcard roots where arbitrary subdomains are user-registrable.
+    /// They are not blanket protection: only benign-looking subdomains are exempted from DGA /
+    /// DNS-tunnel heuristics so an attacker cannot hide exfil labels under them.
+    /// </summary>
+    private static readonly HashSet<string> SharedHostingDomains = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "workers.dev", "pages.dev", "vercel.app", "netlify.app", "r2.dev",
+        "azurewebsites.net", "fly.dev", "supabase.co", "railway.app", "render.com",
+    };
 
     private static readonly string[] ProtectedIpv6Prefixes =
     [
@@ -607,17 +617,56 @@ public static class LocalThreatHeuristics
         var host = ExtractDomain(s);
         if (!string.IsNullOrWhiteSpace(host))
         {
-            foreach (var dom in ProtectedDomains)
+            foreach (var dom in ProtectedDomains.Concat(SharedHostingDomains))
             {
                 if (string.Equals(host, dom, StringComparison.Ordinal) ||
                     host.EndsWith("." + dom, StringComparison.Ordinal))
                 {
-                    return true;
+                    return !SharedHostingDomains.Contains(dom) || IsBenignSharedHostingSubdomain(host, dom);
                 }
             }
         }
 
         return false;
+    }
+
+    private static bool IsBenignSharedHostingSubdomain(string host, string root)
+    {
+        if (string.Equals(host, root, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var subdomain = host[..^(root.Length + 1)];
+        if (subdomain.Length == 0 || subdomain.Contains("xn--", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // Descriptive deployment names (e.g. "my-site-<id>.pages.dev") stay zero-FP; random
+        // high-entropy labels without a descriptive hyphen are treated as exfil/DGA candidates.
+        foreach (var label in subdomain.Split('.'))
+        {
+            if (label.Length == 0 || label.Length > 63)
+            {
+                return false;
+            }
+
+            if (label.Contains('-', StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var looksRandom = label.Length >= 24 &&
+                              (label.All(ch => Uri.IsHexDigit(ch) && ShannonEntropy(label) >= 3.0) ||
+                               (label.Length >= 32 && ShannonEntropy(label) >= 4.0));
+            if (looksRandom)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool IsKnownLegitimateServiceIp(IPAddress ip)

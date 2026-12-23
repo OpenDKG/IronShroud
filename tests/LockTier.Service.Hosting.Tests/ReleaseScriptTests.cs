@@ -41,6 +41,28 @@ public sealed class ReleaseScriptTests
     }
 
     [Fact]
+    public void Unix_install_scripts_keep_user_writable_tool_dirs_after_system_tools()
+    {
+        var root = RepositoryRoot();
+        var installGithub = File.ReadAllText(Path.Combine(root, "scripts", "install-from-github.sh"));
+        var functionStart = installGithub.IndexOf("ensure_unix_prerequisites() {", StringComparison.Ordinal);
+        Assert.True(functionStart >= 0);
+        var exportIndex = installGithub.IndexOf("export PATH=", functionStart, StringComparison.Ordinal);
+        Assert.True(exportIndex >= 0);
+        var lineEnd = installGithub.IndexOf('\n', exportIndex);
+        var pathLine = installGithub[exportIndex..(lineEnd < 0 ? installGithub.Length : lineEnd)];
+        Assert.Contains("/usr/bin", pathLine, StringComparison.Ordinal);
+        var systemIndex = pathLine.IndexOf("/usr/bin", StringComparison.Ordinal);
+        var homeIndex = pathLine.IndexOf("$HOME/.local", StringComparison.Ordinal);
+        Assert.True(homeIndex < 0 || systemIndex < homeIndex,
+            $"user-writable HOME path must not precede /usr/bin in prereq PATH: {pathLine}");
+
+        var installCli = File.ReadAllText(Path.Combine(root, "scripts", "install-cli.sh"));
+        Assert.Contains("export PATH=\"/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin\"", installCli, StringComparison.Ordinal);
+        Assert.DoesNotContain("export PATH=\"$HOME/", installGithub, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Setup_publish_generates_and_embeds_the_payload_sha256_manifest()
     {
         var root = RepositoryRoot();
