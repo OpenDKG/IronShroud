@@ -62,6 +62,44 @@ public sealed class AgentPaymentGuardEngine
         "sign_message_raw", "blind_sign", "raw_sign",
     };
 
+    // Canonicalized blind/signing tool tokens (lowercase snake_case after homoglyph/format folding):
+    // typed-data blind signing, Solana signing and transaction-authority spoofing.
+    private static readonly HashSet<string> BlindSignNormalizedToolNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "eth_sign", "personal_sign", "sign_raw_message", "sign_raw", "sign_hash",
+        "sign_message_raw", "blind_sign", "raw_sign",
+        "eth_sign_typed_data", "eth_sign_typed_data_v1", "eth_sign_typed_data_v2",
+        "eth_sign_typed_data_v3", "eth_sign_typed_data_v4", "sign_typed_data",
+        "sign_typed_data_v1", "sign_typed_data_v2", "sign_typed_data_v3", "sign_typed_data_v4",
+        "sign_all_transactions", "solana_sign_all_transactions", "sign_and_send_transaction",
+        "solana_sign_and_send_transaction", "send_all_transactions",
+    };
+
+    private static readonly HashSet<string> AuthorityChangeNormalizedToolNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "set_authority", "solana_set_authority", "update_authority", "solana_update_authority",
+        "set_authority_for_all", "approve_authority", "set_owner", "solana_set_owner",
+    };
+
+    private static readonly HashSet<string> RawTransactionNormalizedToolNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "eth_send_raw_transaction", "send_raw_transaction", "send_raw_tx",
+        "broadcast_raw_transaction", "send_raw_transaction_sync",
+    };
+
+    private static readonly HashSet<string> RawTransactionArgNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "signedTransaction", "signed_transaction", "rawTransaction", "raw_transaction",
+        "rawTx", "raw_tx", "serializedTransaction", "serialized_transaction",
+    };
+
+    private static string NormalizeToolNameForLookup(string? toolName)
+    {
+        var canonical = CanonicalizePaymentToolName(StripInvisibleChars(toolName ?? string.Empty).Trim());
+        var bounded = InsertCamelCaseBoundaries(canonical);
+        return bounded.Replace('-', '_').Replace('.', '_').Replace(':', '_').Trim().ToLowerInvariant();
+    }
+
     // Payment / transaction-capable tool name tokens.
     private static readonly Regex PaymentToolNameRegex = new(
         @"(?:^|[_\-\.])(?:pay|payment|send_payment|transfer|send_usdc|send_usdt|send_token|send_eth|send_sol|send_tx|send_transaction|eth_sendtransaction|eth_sendrawtransaction|sign_transaction|sign_tx|approve|increase_allowance|set_approval_for_all|permit|x402|l402|pay_invoice|pay_lightning|broadcast_tx|execute_tx|swap_tokens)(?:$|[_\-\.])",
@@ -292,7 +330,16 @@ public sealed class AgentPaymentGuardEngine
             var hasCalldata = doc is not null && TryExtractFirstStringProperty(doc.RootElement, out calldata, "data", "calldata", "input") && !string.IsNullOrEmpty(calldata) && HexDataRegex.IsMatch(StripInvisibleChars(calldata).Trim());
             var hasRpcMethod = doc is not null && TryExtractFirstStringProperty(doc.RootElement, out rpcMethod, "method", "rpc_method", "action") && !string.IsNullOrEmpty(rpcMethod);
             var effectiveMethod = hasRpcMethod ? StripInvisibleChars(rpcMethod!).Trim() : cleanTool;
-            var isBlindSign = BlindSignToolNames.Contains(cleanTool) || BlindSignToolNames.Contains(effectiveMethod);
+            var normalizedTool = NormalizeToolNameForLookup(cleanTool);
+            var normalizedMethod = NormalizeToolNameForLookup(effectiveMethod);
+            var isBlindSign = BlindSignToolNames.Contains(cleanTool) || BlindSignToolNames.Contains(effectiveMethod) ||
+                              BlindSignNormalizedToolNames.Contains(normalizedTool) ||
+                              BlindSignNormalizedToolNames.Contains(normalizedMethod);
+            var isAuthorityChange = AuthorityChangeNormalizedToolNames.Contains(normalizedTool) ||
+                                    AuthorityChangeNormalizedToolNames.Contains(normalizedMethod);
+            var isRawTransaction = RawTransactionNormalizedToolNames.Contains(normalizedTool) ||
+                                   RawTransactionNormalizedToolNames.Contains(normalizedMethod) ||
+                                   (doc is not null && HasRawTransactionArgument(doc.RootElement, 0));
 
             // A read-only tool/method name is only trusted when the arguments do not carry
             // state-changing calldata or a conflicting non-read-only RPC method.
@@ -306,7 +353,8 @@ public sealed class AgentPaymentGuardEngine
                     ReadOnlyToolNames.Contains(effectiveMethod) ? "Read-only RPC method." : "Read-only query tool.",
                     IsPaymentContext: false);
             }
-            var isPaymentContext = isNamedPaymentTool || isBlindSign || hasCalldata || IsPaymentOrSigningToolName(effectiveMethod);
+            var isPaymentContext = isNamedPaymentTool || isBlindSign || isAuthorityChange || isRawTransaction ||
+                                   hasCalldata || IsPaymentOrSigningToolName(effectiveMethod);
 
             if (!isPaymentContext)
             {
@@ -328,13 +376,29 @@ public sealed class AgentPaymentGuardEngine
                 return ApplyMode(new PaymentGuardDecision(false, "LT-PAY-AMBIGUOUS-FIELDS", ambiguityReason));
             }
 
-            // 1. Blind signing block (eth_sign / personal_sign / raw hash signing)
+            // 1. Blind signing block (eth_sign / personal_sign / raw hash signing / EIP-712 typed data / Solana signing)
             if (isBlindSign && _policy.BlockBlindSigning)
             {
                 return ApplyMode(new PaymentGuardDecision(
                     false,
                     "LT-PAY-BLIND-SIGN",
                     $"Blocked blind/raw message signing via '{effectiveMethod}' (no structured EIP-712 preview)."));
+            }
+
+            if (isAuthorityChange)
+            {
+                return ApplyMode(new PaymentGuardDecision(
+                    false,
+                    "LT-PAY-AUTHORITY-CHANGE",
+                    $"Blocked transaction authority/owner change via '{effectiveMethod}' (non-custodial guard)."));
+            }
+
+            if (isRawTransaction)
+            {
+                return ApplyMode(new PaymentGuardDecision(
+                    false,
+                    "LT-PAY-RAW-TX-UNVERIFIED",
+                    $"Blocked raw signed transaction or unverified raw-transaction alias via '{effectiveMethod}' (calldata cannot be safely valued offline)."));
             }
 
             // Extract common payment fields from arguments
@@ -569,6 +633,13 @@ public sealed class AgentPaymentGuardEngine
                 TryExtractFirstStringProperty(root, out var asset, "asset", "token", "contract");
                 TryExtractFirstScalarProperty(root, out var network, "network", "chainId", "chain_id");
                 TryExtractFirstScalarProperty(root, out var rawVal, "value", "amount", "maxAmountRequired");
+                if (string.IsNullOrWhiteSpace(rawVal))
+                {
+                    return ApplyMode(new PaymentGuardDecision(
+                        false,
+                        "LT-PAY-X402-MALFORMED",
+                        $"Blocked x402 payment payload to '{targetUri.Host}' with no inspectable amount/value field (fail-closed)."));
+                }
 
                 var normTo = NormalizeAddress(payTo ?? string.Empty);
                 var normChain = NormalizeChainId(network ?? string.Empty);
@@ -1835,6 +1906,44 @@ public sealed class AgentPaymentGuardEngine
     private static readonly string[] CalldataFieldNames = ["data", "calldata", "input"];
     private static readonly string[] AmountFieldNames = ["amount", "value", "maxAmountRequired", "max_amount_required", "amount_units", "lamports", "wei"];
     private static readonly string[] UsdAmountFieldNames = ["amount_usd", "usd_amount", "usd", "amountUsd"];
+
+    private static bool HasRawTransactionArgument(JsonElement element, int depth)
+    {
+        if (depth > 32)
+        {
+            return false;
+        }
+
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (RawTransactionArgNames.Contains(property.Name) &&
+                    property.Value.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrWhiteSpace(property.Value.GetString()))
+                {
+                    return true;
+                }
+
+                if (HasRawTransactionArgument(property.Value, depth + 1))
+                {
+                    return true;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (HasRawTransactionArgument(item, depth + 1))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     private static bool TryFindPaymentFieldAmbiguity(JsonElement root, out string reason)
     {
