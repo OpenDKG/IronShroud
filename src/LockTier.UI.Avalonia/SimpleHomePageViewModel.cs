@@ -22,6 +22,7 @@ public sealed partial class SimpleHomePageViewModel : PageViewModel, IActivatabl
     private readonly Action _switchToAdvanced;
     private readonly Action _openAgentsAdvanced;
     private readonly Action _openThreatShield;
+    private readonly Action _openDeviceShield;
 
     public SimpleHomePageViewModel(
         OverviewPageViewModel overview,
@@ -34,7 +35,9 @@ public sealed partial class SimpleHomePageViewModel : PageViewModel, IActivatabl
         Action switchToAdvanced,
         Action? openAgentsAdvanced = null,
         ThreatShieldPageViewModel? threatShield = null,
-        Action? openThreatShield = null)
+        Action? openThreatShield = null,
+        DeviceShieldPageViewModel? deviceShield = null,
+        Action? openDeviceShield = null)
         : base("Home", "Essential firewall, privacy blocker, network, and AI agent overview", "H")
     {
         Overview = overview ?? throw new ArgumentNullException(nameof(overview));
@@ -42,12 +45,14 @@ public sealed partial class SimpleHomePageViewModel : PageViewModel, IActivatabl
         PrivacyShield = privacyShield ?? throw new ArgumentNullException(nameof(privacyShield));
         Agents = agents ?? throw new ArgumentNullException(nameof(agents));
         ThreatShield = threatShield;
+        DeviceShield = deviceShield;
         _openFirewall = openFirewall ?? throw new ArgumentNullException(nameof(openFirewall));
         _openPrivacyOverview = openPrivacyOverview ?? throw new ArgumentNullException(nameof(openPrivacyOverview));
         _openNetworkAdvanced = openNetworkAdvanced ?? throw new ArgumentNullException(nameof(openNetworkAdvanced));
         _switchToAdvanced = switchToAdvanced ?? throw new ArgumentNullException(nameof(switchToAdvanced));
         _openAgentsAdvanced = openAgentsAdvanced ?? switchToAdvanced;
         _openThreatShield = openThreatShield ?? switchToAdvanced;
+        _openDeviceShield = openDeviceShield ?? switchToAdvanced;
 
         Firewall.PropertyChanged += OnChildPropertyChanged;
         PrivacyShield.PropertyChanged += OnChildPropertyChanged;
@@ -73,8 +78,15 @@ public sealed partial class SimpleHomePageViewModel : PageViewModel, IActivatabl
 
     public bool HasThreatShield => ThreatShield is not null;
 
+    public DeviceShieldPageViewModel? DeviceShield { get; }
+
+    public bool HasDeviceShield => DeviceShield is not null;
+
     [RelayCommand]
     private void OpenThreatShield() => _openThreatShield();
+
+    [RelayCommand]
+    private void OpenDeviceShield() => _openDeviceShield();
 
     public ObservableCollection<AppRow> TopApps => Overview.TopApps;
 

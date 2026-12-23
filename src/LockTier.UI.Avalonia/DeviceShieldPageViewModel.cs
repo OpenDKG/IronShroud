@@ -106,6 +106,8 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
 
     public ObservableCollection<ClipboardEventRow> ClipboardEvents { get; } = [];
 
+    public int ClipboardBlockedCount => ClipboardEvents.Count(e => e.IsBlocked);
+
     public bool HasClipboardEvents => ClipboardEvents.Count > 0;
 
     public bool HasNoClipboardEvents => ClipboardEvents.Count == 0;
@@ -185,6 +187,7 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
                 isBlocked));
         }
 
+        OnPropertyChanged(nameof(ClipboardBlockedCount));
         OnPropertyChanged(nameof(HasClipboardEvents));
         OnPropertyChanged(nameof(HasNoClipboardEvents));
     }
@@ -194,6 +197,8 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
     // -------------------------------------------------------------------------
 
     public ObservableCollection<VaultEntryRow> VaultEntries { get; } = [];
+
+    public int VaultSecretsCount => VaultEntries.Count;
 
     public bool HasVaultEntries => VaultEntries.Count > 0;
 
@@ -305,6 +310,7 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
             VaultSummaryBadge = "UNAVAILABLE";
         }
 
+        OnPropertyChanged(nameof(VaultSecretsCount));
         OnPropertyChanged(nameof(HasVaultEntries));
         OnPropertyChanged(nameof(HasNoVaultEntries));
     }
@@ -317,6 +323,9 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
 
     [ObservableProperty]
     private string _osPostureScoreBadge = "—";
+
+    [ObservableProperty]
+    private string _osChecksPassedSummary = "—";
 
     [ObservableProperty]
     private string _osPostureSummaryText = "Checking OS security posture…";
@@ -477,7 +486,8 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
                 check.RequiresRestart));
         }
 
-        OsPostureScoreBadge = $"{summary.ScorePercent}% · {summary.PassedCount}/{summary.TotalCount}";
+        OsPostureScoreBadge = $"{summary.ScorePercent}%";
+        OsChecksPassedSummary = $"{summary.PassedCount} / {summary.TotalCount}";
         OsPostureSummaryText = summary.WarningCount == 0
             ? $"All {summary.TotalCount} OS security checks passed."
             : $"{summary.PassedCount} of {summary.TotalCount} checks protected · {summary.WarningCount} recommended fix{(summary.WarningCount == 1 ? string.Empty : "es")} available below.";

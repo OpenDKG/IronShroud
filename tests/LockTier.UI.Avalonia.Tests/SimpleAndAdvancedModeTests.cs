@@ -74,7 +74,7 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             shell.SwitchToAdvancedModeCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.True(shell.IsAdvancedMode);
-            Assert.Equal(17, shell.NavigationPages.Count);
+            Assert.Equal(18, shell.NavigationPages.Count);
             Assert.Same(shell.AgentDashboard, shell.SelectedPage);
 
             // Move to an Advanced-only page, then switch back to Simple -> cleanly falls back to SimpleHome

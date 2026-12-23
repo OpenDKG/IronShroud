@@ -54,6 +54,7 @@ public sealed class PageIconConverter : IValueConverter
             "Applications" => "LockTier.Icon.Apps",
             "Network Events" => "LockTier.Icon.Events",
             "Privacy Dashboard" or "Privacy Shield" => "LockTier.Icon.Privacy",
+            "Device Dashboard" => "LockTier.Icon.ShieldCheck",
             "Device Shield" => "LockTier.Icon.ShieldCheck",
             "Integrations" => "LockTier.Icon.Integrations",
             "Settings" => "LockTier.Icon.Settings",

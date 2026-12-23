@@ -186,6 +186,31 @@
         </Grid>
       </Border>
 
+      <!-- Device Shield summary strip (Simple Mode: Layers 10-12 at a glance) -->
+      <Border Classes="card" Padding="14,12" IsVisible="{Binding HasDeviceShield}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LockTierSelectableTextBlock Text="DEVICE SHIELD · LAYERS 10–12" Classes="kpi-label" VerticalAlignment="Center" />
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                <controls:LockTierSelectableTextBlock Text="{Binding DeviceShield.ClipboardStatusBadge}" Foreground="{DynamicResource LockTier.Success}" FontSize="9.5" FontWeight="Bold" />
+              </Border>
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                <controls:LockTierSelectableTextBlock Text="{Binding DeviceShield.VaultSummaryBadge}" Foreground="{DynamicResource LockTier.Accent}" FontSize="9.5" FontWeight="Bold" />
+              </Border>
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                <controls:LockTierSelectableTextBlock Text="{Binding DeviceShield.OsPostureScoreBadge, StringFormat=OS Health: {0}}" Foreground="{DynamicResource LockTier.TextPrimary}" FontSize="9.5" FontWeight="Bold" />
+              </Border>
+            </StackPanel>
+            <controls:LockTierSelectableTextBlock Text="Clipboard ClickFix &amp; crypto-clipper protection, encrypted API Secret Vault, and 1-click Windows/OS hardening fixes."
+                                               FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Content="Open Device Shield" Command="{Binding OpenDeviceShieldCommand}" Classes="primary" Padding="12,5" FontSize="11" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
       <!-- Blocked agent actions, same evidence as the Advanced dashboard -->
       <Border Classes="card" Padding="16">
         <StackPanel Spacing="10">

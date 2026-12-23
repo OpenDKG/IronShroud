@@ -175,6 +175,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             getDetectedAgentCount: () => Security.ProtectedAgents.Count(a =>
                 !string.Equals(a.Status, "NOT DETECTED", StringComparison.OrdinalIgnoreCase)));
         DeviceShield = new DeviceShieldPageViewModel(interaction, ThreatShield);
+        DeviceDashboard = new DeviceDashboardPageViewModel(
+            DeviceShield,
+            openDeviceShield: () => SelectedPage = DeviceShield);
         Agents = new AgentsPageViewModel(
             Security,
             agentSessions,
@@ -221,7 +224,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             switchToAdvanced: () => _uiMode.Apply(UiMode.Advanced),
             openAgentsAdvanced: () => NavigateContextual(Agents),
             threatShield: ThreatShield,
-            openThreatShield: () => SelectedPage = ThreatShield);
+            openThreatShield: () => SelectedPage = ThreatShield,
+            deviceShield: DeviceShield,
+            openDeviceShield: () => NavigateContextual(DeviceShield));
         MiniHome = new MiniHomePageViewModel(
             Overview,
             Firewall,
@@ -237,13 +242,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             openGitHub: OpenGitHubAsync,
             expandView: () => _uiMode.Apply(UiMode.Advanced),
             threatShield: ThreatShield,
-            openThreatShield: () => NavigateContextual(ThreatShield));
+            openThreatShield: () => NavigateContextual(ThreatShield),
+            deviceShield: DeviceShield,
+            openDeviceShield: () => NavigateContextual(DeviceDashboard));
         Pages =
         [
             AgentDashboard,
             ThreatShield,
             PrivacyOverview,
             Overview,
+            DeviceDashboard,
             Agents,
             AgentStats,
             AgentHealth,
@@ -934,6 +942,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public PrivacyShieldPageViewModel PrivacyShield { get; }
 
     public ThreatShieldPageViewModel ThreatShield { get; }
+
+    public DeviceDashboardPageViewModel DeviceDashboard { get; }
 
     public DeviceShieldPageViewModel DeviceShield { get; }
 

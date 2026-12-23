@@ -30,6 +30,7 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
     private readonly Func<Task> _openGitHub;
     private readonly Action _expandView;
     private readonly Action _openThreatShield;
+    private readonly Action _openDeviceShield;
 
     public MiniHomePageViewModel(
         OverviewPageViewModel overview,
@@ -46,7 +47,9 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         Func<Task> openGitHub,
         Action expandView,
         ThreatShieldPageViewModel? threatShield = null,
-        Action? openThreatShield = null)
+        Action? openThreatShield = null,
+        DeviceShieldPageViewModel? deviceShield = null,
+        Action? openDeviceShield = null)
         : base("Mini", "Compact blocked activity monitor", "M")
     {
         Overview = overview ?? throw new ArgumentNullException(nameof(overview));
@@ -54,6 +57,7 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         PrivacyShield = privacyShield ?? throw new ArgumentNullException(nameof(privacyShield));
         Agents = agents ?? throw new ArgumentNullException(nameof(agents));
         ThreatShield = threatShield;
+        DeviceShield = deviceShield;
         VersionText = versionText ?? string.Empty;
         _openNetworkOverview = openNetworkOverview ?? throw new ArgumentNullException(nameof(openNetworkOverview));
         _openPrivacy = openPrivacy ?? throw new ArgumentNullException(nameof(openPrivacy));
@@ -64,6 +68,7 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         _openGitHub = openGitHub ?? throw new ArgumentNullException(nameof(openGitHub));
         _expandView = expandView ?? throw new ArgumentNullException(nameof(expandView));
         _openThreatShield = openThreatShield ?? expandView;
+        _openDeviceShield = openDeviceShield ?? expandView;
 
         Firewall.PropertyChanged += OnChildPropertyChanged;
         PrivacyShield.PropertyChanged += OnChildPropertyChanged;
@@ -72,6 +77,10 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         if (ThreatShield is not null)
         {
             ThreatShield.PropertyChanged += OnChildPropertyChanged;
+        }
+        if (DeviceShield is not null)
+        {
+            DeviceShield.PropertyChanged += OnChildPropertyChanged;
         }
         Firewall.Rules.CollectionChanged += OnFirewallCollectionChanged;
         Firewall.Decisions.CollectionChanged += OnFirewallCollectionChanged;
@@ -97,8 +106,32 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
 
     public bool HasThreatShield => ThreatShield is not null;
 
+    public DeviceShieldPageViewModel? DeviceShield { get; }
+
+    public bool HasDeviceShield => DeviceShield is not null;
+
+    public bool IsDeviceShieldOn => DeviceShield?.ClipboardShieldEnabled ?? false;
+
+    public string DeviceShieldButtonText => IsDeviceShieldOn ? "Device: ON" : "Device: OFF";
+
     [RelayCommand]
     private void OpenThreatShield() => _openThreatShield();
+
+    [RelayCommand]
+    private void OpenDeviceShield() => _openDeviceShield();
+
+    [RelayCommand]
+    private void ToggleDeviceShield()
+    {
+        if (DeviceShield is null)
+        {
+            return;
+        }
+
+        DeviceShield.ToggleClipboardShieldCommand.Execute(null);
+        OnPropertyChanged(nameof(IsDeviceShieldOn));
+        OnPropertyChanged(nameof(DeviceShieldButtonText));
+    }
 
     public string VersionText { get; }
 
