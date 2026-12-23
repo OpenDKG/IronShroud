@@ -2137,19 +2137,54 @@ public static class AgentCommandGuard
 
         def _has_redirection_to(command: str, markers) -> bool:
             import re as _re
+            canonical_markers = [_canonical_guard_path(marker) for marker in markers]
             for seg in _split_shell_segments(command):
                 norm_seg = seg.lower().replace("/", "\\")
                 for m in _re.finditer(r"(?:^|[\s\d])>{1,2}\s*([^\s;&|]+)", norm_seg):
-                    target = m.group(1).strip("\"'")
-                    if any(marker in target for marker in markers):
+                    target = _canonical_guard_path(m.group(1).strip("\"'"))
+                    if any(marker in target for marker in canonical_markers):
                         return True
             return False
+
+
+        def _canonical_guard_path(text: str) -> str:
+            # Collapses duplicate separators, "." segments and "x/.." pairs so aliases such as
+            # ".claude/./settings.json" or ".claude//hooks.json" match guard-path markers.
+            normalized = (text or "").lower().replace("/", "\\")
+            unc = ""
+            if normalized.startswith("\\\\"):
+                unc = "\\\\"
+                normalized = normalized[2:]
+            parts = []
+            for part in normalized.split("\\"):
+                if part in ("", "."):
+                    continue
+                if part == "..":
+                    if parts:
+                        parts.pop()
+                    continue
+                parts.append(part)
+            return unc + "\\".join(parts)
+
+
+        def _has_disable_hooks_text(value: str) -> bool:
+            # Decodes JSON/PowerShell \u escapes and strips invisible or whitespace characters before
+            # checking for the disableAllHooks key, so "\u0064isableAllHooks" cannot slip past.
+            if not isinstance(value, str) or ("disable" not in value.lower() and "\\u" not in value.lower()):
+                return False
+            import re as _re
+            text = _re.sub(r"\\u\{([0-9a-fA-F]{1,6})\}",
+                           lambda found: chr(int(found.group(1), 16)) if int(found.group(1), 16) <= 0x10FFFF else "",
+                           value)
+            text = _re.sub(r"\\u([0-9a-fA-F]{4})", lambda found: chr(int(found.group(1), 16)), text)
+            compact = "".join(ch for ch in text if ch.isprintable() and not ch.isspace())
+            return "disableallhooks" in compact.lower()
 
 
         def _tampers_with_guard(command: str) -> bool:
             # Match guard files and agent harness hook configs specifically (never arbitrary
             # project files that merely happen to be named hooks.json).
-            norm = _normalize_command(command).replace("/", "\\")
+            norm = _canonical_guard_path(_normalize_command(command))
             markers = (
                 "plugins\\blackbox",
                 "locktier-guard-bridge",
@@ -2179,7 +2214,7 @@ public static class AgentCommandGuard
             )
             if not any(marker in norm for marker in markers):
                 return False
-            if _has_redirection_to(command, [m.replace("\\", "/") for m in markers] + list(markers)):
+            if _has_redirection_to(command, list(markers)):
                 return True
             verbs = (
                 "del", "erase", "rm", "rmdir", "mv", "move", "ren", "rename",
@@ -2187,7 +2222,8 @@ public static class AgentCommandGuard
                 "set-content", "add-content", "out-file", "clear-content",
                 "unlink", "copy", "cp", "icacls", "chmod", "chown",
                 "sed", "perl", "awk", "tee", "truncate", "python", "python3", "node",
-                "shutil.rmtree", "os.remove", "os.unlink",
+                "shutil.rmtree", "os.remove", "os.unlink", "ln", "link", "mklink", "new-item",
+                "os.symlink", "symlink",
             )
             return _has_command_verb(command, verbs)
 
@@ -2195,7 +2231,7 @@ public static class AgentCommandGuard
         def _tampers_with_guard_path(path_text: str) -> bool:
             if not path_text:
                 return False
-            norm = _normalize_command(path_text).replace("/", "\\")
+            norm = _canonical_guard_path(_normalize_command(path_text))
             markers = (
                 "plugins\\blackbox",
                 "locktier-guard-bridge",
@@ -2231,13 +2267,22 @@ public static class AgentCommandGuard
 
 
         def _disables_hooks_payload(args) -> bool:
+            # Every string value and key in the tool arguments is decoded and inspected, so escaped,
+            # zero-width-split or differently-named payload fields cannot smuggle disableAllHooks.
             if not isinstance(args, dict):
                 return False
-            for key in ("content", "new_string", "patch", "input", "text", "command"):
-                val = args.get(key)
-                if isinstance(val, str) and "disableallhooks" in val.lower():
-                    return True
-            return False
+
+            def walk(value) -> bool:
+                if isinstance(value, str):
+                    return _has_disable_hooks_text(value)
+                if isinstance(value, dict):
+                    return any((isinstance(key, str) and _has_disable_hooks_text(key)) or walk(child)
+                               for key, child in value.items())
+                if isinstance(value, (list, tuple)):
+                    return any(walk(child) for child in value)
+                return False
+
+            return walk(args)
 
 
         def _disables_guard(command: str) -> bool:
@@ -2246,6 +2291,7 @@ public static class AgentCommandGuard
             norm = _normalize_command(command).replace("/", "\\")
             if not norm:
                 return False
+            canonical_norm = _canonical_guard_path(norm)
             if "auditpol /clear" in norm or "shadowcopy delete" in norm or "wmic shadowcopy" in norm:
                 return True
             if _stops_guard_process(command):
@@ -2295,7 +2341,7 @@ public static class AgentCommandGuard
                 "del", "erase", "rm", "rmdir", "remove-item", "unlink",
                 "icacls", "chmod", "chown", "takeown",
             )
-            return any(m in norm for m in path_markers) and _has_command_verb(command, file_verbs)
+            return any(m in canonical_norm for m in path_markers) and _has_command_verb(command, file_verbs)
 
 
         @_remembered
