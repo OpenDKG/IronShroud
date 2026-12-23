@@ -81,6 +81,10 @@ internal static class ServiceInstaller
             }
         }
 
+        // Stop & disable any legacy Axiom/Ironshroud/Netpetra Windows service or orphaned process
+        // BEFORE reading/migrating settings or starting LockTier so port 53 is released cleanly.
+        StopAndDisableLegacyAxiomService();
+
         if (enablePrivacy)
         {
             // Always target machine-wide ProgramData\LockTier\privacy-shield.json (where LocalSystem
@@ -89,6 +93,7 @@ internal static class ServiceInstaller
             var machinePrivacyPath = Path.Combine(
                 LockTier.Contracts.LockTierPaths.MachineDataDirectory,
                 "privacy-shield.json");
+            TryMigrateLegacyPrivacyConfig(machinePrivacyPath);
             var privacyStore = new PrivacyShieldSettingsStore(machinePrivacyPath);
             // H19: Never overwrite an existing hardened Privacy Shield configuration on reinstall/upgrade.
             // Merge/preserve custom blockedDomains, upstreamDns, DoH, and adapter settings instead.
@@ -138,9 +143,6 @@ internal static class ServiceInstaller
         try
         {
             ServiceInstallLog.Write($"install: source={source} target={target} sid={sid}");
-            // Stop & disable any legacy Axiom Windows service (running elevated here!) so it
-            // releases port 53 (127.0.0.1:53 / [::1]:53) before LockTier starts Privacy Shield DNS.
-            StopAndDisableLegacyAxiomService();
 
             // A crashed service is restarted by its own recovery actions, which re-map the image
             // before the copy can replace it. Clear them first; they are re-applied below.
@@ -855,48 +857,123 @@ internal static class ServiceInstaller
         }
     }
 
-    private static void StopAndDisableLegacyAxiomService()
+    private static bool IsReparsePointInPath(string path)
     {
-        foreach (var (serviceName, processName) in new[] { ("Axiom", "Axiom.Service"), ("Ironshroud", "Ironshroud.Service") })
+        var current = Path.GetFullPath(path);
+        while (!string.IsNullOrEmpty(current))
         {
+            if (File.Exists(current) || Directory.Exists(current))
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return true;
+                }
+            }
+
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            current = parent;
+        }
+
+        return false;
+    }
+
+    private static void TryMigrateLegacyPrivacyConfig(string targetPath)
+    {
+        if (File.Exists(targetPath) || IsReparsePointInPath(targetPath))
+        {
+            return;
+        }
+
+        var machineBase = LockTier.Contracts.LockTierPaths.MachineBaseDirectory;
+        foreach (var legacyDir in new[] { "Ironshroud", "Axiom", LockTier.Contracts.LegacyIdentity.DataDirectoryName })
+        {
+            var legacyPath = Path.Combine(machineBase, legacyDir, "privacy-shield.json");
             try
             {
-                if (RunSc($"query {serviceName}") != 0)
+                if (!File.Exists(legacyPath) || IsReparsePointInPath(legacyPath))
                 {
                     continue;
                 }
 
-                ServiceInstallLog.Write($"install: legacy {serviceName} Windows service detected — clearing recovery, disabling, and stopping to free port 53.");
-                _ = RunSc($"failure {serviceName} reset= 0 actions= \"\"");
-                _ = RunSc($"config {serviceName} start= disabled");
-                _ = RunSc($"stop {serviceName}");
-
-                try
+                // Trust only SYSTEM (S-1-5-18) or Administrators (S-1-5-32-544) owned legacy files.
+                var ownerSid = new FileInfo(legacyPath).GetAccessControl().GetOwner(typeof(SecurityIdentifier))?.Value;
+                if (ownerSid is not ("S-1-5-18" or "S-1-5-32-544"))
                 {
-                    using var controller = new ServiceController(serviceName);
-                    if (controller.Status != ServiceControllerStatus.Stopped)
-                    {
-                        controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(12));
-                    }
-
-                    if (controller.Status == ServiceControllerStatus.Stopped)
-                    {
-                        ServiceInstallLog.Write($"install: legacy {serviceName} Windows service stopped cleanly.");
-                        continue;
-                    }
-                }
-                catch (Exception exception) when (exception is InvalidOperationException or System.ServiceProcess.TimeoutException or System.ComponentModel.Win32Exception)
-                {
-                    ServiceInstallLog.Write($"install warning: legacy {serviceName} service stop wait ended: {exception.Message}");
+                    ServiceInstallLog.Write($"install warning: skipped untrusted legacy Privacy Shield config at {legacyPath} (owner={ownerSid ?? "unknown"})");
+                    continue;
                 }
 
-                // Last-resort termination if the legacy service hung on stop.
+                Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+                File.Copy(legacyPath, targetPath, overwrite: false);
+                ServiceInstallLog.Write($"install: migrated legacy Privacy Shield config from {legacyPath} to ProgramData\\LockTier");
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                ServiceInstallLog.Write($"install warning: could not migrate legacy Privacy Shield config from {legacyPath}: {exception.Message}");
+            }
+        }
+    }
+
+    private static void StopAndDisableLegacyAxiomService()
+    {
+        var stoppedAnyLegacy = false;
+        foreach (var (serviceName, processName) in new[]
+                 {
+                     ("Axiom", "Axiom.Service"),
+                     ("Ironshroud", "Ironshroud.Service"),
+                     (LockTier.Contracts.LegacyIdentity.ServiceName, LockTier.Contracts.LegacyIdentity.ProductName + ".Service"),
+                 })
+        {
+            var serviceStoppedCleanly = false;
+            try
+            {
+                if (RunSc($"query {serviceName}") == 0)
+                {
+                    ServiceInstallLog.Write($"install: legacy {serviceName} Windows service detected — clearing recovery, disabling, and stopping to free port 53.");
+                    _ = RunSc($"failure {serviceName} reset= 0 actions= \"\"");
+                    _ = RunSc($"config {serviceName} start= disabled");
+                    _ = RunSc($"stop {serviceName}");
+
+                    try
+                    {
+                        using var controller = new ServiceController(serviceName);
+                        if (controller.Status != ServiceControllerStatus.Stopped)
+                        {
+                            controller.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(12));
+                        }
+
+                        if (controller.Status == ServiceControllerStatus.Stopped)
+                        {
+                            serviceStoppedCleanly = true;
+                            stoppedAnyLegacy = true;
+                            ServiceInstallLog.Write($"install: legacy {serviceName} Windows service stopped cleanly.");
+                        }
+                    }
+                    catch (Exception exception) when (exception is InvalidOperationException or System.ServiceProcess.TimeoutException or System.ComponentModel.Win32Exception)
+                    {
+                        ServiceInstallLog.Write($"install warning: legacy {serviceName} service stop wait ended: {exception.Message}");
+                    }
+                }
+
+                // Always terminate any lingering orphaned legacy service process even when sc query
+                // returned non-zero (e.g., already unregistered service still holding port 53).
                 foreach (var proc in Process.GetProcessesByName(processName))
                 {
                     try
                     {
-                        proc.Kill(entireProcessTree: true);
-                        proc.WaitForExit(3000);
+                        if (!serviceStoppedCleanly || !proc.HasExited)
+                        {
+                            ServiceInstallLog.Write($"install: terminating lingering legacy process {processName} (pid={proc.Id}) to release port 53.");
+                            proc.Kill(entireProcessTree: true);
+                            proc.WaitForExit(5000);
+                            stoppedAnyLegacy = true;
+                        }
                     }
                     catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
                     {
@@ -912,6 +989,12 @@ internal static class ServiceInstaller
             {
                 ServiceInstallLog.Write($"install warning: legacy {serviceName} service cleanup error: {exception.Message}");
             }
+        }
+
+        if (stoppedAnyLegacy)
+        {
+            // Give the OS TCP/UDP stack a brief moment to finish releasing port 53 sockets.
+            Thread.Sleep(500);
         }
     }
 

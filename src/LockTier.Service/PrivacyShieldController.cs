@@ -629,7 +629,10 @@ public sealed class PrivacyShieldController : IAsyncDisposable
     {
         await StopServerLockedAsync().ConfigureAwait(false);
         string? error = null;
-        for (var attempt = 0; attempt < 2; attempt++)
+        // Retry with backoff so a briefly lingering port-53 holder (e.g. legacy Ironshroud/Axiom
+        // service exiting during an in-place upgrade) finishes releasing the socket before failing.
+        int[] retryDelaysMs = [250, 500, 1000, 2000];
+        for (var attempt = 0; attempt <= retryDelaysMs.Length; attempt++)
         {
             if (TryCreateServer(_settings, out var server, out error, out var warning))
             {
@@ -644,11 +647,11 @@ public sealed class PrivacyShieldController : IAsyncDisposable
                 return;
             }
 
-            if (attempt == 0 && !cancellationToken.IsCancellationRequested)
+            if (attempt < retryDelaysMs.Length && !cancellationToken.IsCancellationRequested)
             {
                 try
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromMilliseconds(retryDelaysMs[attempt]), cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {

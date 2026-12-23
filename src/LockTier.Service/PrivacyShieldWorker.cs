@@ -28,6 +28,11 @@ public sealed class PrivacyShieldWorker(
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken).ConfigureAwait(false);
+            if (controller.IsEnabled && !controller.IsResolverRunning)
+            {
+                await controller.StartAsync(stoppingToken).ConfigureAwait(false);
+            }
+
             if (controller.ShouldAutoPointAdapterDns)
             {
                 controller.EnsureConfiguredAdapterDns();

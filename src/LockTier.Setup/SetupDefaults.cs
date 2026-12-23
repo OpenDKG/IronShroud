@@ -289,12 +289,15 @@ internal static class SetupDefaults
                                 break;
                             }
 
-                            if (!privacy.Enabled)
+                            if (!privacy.Enabled || !privacy.Running)
                             {
+                                var targetSettings = privacy.Enabled
+                                    ? privacy.Settings with { Enabled = true }
+                                    : privacySettings;
                                 privacy = await client
                                     .SendAsync<PrivacyShieldStatus>(
                                         IpcCommandTypes.PrivacyConfigure,
-                                        privacySettings,
+                                        targetSettings,
                                         cancellationToken)
                                     .ConfigureAwait(false);
                                 if (privacy.Running && string.IsNullOrWhiteSpace(privacy.LastError))
