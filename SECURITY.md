@@ -27,6 +27,8 @@ by the maintainers.
 
 ## In scope
 
+See **[docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md)** for the full three-tier boundary matrix (what LockTier deterministically blocks, what it warns/audits on, and what inherently requires an OS/container/kernel sandbox).
+
 - Named Pipe IPC: DACL, SID checks, request validation, limits, rate limiting.
 - Service behaviour: privilege boundaries, lifecycle, crash/restart handling.
 - Firewall rule handling (from FND-006): scope, read-back, rollback, ownership checks.

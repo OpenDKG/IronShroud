@@ -1,21 +1,27 @@
 # LockTier Security Audit & Assurance Summary
 
-This document provides the public executive summary of LockTier's **30 consecutive internal red-team hardening, architecture, fuzzing, and adversarial audit rounds** across LockTier Desktop, LockTier CLI, AI Security Gateway, Enterprise Fleet Console, and LockTier Guard Edge.
+This document provides the public executive summary of LockTier's **100 consecutive red-team hardening, fuzzing, and Lean 4 formal verification rounds** (plus the interim ARTEX/AOF audit) across LockTier Desktop, LockTier CLI, AI Security Gateway, Enterprise Fleet Console, and LockTier Guard Edge.
 
 > **Responsible Disclosure Policy:** In line with industry security practice, this public summary reports verified scope, security domains, benchmarks, and architectural boundaries without publishing exploit recipes, internal implementation thresholds, or unpatched-version attack blueprints. Full technical remediation dossiers are available to Enterprise security teams under NDA. Report suspected vulnerabilities through [`SECURITY.md`](../SECURITY.md).
 
 ---
 
-## 1. Assurance Snapshot (`v1.2.1`)
+## 1. Assurance Snapshot (`v1.2.2`)
 
 | Metric | Verified Result |
 | --- | --- |
-| **Internal Red-Team Rounds Completed** | **30 / 30** (Nov–Dec 2026) · **0 open Critical or High findings** |
-| **Automated Regression Suite** | **1,700+ tests** passing (`0` build warnings, `0` errors) |
+| **Red-Team, Fuzzing & Formal Verification Rounds** | **100 / 100** + ARTEX (Nov–Dec 2026) · **199 remediated findings** (78H / 92M / 29L / **0 Critical**) |
+| **Lean 4 (`code-proof`) Formal Verification** | **5 / 5** core security modules verified (`R56–R60`; 2 vault counterexamples fixed in `R57`) |
+| **Automated Regression Suite** | **4,500+ tests** passing across Community & Enterprise (`0` build warnings, `0` errors) |
+| **Developer False-Positive Corpus (`R91`)** | **0.00%** false positives across curated developer repos & everyday commands |
+| **Regex Latency & ReDoS Guarantee (`R93`)** | **110 / 110** patterns `< 5 ms` on 64 KB adversarial inputs (worst `4.62 ms`) |
+| **Memory & Handle Torture (`R92`)** | **10,000** steady-state iterations (`+132 KiB` heap, `+0` handles) |
 | **Live Workstation Capture** | **378,337** outbound flows across **1,265** processes and **17,028** endpoints |
 | **AI Coding-Agent Audit** | **1,923** live tool calls audited (**32.5%** shell executions) |
 | **Public MCP Repo Benchmark** | **64,670** files across 7 public MCP/AI repos (**0.00%** production false positives) |
 | **Controlled VM Harness Baseline** | **3,999** explicit hook decisions (**3,189** blocks, **810** allows) across 11 harnesses |
+
+For a transparent three-tier breakdown of what LockTier **deterministically blocks**, what it **warns/audits on**, and what **inherently requires an OS/container/kernel sandbox**, see **[CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md)**.
 
 ---
 

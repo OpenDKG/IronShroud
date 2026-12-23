@@ -1,4 +1,6 @@
-# LockTier CLI & AI Security Gateway (`v1.2.1`)
+# LockTier CLI & AI Security Gateway (`v1.2.2`)
+
+> For a transparent breakdown of what LockTier deterministically blocks vs. warns on vs. requires an OS/kernel sandbox, see [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md).
 
 **Cross-platform headless security CLI and server-to-cloud AI Security Gateway reverse proxy for Windows, Linux, and macOS.**
 

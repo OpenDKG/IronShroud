@@ -5,6 +5,7 @@
 > *Note: **LockTier Agent Shield** (`OpenDKG/LockTier`) is an independent endpoint & AI-agent security project — not affiliated with `pry0cc/locktier` or `locktier.co`.*
 
 [Download Latest Release + SHA256SUMS](https://github.com/OpenDKG/LockTier/releases/latest)
+· [Capability & Boundary Matrix](docs/CAPABILITY_MATRIX.md)
 · [CLI & AI Gateway Guide](docs/CLI_AND_GATEWAY.md)
 · [Security Audit](docs/AUDIT.md)
 · [AI DevSecOps](https://opendkg.org/locktier/enterprise)
@@ -199,6 +200,7 @@ signing or network extension activation details.
 
 ### Quick links
 
+- [Capability & Boundary Matrix](docs/CAPABILITY_MATRIX.md) — transparent breakdown of what LockTier deterministically blocks, what it warns/audits on, and what inherently requires an OS/container/kernel sandbox.
 - [CLI & AI Security Gateway Guide](docs/CLI_AND_GATEWAY.md) — cross-platform headless CLI and server-to-cloud reverse proxy for Azure AI / OpenAI / Anthropic.
 - [Install and first-run modes](docs/INSTALL.md) — core vs Complete setup and required privileges.
 - [Architecture](docs/ARCHITECTURE.md) — Avalonia UI, local service, Windows Firewall and optional components.
@@ -212,23 +214,16 @@ signing or network extension activation details.
 
 ## Security audit results
 
-Across **30 internal red-team hardening, architecture, fuzzing, and adversarial audit rounds** completed through
-December 2026 (`1,700+` automated regression tests passing; `0` build warnings/errors), every Critical
-and High finding across OS firewall enforcement, DoH DNS, Strict Offline zero-egress, Windows service/IPC
-isolation, installer payload integrity & allowlisted native DLL copying, absolute-path OS remediation,
-mandatory TUF Bloom verification (Service, CLI, and UI), NTFS/symlink/junction path canonicalization,
-AI agent runtime protection, ARTEX/AOF webshell & server-child-shell defense, Non-Custodial Agent Payment
-& `x402` Guard (including calldata/alias/array/Unicode/ledger-race hardening), AI Gateway 2-way DLP
-(including multi-vendor SSE reassembly, split-chunk Vault scrubbing, non-text response scrubbing, nested
-fixed-point encoding normalization, MIME/whitespace-wrapped Base64, UTF-16/hex decoding, Anti-DNS-Rebinding,
-Vault Rehydration Boundary across tool-call/tool-output/malformed-JSON contexts, and RFC 3986 / redirect URL
-inspection), fail-closed `mcp-wrap` schema pinning (bounded stdio readers, duplicate tool-name blocking,
-batch rejection, and `\uXXXX` escape decoding), Fleet Console hardening, and offline commercial licensing
-has been remediated and verified.
-The November 2026 controlled VM benchmark also recorded **3,189 blocks** and **810 allows** from
-**3,999 explicit hook decisions** across 11 harness categories.
-The [public audit summary and limits](docs/AUDIT.md) explain the verified security domains, and the
-[public audit gallery](https://opendkg.org/locktier/audit) publishes the executive overview and benchmark captures.
+Across **100 consecutive red-team hardening, fuzzing, and formal verification rounds** plus the interim ARTEX/AOF audit completed through December 2026 (**199 remediated findings**: 78 High, 92 Medium, 29 Low, **0 Critical**; **4,500+ automated regression tests** passing across Community & Enterprise; `0` build warnings/errors), every confirmed finding across OS firewall enforcement, DoH DNS, Strict Offline zero-egress, Windows/Linux/macOS service & IPC isolation, installer SHA-256 payload manifest integrity, absolute-path OS remediation, mandatory TUF Bloom verification, AI agent hook self-defense & cross-harness parity (ANSI-C/brace/8.3/ADS/multilingual/homoglyph), ARTEX/AOF webshell defense, Non-Custodial Agent Payment & `x402` Guard, AI Gateway 2-way DLP & SSE split-secret inspection, Agent Secret Vault boundary, fail-closed `mcp-wrap` schema pinning, crash-resilient SQLite/policy persistence, and Enterprise fail-closed `managed-policy.json` has been remediated and verified.
+
+Key quantitative verification milestones in `v1.2.2`:
+- **5 Lean 4 (`code-proof`) Formal Proofs (`R56–R60`):** Formalized invariants for `AgentPaymentGuardEngine`, `AgentSecretVault` (2 counterexamples found and fixed in `R57`), `mcp-wrap` schema pinning, DLP normalizer + `StrictOfflineGate`, and `WindowsPipeCaller`/`OsHardeningAuditor` ([docs/verification/](docs/verification/)).
+- **Developer False-Positive Corpus (`R91`):** **0.00%** false positives across curated developer repositories and everyday commands while keeping all real secret/attack controls blocked.
+- **Regex Latency & ReDoS Guarantee (`R93`):** All **110** static/generated/inline patterns verified `< 5 ms` on 64 KB adversarial inputs (worst `4.62 ms`).
+- **Memory & Handle Stability (`R92`):** 10,000 steady-state iterations across DLP/Deobfuscator/Policy/Bloom/Payment (`+132 KiB` heap, `+0` handles).
+- **Controlled VM Harness Baseline:** **3,189 blocks** and **810 allows** from **3,999 explicit hook decisions** across 11 harness categories.
+
+See **[docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md)** for our honest three-tier boundary table (*Deterministically Blocks* vs. *Warns / Audits* vs. *Requires OS / Kernel Sandbox*), **[docs/AUDIT.md](docs/AUDIT.md)** for the executive assurance summary, and **[opendkg.org/locktier/audit](https://opendkg.org/locktier/audit)** for the public audit gallery.
 
 ## What it covers
 
