@@ -127,6 +127,13 @@ public sealed class McpStdioWrapperGuard
         out string reason)
     {
         schemaHash = ComputeCanonicalToolsSchemaHash(toolsListResult);
+        if (HasDuplicateJsonProperties(toolsListResult))
+        {
+            status = "duplicate_json_key_blocked";
+            reason = "MCP tools/list result contains duplicate JSON object keys; ambiguous schemas are rejected fail-closed.";
+            return false;
+        }
+
         lock (_sync)
         {
             Directory.CreateDirectory(_stateDir);
@@ -279,6 +286,34 @@ public sealed class McpStdioWrapperGuard
 
     public McpToolGuardDecision EvaluateToolCall(string serverId, string toolName, string rawArgumentsJson)
     {
+        // Fail closed on duplicate keys or JSON that cannot be decoded (e.g. over-depth nesting):
+        // raw escaped text could otherwise hide commands from the decoded guard regexes.
+        if (!string.IsNullOrWhiteSpace(rawArgumentsJson))
+        {
+            var trimmedArgs = rawArgumentsJson.TrimStart();
+            if (trimmedArgs[0] is '{' or '[')
+            {
+                try
+                {
+                    using var guardDoc = JsonDocument.Parse(rawArgumentsJson);
+                    if (HasDuplicateJsonProperties(guardDoc.RootElement))
+                    {
+                        return new McpToolGuardDecision(
+                            false,
+                            "LT-MCP-DUPLICATE-KEYS",
+                            $"Blocked MCP tool '{toolName}' call with duplicate JSON object keys in arguments (ambiguous parsing).");
+                    }
+                }
+                catch (JsonException)
+                {
+                    return new McpToolGuardDecision(
+                        false,
+                        "LT-MCP-UNINSPECTABLE-ARGUMENTS",
+                        $"Blocked MCP tool '{toolName}' call with malformed or overly nested JSON arguments (fail-closed).");
+                }
+            }
+        }
+
         // Decode JSON strings before regex matching: raw JSON escapes such as \u0063url
         // would otherwise hide curl/git commands from the guard while the MCP child
         // parses the JSON and executes the decoded command.
@@ -345,6 +380,34 @@ public sealed class McpStdioWrapperGuard
         {
             return raw;
         }
+    }
+
+    /// <summary>True when any JSON object in the tree repeats a property name (exact, ordinal).</summary>
+    internal static bool HasDuplicateJsonProperties(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in element.EnumerateObject())
+            {
+                if (!names.Add(property.Name) || HasDuplicateJsonProperties(property.Value))
+                {
+                    return true;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (HasDuplicateJsonProperties(item))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static void CollectGuardJsonStrings(JsonElement element, List<string> parts)
@@ -609,7 +672,13 @@ public sealed class McpStdioWrapperGuard
                 {
                     using var doc = JsonDocument.Parse(line);
                     var root = doc.RootElement;
-                    if (root.ValueKind == JsonValueKind.Array)
+                    if (HasDuplicateJsonProperties(root))
+                    {
+                        suppress = true;
+                        await logOutput.WriteLineAsync(
+                            "[BLOCKED MCP DUPLICATE KEYS] MCP child line contains duplicate JSON object keys; line suppressed (fail-closed).").ConfigureAwait(false);
+                    }
+                    else if (root.ValueKind == JsonValueKind.Array)
                     {
                         // JSON-RPC batching is not supported by the fail-closed wrapper: an array
                         // response would otherwise skip tools/list schema pinning entirely.
@@ -682,7 +751,21 @@ public sealed class McpStdioWrapperGuard
                 {
                     using var doc = JsonDocument.Parse(line);
                     var root = doc.RootElement;
-                    if (root.ValueKind == JsonValueKind.Array)
+                    if (HasDuplicateJsonProperties(root))
+                    {
+                        blocked = true;
+                        await logOutput.WriteLineAsync(
+                            "[BLOCKED LT-MCP-DUPLICATE-KEYS] JSON-RPC message contains duplicate object keys; rejected (fail-closed).").ConfigureAwait(false);
+                        if (root.ValueKind == JsonValueKind.Object &&
+                            root.TryGetProperty("id", out var duplicateKeyId))
+                        {
+                            await WriteClientLineAsync(BuildJsonRpcError(
+                                duplicateKeyId,
+                                -32600,
+                                "Duplicate JSON object keys are not allowed by the fail-closed LockTier MCP wrapper.")).ConfigureAwait(false);
+                        }
+                    }
+                    else if (root.ValueKind == JsonValueKind.Array)
                     {
                         // A JSON-RPC batch array throws on TryGetProperty and previously fell into
                         // the catch below, which forwarded it unexamined (no guard, no receipt).
