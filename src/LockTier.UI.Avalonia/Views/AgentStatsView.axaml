@@ -18,6 +18,14 @@
       <Setter Property="Padding" Value="6,3" />
       <Setter Property="Margin" Value="0,2" />
     </Style>
+    <Style Selector="Border.flagged-row">
+      <Setter Property="BorderBrush" Value="{DynamicResource LockTier.Warning}" />
+      <Setter Property="BorderThickness" Value="1.25" />
+      <Setter Property="Background" Value="#1CF59E0B" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="Margin" Value="0,2" />
+    </Style>
   </UserControl.Styles>
   <ScrollViewer x:Name="PageScroll" BringIntoViewOnFocusChange="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="24,16,24,22" Spacing="12">
@@ -96,7 +104,9 @@
                   </ListBox.ContextMenu>
                   <ListBox.ItemTemplate>
                     <DataTemplate>
-                      <Border CornerRadius="6" Padding="4,2" Classes.blocked-row="{Binding IsSecurityThreat}">
+                      <Border CornerRadius="6" Padding="4,2"
+                              Classes.blocked-row="{Binding IsBlocked}"
+                              Classes.flagged-row="{Binding IsFlagged}">
                         <Grid ColumnDefinitions="130,96,*,76" Margin="0,2" Background="Transparent">
                           <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
                           <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
@@ -164,7 +174,9 @@
                 </ListBox.ContextMenu>
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <Border CornerRadius="6" Padding="4,2" Classes.blocked-row="{Binding IsBlocked}">
+                    <Border CornerRadius="6" Padding="4,2"
+                            Classes.blocked-row="{Binding IsBlocked}"
+                            Classes.flagged-row="{Binding IsFlagged}">
                       <Grid ColumnDefinitions="144,96,*,90" Margin="0,2" Background="Transparent">
                         <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
                         <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextSecondary}" />
@@ -249,7 +261,9 @@
                   </ListBox.ContextMenu>
                   <ListBox.ItemTemplate>
                     <DataTemplate>
-                      <Border CornerRadius="6" Padding="4,2" Classes.blocked-row="{Binding IsBlocked}">
+                      <Border CornerRadius="6" Padding="4,2"
+                            Classes.blocked-row="{Binding IsBlocked}"
+                            Classes.flagged-row="{Binding IsFlagged}">
                         <Grid ColumnDefinitions="138,88,*,88" Margin="0,2" Background="Transparent">
                           <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
                           <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Framework}" FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextSecondary}" />

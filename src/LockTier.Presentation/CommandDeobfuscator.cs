@@ -81,9 +81,12 @@ public static class CommandDeobfuscator
 
         var working = commandLine.Trim();
 
-        // 1. Strip PowerShell backtick escape obfuscation (e.g., I`n`v`o`k`e-E`x`p`r`e`s`s`i`o`n)
-        //    and cmd.exe caret obfuscation (e.g., p^o^w^e^r^s^h^e^l^l) when adjacent to letters.
-        var stripped = StripEscapeObfuscation(working);
+        // 1. Strip PowerShell backtick escape obfuscation (e.g., I`n`v`o`k`e-E`x`p`r`e`s`s`i`o`n),
+        //    cmd.exe caret obfuscation (e.g., p^o^w^e^r^s^h^e^l^l), and POSIX empty-quote splitting
+        //    (e.g., ~/.a""ws/cred""entials or c''at).
+        var stripped = StripEscapeObfuscation(working)
+            .Replace("\"\"", string.Empty, StringComparison.Ordinal)
+            .Replace("''", string.Empty, StringComparison.Ordinal);
         // Resolve simple literal PowerShell variable assignments ($a='who';$b='ami';&$a$b)
         // and Unix ${IFS}/$IFS token splitting before fixed-point string concatenation.
         stripped = ExpandPowerShellVariables(stripped);

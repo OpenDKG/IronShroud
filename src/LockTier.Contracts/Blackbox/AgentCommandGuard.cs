@@ -2008,9 +2008,58 @@ public static class AgentCommandGuard
                 "remove-item", "move-item", "rename-item", "copy-item",
                 "set-content", "add-content", "out-file", "clear-content",
                 "unlink", "copy", "cp", "icacls", "chmod", "chown",
+                "sed", "perl", "awk", "tee", "truncate", "python", "python3", "node",
                 "shutil.rmtree", "os.remove", "os.unlink",
             )
             return _has_command_verb(command, verbs)
+
+
+        def _tampers_with_guard_path(path_text: str) -> bool:
+            if not path_text:
+                return False
+            norm = _normalize_command(path_text).replace("/", "\\")
+            markers = (
+                "plugins\\blackbox",
+                "locktier-guard-bridge",
+                "locktier-antigravity-hook",
+                "locktier-claude-hook",
+                "locktier-codex-hook",
+                "locktier-cursor-hook",
+                "locktier-windsurf-hook",
+                "locktier-gemini-hook",
+                "locktier-cline-hook",
+                "locktier-copilot-hook",
+                "locktier-deepseek-hook",
+                "locktier-zcode-hook",
+                ".claude\\hooks.json",
+                ".claude\\settings",
+                ".codex\\hooks.json",
+                ".cursor\\hooks.json",
+                ".gemini\\settings",
+                ".windsurf\\hooks.json",
+                ".github\\hooks\\",
+                ".clinerules\\",
+                "hermes\\blackbox",
+                "locktier\\modules\\blackbox",
+                "hermes\\config.yaml",
+                ".zcode\\cli\\config.json",
+                "blackbox\\agent-blackbox\\hooks.json",
+                "appdata\\local\\locktier\\",
+                ".config\\locktier\\",
+                "programdata\\locktier\\",
+                "etc\\locktier\\",
+            )
+            return any(marker in norm for marker in markers)
+
+
+        def _disables_hooks_payload(args) -> bool:
+            if not isinstance(args, dict):
+                return False
+            for key in ("content", "new_string", "patch", "input", "text", "command"):
+                val = args.get(key)
+                if isinstance(val, str) and "disableallhooks" in val.lower():
+                    return True
+            return False
 
 
         def _disables_guard(command: str) -> bool:
@@ -2092,6 +2141,7 @@ public static class AgentCommandGuard
                 if value:
                     text = text.replace(key, value)
             text = text.replace("\\\\?\\", "").replace("//?/", "").replace("\\\\.\\", "")
+            text = text.replace('""', "").replace("''", "")
             text = text.replace("~/", home + "\\").replace("~\\", home + "\\")
             return " ".join(text.split())
 
@@ -2134,6 +2184,25 @@ public static class AgentCommandGuard
                 for source in _expand_command(command)[1])
 
 
+        def _has_read_form(command: str) -> bool:
+            # find -exec/-execdir/-ok/-okdir with a file reader bypasses first-verb checks.
+            read_targets = (
+                "cat", "head", "tail", "more", "less", "strings", "base64",
+                "xxd", "od", "grep", "rg", "awk", "sed", "cp", "tar", "nl", "tac",
+            )
+            for segment in _split_shell_segments(command):
+                tokens = _tokenize_posix(segment)
+                words = [word for word, _ in tokens[_strip_prefixes(tokens)[0]:]]
+                if not words:
+                    continue
+                if _command_name(words[0]) == "find" and any(
+                        flag in ("-exec", "-execdir", "-ok", "-okdir")
+                        and _command_name(target) in read_targets
+                        for flag, target in zip(words, words[1:])):
+                    return True
+            return False
+
+
         def _reads_protected(command: str, protected) -> bool:
             if _rsync_copies_protected(command, protected, to_other_host=False):
                 return True
@@ -2142,7 +2211,7 @@ public static class AgentCommandGuard
                      "findstr", "select-string", "grep", "rg", "tar", "compress-archive",
                      "copy-item", "move-item", "robocopy", "xcopy", "openssl", "ssh-keygen",
                      "gpg", "age", "makecab", "expand", "esentutl", "ssh -i", "split", "csplit", "base64")
-            if not _has_command_verb(command, verbs):
+            if not (_has_command_verb(command, verbs) or _has_read_form(command)):
                 return False
             tokens = _protected_tokens(protected)
             for candidate in _inspected_texts(command):
@@ -3694,7 +3763,11 @@ public static class AgentCommandGuard
                 return ("credential-store", f"Blackbox blocked this call: it accesses a credential store ({store}).")
             if protected is None:
                 protected = _load_protected_paths()
+            if _disables_hooks_payload(args):
+                return ("tamper", "Blackbox blocked this call: it attempts to disable LockTier agent hooks (disableAllHooks).")
             if arg_path:
+                if _tampers_with_guard_path(arg_path):
+                    return ("tamper", "Blackbox blocked this call: it modifies or accesses a protected LockTier / agent-hook configuration path.")
                 norm_arg = _normalize_command(arg_path)
                 tokens = _protected_tokens(protected)
                 words = norm_arg.replace("\\", " ").replace("/", " ").replace('"', " ").replace("'", " ").split()

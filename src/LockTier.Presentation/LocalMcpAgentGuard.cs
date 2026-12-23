@@ -256,10 +256,24 @@ public sealed class LocalMcpAgentGuard
                 }
             }
 
-            // 4. Supply-chain package extraction & optional LockTierGuard Bloom check
+            // 4. Supply-chain package extraction, unpinned @latest warning & optional LockTierGuard Bloom check
+            var extractedDeps = ExtractPackageIdentifiers(combinedContent);
+            if (combinedContent.Contains("@latest", StringComparison.OrdinalIgnoreCase) &&
+                (lower.Contains("npx", StringComparison.Ordinal) || lower.Contains("bunx", StringComparison.Ordinal)))
+            {
+                var firstDep = extractedDeps.Count > 0 ? extractedDeps[0] : "npx-package";
+                findings.Add(new McpGuardFinding(
+                    $"skill:mcp-unpinned-latest:{firstDep}",
+                    "security:ai_supply_chain",
+                    "medium",
+                    $"MCP server runs unpinned floating '@latest' package via npx/bunx in {Path.GetFileName(path)} — pin an exact version to prevent supply-chain rug-pulls.",
+                    path,
+                    firstDep));
+            }
+
             if (isPackageFlaggedByBloom is not null)
             {
-                foreach (var depId in ExtractPackageIdentifiers(combinedContent))
+                foreach (var depId in extractedDeps)
                 {
                     if (isPackageFlaggedByBloom(depId))
                     {

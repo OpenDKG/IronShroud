@@ -57,13 +57,30 @@ public static class AgentPolicyEngine
                     "Privileged or destructive shell operation requires explicit user approval.");
             }
 
-            var leak = LocalDataProtectionGuard.EvaluateCommandLineForDataLeak(request.CommandLine, request.AgentName ?? "agent");
+            var leak = LocalDataProtectionGuard.EvaluateCommandLineForDataLeak(normalized, request.AgentName ?? "agent");
             if (leak is not null)
             {
                 return new AgentPolicyEvaluation(
                     AgentPolicyDecision.Block,
                     leak.Indicator,
                     leak.Reason);
+            }
+
+            if (normalized.Contains("disableallhooks", StringComparison.Ordinal))
+            {
+                return new AgentPolicyEvaluation(
+                    AgentPolicyDecision.Block,
+                    "policy:tamper:disable-hooks",
+                    "Command attempts to disable LockTier agent hooks (disableAllHooks).");
+            }
+
+            var protectedHit = FindProtectedPathInCommand(normalized);
+            if (protectedHit is not null)
+            {
+                return new AgentPolicyEvaluation(
+                    AgentPolicyDecision.Block,
+                    $"policy:shell:protected-path",
+                    $"Shell command accesses protected credential, vault, or hook config path ('{protectedHit}').");
             }
         }
 
@@ -95,9 +112,17 @@ public static class AgentPolicyEngine
             }
         }
 
-        // 3. Secret / credential content in write payloads or prompts
+        // 3. Secret / credential / hook-tamper content in write payloads or prompts
         if (!string.IsNullOrWhiteSpace(request.Content))
         {
+            if (request.Content.Contains("disableAllHooks", StringComparison.OrdinalIgnoreCase))
+            {
+                return new AgentPolicyEvaluation(
+                    AgentPolicyDecision.Block,
+                    "policy:tamper:disable-hooks",
+                    "Payload attempts to disable LockTier agent hooks (disableAllHooks).");
+            }
+
             var secrets = LocalDataProtectionGuard.ScanText(request.Content, $"agent-policy:{tool}");
             if (secrets.Count > 0)
             {
@@ -128,6 +153,59 @@ public static class AgentPolicyEngine
         normalizedLower.StartsWith("sudo ", StringComparison.Ordinal) ||
         normalizedLower.Contains(" sudo ", StringComparison.Ordinal) ||
         normalizedLower.Contains("chmod 777 ", StringComparison.Ordinal);
+
+    private static string? FindProtectedPathInCommand(string normalizedLower)
+    {
+        var slashNorm = normalizedLower.Replace('\\', '/');
+        // Allow legitimate ssh/scp -i identity usage.
+        if ((slashNorm.Contains("ssh ", StringComparison.Ordinal) || slashNorm.Contains("scp ", StringComparison.Ordinal)) &&
+            slashNorm.Contains(" -i ", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        string[] protectedNeedles =
+        [
+            "/.aws/credentials",
+            "~/.aws/credentials",
+            "/.ssh/id_rsa",
+            "/.ssh/id_ed25519",
+            "/.ssh/authorized_keys",
+            "/.claude/settings.json",
+            "/.claude/settings.local.json",
+            "/.claude/hooks.json",
+            "/.cursor/hooks.json",
+            "/.codex/hooks.json",
+            "/.config/locktier/",
+            "/locktier/vault/",
+            "/programdata/locktier/",
+            "/etc/locktier/",
+            "vault.key",
+            "secrets.v1.enc",
+            "wallet.dat",
+            "exodus.wallet",
+        ];
+
+        foreach (var needle in protectedNeedles)
+        {
+            if (slashNorm.Contains(needle, StringComparison.Ordinal))
+            {
+                return needle;
+            }
+        }
+
+        if (slashNorm.Contains("find ", StringComparison.Ordinal) &&
+            (slashNorm.Contains("-exec", StringComparison.Ordinal) || slashNorm.Contains("-execdir", StringComparison.Ordinal)) &&
+            (slashNorm.Contains(".aws", StringComparison.Ordinal) ||
+             slashNorm.Contains(".ssh", StringComparison.Ordinal) ||
+             slashNorm.Contains("credentials", StringComparison.Ordinal) ||
+             slashNorm.Contains(".env", StringComparison.Ordinal)))
+        {
+            return "find -exec credential enumeration";
+        }
+
+        return null;
+    }
 
     private static bool IsSystemCriticalPath(string path)
     {

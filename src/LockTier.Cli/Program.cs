@@ -919,12 +919,18 @@ internal static class Program
         };
 
         var noVault = args.Any(a => string.Equals(a, "--no-vault", StringComparison.OrdinalIgnoreCase));
+        var allowUnauthVault = args.Any(a => string.Equals(a, "--allow-unauthenticated-vault", StringComparison.OrdinalIgnoreCase));
         var secretVault = noVault ? null : new AgentSecretVault();
         if (secretVault is not null)
         {
             var vaultCount = secretVault.ListSecrets().Count;
             if (vaultCount > 0)
             {
+                if (string.IsNullOrWhiteSpace(authToken) && !allowUnauthVault)
+                {
+                    authToken = "ltgw_" + Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+                    Console.Error.WriteLine($"[LockTier Vault] Auto-generated mandatory Gateway auth token for Vault rehydration (send via X-LockTier-Gateway-Token or Authorization: Bearer; override with --auth-token or --allow-unauthenticated-vault): {authToken}");
+                }
                 Console.Error.WriteLine($"[LockTier Vault] Layer 11 Zero-Knowledge Proxy active ({vaultCount} encrypted placeholder(s) ready).");
             }
         }

@@ -43,6 +43,8 @@ public static class LocalDataProtectionGuard
         ("npm Access Token", "critical", new Regex(@"\bnpm_[A-Za-z0-9]{36}\b", RegexOptions.Compiled, RegexTimeout)),
         ("PyPI API Token", "critical", new Regex(@"\bpypi-[A-Za-z0-9_-]{40,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("GitLab Personal Access Token", "critical", new Regex(@"\bglpat-[A-Za-z0-9_-]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("Hugging Face Token", "critical", new Regex(@"\bhf_[A-Za-z0-9]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("Azure Storage Account Key", "critical", new Regex(@"(?i)\bAccountKey\s*=\s*[A-Za-z0-9+/]{40,}={0,2}", RegexOptions.Compiled, RegexTimeout)),
         ("AWS Access Key ID", "high", new Regex(@"\bAKIA[0-9A-Z]{16}\b", RegexOptions.Compiled, RegexTimeout)),
         ("AWS Secret Access Key", "critical", new Regex(@"(?i)\baws_secret_access_key\s*[:=]\s*['""]?[A-Za-z0-9/+=]{40}['""]?", RegexOptions.Compiled, RegexTimeout)),
         ("Slack Token", "high", new Regex(@"\bxox[baprs]-[0-9A-Za-z-]{12,}\b", RegexOptions.Compiled, RegexTimeout)),
@@ -117,6 +119,32 @@ public static class LocalDataProtectionGuard
         return $"{raw[..4]}…{raw[^2..]}";
     }
 
+    public static string StripInvisibleCharacters(string content)
+    {
+        if (string.IsNullOrEmpty(content))
+        {
+            return content;
+        }
+
+        StringBuilder? sb = null;
+        for (var i = 0; i < content.Length; i++)
+        {
+            var ch = content[i];
+            var invisible = ch is '\u200B' or '\u200C' or '\u200D' or '\u200E' or '\u200F'
+                or '\u2060' or '\uFEFF' or '\u00AD';
+            if (invisible)
+            {
+                sb ??= new StringBuilder(content.Length).Append(content, 0, i);
+            }
+            else
+            {
+                sb?.Append(ch);
+            }
+        }
+
+        return sb is null ? content : sb.ToString();
+    }
+
     public static IReadOnlyList<DataProtectionFinding> ScanText(string? content, string sourceLabel)
     {
         var findings = new List<DataProtectionFinding>();
@@ -125,24 +153,39 @@ public static class LocalDataProtectionGuard
             return findings;
         }
 
-        foreach (var (name, severity, regex) in SecretPatterns)
+        var cleaned = StripInvisibleCharacters(content);
+        var surfaces = ReferenceEquals(cleaned, content)
+            ? new[] { content }
+            : new[] { content, cleaned };
+        var seenTypes = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var surface in surfaces)
         {
-            foreach (Match match in regex.Matches(content))
+            foreach (var (name, severity, regex) in SecretPatterns)
             {
-                if (!match.Success) continue;
-                if (IsKnownPlaceholderOrDocExample(name, match.Value, content, match.Index))
+                if (seenTypes.Contains(name))
                 {
                     continue;
                 }
 
-                var masked = MaskSecret(match.Value);
-                findings.Add(new DataProtectionFinding(
-                    name,
-                    severity,
-                    masked,
-                    sourceLabel,
-                    $"Exposed {name} ({masked}) detected in {sourceLabel}."));
-                break;
+                foreach (Match match in regex.Matches(surface))
+                {
+                    if (!match.Success) continue;
+                    if (IsKnownPlaceholderOrDocExample(name, match.Value, surface, match.Index))
+                    {
+                        continue;
+                    }
+
+                    var masked = MaskSecret(match.Value);
+                    findings.Add(new DataProtectionFinding(
+                        name,
+                        severity,
+                        masked,
+                        sourceLabel,
+                        $"Exposed {name} ({masked}) detected in {sourceLabel}."));
+                    seenTypes.Add(name);
+                    break;
+                }
             }
         }
 
