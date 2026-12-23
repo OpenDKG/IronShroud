@@ -269,6 +269,104 @@ public sealed class LockTierGatewayEngine : IDisposable
         });
     }
 
+    private static string StripWhitespaceForDlp(string input)
+    {
+        var sb = new StringBuilder(input.Length);
+        foreach (var ch in input)
+        {
+            if (!char.IsWhiteSpace(ch))
+            {
+                sb.Append(ch);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string? TryCollectJsonStringLeaves(string rawJson, int maxChars)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            var leaves = new List<string>();
+            CollectJsonStringLeavesCore(doc.RootElement, leaves, maxChars);
+            if (leaves.Count == 0)
+            {
+                return null;
+            }
+
+            // Windows of up to 4 adjacent string values concatenated without separators, each on its
+            // own line so regex word boundaries work even when earlier fields hold unrelated text.
+            var sb = new StringBuilder(Math.Min(maxChars, rawJson.Length));
+            for (var i = 0; i < leaves.Count; i++)
+            {
+                if (sb.Length >= maxChars)
+                {
+                    break;
+                }
+
+                sb.Append('\n');
+                for (var j = i; j < leaves.Count && j < i + 4; j++)
+                {
+                    if (sb.Length + leaves[j].Length > maxChars)
+                    {
+                        break;
+                    }
+
+                    sb.Append(leaves[j]);
+                }
+            }
+
+            return sb.ToString();
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool CollectJsonStringLeavesCore(JsonElement element, List<string> leaves, int maxChars)
+    {
+        if (leaves.Count > 4096)
+        {
+            return false;
+        }
+
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String:
+                var value = element.GetString();
+                if (!string.IsNullOrEmpty(value))
+                {
+                    leaves.Add(value);
+                }
+
+                return true;
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject())
+                {
+                    if (!CollectJsonStringLeavesCore(property.Value, leaves, maxChars))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    if (!CollectJsonStringLeavesCore(item, leaves, maxChars))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            default:
+                return true;
+        }
+    }
+
     private static string BuildNormalizedDlpView(string input)
         => BuildNormalizedDlpView(input, out _);
 
@@ -321,6 +419,36 @@ public sealed class LockTierGatewayEngine : IDisposable
             sb.Append('\n').Append(derived);
             queue.Enqueue((derived, nextDepth));
             return true;
+        }
+
+        // Split-secret defenses: (a) concatenate JSON string leaf values so a secret split across
+        // adjacent fields/array elements is scanned as one contiguous token, and (b) strip all
+        // whitespace so newline/space-fragmented keys reassemble for inspection (scanning-only;
+        // redaction/blocking decisions remain fail-closed).
+        if (unicodeDecoded.Length <= maxDecodedOutputBytes)
+        {
+            var strippedWhitespace = StripWhitespaceForDlp(unicodeDecoded);
+            if (strippedWhitespace.Length > 0 &&
+                strippedWhitespace.Length <= maxDecodedOutputBytes &&
+                !string.Equals(strippedWhitespace, unicodeDecoded, StringComparison.Ordinal) &&
+                !TryEnqueueDerived(strippedWhitespace, 0))
+            {
+                budgetExceeded = exceeded;
+                return sb.ToString();
+            }
+
+            var trimmedView = unicodeDecoded.TrimStart();
+            if (trimmedView.Length > 0 && trimmedView[0] is '{' or '[')
+            {
+                var leafConcat = TryCollectJsonStringLeaves(unicodeDecoded, maxDecodedOutputBytes);
+                if (!string.IsNullOrEmpty(leafConcat) &&
+                    !string.Equals(leafConcat, unicodeDecoded, StringComparison.Ordinal) &&
+                    !TryEnqueueDerived(leafConcat, 0))
+                {
+                    budgetExceeded = exceeded;
+                    return sb.ToString();
+                }
+            }
         }
 
         while (queue.Count > 0)
