@@ -823,6 +823,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             page.IsGroupExpanded = true;
             page.IsNavItemVisible = true;
         }
+        if (Enterprise.IsCommunityMode)
+        {
+            ToggleNavGroup("ENTERPRISE");
+        }
         RaiseNavigationStateChanged();
     }
 

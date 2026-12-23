@@ -166,7 +166,7 @@
             </StackPanel>
             <controls:LockTierSelectableTextBlock Text="{Binding ThreatShield.CompactSummaryText}"
                                                FontSize="12" Foreground="{DynamicResource LockTier.TextPrimary}" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <controls:LockTierSelectableTextBlock Text="Core PC Protection (no DKG/Blackbox required): Malware · Ransomware Watcher · Phishing · Spyware · AI Supply Chain · Offline MCP Guard · Safe Quarantine Vault"
+            <controls:LockTierSelectableTextBlock Text="Real-time protection against malware, ransomware, phishing websites, dangerous downloads, and unsafe AI tools — with safe 1-click quarantine."
                                                FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             <controls:LockTierSelectableTextBlock Text="{Binding ThreatShield.CorpusDetail}"
                                                FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
@@ -191,7 +191,7 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
           <StackPanel Grid.Column="0" Spacing="4">
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <controls:LockTierSelectableTextBlock Text="DEVICE SHIELD · LAYERS 10–12" Classes="kpi-label" VerticalAlignment="Center" />
+              <controls:LockTierSelectableTextBlock Text="DEVICE SHIELD" Classes="kpi-label" VerticalAlignment="Center" />
               <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
                 <controls:LockTierSelectableTextBlock Text="{Binding DeviceShield.ClipboardStatusBadge}" Foreground="{DynamicResource LockTier.Success}" FontSize="9.5" FontWeight="Bold" />
               </Border>
@@ -202,7 +202,7 @@
                 <controls:LockTierSelectableTextBlock Text="{Binding DeviceShield.OsPostureScoreBadge, StringFormat=OS Health: {0}}" Foreground="{DynamicResource LockTier.TextPrimary}" FontSize="9.5" FontWeight="Bold" />
               </Border>
             </StackPanel>
-            <controls:LockTierSelectableTextBlock Text="Clipboard ClickFix &amp; crypto-clipper protection, encrypted API Secret Vault, and 1-click Windows/OS hardening fixes."
+            <controls:LockTierSelectableTextBlock Text="Stops fake-CAPTCHA clipboard scams and wallet hijackers, keeps your API keys private, and checks core Windows security settings."
                                                FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
