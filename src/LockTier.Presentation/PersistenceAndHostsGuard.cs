@@ -31,27 +31,22 @@ public sealed class PersistenceAndHostsGuard
         "broadcasthost",
         "ip6-localhost",
         "ip6-loopback",
+        "ip6-allnodes",
+        "ip6-allrouters",
+        "ip6-allhosts",
         "host.docker.internal",
         "gateway.docker.internal",
         "kubernetes.docker.internal",
     };
 
-    private static readonly string[] BenignStartupPrefixes =
-    [
-        "locktier", "onedrive", "microsoft", "securityhealth", "steam", "discord",
-        "spotify", "protonvpn", "docker", "tailscale", "1password", "bitwarden",
-        "com.apple.", "com.docker.", "com.microsoft.", "com.google.",
-        "org.mozilla.", "com.brave.", "com.vivaldi.", "com.jetbrains.",
-    ];
+    private static bool IsIgnoredHostsDomain(string domain) =>
+        BenignHostsEntries.Contains(domain);
 
     private static bool IsBenignHostsDomain(string domain) =>
         BenignHostsEntries.Contains(domain) ||
         domain.EndsWith(".local", StringComparison.OrdinalIgnoreCase) ||
         domain.EndsWith(".internal", StringComparison.OrdinalIgnoreCase) ||
         domain.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsBenignStartupName(string fileName) =>
-        BenignStartupPrefixes.Any(prefix => fileName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
     private static readonly string[] HighRiskPathMarkers =
     [
@@ -104,45 +99,72 @@ public sealed class PersistenceAndHostsGuard
             {
                 var content = File.ReadAllText(_hostsPath, Encoding.UTF8);
                 var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
-                var currentEntries = ExtractHostsDomains(content);
+                var currentMappings = ExtractHostsMappings(content);
+                var currentEntries = currentMappings.Keys.OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToList();
 
                 if (string.IsNullOrWhiteSpace(state.HostsSha256))
                 {
                     state.HostsSha256 = hash;
                     state.KnownHostsDomains = currentEntries;
+                    state.KnownHostsEntries = currentMappings;
                     changed = true;
                 }
                 else if (!string.Equals(state.HostsSha256, hash, StringComparison.OrdinalIgnoreCase))
                 {
                     var knownSet = new HashSet<string>(state.KnownHostsDomains, StringComparer.OrdinalIgnoreCase);
-                    var addedDomains = currentEntries
-                        .Where(d => !knownSet.Contains(d) && !IsBenignHostsDomain(d))
-                        .Take(5)
-                        .ToArray();
-                    if (addedDomains.Length > 0)
+                    var knownMappings = state.KnownHostsEntries ??
+                        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    var reported = 0;
+
+                    foreach (var (domain, mapping) in currentMappings)
                     {
-                        foreach (var dom in addedDomains)
+                        if (reported >= 5 || IsBenignHostsDomain(domain))
+                        {
+                            continue;
+                        }
+
+                        if (!knownSet.Contains(domain))
                         {
                             findings.Add(new PersistenceOrHostsFinding(
-                                $"ioc:domain:{dom}",
+                                $"ioc:domain:{domain}",
                                 "security:phishing",
                                 "Hosts Tamper Guard",
-                                $"System hosts file modified — unexpected redirect added for '{dom}'",
+                                $"System hosts file modified — unexpected redirect added for '{domain}'",
                                 _hostsPath));
+                            reported++;
+                        }
+                        else if (knownMappings.TryGetValue(domain, out var previousMapping) &&
+                                 !string.Equals(previousMapping, mapping, StringComparison.OrdinalIgnoreCase))
+                        {
+                            findings.Add(new PersistenceOrHostsFinding(
+                                "ioc:behavior:hosts-file-tampered",
+                                "security:spyware",
+                                "Hosts Tamper Guard",
+                                $"System hosts file mapping changed unexpectedly for '{domain}' (was {previousMapping}, now {mapping})",
+                                _hostsPath));
+                            reported++;
                         }
                     }
-                    else if (!currentEntries.All(d => knownSet.Contains(d) || IsBenignHostsDomain(d)))
+
+                    foreach (var domain in state.KnownHostsDomains)
                     {
+                        if (reported >= 5 || IsBenignHostsDomain(domain) || currentMappings.ContainsKey(domain))
+                        {
+                            continue;
+                        }
+
                         findings.Add(new PersistenceOrHostsFinding(
                             "ioc:behavior:hosts-file-tampered",
                             "security:spyware",
                             "Hosts Tamper Guard",
-                            $"System hosts file was modified unexpectedly (SHA-256 {hash[..12]}…)",
+                            $"System hosts file mapping removed unexpectedly for '{domain}'",
                             _hostsPath));
+                        reported++;
                     }
 
                     state.HostsSha256 = hash;
                     state.KnownHostsDomains = currentEntries;
+                    state.KnownHostsEntries = currentMappings;
                     changed = true;
                 }
             }
@@ -163,8 +185,7 @@ public sealed class PersistenceAndHostsGuard
                 {
                     var name = Path.GetFileName(file);
                     if (string.IsNullOrWhiteSpace(name) ||
-                        name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase) ||
-                        IsBenignStartupName(name))
+                        name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
@@ -240,9 +261,14 @@ public sealed class PersistenceAndHostsGuard
         return ext is ".bat" or ".cmd" or ".ps1" or ".vbs" or ".js" or ".hta" or ".scr" or ".exe";
     }
 
-    public static List<string> ExtractHostsDomains(string content)
+    public static List<string> ExtractHostsDomains(string content) =>
+        ExtractHostsMappings(content).Keys
+            .OrderBy(d => d, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    internal static Dictionary<string, string> ExtractHostsMappings(string content)
     {
-        var list = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var addresses = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var rawLine in content.Split('\n'))
         {
             var line = rawLine.Trim();
@@ -251,21 +277,33 @@ public sealed class PersistenceAndHostsGuard
             if (hashIdx >= 0) line = line[..hashIdx].Trim();
             var parts = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2) continue;
+            var address = parts[0].Trim();
+            if (address.Length == 0) continue;
             for (var i = 1; i < parts.Length; i++)
             {
                 var dom = parts[i].Trim().TrimEnd('.').ToLowerInvariant();
-                if (string.IsNullOrEmpty(dom) ||
-                    dom is "localhost" or "localhost.localdomain" or "broadcasthost" or "ip6-localhost" or "ip6-loopback" ||
-                    !dom.Contains('.'))
+                if (string.IsNullOrEmpty(dom) || IsIgnoredHostsDomain(dom))
                 {
                     continue;
                 }
 
-                list.Add(dom);
+                if (!addresses.TryGetValue(dom, out var set))
+                {
+                    set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    addresses[dom] = set;
+                }
+
+                set.Add(address);
             }
         }
 
-        return list.OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToList();
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (domain, set) in addresses)
+        {
+            result[domain] = string.Join(",", set.OrderBy(a => a, StringComparer.OrdinalIgnoreCase));
+        }
+
+        return result;
     }
 
     private static string? ComputeQuickHash(string filePath)
@@ -333,6 +371,7 @@ public sealed class PersistenceAndHostsGuard
                 {
                     parsed.StartupEntries ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     parsed.KnownHostsDomains ??= new List<string>();
+                    parsed.KnownHostsEntries ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     return parsed;
                 }
             }
@@ -367,6 +406,7 @@ public sealed class PersistenceAndHostsGuard
     {
         public string? HostsSha256 { get; set; }
         public List<string> KnownHostsDomains { get; set; } = new();
+        public Dictionary<string, string> KnownHostsEntries { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public bool StartupInitialized { get; set; }
         public Dictionary<string, string> StartupEntries { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
