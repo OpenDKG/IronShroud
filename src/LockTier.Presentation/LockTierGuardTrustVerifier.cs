@@ -22,6 +22,11 @@ public sealed class LockTierGuardTrustVerifier
     public const string PinnedFeedSpkiBase64 =
         "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErYEzEoZDVWkcoho4W1QsmIYFFKQ3xxb5+oraqkYezPRkOMSy32PWNzkrzhvaZwsjsFn+Oi6X4/OjmE1T8xQVjQ==";
 
+    public const int MaxManifestChars = 1024 * 1024;
+    public const int MaxSignatureBase64Chars = 512;
+    public const int MaxSignatureBytes = 256;
+    public static readonly TimeSpan MaxFutureLifetime = TimeSpan.FromDays(366);
+
     private readonly string _sequenceStatePath;
     private readonly string _spkiBase64;
 
@@ -43,9 +48,9 @@ public sealed class LockTierGuardTrustVerifier
 
     public FeedTrustResult VerifyManifestJson(string rawJson, DateTimeOffset? nowUtc = null)
     {
-        if (string.IsNullOrWhiteSpace(rawJson))
+        if (string.IsNullOrWhiteSpace(rawJson) || rawJson.Length > MaxManifestChars)
         {
-            return new FeedTrustResult(false, 0, null, null, "Empty trust manifest.");
+            return new FeedTrustResult(false, 0, null, null, "Empty or oversized trust manifest.");
         }
 
         try
@@ -62,7 +67,17 @@ public sealed class LockTierGuardTrustVerifier
                 return new FeedTrustResult(false, 0, null, null, "Missing detached ECDSA signature.");
             }
 
-            var sigBytes = Convert.FromBase64String(sigEl.GetString() ?? string.Empty);
+            var sigText = sigEl.GetString() ?? string.Empty;
+            if (sigText.Length == 0 || sigText.Length > MaxSignatureBase64Chars)
+            {
+                return new FeedTrustResult(false, 0, null, null, "Detached ECDSA signature is empty or oversized.");
+            }
+
+            var sigBytes = Convert.FromBase64String(sigText);
+            if (sigBytes.Length is 0 or > MaxSignatureBytes)
+            {
+                return new FeedTrustResult(false, 0, null, null, "Detached ECDSA signature length is invalid.");
+            }
             var canonical = CanonicalizeJson(payloadEl);
             var canonicalBytes = Encoding.UTF8.GetBytes(canonical);
 
@@ -96,6 +111,11 @@ public sealed class LockTierGuardTrustVerifier
                 return new FeedTrustResult(false, seq, null, null, $"Trust manifest expired at {expiresUtc:O} (anti-freeze).");
             }
 
+            if (expiresUtc > now.Add(MaxFutureLifetime))
+            {
+                return new FeedTrustResult(false, seq, null, null, $"Trust manifest expires_utc {expiresUtc:O} exceeds the maximum allowed lifetime (anti-freeze).");
+            }
+
             var lastSeq = ReadLastSequence();
             if (seq < lastSeq)
             {
@@ -106,13 +126,37 @@ public sealed class LockTierGuardTrustVerifier
             string? blackboxSha = null;
             if (payloadEl.TryGetProperty("targets", out var targets) && targets.ValueKind == JsonValueKind.Object)
             {
-                if (targets.TryGetProperty("bloom.bin", out var b) && b.TryGetProperty("sha256", out var bs))
+                if (targets.TryGetProperty("bloom.bin", out var b))
                 {
-                    bloomSha = bs.GetString();
+                    if (b.ValueKind != JsonValueKind.Object ||
+                        !b.TryGetProperty("sha256", out var bs) || bs.ValueKind != JsonValueKind.String)
+                    {
+                        return new FeedTrustResult(false, seq, null, null, "Malformed bloom.bin target digest.");
+                    }
+
+                    var sha = (bs.GetString() ?? string.Empty).Trim();
+                    if (sha.Length != 64 || !sha.All(Uri.IsHexDigit))
+                    {
+                        return new FeedTrustResult(false, seq, null, null, "Invalid bloom.bin target SHA-256.");
+                    }
+
+                    bloomSha = sha;
                 }
-                if (targets.TryGetProperty("blackbox-ruleset.json", out var bb) && bb.TryGetProperty("sha256", out var bbs))
+                if (targets.TryGetProperty("blackbox-ruleset.json", out var bb))
                 {
-                    blackboxSha = bbs.GetString();
+                    if (bb.ValueKind != JsonValueKind.Object ||
+                        !bb.TryGetProperty("sha256", out var bbs) || bbs.ValueKind != JsonValueKind.String)
+                    {
+                        return new FeedTrustResult(false, seq, null, null, "Malformed blackbox-ruleset.json target digest.");
+                    }
+
+                    var sha = (bbs.GetString() ?? string.Empty).Trim();
+                    if (sha.Length != 64 || !sha.All(Uri.IsHexDigit))
+                    {
+                        return new FeedTrustResult(false, seq, null, null, "Invalid blackbox-ruleset.json target SHA-256.");
+                    }
+
+                    blackboxSha = sha;
                 }
             }
 

@@ -238,6 +238,11 @@ public sealed class LockTierGuardRelayClient : IDisposable
     {
         bloomSha256 = null;
         sequence = 0;
+        if (string.IsNullOrEmpty(rawJson) || rawJson.Length > 1024 * 1024)
+        {
+            return false;
+        }
+
         try
         {
             using var doc = JsonDocument.Parse(rawJson);
@@ -249,7 +254,17 @@ public sealed class LockTierGuardRelayClient : IDisposable
                 return false;
             }
 
-            var sigBytes = Convert.FromBase64String(sigEl.GetString() ?? string.Empty);
+            var sigText = sigEl.GetString() ?? string.Empty;
+            if (sigText.Length is 0 or > 512)
+            {
+                return false;
+            }
+
+            var sigBytes = Convert.FromBase64String(sigText);
+            if (sigBytes.Length is 0 or > 256)
+            {
+                return false;
+            }
             var canonical = CanonicalizeJsonElement(payloadEl);
             using var ecdsa = ECDsa.Create();
             ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(PinnedFeedSpkiBase64), out _);
@@ -271,7 +286,8 @@ public sealed class LockTierGuardRelayClient : IDisposable
                     System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
                     out var expUtc) ||
-                expUtc < DateTimeOffset.UtcNow)
+                expUtc < DateTimeOffset.UtcNow ||
+                expUtc > DateTimeOffset.UtcNow.AddDays(366))
             {
                 return false;
             }
