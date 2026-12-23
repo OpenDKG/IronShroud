@@ -31,7 +31,7 @@ public sealed class HeadlessUiStressR94Tests
 
             try
             {
-                Assert.Equal(19, shell.Pages.Count);
+                Assert.Equal(20, shell.Pages.Count);
                 Assert.All(shell.Pages, page => Assert.False(string.IsNullOrWhiteSpace(page.Title)));
                 var pages = shell.Pages.ToArray();
 
