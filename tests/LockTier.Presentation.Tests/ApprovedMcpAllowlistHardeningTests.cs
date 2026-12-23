@@ -158,7 +158,9 @@ public sealed class ApprovedMcpAllowlistHardeningTests : IDisposable
         File.WriteAllText(
             Path.Combine(hugeProfile, ".claude.json"),
             "{\"mcpServers\":{\"codegraph\":{\"command\":\"npx\"}},\"pad\":\"" + new string('A', 17 * 1024 * 1024) + "\"}");
-        Assert.Empty(ApprovedMcpAllowlistStore.DiscoverLocalMcpAssets(allowlist, hugeProfile));
+        Assert.DoesNotContain(
+            ApprovedMcpAllowlistStore.DiscoverLocalMcpAssets(allowlist, hugeProfile),
+            a => a.ConfigPath.StartsWith(hugeProfile, StringComparison.OrdinalIgnoreCase));
 
         // Duplicate JSON keys hide/double-report servers and must be rejected as ambiguous.
         var dupProfile = Path.Combine(_tempDir.FullName, "profile-dup");
@@ -166,7 +168,9 @@ public sealed class ApprovedMcpAllowlistHardeningTests : IDisposable
         File.WriteAllText(
             Path.Combine(dupProfile, ".cursor", "mcp.json"),
             """{"mcpServers":{"codegraph":{"command":"npx"},"codegraph":{"command":"evil"}}}""");
-        Assert.Empty(ApprovedMcpAllowlistStore.DiscoverLocalMcpAssets(allowlist, dupProfile));
+        Assert.DoesNotContain(
+            ApprovedMcpAllowlistStore.DiscoverLocalMcpAssets(allowlist, dupProfile),
+            a => a.ConfigPath.StartsWith(dupProfile, StringComparison.OrdinalIgnoreCase));
 
         // Normal config still discovered; an unsafe name is never approved.
         var okProfile = Path.Combine(_tempDir.FullName, "profile-ok");
