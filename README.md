@@ -180,7 +180,7 @@ LockTier brings together **12 integrated protection layers** across **Windows, m
 - **Persistence, `hosts` File & Self-Defense (Tamper Protection)** — monitors startup persistence entries, system `hosts` file `SHA-256` baselines, and OS service auto-recovery (`1s/2s/5s`) with unclean-termination alerts.
 - **Layer 10: Clipboard & ClickFix / Crypto-Clipper Shield (`locktier clipboard-check`)** — catches fake-CAPTCHA ClickFix shell injections (`powershell -w hidden`, `mshta`, `certutil`), silent EVM/BTC/SOL/TRON wallet address swaps, and accidentally copied API tokens.
 - **Layer 11: Agent Secret Vault (`locktier vault`)** — AES-256-GCM local secret vault where AI coding agents hold only opaque placeholders (`lt_vault_<alias>`) swapped strictly at the outbound HTTPS gateway boundary and scrubbed on echo.
-- **Layer 12: OS Security Posture & 1-Click Hardening (`locktier harden` + Integrations UI)** — cross-platform posture scoring (Windows Defender/CFA/LSA, Linux UFW/nftables/SSH, macOS Gatekeeper/SIP/FileVault) with interactive per-check breakdown (`PASS`/`WARN`), explanations, `Apply Safe Fix`, and one-click `Copy Fix` / `Copy Rollback` commands.
+- **Layer 12: OS Security Posture & 1-Click Hardening (`locktier harden` + `Device Shield` tab)** — cross-platform posture scoring (Windows Defender/CFA/LSA, Linux UFW/nftables/SSH, macOS Gatekeeper/SIP/FileVault) with plain-English explanations, UAC Admin `Apply Fix` & `Undo`, and a dedicated **`Device Shield`** tab uniting Layers 10, 11, and 12 (live Clipboard Shield detections, inline `+ Add Secret` Vault UI, and OS Hardening).
 
 Blackbox and OriginTrail DKG are optional. LockTier works without either; when present, they add
 agent-level guardrails and signed threat-intelligence context respectively.
