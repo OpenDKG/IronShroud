@@ -211,16 +211,36 @@ public static class LocalDataProtectionGuard
             return true;
         }
 
-        // 2. Explicit placeholder words / repeated dummy runs
+        // 2. Explicit placeholder words, test fixtures and repeated/dummy runs
         if (lower.Contains("xxxxxxxx", StringComparison.Ordinal) ||
             lower.Contains("00000000", StringComparison.Ordinal) ||
+            lower.Contains("qwerty", StringComparison.Ordinal) ||
             lower.Contains("placeholder", StringComparison.Ordinal) ||
             lower.Contains("exampleplaceholder", StringComparison.Ordinal) ||
             lower.Contains("your_access_token", StringComparison.Ordinal) ||
             lower.Contains("your-bot-token", StringComparison.Ordinal) ||
             lower.Contains("your_api_key", StringComparison.Ordinal) ||
             lower.Contains("your-api-key", StringComparison.Ordinal) ||
-            lower.Contains("changeme", StringComparison.Ordinal))
+            lower.Contains("with_your", StringComparison.Ordinal) ||
+            lower.Contains("your_", StringComparison.Ordinal) ||
+            lower.Contains("your-", StringComparison.Ordinal) ||
+            lower.Contains("replace", StringComparison.Ordinal) ||
+            lower.Contains("changeme", StringComparison.Ordinal) ||
+            lower.Contains("change-me", StringComparison.Ordinal) ||
+            lower.Contains("change_me", StringComparison.Ordinal) ||
+            lower.Contains("changeit", StringComparison.Ordinal) ||
+            lower.Contains("dummy", StringComparison.Ordinal) ||
+            lower.Contains("fake", StringComparison.Ordinal) ||
+            lower.Contains("mock", StringComparison.Ordinal) ||
+            lower.Contains("sample", StringComparison.Ordinal) ||
+            lower.Contains("not-real", StringComparison.Ordinal) ||
+            lower.Contains("notreal", StringComparison.Ordinal) ||
+            lower.Contains("redacted", StringComparison.Ordinal) ||
+            lower.Contains("fixture", StringComparison.Ordinal) ||
+            lower.Contains("test-", StringComparison.Ordinal) ||
+            lower.Contains("-test", StringComparison.Ordinal) ||
+            lower.Contains("test_", StringComparison.Ordinal) ||
+            lower.Contains("_test", StringComparison.Ordinal))
         {
             return true;
         }
