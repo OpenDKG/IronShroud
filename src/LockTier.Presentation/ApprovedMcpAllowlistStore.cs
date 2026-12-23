@@ -25,7 +25,14 @@ public sealed record ApprovedMcpAllowlistState(
 /// </summary>
 public static class ApprovedMcpAllowlistStore
 {
+    private const long MaxAllowlistBytes = 1024 * 1024;
+    private const long MaxMcpConfigBytes = 16 * 1024 * 1024;
+    private const int MaxApprovedServerNameLength = 128;
+    private const int MaxDiscoveredServerNameLength = 256;
+    private const int MaxDiscoveredAssets = 4096;
+
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+    private static readonly JsonDocumentOptions ParseOptions = new() { MaxDepth = 64 };
 
     public static string DefaultAllowlistPath()
     {
@@ -46,26 +53,62 @@ public static class ApprovedMcpAllowlistStore
         var target = string.IsNullOrWhiteSpace(path) ? DefaultAllowlistPath() : path;
         try
         {
-            if (!File.Exists(target) || StorageSafety.IsReparsePointInPath(target))
+            if (!File.Exists(target))
             {
                 return new ApprovedMcpAllowlistState(false, Array.Empty<string>());
             }
 
-            using var doc = JsonDocument.Parse(File.ReadAllText(target));
-            var enforce = doc.RootElement.TryGetProperty("enforceApprovedOnly", out var e) && e.ValueKind == JsonValueKind.True;
-            var servers = new List<string>();
-            if (doc.RootElement.TryGetProperty("approvedServers", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            // An existing allowlist file that cannot be trusted or parsed must not silently
+            // downgrade enforcement to advisory: fail closed with no servers approved.
+            if (StorageSafety.IsReparsePointInPath(target))
             {
+                return FailClosedState();
+            }
+
+            if (new FileInfo(target).Length > MaxAllowlistBytes)
+            {
+                return FailClosedState();
+            }
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(target), ParseOptions);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || HasDuplicateProperties(doc.RootElement))
+            {
+                return FailClosedState();
+            }
+
+            var enforce = false;
+            if (doc.RootElement.TryGetProperty("enforceApprovedOnly", out var e))
+            {
+                if (e.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    return FailClosedState();
+                }
+
+                enforce = e.GetBoolean();
+            }
+
+            var servers = new List<string>();
+            if (doc.RootElement.TryGetProperty("approvedServers", out var arr))
+            {
+                if (arr.ValueKind != JsonValueKind.Array)
+                {
+                    return FailClosedState();
+                }
+
                 foreach (var item in arr.EnumerateArray())
                 {
-                    if (item.ValueKind == JsonValueKind.String)
+                    if (item.ValueKind != JsonValueKind.String)
                     {
-                        var val = item.GetString()?.Trim();
-                        if (!string.IsNullOrWhiteSpace(val))
-                        {
-                            servers.Add(val);
-                        }
+                        return FailClosedState();
                     }
+
+                    var val = item.GetString()?.Trim();
+                    if (string.IsNullOrWhiteSpace(val) || !IsSafeServerName(val, MaxApprovedServerNameLength))
+                    {
+                        return FailClosedState();
+                    }
+
+                    servers.Add(val);
                 }
             }
 
@@ -75,7 +118,7 @@ public static class ApprovedMcpAllowlistStore
         }
         catch
         {
-            return new ApprovedMcpAllowlistState(false, Array.Empty<string>());
+            return FailClosedState();
         }
     }
 
@@ -83,11 +126,17 @@ public static class ApprovedMcpAllowlistStore
     {
         ArgumentNullException.ThrowIfNull(state);
         var target = string.IsNullOrWhiteSpace(path) ? DefaultAllowlistPath() : Path.GetFullPath(path);
+        string? tmp = null;
         try
         {
             var dir = Path.GetDirectoryName(target);
             if (!string.IsNullOrWhiteSpace(dir))
             {
+                if (StorageSafety.IsReparsePointInPath(dir))
+                {
+                    return (false, "Refused to write approved-mcp.json into a symlinked directory.");
+                }
+
                 Directory.CreateDirectory(dir);
                 if (StorageSafety.IsReparsePointInPath(dir))
                 {
@@ -95,34 +144,71 @@ public static class ApprovedMcpAllowlistStore
                 }
             }
 
-            if (File.Exists(target) && StorageSafety.IsReparsePointInPath(target))
+            if (StorageSafety.IsReparsePointInPath(target))
             {
                 return (false, "Refused to overwrite symlinked approved-mcp.json path.");
             }
 
-            var normalized = state.ApprovedServers
-                .Where(s => !string.IsNullOrWhiteSpace(s))
-                .Select(s => s.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
-                .ToArray();
+            var normalized = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rawName in state.ApprovedServers)
+            {
+                if (string.IsNullOrWhiteSpace(rawName))
+                {
+                    continue;
+                }
 
+                var trimmed = rawName.Trim();
+                if (!IsSafeServerName(trimmed, MaxApprovedServerNameLength))
+                {
+                    return (false, "Refused to save an invalid approved server name (control/format characters or length limit).");
+                }
+
+                if (seen.Add(trimmed))
+                {
+                    normalized.Add(trimmed);
+                }
+            }
+
+            var ordered = normalized.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray();
             var payload = new
             {
                 schema = "locktier.approved-mcp.v1",
                 enforceApprovedOnly = state.EnforceApprovedOnly,
-                approvedServers = normalized,
+                approvedServers = ordered,
                 updatedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
             };
 
-            var tmp = $"{target}.{Guid.NewGuid():N}.tmp";
+            tmp = $"{target}.{Guid.NewGuid():N}.tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(payload, IndentedJson), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            if (StorageSafety.IsReparsePointInPath(target))
+            {
+                return (false, "Refused to overwrite symlinked approved-mcp.json path.");
+            }
+
             File.Move(tmp, target, overwrite: true);
+            tmp = null;
             return (true, target);
         }
         catch (Exception ex)
         {
             return (false, ex.Message);
+        }
+        finally
+        {
+            if (tmp is not null)
+            {
+                try
+                {
+                    if (File.Exists(tmp))
+                    {
+                        File.Delete(tmp);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
         }
     }
 
@@ -149,6 +235,11 @@ public static class ApprovedMcpAllowlistStore
         var results = new List<DiscoveredMcpAsset>();
         foreach (var (app, cfgPath) in candidates)
         {
+            if (results.Count >= MaxDiscoveredAssets)
+            {
+                break;
+            }
+
             if (string.IsNullOrWhiteSpace(cfgPath) || !File.Exists(cfgPath) || StorageSafety.IsReparsePointInPath(cfgPath))
             {
                 continue;
@@ -156,9 +247,18 @@ public static class ApprovedMcpAllowlistStore
 
             try
             {
+                if (new FileInfo(cfgPath).Length > MaxMcpConfigBytes)
+                {
+                    continue;
+                }
+
                 var raw = File.ReadAllText(cfgPath);
                 var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16];
-                using var doc = JsonDocument.Parse(raw);
+                using var doc = JsonDocument.Parse(raw, ParseOptions);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object || HasDuplicateProperties(doc.RootElement))
+                {
+                    continue;
+                }
 
                 JsonElement serversNode = default;
                 var found = doc.RootElement.TryGetProperty("mcpServers", out serversNode) ||
@@ -170,20 +270,76 @@ public static class ApprovedMcpAllowlistStore
 
                 foreach (var prop in serversNode.EnumerateObject())
                 {
+                    if (results.Count >= MaxDiscoveredAssets)
+                    {
+                        break;
+                    }
+
+                    var name = prop.Name.Length > MaxDiscoveredServerNameLength
+                        ? prop.Name[..MaxDiscoveredServerNameLength]
+                        : prop.Name;
                     results.Add(new DiscoveredMcpAsset(
-                        ServerName: prop.Name,
+                        ServerName: name,
                         SourceApp: app,
                         ConfigPath: cfgPath,
                         ConfigSha256: hash,
-                        IsApproved: approvedSet.Contains(prop.Name)));
+                        IsApproved: IsSafeServerName(prop.Name, MaxApprovedServerNameLength) && approvedSet.Contains(prop.Name)));
                 }
             }
             catch
             {
-                // Ignore malformed third-party JSON configs during passive inventory.
+                // Ignore malformed or oversized third-party JSON configs during passive inventory.
             }
         }
 
         return results;
+    }
+
+    private static ApprovedMcpAllowlistState FailClosedState() =>
+        new(EnforceApprovedOnly: true, ApprovedServers: Array.Empty<string>());
+
+    private static bool IsSafeServerName(string value, int maxLength)
+    {
+        if (value.Length == 0 || value.Length > maxLength)
+        {
+            return false;
+        }
+
+        foreach (var ch in value)
+        {
+            if (char.IsControl(ch) || char.GetUnicodeCategory(ch) == UnicodeCategory.Format)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasDuplicateProperties(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (!names.Add(prop.Name) || HasDuplicateProperties(prop.Value))
+                {
+                    return true;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (HasDuplicateProperties(item))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }
