@@ -1,6 +1,6 @@
 # LockTier Security Audit & Assurance Summary
 
-This document provides the public executive summary of LockTier's **100 consecutive red-team hardening, fuzzing, and Lean 4 formal verification rounds** (plus the interim ARTEX/AOF audit) across LockTier Desktop, LockTier CLI, AI Security Gateway, Enterprise Fleet Console, and LockTier Guard Edge.
+This document provides the public executive summary of LockTier's **100+ consecutive red-team hardening, adversarial fuzzing, autonomous adversary (Decepticon & ARTEX/AOF), and Lean 4 formal verification rounds** across LockTier Desktop, LockTier CLI, AI Security Gateway, Enterprise Fleet Console, and LockTier Guard Edge.
 
 > **Responsible Disclosure Policy:** In line with industry security practice, this public summary reports verified scope, security domains, benchmarks, and architectural boundaries without publishing exploit recipes, internal implementation thresholds, or unpatched-version attack blueprints. Full technical remediation dossiers are available to Enterprise security teams under NDA. Report suspected vulnerabilities through [`SECURITY.md`](../SECURITY.md).
 
@@ -10,7 +10,7 @@ This document provides the public executive summary of LockTier's **100 consecut
 
 | Metric | Verified Result |
 | --- | --- |
-| **Red-Team, Fuzzing & Formal Verification Rounds** | **100 / 100** + ARTEX (Nov–Dec 2026) · **199 remediated findings** (78H / 92M / 29L / **0 Critical**) |
+| **Red-Team, Fuzzing & Formal Verification Rounds** | **100+ rounds** (incl. Decepticon, ARTEX/AOF & Lean 4) · **199 remediated findings in `v1.2.x`** (78H / 92M / 29L / **0 Critical**, on top of earlier `v1.0–v1.1` hardening) |
 | **Lean 4 (`code-proof`) Formal Verification** | **5 / 5** core security modules verified (`R56–R60`; 2 vault counterexamples fixed in `R57`) |
 | **Automated Regression Suite** | **4,500+ tests** passing across Community & Enterprise (`0` build warnings, `0` errors) |
 | **Developer False-Positive Corpus (`R91`)** | **0.00%** false positives across curated developer repos & everyday commands |
