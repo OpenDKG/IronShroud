@@ -31,7 +31,7 @@ public sealed record GeneratedDeploymentKit(
 public static class EnterpriseDeploymentKitGenerator
 {
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
-    private static readonly Regex SafeUrlRegex = new(@"^https?://[A-Za-z0-9._:/-]{1,200}$", RegexOptions.Compiled);
+    private static readonly Regex SafeUrlRegex = new(@"^https://[A-Za-z0-9._:/-]{1,200}$", RegexOptions.Compiled);
 
     public static GeneratedDeploymentKit Generate(DeploymentKitOptions options)
     {
@@ -39,9 +39,13 @@ public static class EnterpriseDeploymentKitGenerator
 
         var safeFleetUrl = SanitizeFleetUrl(options.FleetEndpoint);
         var maxDenials = Math.Clamp(options.CircuitBreakerMaxDenials, 1, 100);
+        var knownPacks = EnterpriseDlpPacks.All.ToDictionary(p => p.Id, p => p.Id, StringComparer.OrdinalIgnoreCase);
         var packs = options.ActiveDlpPacks
             .Where(p => !string.IsNullOrWhiteSpace(p))
             .Select(p => p.Trim())
+            .Select(p => knownPacks.TryGetValue(p, out var canonical) ? canonical : null)
+            .Where(p => p is not null)
+            .Select(p => p!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
@@ -105,17 +109,35 @@ public static class EnterpriseDeploymentKitGenerator
                   loop:
                     - license.key
                     - managed-policy.json
+                - name: Create root-owned staging directory for LockTier package
+                  ansible.builtin.file:
+                    path: /var/lib/locktier-staging
+                    state: directory
+                    owner: root
+                    group: root
+                    mode: '0700'
+                - name: Stage LockTier Debian package (checksum verified; pass -e locktier_firewall_deb_sha256=<sha256>)
+                  ansible.builtin.copy:
+                    src: locktier-firewall_amd64.deb
+                    dest: /var/lib/locktier-staging/locktier-firewall_amd64.deb
+                    owner: root
+                    group: root
+                    mode: '0600'
+                    checksum: "sha256:{{ locktier_firewall_deb_sha256 }}"
+                  register: locktier_deb_staged
                 - name: Install LockTier Debian package
                   ansible.builtin.apt:
-                    deb: /tmp/locktier-firewall_amd64.deb
+                    deb: "{{ locktier_deb_staged.dest }}"
             """;
 
         var fleetDocker =
             $"""
             # Self-Hosted LockTier Fleet Console (Client VPC / On-Prem)
+            # Create ./locktier-fleet.env (chmod 600) containing:
+            #   LOCKTIER_FLEET_TOKEN=<32-char-random-token>
             docker run -d --name locktier-fleet --restart unless-stopped \
               -p 8443:8443 \
-              -e LOCKTIER_FLEET_TOKEN="<32-char-random-token>" \
+              --env-file ./locktier-fleet.env \
               -v locktier-fleet-data:/data \
               locktier-fleet:latest
             # Configure endpoints to report to: {safeFleetUrl}
@@ -131,8 +153,10 @@ public static class EnterpriseDeploymentKitGenerator
                 runs-on: ubuntu-latest
                 steps:
                   - uses: actions/checkout@v4
-                  - name: Install LockTier CLI (ai-only profile)
-                    run: curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-cli.sh | bash -s -- --profile ai-only
+                  - name: Install LockTier CLI (ai-only profile, pinned release)
+                    env:
+                      LOCKTIER_VERSION: v1.2.2
+                    run: bash ./scripts/install-cli.sh --profile ai-only
                   - name: Run LT-AI-001..008 & Secret Audit
                     run: locktier scan-org . --local-audit --format md
             """;
