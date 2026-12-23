@@ -28,6 +28,15 @@ public sealed class IpcRequestDispatcher
     // cannot starve concurrent pipe slots.
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(5);
 
+    // A client that pipelines requests and never reads responses must not pin an IPC worker slot
+    // forever on a full transport buffer; response writes share the same tight timeout.
+    public static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(5);
+
+    private static readonly JsonDocumentOptions FrameProbeOptions = new()
+    {
+        MaxDepth = IpcJson.Options.MaxDepth,
+    };
+
     private readonly ClientActivity? _clientActivity;
 
     private readonly Func<ConnectionSnapshot?> _snapshotProvider;
@@ -218,11 +227,52 @@ public sealed class IpcRequestDispatcher
                     return;
                 }
             }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
             catch (Exception exception) when (exception is IOException or ObjectDisposedException)
             {
                 return;
             }
         }
+    }
+
+    private static bool HasDuplicateJsonKeys(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in element.EnumerateObject())
+            {
+                if (!names.Add(property.Name) || HasDuplicateJsonKeys(property.Value))
+                {
+                    return true;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (HasDuplicateJsonKeys(item))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static async Task WriteLineBoundedAsync(
+        Stream stream,
+        string line,
+        CancellationToken cancellationToken)
+    {
+        using var writeTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        writeTimeout.CancelAfter(WriteTimeout);
+        await IpcLineProtocol.WriteLineAsync(stream, line, writeTimeout.Token).ConfigureAwait(false);
     }
 
     private async Task<bool> ProcessAsync(
@@ -236,6 +286,20 @@ public sealed class IpcRequestDispatcher
 
         try
         {
+            using (var probe = JsonDocument.Parse(line, FrameProbeOptions))
+            {
+                if (HasDuplicateJsonKeys(probe.RootElement))
+                {
+                    await WriteErrorAsync(
+                        stream,
+                        Guid.Empty,
+                        IpcErrorCodes.InvalidRequest,
+                        "Duplicate JSON object keys are not allowed in IPC frames.",
+                        cancellationToken).ConfigureAwait(false);
+                    return false;
+                }
+            }
+
             envelope = JsonSerializer.Deserialize<IpcEnvelope>(line, IpcJson.Options);
         }
         catch (JsonException)
@@ -1331,8 +1395,7 @@ public sealed class IpcRequestDispatcher
             Result = JsonSerializer.SerializeToElement(result, IpcJson.Options),
         };
 
-        await IpcLineProtocol
-            .WriteLineAsync(stream, JsonSerializer.Serialize(response, IpcJson.Options), cancellationToken)
+        await WriteLineBoundedAsync(stream, JsonSerializer.Serialize(response, IpcJson.Options), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -1366,8 +1429,7 @@ public sealed class IpcRequestDispatcher
             Error = new IpcError(code, message),
         };
 
-        await IpcLineProtocol
-            .WriteLineAsync(stream, JsonSerializer.Serialize(response, IpcJson.Options), cancellationToken)
+        await WriteLineBoundedAsync(stream, JsonSerializer.Serialize(response, IpcJson.Options), cancellationToken)
             .ConfigureAwait(false);
     }
 
