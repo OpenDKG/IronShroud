@@ -209,9 +209,12 @@ public sealed class AvaloniaUserInteraction(Func<Window?> ownerProvider) : IUser
         }
 
         // macOS and Linux executables have no extension (and .app bundles are packages), so an
-        // ".exe" filter would hide every valid choice there.
-        var unfiltered = !OperatingSystem.IsWindows() &&
-                         string.Equals(extension.TrimStart('.'), "exe", StringComparison.OrdinalIgnoreCase);
+        // ".exe" filter would hide every valid choice there. "*" or empty shows all file types.
+        var normalizedExt = extension?.Trim().TrimStart('.') ?? string.Empty;
+        var unfiltered = normalizedExt.Length == 0 ||
+                         normalizedExt == "*" ||
+                         (!OperatingSystem.IsWindows() &&
+                          string.Equals(normalizedExt, "exe", StringComparison.OrdinalIgnoreCase));
         var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = title,
@@ -222,7 +225,7 @@ public sealed class AvaloniaUserInteraction(Func<Window?> ownerProvider) : IUser
                 [
                     new FilePickerFileType(typeName)
                     {
-                        Patterns = [$"*.{extension.TrimStart('.')}"],
+                        Patterns = [$"*.{normalizedExt}"],
                     },
                 ],
         }).ConfigureAwait(true);

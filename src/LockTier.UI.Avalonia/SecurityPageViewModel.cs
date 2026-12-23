@@ -426,11 +426,18 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     [ObservableProperty]
     private bool _isCheckingHash;
 
-    private string ReputationStatus => _reputationSettings.Enabled && !string.IsNullOrWhiteSpace(_reputationSettings.ApiKey)
+    public bool IsReputationConfigured =>
+        _reputationSettings.Enabled && !string.IsNullOrWhiteSpace(_reputationSettings.ApiKey);
+
+    public string ReputationDropHint => IsReputationConfigured
+        ? "Drop a file or folder here — SHA-256 hashed locally and auto-checked on VirusTotal & Community feed (zero files uploaded)."
+        : "Drop a file or folder here — SHA-256 hashed locally and checked on Community feed (zero files uploaded; add a free VirusTotal API key above for online lookup).";
+
+    private string ReputationStatus => IsReputationConfigured
         ? "CONFIGURED"
         : "NOT CONFIGURED";
 
-    private string ReputationDetail => _reputationSettings.Enabled && !string.IsNullOrWhiteSpace(_reputationSettings.ApiKey)
+    private string ReputationDetail => IsReputationConfigured
         ? $"Hash-only VirusTotal lookups enabled; the API key is stored with {PlatformText.SecretStore}."
         : "Optional hash-only VirusTotal lookups. You can get a free personal API key at virustotal.com and paste it via Configure.";
 
@@ -1835,6 +1842,8 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         }
 
         _reputationSettings = settings;
+        OnPropertyChanged(nameof(IsReputationConfigured));
+        OnPropertyChanged(nameof(ReputationDropHint));
         try
         {
             _reputationStore.Save(_reputationSettings);
@@ -1949,6 +1958,172 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         finally
         {
             IsFetchingCommunity = false;
+        }
+    }
+
+    private const int MaxAutoVirusTotalDropLookups = 4;
+
+    [RelayCommand]
+    private async Task ScanSingleFileAsync()
+    {
+        var file = await _ui
+            .PickOpenFileAsync("Select a file to hash locally (SHA-256 only)", "*", "All files", CancellationToken.None)
+            .ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(file))
+        {
+            return;
+        }
+
+        await ScanDroppedPathsAsync([file]).ConfigureAwait(true);
+    }
+
+    public async Task ScanDroppedPathsAsync(IReadOnlyList<string> rawPaths)
+    {
+        if (rawPaths is null || rawPaths.Count == 0 || IsScanning)
+        {
+            return;
+        }
+
+        var paths = rawPaths
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(p => p.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(FileScanner.DefaultMaxFiles)
+            .ToArray();
+        if (paths.Length == 0)
+        {
+            return;
+        }
+
+        IsScanning = true;
+        FileScanStatus = paths.Length == 1
+            ? $"Hashing {Path.GetFileName(paths[0])} locally…"
+            : $"Hashing {paths.Length} dropped item(s) locally…";
+        FileScanResults.Clear();
+
+        try
+        {
+            if (IsCommunityConfigured && CommunityEntries.Count == 0)
+            {
+                if (_communityLoadTask is { IsCompleted: false } inFlight)
+                {
+                    await inFlight.ConfigureAwait(true);
+                }
+                else if (!IsFetchingCommunity)
+                {
+                    await RefreshCommunityAsync().ConfigureAwait(true);
+                }
+            }
+
+            var addedRows = new List<FileScanRow>();
+            foreach (var itemPath in paths)
+            {
+                if (addedRows.Count >= FileScanner.DefaultMaxFiles)
+                {
+                    break;
+                }
+
+                if (Directory.Exists(itemPath))
+                {
+                    var folderEntries = await FileScanner
+                        .ScanAsync(itemPath, maxFiles: FileScanner.DefaultMaxFiles - addedRows.Count)
+                        .ConfigureAwait(true);
+                    foreach (var entry in folderEntries)
+                    {
+                        var row = new FileScanRow(entry);
+                        FileScanResults.Add(row);
+                        addedRows.Add(row);
+                    }
+                }
+                else if (File.Exists(itemPath))
+                {
+                    var entry = await HashSingleFileSafeAsync(itemPath).ConfigureAwait(true);
+                    var row = new FileScanRow(entry);
+                    FileScanResults.Add(row);
+                    addedRows.Add(row);
+                }
+            }
+
+            ApplyCommunityMatches();
+
+            var hashedRows = addedRows.Where(r => r.HasHash).ToList();
+            if (hashedRows.Count == 0)
+            {
+                FileScanStatus = "0 file(s) hashed locally (skipped or unreadable). Hashes are not uploaded.";
+                return;
+            }
+
+            // Auto-query VirusTotal (hash-only) for small drops/single files when an API key is configured.
+            // Larger folder drops stay manual per-row to respect VirusTotal free-tier rate limits (4 req/min).
+            if (IsReputationConfigured && hashedRows.Count <= MaxAutoVirusTotalDropLookups)
+            {
+                IsCheckingHash = true;
+                try
+                {
+                    foreach (var row in hashedRows)
+                    {
+                        row.VerdictText = "VT: Checking…";
+                        try
+                        {
+                            var report = await _virusTotal
+                                .LookupHashAsync(row.Sha256!, _reputationSettings.ApiKey, CancellationToken.None)
+                                .ConfigureAwait(true);
+                            row.VerdictText = report.Summary;
+                        }
+                        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or TaskCanceledException or System.Text.Json.JsonException)
+                        {
+                            row.VerdictText = $"Lookup failed: {exception.Message}";
+                        }
+                    }
+
+                    FileScanStatus = hashedRows.Count == 1
+                        ? $"Checked {hashedRows[0].Name} (SHA-256 only): {hashedRows[0].VerdictText}"
+                        : $"Checked {hashedRows.Count} file(s) on VirusTotal (SHA-256 only; zero files uploaded).";
+                }
+                finally
+                {
+                    IsCheckingHash = false;
+                }
+            }
+            else if (IsReputationConfigured && hashedRows.Count > MaxAutoVirusTotalDropLookups)
+            {
+                FileScanStatus = $"{hashedRows.Count} file(s) hashed locally. Click VT Check on any row to query VirusTotal (respects free-tier rate limit).";
+            }
+        }
+#pragma warning disable CA1031 // The UI must show a scan failure instead of crashing.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            FileScanStatus = $"Scan failed: {exception.Message}";
+        }
+        finally
+        {
+            IsScanning = false;
+        }
+    }
+
+    private static async Task<FileScanEntry> HashSingleFileSafeAsync(string filePath)
+    {
+        try
+        {
+            var attrs = File.GetAttributes(filePath);
+            if ((attrs & FileAttributes.ReparsePoint) != 0)
+            {
+                return new FileScanEntry(filePath, 0, null, "symlink/reparse skipped");
+            }
+
+            var info = new FileInfo(filePath);
+            if (info.Length > FileHasher.DefaultMaxFileBytes)
+            {
+                return new FileScanEntry(filePath, info.Length, null, "larger than limit");
+            }
+
+            var hash = await FileHasher.ComputeSha256Async(filePath).ConfigureAwait(false);
+            return new FileScanEntry(filePath, info.Length, hash, null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return new FileScanEntry(filePath, 0, null, "unreadable");
         }
     }
 
@@ -2088,6 +2263,9 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             case "Reputation provider":
                 allowedChanges.Add(_uninstaller.ReputationSettingsPath);
                 await Task.Run(_uninstaller.RemoveReputationSettings).ConfigureAwait(true);
+                _reputationSettings = new ReputationSettings(false, string.Empty);
+                OnPropertyChanged(nameof(IsReputationConfigured));
+                OnPropertyChanged(nameof(ReputationDropHint));
                 _reputationSettings = new ReputationSettings(false, string.Empty);
                 InstallStatusText = "VirusTotal key removed.";
                 break;
