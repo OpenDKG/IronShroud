@@ -11,7 +11,7 @@
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
             <StackPanel Grid.Column="0" Spacing="6">
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <controls:LockTierSelectableTextBlock Text="LockTier Enterprise"
+                <controls:LockTierSelectableTextBlock Text="License &amp; Fleet"
                                                         Classes="page-title"
                                                         FontSize="22" FontWeight="SemiBold"
                                                         Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -28,7 +28,7 @@
                   </StackPanel>
                 </Border>
               </StackPanel>
-              <controls:LockTierSelectableTextBlock Text="Offline ECDSA P-256 license verification (zero phone-home). Activate an organization key to unlock Enterprise Admin controls, 2-Way PII DLP, SIEM/Fleet integration, Managed Policy, and Compliance Evidence export."
+              <controls:LockTierSelectableTextBlock Text="Offline ECDSA P-256 license verification (zero phone-home). Activate an organization key to unlock Fleet/SIEM integration, 2-Way PII DLP packs, Shadow AI governance, and tamper-evident Compliance Bundles."
                                                       FontSize="12" Foreground="{DynamicResource LockTier.TextSecondary}"
                                                       TextWrapping="Wrap" MaxWidth="780" HorizontalAlignment="Left" />
             </StackPanel>
@@ -117,45 +117,18 @@
             <controls:LockTierSelectableTextBlock Text="Enterprise Admin Controls Locked"
                                                     FontSize="14" FontWeight="SemiBold"
                                                     Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Text="All 9 Community protection layers remain 100% free and active. Activate a signed islic1. organization license above (or deploy via MDM to ProgramData\LockTier\license.key) to unlock the Admin controls below."
+            <controls:LockTierSelectableTextBlock Text="All 12 Community protection layers remain 100% free and active. Activate a signed islic1. organization license above (or deploy via MDM to ProgramData\LockTier\license.key) to unlock Fleet/SIEM, Policies &amp; Compliance, and Managed Policy enforcement."
                                                     FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}"
                                                     TextWrapping="Wrap" />
           </StackPanel>
         </Grid>
       </Border>
 
-      <!-- Admin Controls Grid (Enabled strictly when Enterprise license is cryptographically verified) -->
-      <Grid ColumnDefinitions="*,16,*" IsEnabled="{Binding IsEnterpriseUnlocked}" Opacity="1">
+      <!-- Two-Column Workspace: Fleet/SIEM + Managed Policy Lock Status -->
+      <Grid ColumnDefinitions="*,16,*">
 
-        <!-- Left Admin Panel: 2-Way PII DLP & Semantic Prompt Shield -->
-        <Border Grid.Column="0" Classes="card" Padding="20">
-          <StackPanel Spacing="12">
-            <StackPanel Spacing="2">
-              <controls:LockTierSelectableTextBlock Text="AI GATEWAY &amp; DATA LOSS PREVENTION" Classes="kpi-label" />
-              <controls:LockTierSelectableTextBlock Text="2-Way PII DLP &amp; Circuit Breaker" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-            </StackPanel>
-            <controls:LockTierSelectableTextBlock Text="Redacts payment cards, IBANs, SSNs, and corporate emails in both outbound prompts and inbound tool outputs, combined with offline semantic prompt-injection scoring."
-                                                    FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-
-            <CheckBox Content="Enforce Outbound PII Redaction (AI Gateway)"
-                      IsChecked="{Binding EnforceOutboundDlp, Mode=TwoWay}" FontSize="12" />
-            <CheckBox Content="Enforce Inbound Tool-Output PII Redaction"
-                      IsChecked="{Binding EnforceInboundDlp, Mode=TwoWay}" FontSize="12" />
-            <CheckBox Content="Enable Local Offline Semantic Prompt-Injection Shield"
-                      IsChecked="{Binding EnforceSemanticShield, Mode=TwoWay}" FontSize="12" />
-
-            <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
-              <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                <controls:LockTierSelectableTextBlock Text="Per-Run Agent Denial Budget" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextPrimary}" />
-                <controls:LockTierSelectableTextBlock Text="Auto-lockdown agent session after N blocked probes" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
-              </StackPanel>
-              <NumericUpDown Grid.Column="1" Value="{Binding CircuitBreakerMaxDenials, Mode=TwoWay}" Minimum="1" Maximum="100" Increment="1" Width="110" />
-            </Grid>
-          </StackPanel>
-        </Border>
-
-        <!-- Right Admin Panel: SIEM Webhook & Self-Hosted Fleet Console -->
-        <Border Grid.Column="2" Classes="card" Padding="20">
+        <!-- Left Card: SIEM Webhook & Self-Hosted Fleet Console -->
+        <Border Grid.Column="0" Classes="card" Padding="20" IsEnabled="{Binding IsEnterpriseUnlocked}">
           <StackPanel Spacing="12">
             <StackPanel Spacing="2">
               <controls:LockTierSelectableTextBlock Text="FLEET TELEMETRY &amp; SIEM" Classes="kpi-label" />
@@ -180,43 +153,59 @@
             </StackPanel>
 
             <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
-              <Button Content="Save Admin Policy" Command="{Binding SaveAdminPolicyCommand}" Classes="primary" Padding="14,7" Margin="0,0,8,6" FontSize="11" />
+              <Button Content="Save Fleet &amp; SIEM" Command="{Binding SaveAdminPolicyCommand}" Classes="primary" Padding="14,7" Margin="0,0,8,6" FontSize="11" />
               <Button Content="Send Test Heartbeat" Command="{Binding SendFleetHeartbeatCommand}" Padding="12,7" Margin="0,0,8,6" FontSize="11" />
-              <Button Content="Open Fleet Console" Command="{Binding OpenFleetConsoleCommand}" Padding="12,7" Margin="0,0,8,6" FontSize="11" />
-              <Button Content="Export SOC2 Evidence" Command="{Binding ExportComplianceEvidenceCommand}" Padding="12,7" Margin="0,0,0,6" FontSize="11" />
+              <Button Content="Open Fleet Console" Command="{Binding OpenFleetConsoleCommand}" Padding="12,7" Margin="0,0,0,6" FontSize="11" />
             </WrapPanel>
           </StackPanel>
         </Border>
-      </Grid>
 
-      <!-- MDM Silent Deployment & Shadow AI Org Scanner Reference -->
-      <Border Classes="card" Padding="20">
-        <StackPanel Spacing="12">
-          <StackPanel Spacing="2">
-            <controls:LockTierSelectableTextBlock Text="IT OPERATIONS &amp; MASS DEPLOYMENT" Classes="kpi-label" />
-            <controls:LockTierSelectableTextBlock Text="MDM Silent Install, Managed Policy &amp; Org Scanner" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+        <!-- Right Card: MANAGED BY IT Policy Lock Status -->
+        <Border Grid.Column="2" Classes="card" Padding="20">
+          <StackPanel Spacing="12">
+            <StackPanel Spacing="2">
+              <controls:LockTierSelectableTextBlock Text="MDM / GPO TAMPER PROTECTION" Classes="kpi-label" />
+              <controls:LockTierSelectableTextBlock Text="Managed Policy Lock Status" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            </StackPanel>
+            <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyStatusText}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+
+            <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="12,10">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <controls:LockTierSelectableTextBlock Grid.Column="0" Text="Firewall Shield Lock" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding PolicyLockProtectionText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <controls:LockTierSelectableTextBlock Grid.Column="0" Text="Privacy DoH DNS Lock" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding PolicyLockPrivacyText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <controls:LockTierSelectableTextBlock Grid.Column="0" Text="Strict Offline Air-Gap" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding PolicyForceStrictOfflineText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <controls:LockTierSelectableTextBlock Grid.Column="0" Text="2-Way PII DLP Enforcement" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding PolicyForceDlpText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <controls:LockTierSelectableTextBlock Grid.Column="0" Text="Approved MCP Allowlist" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding PolicyForceMcpAllowlistText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <controls:LockTierSelectableTextBlock Grid.Column="0" Text="Agent Circuit Breaker" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding PolicyCircuitBreakerText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <StackPanel Spacing="3">
+              <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyPathText, StringFormat=Managed policy path: {0}}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="{Binding MachineLicensePathText, StringFormat=Machine license path: {0}}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="Configure DLP packs, MCP allowlists, and Compliance Bundles in Policies &amp; Compliance. Generate ready-to-deploy Intune/Jamf/Ansible scripts in Deployment Kit." FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
           </StackPanel>
-          <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyStatusText}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-
-          <Grid ColumnDefinitions="*,16,*">
-            <StackPanel Grid.Column="0" Spacing="5">
-              <controls:LockTierSelectableTextBlock Text="INTUNE / SCCM / JAMF SILENT DEPLOY" Classes="kpi-label" />
-              <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
-                <controls:LockTierSelectableTextBlock Text="{Binding SilentInstallCommandText}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
-              </Border>
-              <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyPathText, StringFormat=Managed policy path: {0}}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
-            </StackPanel>
-
-            <StackPanel Grid.Column="2" Spacing="5">
-              <controls:LockTierSelectableTextBlock Text="LOCAL SHADOW AI &amp; MCP ORG SCANNER" Classes="kpi-label" />
-              <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
-                <controls:LockTierSelectableTextBlock Text="{Binding OrgScannerCommandText}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
-              </Border>
-              <controls:LockTierSelectableTextBlock Text="{Binding MachineLicensePathText, StringFormat=Machine-wide license path: {0}}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
-            </StackPanel>
-          </Grid>
-        </StackPanel>
-      </Border>
+        </Border>
+      </Grid>
 
     </StackPanel>
   </ScrollViewer>

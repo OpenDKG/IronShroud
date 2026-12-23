@@ -212,7 +212,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             PrivacyShield.IsProtectionOn,
             ThreatShield.IsBlockMode,
             ThreatShield.BlockedHitCount));
-        EnterpriseGuide = new EnterpriseGuidePageViewModel();
+        EnterpriseCompliance = new EnterpriseCompliancePageViewModel(
+            interaction,
+            Enterprise,
+            DeviceShield,
+            () => (
+                Firewall.ShieldEnabled,
+                PrivacyShield.IsProtectionOn,
+                ThreatShield.IsBlockMode,
+                ThreatShield.BlockedHitCount));
+        EnterpriseGuide = new EnterpriseGuidePageViewModel(interaction);
         SimpleHome = new SimpleHomePageViewModel(
             Overview,
             Firewall,
@@ -264,6 +273,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             Support,
             AboutLockTier,
             Enterprise,
+            EnterpriseCompliance,
             EnterpriseGuide,
         ];
 
@@ -291,6 +301,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _trayProtectionTimer.Tick += OnTrayProtectionTimerTick;
         PrivacyShield.PropertyChanged += OnDefenseLayerPropertyChanged;
         ThreatShield.PropertyChanged += OnDefenseLayerPropertyChanged;
+        Enterprise.PropertyChanged += OnEnterpriseStateChanged;
     }
 
     /// <summary>
@@ -397,6 +408,17 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             or nameof(ThreatShieldPageViewModel.IsBlockMode))
         {
             NotifyDefenseVisualStateChanged();
+        }
+    }
+
+    private void OnEnterpriseStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or nameof(EnterprisePageViewModel.IsEnterpriseUnlocked))
+        {
+            if (Enterprise.IsEnterpriseUnlocked && !Enterprise.IsGroupExpanded)
+            {
+                ToggleNavGroup("ENTERPRISE");
+            }
         }
     }
 
@@ -797,6 +819,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             NavigationPages.Add(Support);
             NavigationPages.Add(AboutLockTier);
             NavigationPages.Add(Enterprise);
+            NavigationPages.Add(EnterpriseCompliance);
             NavigationPages.Add(EnterpriseGuide);
         }
         else
@@ -966,6 +989,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public AboutLockTierPageViewModel AboutLockTier { get; }
 
     public EnterprisePageViewModel Enterprise { get; }
+
+    public EnterpriseCompliancePageViewModel EnterpriseCompliance { get; }
 
     public EnterpriseGuidePageViewModel EnterpriseGuide { get; }
 
@@ -1206,6 +1231,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Firewall.PropertyChanged -= OnFirewallStateChanged;
         PrivacyShield.PropertyChanged -= OnDefenseLayerPropertyChanged;
         ThreatShield.PropertyChanged -= OnDefenseLayerPropertyChanged;
+        Enterprise.PropertyChanged -= OnEnterpriseStateChanged;
         Settings.UiScaleChanged -= OnSettingsUiScaleChanged;
         FontPresetStore.Changed -= OnFontPresetStoreChanged;
         _theme.Changed -= OnThemeChanged;
@@ -1229,6 +1255,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Agents.Dispose();
         AiAnalyst.Dispose();
         Settings.Dispose();
+        EnterpriseCompliance.Dispose();
         _traffic.Dispose();
         _monitor.Dispose();
     }

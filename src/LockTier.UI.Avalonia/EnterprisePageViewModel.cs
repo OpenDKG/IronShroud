@@ -70,12 +70,15 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
 
     public EnterprisePageViewModel(
         Func<(bool FirewallOn, bool PrivacyOn, bool ThreatBlockOn, int Blocks24h)>? getLivePosture = null)
-        : base("License & Admin", "Offline ECDSA license activation, Managed Policy, 2-Way PII DLP, SIEM & Fleet Admin", "K")
+        : base("License & Fleet", "Offline ECDSA license activation, SIEM/Fleet telemetry & Managed Policy status", "K")
     {
         _getLivePosture = getLivePosture;
         LoadAdminConfig();
         ReloadLicenseState();
     }
+
+    public LockTierLicenseInfo CurrentLicense => _license;
+    public EnterpriseManagedPolicy CurrentManagedPolicy => _managedPolicy;
 
     public bool IsEnterpriseUnlocked => _license.IsValid;
     public bool IsCommunityMode => !_license.IsValid;
@@ -94,7 +97,7 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     public string LicenseIdText => !string.IsNullOrWhiteSpace(_license.LicenseId) ? _license.LicenseId : "—";
     public string FeaturesSummaryText => _license.IsValid && _license.Features.Count > 0
         ? string.Join(" · ", _license.Features)
-        : "Core 9-layer host & AI agent protection";
+        : "Core 12-layer host, device & AI agent protection";
     public string StatusMessageText => _license.StatusMessage;
 
     public bool IsManagedPolicyEnforced => _managedPolicy.IsEnforced;
@@ -103,6 +106,21 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     public string ManagedPolicyPathText => EnterpriseManagedPolicy.DefaultPolicyPath();
     public string MachineLicensePathText => LockTierLicenseVerifier.DefaultMachineLicensePath();
     public string UserLicensePathText => GetUserLicensePath();
+
+    public string PolicyLockProtectionText => _managedPolicy.IsEnforced && _managedPolicy.LockProtectionOn ? "MANAGED BY IT (LOCKED ON)" : "User-controlled";
+    public string PolicyLockPrivacyText => _managedPolicy.IsEnforced && _managedPolicy.LockPrivacyShieldOn ? "MANAGED BY IT (LOCKED ON)" : "User-controlled";
+    public string PolicyForceStrictOfflineText => _managedPolicy.IsEnforced && _managedPolicy.ForceStrictOffline ? "MANAGED BY IT (AIR-GAPPED)" : "Optional";
+    public string PolicyForceDlpText => _managedPolicy.IsEnforced switch
+    {
+        true when _managedPolicy.ForceOutboundPiiDlp && _managedPolicy.ForceInboundPiiDlp => "MANAGED BY IT (2-WAY LOCKED)",
+        true when _managedPolicy.ForceOutboundPiiDlp => "MANAGED BY IT (OUTBOUND LOCKED)",
+        true when _managedPolicy.ForceInboundPiiDlp => "MANAGED BY IT (INBOUND LOCKED)",
+        _ => "User-controlled",
+    };
+    public string PolicyForceMcpAllowlistText => _managedPolicy.IsEnforced && _managedPolicy.EnforceApprovedMcpOnly ? "MANAGED BY IT (ENFORCED)" : "Advisory";
+    public string PolicyCircuitBreakerText => _managedPolicy.IsEnforced
+        ? $"MANAGED BY IT ({_managedPolicy.CircuitBreakerMaxDenials} denials)"
+        : $"{CircuitBreakerMaxDenials} denials (local)";
 
     public string SilentInstallCommandText =>
         "LockTier-Setup.exe /silent --license-file \"C:\\deploy\\license.key\" --policy-file \"C:\\deploy\\managed-policy.json\"";
@@ -433,6 +451,8 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
             CircuitBreakerMaxDenials = _managedPolicy.CircuitBreakerMaxDenials;
         }
 
+        OnPropertyChanged(nameof(CurrentLicense));
+        OnPropertyChanged(nameof(CurrentManagedPolicy));
         OnPropertyChanged(nameof(IsEnterpriseUnlocked));
         OnPropertyChanged(nameof(IsCommunityMode));
         OnPropertyChanged(nameof(LicenseBadgeText));
@@ -446,6 +466,12 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         OnPropertyChanged(nameof(IsManagedPolicyEnforced));
         OnPropertyChanged(nameof(ManagedPolicyBadgeText));
         OnPropertyChanged(nameof(ManagedPolicyStatusText));
+        OnPropertyChanged(nameof(PolicyLockProtectionText));
+        OnPropertyChanged(nameof(PolicyLockPrivacyText));
+        OnPropertyChanged(nameof(PolicyForceStrictOfflineText));
+        OnPropertyChanged(nameof(PolicyForceDlpText));
+        OnPropertyChanged(nameof(PolicyForceMcpAllowlistText));
+        OnPropertyChanged(nameof(PolicyCircuitBreakerText));
     }
 
     private void LoadAdminConfig()

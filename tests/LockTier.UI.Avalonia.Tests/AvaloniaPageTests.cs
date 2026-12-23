@@ -63,7 +63,7 @@ public sealed class AvaloniaPageTests
     {
         var shell = new ShellViewModel(new FakeSource(), new FakeTimerFactory());
 
-        Assert.Equal(18, shell.Pages.Count);
+        Assert.Equal(19, shell.Pages.Count);
         Assert.Contains(shell.Pages, page => page.Title == "Agent Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Network Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Privacy Dashboard");
@@ -99,8 +99,9 @@ public sealed class AvaloniaPageTests
                 "Settings",
                 "How to Use",
                 "About LockTier",
-                "License & Admin",
-                "Deployment Guide",
+                "License & Fleet",
+                "Policies & Compliance",
+                "Deployment Kit",
             ],
             shell.Pages.Select(page => page.Title));
 
@@ -123,7 +124,7 @@ public sealed class AvaloniaPageTests
                 ("Agent Protection", "AI"),
                 ("Network Control", "NETWORK & PRIVACY"),
                 ("Settings", "GENERAL"),
-                ("License & Admin", "ENTERPRISE"),
+                ("License & Fleet", "ENTERPRISE"),
             ],
             groups);
 

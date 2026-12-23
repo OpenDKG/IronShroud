@@ -18,6 +18,9 @@ public sealed record EnterpriseManagedPolicy
     public bool ForceOutboundPiiDlp { get; init; }
     public bool ForceInboundPiiDlp { get; init; }
     public bool RequireGatewayAuth { get; init; }
+    public bool EnforceApprovedMcpOnly { get; init; }
+    public IReadOnlyList<string> ApprovedMcpServers { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<string> ActiveDlpPacks { get; init; } = Array.Empty<string>();
     public string? AllowedRelayHost { get; init; }
     public string? FleetEndpoint { get; init; }
     public string? FleetToken { get; init; }

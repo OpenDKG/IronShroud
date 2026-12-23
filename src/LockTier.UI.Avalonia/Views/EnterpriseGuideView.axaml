@@ -7,79 +7,160 @@
 
       <!-- Header -->
       <Border Classes="card" Padding="24">
-        <StackPanel Spacing="6">
-          <controls:LockTierSelectableTextBlock Text="ENTERPRISE ROLLOUT BLUEPRINT" Classes="kpi-label" />
-          <controls:LockTierSelectableTextBlock Text="Enterprise Deployment Guide" Classes="page-title" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-          <controls:LockTierSelectableTextBlock Text="Deploy LockTier across 5 to 500+ engineering workstations with zero cloud dependency, cryptographic offline licensing, MDM/GPO policy locking, and your own self-hosted Fleet Console."
-                                                  FontSize="12" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" MaxWidth="780" HorizontalAlignment="Left" />
+        <StackPanel Spacing="10">
+          <controls:LockTierSelectableTextBlock Text="INTERACTIVE MDM &amp; CI/CD ROLLOUT KIT" Classes="kpi-label" />
+          <controls:LockTierSelectableTextBlock Text="Deployment Kit" Classes="page-title" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+          <controls:LockTierSelectableTextBlock Text="Pick a security preset and customize MDM locks to generate ready-to-deploy managed-policy.json, Intune PowerShell, macOS Jamf bash, Linux Ansible, Fleet Docker, and GitHub Actions CI configs."
+                                                  FontSize="12" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" MaxWidth="820" HorizontalAlignment="Left" />
+
+          <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+            <Button Content="Preset: Standard AI DevSecOps" Command="{Binding ApplyStandardPresetCommand}" Classes="primary" Padding="12,6" Margin="0,0,8,6" FontSize="11" />
+            <Button Content="Preset: Strict Air-Gapped" Command="{Binding ApplyAirGappedPresetCommand}" Padding="12,6" Margin="0,0,8,6" FontSize="11" />
+            <Button Content="Preset: Web3 Treasury" Command="{Binding ApplyWeb3TreasuryPresetCommand}" Padding="12,6" Margin="0,0,0,6" FontSize="11" />
+          </WrapPanel>
+
+          <Border IsVisible="{Binding HasFeedback}"
+                  Background="{DynamicResource LockTier.SurfaceAlt}"
+                  BorderBrush="{DynamicResource LockTier.BorderStrong}"
+                  BorderThickness="1" CornerRadius="2" Padding="12,8">
+            <controls:LockTierSelectableTextBlock Text="{Binding FeedbackText}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+          </Border>
         </StackPanel>
       </Border>
 
-      <!-- Step 1 & Step 2 -->
-      <Grid ColumnDefinitions="*,16,*">
-        <Border Grid.Column="0" Classes="card" Padding="20">
-          <StackPanel Spacing="10">
-            <controls:LockTierSelectableTextBlock Text="STEP 01 · OFFLINE LICENSE ACTIVATION" Classes="kpi-label" />
-            <controls:LockTierSelectableTextBlock Text="Provision Signed islic1. Key" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Text="Every Enterprise license is signed with ECDSA P-256 and verified 100% offline. For single machines, paste the key in License &amp; Admin. For fleet rollout, deploy license.key to:"
-                                                    FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-            <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
-              <controls:LockTierSelectableTextBlock Text="{Binding MachineLicensePath}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
-            </Border>
-          </StackPanel>
-        </Border>
+      <!-- Policy Builder Controls -->
+      <Border Classes="card" Padding="20">
+        <StackPanel Spacing="12">
+          <controls:LockTierSelectableTextBlock Text="CUSTOMIZE MANAGED POLICY" Classes="kpi-label" />
+          <Grid ColumnDefinitions="*,16,Auto">
+            <StackPanel Grid.Column="0" Spacing="4">
+              <controls:LockTierSelectableTextBlock Text="FLEET CONSOLE ENDPOINT (HTTPS)" Classes="kpi-label" />
+              <TextBox Text="{Binding FleetEndpoint, Mode=TwoWay}" PlaceholderText="https://fleet.company.internal:8443" FontSize="11.5" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <controls:LockTierSelectableTextBlock Text="CIRCUIT BREAKER MAX DENIALS" Classes="kpi-label" />
+              <NumericUpDown Value="{Binding CircuitBreakerMaxDenials, Mode=TwoWay}" Minimum="1" Maximum="100" Increment="1" Width="130" />
+            </StackPanel>
+          </Grid>
 
-        <Border Grid.Column="2" Classes="card" Padding="20">
-          <StackPanel Spacing="10">
-            <controls:LockTierSelectableTextBlock Text="STEP 02 · SILENT MDM / INTUNE DEPLOY" Classes="kpi-label" />
-            <controls:LockTierSelectableTextBlock Text="Zero-Touch Workstation Install" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Text="Run LockTier-Setup.exe silently via Microsoft Intune, SCCM, or Jamf. The installer validates the ECDSA key fail-closed before installing:"
-                                                    FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-            <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
-              <controls:LockTierSelectableTextBlock Text="{Binding SilentInstallWindowsCmd}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
-            </Border>
-          </StackPanel>
-        </Border>
-      </Grid>
+          <Grid ColumnDefinitions="*,*,*">
+            <StackPanel Grid.Column="0" Spacing="6">
+              <CheckBox Content="Lock Firewall Shield ON" IsChecked="{Binding LockFirewallOn, Mode=TwoWay}" FontSize="11.5" />
+              <CheckBox Content="Lock Privacy DoH DNS ON" IsChecked="{Binding LockPrivacyDnsOn, Mode=TwoWay}" FontSize="11.5" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="6">
+              <CheckBox Content="Force Outbound PII DLP" IsChecked="{Binding ForceOutboundPiiDlp, Mode=TwoWay}" FontSize="11.5" />
+              <CheckBox Content="Force Inbound PII DLP" IsChecked="{Binding ForceInboundPiiDlp, Mode=TwoWay}" FontSize="11.5" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="6">
+              <CheckBox Content="Force Strict Offline (Air-Gap)" IsChecked="{Binding ForceStrictOffline, Mode=TwoWay}" FontSize="11.5" />
+              <CheckBox Content="Enforce Approved MCP Allowlist" IsChecked="{Binding EnforceApprovedMcpOnly, Mode=TwoWay}" FontSize="11.5" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
 
-      <!-- Step 3: Managed Policy JSON -->
+      <!-- Generated managed-policy.json -->
       <Border Classes="card" Padding="20">
         <StackPanel Spacing="10">
-          <controls:LockTierSelectableTextBlock Text="STEP 03 · GPO / MDM MANAGED POLICY LOCK" Classes="kpi-label" />
-          <controls:LockTierSelectableTextBlock Text="Tamper-Resistant managed-policy.json" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-          <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyPath, StringFormat='Deploy as admin-owned read-only file at {0} to lock Firewall, Privacy DNS, 2-Way PII DLP, and Fleet reporting:'}"
-                                                  FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <controls:LockTierSelectableTextBlock Text="STEP 01 · TAMPER-RESISTANT MDM POLICY" Classes="kpi-label" />
+              <controls:LockTierSelectableTextBlock Text="managed-policy.json" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+              <Button Content="Copy JSON" Command="{Binding CopyManagedPolicyCommand}" Padding="12,6" FontSize="11" />
+              <Button Content="Save File" Command="{Binding ExportManagedPolicyFileCommand}" Classes="primary" Padding="12,6" FontSize="11" />
+            </StackPanel>
+          </Grid>
+          <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyPath, StringFormat=Deploy as admin-owned read-only file at {0}}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" />
           <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="12,10">
             <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicySampleJson}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
           </Border>
         </StackPanel>
       </Border>
 
-      <!-- Step 4 & Step 5 -->
+      <!-- OS Rollout Scripts: Windows Intune & macOS Jamf -->
       <Grid ColumnDefinitions="*,16,*">
         <Border Grid.Column="0" Classes="card" Padding="20">
           <StackPanel Spacing="10">
-            <controls:LockTierSelectableTextBlock Text="STEP 04 · SELF-HOSTED FLEET CONSOLE" Classes="kpi-label" />
-            <controls:LockTierSelectableTextBlock Text="Central Compliance Dashboard (Client VPC)" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Text="Run the lightweight SQLite Fleet Console inside your own VPC or on-prem server, then enter its URL &amp; Bearer Token in License &amp; Admin to connect endpoints:"
-                                                    FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <controls:LockTierSelectableTextBlock Text="WINDOWS · INTUNE / SCCM" Classes="kpi-label" />
+                <controls:LockTierSelectableTextBlock Text="Win32 Silent Install (PowerShell)" Classes="section-title" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="Copy" Command="{Binding CopyIntuneScriptCommand}" Padding="12,5" FontSize="11" VerticalAlignment="Top" />
+            </Grid>
             <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
-              <controls:LockTierSelectableTextBlock Text="{Binding FleetDockerCmd}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              <controls:LockTierSelectableTextBlock Text="{Binding IntunePowerShellScript}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
             </Border>
           </StackPanel>
         </Border>
 
         <Border Grid.Column="2" Classes="card" Padding="20">
           <StackPanel Spacing="10">
-            <controls:LockTierSelectableTextBlock Text="STEP 05 · SHADOW AI &amp; MCP ORG SCANNER" Classes="kpi-label" />
-            <controls:LockTierSelectableTextBlock Text="Offline Repository &amp; CI/CD Audit" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Text="Scan internal repositories locally for unauthorized MCP servers, leaked API keys, and risky AI agent hooks with zero cloud uploads:"
-                                                    FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <controls:LockTierSelectableTextBlock Text="MACOS · JAMF / MDM" Classes="kpi-label" />
+                <controls:LockTierSelectableTextBlock Text="macOS Provisioning Script (Bash)" Classes="section-title" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="Copy" Command="{Binding CopyJamfScriptCommand}" Padding="12,5" FontSize="11" VerticalAlignment="Top" />
+            </Grid>
             <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
-              <controls:LockTierSelectableTextBlock Text="{Binding OrgScanCmd}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              <controls:LockTierSelectableTextBlock Text="{Binding JamfBashScript}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
             </Border>
           </StackPanel>
         </Border>
+      </Grid>
+
+      <!-- Linux Ansible + Fleet Docker + GitHub Actions CI -->
+      <Grid ColumnDefinitions="*,16,*">
+        <Border Grid.Column="0" Classes="card" Padding="20">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <controls:LockTierSelectableTextBlock Text="LINUX · ANSIBLE / DEB" Classes="kpi-label" />
+                <controls:LockTierSelectableTextBlock Text="Ubuntu / Debian Rollout Playbook" Classes="section-title" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="Copy" Command="{Binding CopyAnsiblePlaybookCommand}" Padding="12,5" FontSize="11" VerticalAlignment="Top" />
+            </Grid>
+            <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
+              <controls:LockTierSelectableTextBlock Text="{Binding LinuxAnsiblePlaybook}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Column="2" Spacing="16">
+          <Border Classes="card" Padding="20">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <controls:LockTierSelectableTextBlock Text="SELF-HOSTED FLEET CONSOLE" Classes="kpi-label" />
+                  <controls:LockTierSelectableTextBlock Text="Docker Deployment (Client VPC)" Classes="section-title" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Copy" Command="{Binding CopyFleetDockerCommand}" Padding="12,5" FontSize="11" VerticalAlignment="Top" />
+              </Grid>
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
+                <controls:LockTierSelectableTextBlock Text="{Binding FleetDockerCmd}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" Padding="20">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <controls:LockTierSelectableTextBlock Text="CI/CD · ZERO-PRIVILEGE PR GATE" Classes="kpi-label" />
+                  <controls:LockTierSelectableTextBlock Text="GitHub Actions Shadow AI &amp; Secret Audit" Classes="section-title" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Copy" Command="{Binding CopyCiYamlCommand}" Padding="12,5" FontSize="11" VerticalAlignment="Top" />
+              </Grid>
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8">
+                <controls:LockTierSelectableTextBlock Text="{Binding GitHubActionsCiYaml}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              </Border>
+            </StackPanel>
+          </Border>
+        </StackPanel>
       </Grid>
 
     </StackPanel>
