@@ -15,15 +15,15 @@
           </Border>
         </Grid>
 
-        <ListBox Grid.Row="1" Classes="data-list" ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp}"
+        <ListBox Grid.Row="1" Classes="flat-list" ItemsSource="{Binding Apps}" SelectedItem="{Binding SelectedApp}"
                  Background="Transparent" BorderThickness="0"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate>
-              <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3"
-                    Background="Transparent"
-                    Tag="{Binding $parent[ListBox].DataContext}">
-                <Grid.ContextMenu>
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8"
+                      BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1"
+                      Tag="{Binding $parent[ListBox].DataContext}">
+                <Border.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="Block outbound"
                               Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockOutboundAppCommand}"
@@ -42,24 +42,31 @@
                               Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyDetailsAppCommand}"
                               CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
                   </ContextMenu>
-                </Grid.ContextMenu>
-                <Border Grid.Column="0" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource LockTier.AccentSoft}" Margin="0,0,12,0">
-                  <controls:LockTierSelectableTextBlock Text="{Binding Initial}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                  <controls:LockTierSelectableTextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-                  <controls:LockTierSelectableTextBlock Text="{Binding PathText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}"
-                             TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" MaxWidth="440" />
-                  <Border Width="{Binding BarWidth}" Height="3" CornerRadius="1.5" Background="{DynamicResource LockTier.Accent}"
-                          HorizontalAlignment="Left" Margin="0,4,0,0" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0"
-                            HorizontalAlignment="Right" Spacing="2">
-                  <controls:LockTierSelectableTextBlock Text="{Binding SocketsText}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextPrimary}" HorizontalAlignment="Right" />
-                  <controls:LockTierSelectableTextBlock Text="{Binding ProtocolText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" HorizontalAlignment="Right" />
-                </StackPanel>
-              </Grid>
+                </Border.ContextMenu>
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <Border Grid.Column="0" Width="34" Height="34" CornerRadius="8" Background="{DynamicResource LockTier.Surface}" Margin="0,0,10,0">
+                    <controls:LockTierSelectableTextBlock Text="{Binding Initial}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <controls:LockTierSelectableTextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                      <Border Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,1" VerticalAlignment="Center">
+                        <controls:LockTierSelectableTextBlock Text="{Binding RuleText}" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                      </Border>
+                    </StackPanel>
+                    <controls:LockTierSelectableTextBlock Text="{Binding PathText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}"
+                               TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" MaxWidth="440" />
+                    <Border Width="{Binding BarWidth}" Height="3" CornerRadius="1.5" Background="{DynamicResource LockTier.Accent}"
+                            HorizontalAlignment="Left" Margin="0,3,0,0" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0"
+                              HorizontalAlignment="Right" Spacing="2">
+                    <controls:LockTierSelectableTextBlock Text="{Binding SocketsText}" FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextPrimary}" HorizontalAlignment="Right" />
+                    <controls:LockTierSelectableTextBlock Text="{Binding ProtocolText}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" HorizontalAlignment="Right" />
+                  </StackPanel>
+                </Grid>
+              </Border>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>

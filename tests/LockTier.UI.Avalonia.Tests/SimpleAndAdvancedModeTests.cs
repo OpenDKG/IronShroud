@@ -63,18 +63,18 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             Assert.True(simpleBtn.IsVisible);
             Assert.True(advancedBtn.IsVisible);
 
-            // Starts in Simple mode cleanly with 10 essential navigation items (including 3 Enterprise tabs)
+            // Starts in Simple mode cleanly with 11 essential navigation items (including 4 Enterprise tabs)
             Assert.True(shell.IsSimpleMode);
             Assert.False(shell.IsAdvancedMode);
-            Assert.Equal(10, shell.NavigationPages.Count);
+            Assert.Equal(11, shell.NavigationPages.Count);
             Assert.Same(shell.SimpleHome, shell.SelectedPage);
             Assert.Contains(window.GetVisualDescendants(), v => v is SimpleHomeView);
 
-            // Switch to Advanced mode -> shows full 19 pages and returns from SimpleHome to AgentDashboard
+            // Switch to Advanced mode -> shows full 20 pages and returns from SimpleHome to AgentDashboard
             shell.SwitchToAdvancedModeCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.True(shell.IsAdvancedMode);
-            Assert.Equal(19, shell.NavigationPages.Count);
+            Assert.Equal(20, shell.NavigationPages.Count);
             Assert.Same(shell.AgentDashboard, shell.SelectedPage);
 
             // Move to an Advanced-only page, then switch back to Simple -> cleanly falls back to SimpleHome
@@ -83,7 +83,7 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             shell.SwitchToSimpleModeCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.True(shell.IsSimpleMode);
-            Assert.Equal(10, shell.NavigationPages.Count);
+            Assert.Equal(11, shell.NavigationPages.Count);
             Assert.Same(shell.SimpleHome, shell.SelectedPage);
 
             // SimpleHome surfaces AI agent activity cleanly and OpenAgents switches to Advanced -> Agents

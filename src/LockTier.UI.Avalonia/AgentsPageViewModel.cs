@@ -571,7 +571,12 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     private string _unresolvedText = "0 unresolved findings";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasProtectionTestResult))]
     private string _protectionTestText = "Protection test has not run.";
+
+    public bool HasProtectionTestResult =>
+        !string.IsNullOrWhiteSpace(ProtectionTestText) &&
+        !string.Equals(ProtectionTestText, "Protection test has not run.", StringComparison.Ordinal);
 
     [ObservableProperty]
     private string _sessionStatusText = "No host session data loaded.";
@@ -2871,6 +2876,76 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     private static string FindingIdentity(BlackboxFinding finding) =>
         $"{finding.Timestamp?.UtcTicks}|{finding.Identifier}|{finding.Agent}|{finding.Title}";
 
+    public string SelectedFindingExplanationText => SelectedFinding is null
+        ? "Select any finding on the left to inspect what happened and why LockTier acted."
+        : BuildFindingExplanation(SelectedFinding);
+
+    public string SelectedFindingEventDetailText => SelectedFinding is null
+        ? string.Empty
+        : $"{SelectedFinding.Title} · Agent: {SelectedFinding.Agent} · Tool: {SelectedFinding.Tool} · Source: {SelectedFinding.Source}";
+
+    public string SelectedActivityVerdictBadge => SelectedActivity is null
+        ? string.Empty
+        : SelectedActivity.IsBlocked
+            ? "BLOCKED"
+            : SelectedActivity.IsFlagged
+                ? "FLAGGED"
+                : "ALLOWED";
+
+    public bool IsSelectedActivityBlocked => SelectedActivity?.IsBlocked ?? false;
+
+    public bool IsSelectedActivityFlagged => SelectedActivity?.IsFlagged ?? false;
+
+    public bool IsSelectedActivityPassed => SelectedActivity is not null && !SelectedActivity.IsBlocked && !SelectedActivity.IsFlagged;
+
+    public string SelectedActivityExplanationText => SelectedActivity is null
+        ? "Select any recorded agent action on the left to see what happened in plain language."
+        : BuildActivityExplanation(SelectedActivity);
+
+    public string SelectedActivityEventDetailText => SelectedActivity is null
+        ? string.Empty
+        : string.IsNullOrWhiteSpace(SelectedActivity.Details)
+            ? SelectedActivity.ActionSummary
+            : SelectedActivity.Details;
+
+    public string SelectedHookEvidenceExplanationText => SelectedHookEvidence is null
+        ? "Select any hook evidence row on the left to see how LockTier evaluated the tool call."
+        : IsSelectedHookEvidenceBlocked
+            ? "LockTier's local agent hook blocked this tool call before execution because it matched a secret-leak, tamper, or dangerous command rule."
+            : IsSelectedHookEvidenceAllowed
+                ? "LockTier's local agent hook inspected this call and allowed it to proceed normally."
+                : "LockTier's local agent hook audited and flagged this call for review without interrupting the agent.";
+
+    private static string BuildFindingExplanation(BlackboxFinding finding)
+    {
+        if (finding.IsBlocked)
+        {
+            return $"LockTier explicitly blocked this {finding.Category} action from {finding.Agent} before it could execute or exfiltrate sensitive data. No further action is required unless you want to inspect the rule.";
+        }
+
+        if (finding.IsFlagged)
+        {
+            return $"LockTier flagged a {finding.Category} signal from {finding.Agent} (severity: {finding.Severity}) for visibility without stopping the agent. Review the identifier and tool call below.";
+        }
+
+        return $"LockTier observed this {finding.Category} event from {finding.Agent} and logged it for audit traceability.";
+    }
+
+    private static string BuildActivityExplanation(BlackboxAuditEntry entry)
+    {
+        if (entry.IsBlocked)
+        {
+            return $"LockTier blocked this {entry.Agent} action ({entry.Tool}) because it triggered a security policy or secret-protection rule.";
+        }
+
+        if (entry.IsFlagged)
+        {
+            return $"LockTier flagged this {entry.Agent} action ({entry.Tool}) as suspicious or policy-notable, but allowed it to complete in audit mode.";
+        }
+
+        return $"LockTier inspected this {entry.Agent} action ({entry.Tool}) and allowed it cleanly.";
+    }
+
     partial void OnSelectedFindingChanged(BlackboxFinding? value)
     {
         if (value is null && _preservingFindingSelection)
@@ -2879,6 +2954,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         }
 
         HasSelectedFinding = value is not null;
+        OnPropertyChanged(nameof(SelectedFindingExplanationText));
+        OnPropertyChanged(nameof(SelectedFindingEventDetailText));
     }
 
     private async Task<BlackboxVerifiedSync?> TryGetVerifiedSyncAsync(CancellationToken cancellationToken = default)
@@ -3368,6 +3445,12 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         AddActivityDetail("Evidence", entry.Detail?.FindingEvidence);
         AddActivityDetail("Summary", entry.Details);
         SelectedActivityRawText = RedactAndClamp(entry.RawJson, 20_000);
+        OnPropertyChanged(nameof(SelectedActivityVerdictBadge));
+        OnPropertyChanged(nameof(IsSelectedActivityBlocked));
+        OnPropertyChanged(nameof(IsSelectedActivityFlagged));
+        OnPropertyChanged(nameof(IsSelectedActivityPassed));
+        OnPropertyChanged(nameof(SelectedActivityExplanationText));
+        OnPropertyChanged(nameof(SelectedActivityEventDetailText));
     }
 
     private void AddActivityDetail(string label, string? value)
@@ -3388,6 +3471,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         }
 
         UpdateSelectedHookEvidenceDetails(value);
+        OnPropertyChanged(nameof(SelectedHookEvidenceExplanationText));
     }
 
     private void UpdateSelectedHookEvidenceDetails(AgentEvidenceEvent? evidence)

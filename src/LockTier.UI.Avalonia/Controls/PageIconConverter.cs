@@ -61,7 +61,8 @@ public sealed class PageIconConverter : IValueConverter
             "Enterprise" or "License & Admin" or "License & Fleet" => "LockTier.Icon.Enterprise",
             "Policies & Compliance" => "LockTier.Icon.ShieldCheck",
             "Deployment Guide" or "Deployment Kit" => "LockTier.Icon.Deploy",
-            "Help & Support" or "How to Use" => "LockTier.Icon.Guide",
+            "Enterprise Guide" => "LockTier.Icon.Guide",
+            "Help & Support" or "How to Use" or "Community Guide" => "LockTier.Icon.Guide",
             "About LockTier" => "LockTier.Icon.InfoCircle",
             "ThreatShield Dashboard" => "LockTier.Icon.ShieldCheck",
             _ => glyph switch

@@ -431,8 +431,8 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         : "NOT CONFIGURED";
 
     private string ReputationDetail => _reputationSettings.Enabled && !string.IsNullOrWhiteSpace(_reputationSettings.ApiKey)
-        ? $"Hash-only lookups enabled; the API key is stored with {PlatformText.SecretStore}."
-        : "No external reputation lookup is enabled. Unknown is shown as unknown.";
+        ? $"Hash-only VirusTotal lookups enabled; the API key is stored with {PlatformText.SecretStore}."
+        : "Optional hash-only VirusTotal lookups. You can get a free personal API key at virustotal.com and paste it via Configure.";
 
     private bool IsCommunityConfigured =>
         _communitySettings.Enabled && !string.IsNullOrWhiteSpace(_communitySettings.Url);
@@ -1902,7 +1902,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         {
             _communityConnected = false;
             ReplaceCommunityModule();
-            CommunityStatusText = "Not configured.";
+            CommunityStatusText = "Community feed is not configured — click Configure on the Community Feed module above to set a feed URL first (read-only fetch; never uploads local data).";
             return;
         }
 
@@ -1933,8 +1933,8 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             _communityConnected = true;
             ReplaceCommunityModule();
             CommunityStatusText = updateEntries
-                ? $"{result.Entries.Count} entries fetched at {result.FetchedUtc:HH:mm:ss}."
-                : $"Feed test passed: {result.Entries.Count} entries at {result.FetchedUtc:HH:mm:ss}.";
+                ? $"Feed refreshed (read-only): {result.Entries.Count} entries loaded at {result.FetchedUtc:HH:mm:ss}."
+                : $"Feed test passed (read-only connectivity check): {result.Entries.Count} entries reachable at {result.FetchedUtc:HH:mm:ss}.";
         }
         catch (Exception exception) when (exception is
             HttpRequestException or InvalidDataException or System.Text.Json.JsonException or

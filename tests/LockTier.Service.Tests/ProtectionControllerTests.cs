@@ -105,4 +105,74 @@ public sealed class ProtectionControllerTests : IDisposable
                 decision => string.Equals(decision.AppPath, path, StringComparison.OrdinalIgnoreCase));
         }
     }
+
+    [Fact]
+    public async Task Version_upgrade_of_blocked_app_carries_forward_block_rule_without_reprompting()
+    {
+        Directory.CreateDirectory(_directory);
+        var settingsPath = Path.Combine(_directory, "protection.json");
+        var settingsStore = new ProtectionSettingsStore(settingsPath);
+        Assert.True(settingsStore.Save(new ProtectionSettings
+        {
+            Enabled = true,
+            DefaultPolicy = "ask",
+            Decisions =
+            [
+                new ProtectionDecision
+                {
+                    AppPath = @"C:\Users\llm\AppData\Local\Discord\app-1.0.9163\Discord.exe",
+                    AppName = "Discord.exe",
+                    Action = ProtectionDecisionAction.Block,
+                    DecidedUtc = DateTimeOffset.UtcNow.AddDays(-1),
+                },
+            ],
+        }));
+
+        var history = new HistoryStore(Path.Combine(_directory, "locktier.db"));
+        await history.InitializeAsync(CancellationToken.None);
+        var cache = new ConnectionSnapshotCache();
+        cache.Update(new ConnectionSnapshot
+        {
+            CapturedUtc = DateTimeOffset.UtcNow,
+            SourceName = "test",
+            ProcessCount = 1,
+            Connections =
+            [
+                new LiveConnection
+                {
+                    AppDisplayName = "Discord.exe",
+                    AppPath = @"C:\Users\llm\AppData\Local\Discord\app-1.0.9164\Discord.exe",
+                    ProcessId = 5151,
+                    Protocol = TransportProtocol.Tcp,
+                    LocalEndpoint = "192.0.2.10:50100",
+                    RemoteEndpoint = "203.0.113.60:443",
+                    State = "Established",
+                    Direction = ConnectionDirection.Outbound,
+                    InterfaceName = string.Empty,
+                    FirstObservedUtc = DateTimeOffset.UtcNow,
+                    Quality = DataQuality.Observed,
+                },
+            ],
+        });
+
+        var adapter = new FakeFirewallPolicyAdapter();
+        using var coordinator = new FirewallRuleCoordinator(
+            adapter,
+            history,
+            NullLogger<FirewallRuleCoordinator>.Instance);
+        using var controller = new ProtectionController(
+            settingsStore,
+            cache,
+            coordinator,
+            NullLogger<ProtectionController>.Instance);
+
+        var status = await controller.GetStatusAsync(null, CancellationToken.None);
+        Assert.Empty(status.Pending);
+        var rules = await coordinator.ListAsync(CancellationToken.None);
+        Assert.Contains(rules, r => string.Equals(r.Spec.AppPath, @"C:\Users\llm\AppData\Local\Discord\app-1.0.9164\Discord.exe", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(
+            status.Decisions,
+            d => d.Action == ProtectionDecisionAction.Block &&
+                 string.Equals(d.AppPath, @"C:\Users\llm\AppData\Local\Discord\app-1.0.9164\Discord.exe", StringComparison.OrdinalIgnoreCase));
+    }
 }

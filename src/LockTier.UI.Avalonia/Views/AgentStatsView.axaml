@@ -7,24 +7,11 @@
     <Style Selector=":is(TextBlock).tone-ok">
       <Setter Property="Foreground" Value="{DynamicResource LockTier.Success}" />
     </Style>
+    <Style Selector=":is(TextBlock).tone-warn">
+      <Setter Property="Foreground" Value="{DynamicResource LockTier.Warning}" />
+    </Style>
     <Style Selector=":is(TextBlock).tone-fail">
       <Setter Property="Foreground" Value="{DynamicResource LockTier.Critical}" />
-    </Style>
-    <Style Selector="Border.blocked-row">
-      <Setter Property="BorderBrush" Value="{DynamicResource LockTier.Critical}" />
-      <Setter Property="BorderThickness" Value="1.25" />
-      <Setter Property="Background" Value="#1CEF4444" />
-      <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="6,3" />
-      <Setter Property="Margin" Value="0,2" />
-    </Style>
-    <Style Selector="Border.flagged-row">
-      <Setter Property="BorderBrush" Value="{DynamicResource LockTier.Warning}" />
-      <Setter Property="BorderThickness" Value="1.25" />
-      <Setter Property="Background" Value="#1CF59E0B" />
-      <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="6,3" />
-      <Setter Property="Margin" Value="0,2" />
     </Style>
   </UserControl.Styles>
   <ScrollViewer x:Name="PageScroll" BringIntoViewOnFocusChange="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -87,8 +74,8 @@
                            Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
               </Grid>
               <controls:LockTierSelectableTextBlock Text="{Binding ActivityStatusText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-              <Grid ColumnDefinitions="1.35*,12,*" MinHeight="420">
-                <ListBox x:Name="ActivityList" Grid.Column="0" Classes="data-list" ItemsSource="{Binding Activity}"
+              <Grid ColumnDefinitions="*,12,340" MinHeight="420">
+                <ListBox x:Name="ActivityList" Grid.Column="0" Classes="flat-list" ItemsSource="{Binding Activity}"
                          SelectedItem="{Binding SelectedActivity, Mode=TwoWay}"
                          MaxHeight="480" Background="Transparent" BorderThickness="0"
                          AutoScrollToSelectedItem="False"
@@ -104,14 +91,21 @@
                   </ListBox.ContextMenu>
                   <ListBox.ItemTemplate>
                     <DataTemplate>
-                      <Border CornerRadius="6" Padding="4,2"
-                              Classes.blocked-row="{Binding IsBlocked}"
-                              Classes.flagged-row="{Binding IsFlagged}">
-                        <Grid ColumnDefinitions="130,96,*,76" Margin="0,2" Background="Transparent">
-                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
-                          <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
-                          <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding ActionSummary}" FontSize="11" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                          <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding Severity}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextAlignment="Right" />
+                      <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8"
+                              BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1">
+                        <Grid ColumnDefinitions="126,78,*,Auto" ColumnSpacing="8">
+                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                          <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <controls:LockTierSelectableTextBlock Text="{Binding SecurityOutcome}" FontSize="9.5" FontWeight="Bold"
+                                                                  Foreground="{DynamicResource LockTier.Success}"
+                                                                  Classes.tone-fail="{Binding IsBlocked}"
+                                                                  Classes.tone-warn="{Binding IsFlagged}" />
+                          </Border>
+                          <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                            <controls:LockTierSelectableTextBlock Text="{Binding ActionSummary}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding Details}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding Agent}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
                         </Grid>
                       </Border>
                     </DataTemplate>
@@ -121,21 +115,59 @@
                   <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <Grid>
                       <StackPanel Spacing="8" IsVisible="{Binding HasSelectedActivity}">
-                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedActivityTitle}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
-                        <ItemsControl ItemsSource="{Binding SelectedActivityDetails}">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                              <Grid ColumnDefinitions="120,*" Margin="0,2">
-                                <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
-                                <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-                              </Grid>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
-                          <Button Content="Copy event" Command="{Binding CopyActivityEventCommand}" Padding="9,4" Margin="0,0,6,0" FontSize="11" />
-                          <Button Content="Copy details" Command="{Binding CopyActivityDetailsCommand}" Padding="9,4" Margin="0,0,6,0" FontSize="11" />
-                          <Button Content="Copy JSON" Command="{Binding CopyActivityJsonCommand}" Padding="9,4" FontSize="11" />
+                        <Grid ColumnDefinitions="*,Auto">
+                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="ACTIVITY INSPECTOR" Classes="kpi-label" VerticalAlignment="Center" />
+                          <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="7,2">
+                            <controls:LockTierSelectableTextBlock Text="{Binding SelectedActivityVerdictBadge}" FontSize="9.5" FontWeight="Bold"
+                                                                  Classes.tone-fail="{Binding IsSelectedActivityBlocked}"
+                                                                  Classes.tone-warn="{Binding IsSelectedActivityFlagged}"
+                                                                  Classes.tone-ok="{Binding IsSelectedActivityPassed}" />
+                          </Border>
+                        </Grid>
+
+                        <StackPanel Spacing="2">
+                          <controls:LockTierSelectableTextBlock Text="ACTION" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding SelectedActivityTitle}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                          <StackPanel Grid.Column="0" Spacing="2">
+                            <controls:LockTierSelectableTextBlock Text="AGENT" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding SelectedActivity.Agent}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <controls:LockTierSelectableTextBlock Text="DATE &amp; TIME" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding SelectedActivity.DateTimeText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                          </StackPanel>
+                        </Grid>
+
+                        <StackPanel Spacing="2">
+                          <controls:LockTierSelectableTextBlock Text="WHAT THIS MEANS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding SelectedActivityExplanationText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                          <controls:LockTierSelectableTextBlock Text="EVENT DETAIL" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding SelectedActivityEventDetailText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Expander Header="Technical fields" IsExpanded="False" HorizontalAlignment="Stretch">
+                          <ItemsControl ItemsSource="{Binding SelectedActivityDetails}" Margin="0,4,0,0">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <Grid ColumnDefinitions="96,*" Margin="0,2">
+                                  <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding Label}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
+                                  <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </Expander>
+
+                        <WrapPanel Orientation="Horizontal" Margin="0,2,0,0">
+                          <Button Content="Copy event" Command="{Binding CopyActivityEventCommand}" Padding="9,4" Margin="0,0,6,6" FontSize="10.5" />
+                          <Button Content="Copy details" Command="{Binding CopyActivityDetailsCommand}" Padding="9,4" Margin="0,0,6,6" FontSize="10.5" />
+                          <Button Content="Copy JSON" Command="{Binding CopyActivityJsonCommand}" Padding="9,4" Margin="0,0,0,6" FontSize="10.5" />
                         </WrapPanel>
                       </StackPanel>
                       <controls:LockTierSelectableTextBlock IsVisible="{Binding !HasSelectedActivity}"
@@ -160,34 +192,97 @@
                   <controls:LockTierSelectableTextBlock Text="{Binding LastBlockedText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
                 </StackPanel>
               </Border>
-              <ListBox Classes="data-list" ItemsSource="{Binding Findings}"
-                       SelectedItem="{Binding SelectedFinding, Mode=TwoWay}"
-                       MaxHeight="420" Background="Transparent" BorderThickness="0"
-                       AutoScrollToSelectedItem="False"
-                       ScrollViewer.BringIntoViewOnFocusChange="False"
-                       controls:DataListSelection.SelectOnPointerPress="True"
-                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <ListBox.ContextMenu>
-                  <ContextMenu>
-                    <MenuItem Header="Copy finding" Command="{Binding CopyFindingCommand}" />
-                  </ContextMenu>
-                </ListBox.ContextMenu>
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <Border CornerRadius="6" Padding="4,2"
-                            Classes.blocked-row="{Binding IsBlocked}"
-                            Classes.flagged-row="{Binding IsFlagged}">
-                      <Grid ColumnDefinitions="144,96,*,90" Margin="0,2" Background="Transparent">
-                        <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
-                        <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextSecondary}" />
-                        <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding Title}" FontSize="11" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                        <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding Severity}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextAlignment="Right" />
+              <Grid ColumnDefinitions="*,12,340" MinHeight="380">
+                <ListBox Grid.Column="0" Classes="flat-list" ItemsSource="{Binding Findings}"
+                         SelectedItem="{Binding SelectedFinding, Mode=TwoWay}"
+                         MaxHeight="420" Background="Transparent" BorderThickness="0"
+                         AutoScrollToSelectedItem="False"
+                         ScrollViewer.BringIntoViewOnFocusChange="False"
+                         controls:DataListSelection.SelectOnPointerPress="True"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                  <ListBox.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Copy finding" Command="{Binding CopyFindingCommand}" />
+                    </ContextMenu>
+                  </ListBox.ContextMenu>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8"
+                              BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1">
+                        <Grid ColumnDefinitions="126,78,*,Auto" ColumnSpacing="8">
+                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                          <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <controls:LockTierSelectableTextBlock Text="{Binding SecurityOutcome}" FontSize="9.5" FontWeight="Bold"
+                                                                  Foreground="{DynamicResource LockTier.Success}"
+                                                                  Classes.tone-fail="{Binding IsBlocked}"
+                                                                  Classes.tone-warn="{Binding IsFlagged}" />
+                          </Border>
+                          <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                            <controls:LockTierSelectableTextBlock Text="{Binding Title}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding Identifier}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding Category}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+
+                <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="10" Padding="14">
+                  <ScrollViewer MaxHeight="400" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="8">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <controls:LockTierSelectableTextBlock Grid.Column="0" Text="FINDING INSPECTOR" Classes="kpi-label" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" IsVisible="{Binding HasSelectedFinding}" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="7,2">
+                          <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.SecurityOutcome}" FontSize="9.5" FontWeight="Bold"
+                                                                Foreground="{DynamicResource LockTier.Success}"
+                                                                Classes.tone-fail="{Binding SelectedFinding.IsBlocked}"
+                                                                Classes.tone-warn="{Binding SelectedFinding.IsFlagged}" />
+                        </Border>
                       </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <Button Content="Copy selected finding" Command="{Binding CopyFindingCommand}" HorizontalAlignment="Left" Padding="11,5" FontSize="11" />
+
+                      <controls:LockTierSelectableTextBlock IsVisible="{Binding !HasSelectedFinding}"
+                                 Text="Click any finding on the left to inspect its full details."
+                                 FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+
+                      <StackPanel IsVisible="{Binding HasSelectedFinding}" Spacing="6">
+                        <StackPanel Spacing="2">
+                          <controls:LockTierSelectableTextBlock Text="INDICATOR" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.Identifier}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                          <StackPanel Grid.Column="0" Spacing="2">
+                            <controls:LockTierSelectableTextBlock Text="CATEGORY" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.Category}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <controls:LockTierSelectableTextBlock Text="DATE &amp; TIME" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.DateTimeText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                          </StackPanel>
+                        </Grid>
+
+                        <StackPanel Spacing="2">
+                          <controls:LockTierSelectableTextBlock Text="DETECTION ENGINE / SOURCE" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.Source}" FontSize="11" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                          <controls:LockTierSelectableTextBlock Text="WHAT THIS MEANS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding SelectedFindingExplanationText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                          <controls:LockTierSelectableTextBlock Text="EVENT DETAIL" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding SelectedFindingEventDetailText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Button Content="Copy Details" Command="{Binding CopyFindingCommand}" HorizontalAlignment="Left" Padding="9,4" FontSize="10.5" Margin="0,2,0,0" />
+                      </StackPanel>
+                    </StackPanel>
+                  </ScrollViewer>
+                </Border>
+              </Grid>
             </StackPanel>
           </TabItem>
 
@@ -246,8 +341,8 @@
             <StackPanel Spacing="10" Margin="0,12,0,0">
               <controls:LockTierSelectableTextBlock Text="Runtime evidence evaluated by LockTier's local agent hooks. Select any row to inspect what was allowed, audited, or blocked."
                          FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-              <Grid ColumnDefinitions="1.35*,12,*" MinHeight="400">
-                <ListBox Grid.Column="0" Classes="data-list" ItemsSource="{Binding HookEvidence}"
+              <Grid ColumnDefinitions="*,12,340" MinHeight="400">
+                <ListBox Grid.Column="0" Classes="flat-list" ItemsSource="{Binding HookEvidence}"
                          SelectedItem="{Binding SelectedHookEvidence, Mode=TwoWay}"
                          MaxHeight="460" Background="Transparent" BorderThickness="0"
                          AutoScrollToSelectedItem="False"
@@ -261,14 +356,21 @@
                   </ListBox.ContextMenu>
                   <ListBox.ItemTemplate>
                     <DataTemplate>
-                      <Border CornerRadius="6" Padding="4,2"
-                            Classes.blocked-row="{Binding IsBlocked}"
-                            Classes.flagged-row="{Binding IsFlagged}">
-                        <Grid ColumnDefinitions="138,88,*,88" Margin="0,2" Background="Transparent">
-                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
-                          <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Framework}" FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextSecondary}" />
-                          <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding EventType}" FontSize="11" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                          <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding GuardStatus}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextAlignment="Right" />
+                      <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8"
+                              BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1">
+                        <Grid ColumnDefinitions="126,86,*,Auto" ColumnSpacing="8">
+                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                          <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <controls:LockTierSelectableTextBlock Text="{Binding GuardStatus}" FontSize="9.5" FontWeight="Bold"
+                                                                  Foreground="{DynamicResource LockTier.Success}"
+                                                                  Classes.tone-fail="{Binding IsBlocked}"
+                                                                  Classes.tone-warn="{Binding IsFlagged}" />
+                          </Border>
+                          <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                            <controls:LockTierSelectableTextBlock Text="{Binding EventType}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding Framework}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding Framework}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
                         </Grid>
                       </Border>
                     </DataTemplate>
@@ -278,22 +380,52 @@
                   <ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <Grid>
                       <StackPanel Spacing="8" IsVisible="{Binding HasSelectedHookEvidence}">
-                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedHookEvidenceTitle}" FontSize="13" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource LockTier.TextPrimary}"
-                                                           Classes.tone-fail="{Binding IsSelectedHookEvidenceBlocked}"
-                                                           Classes.tone-ok="{Binding IsSelectedHookEvidenceAllowed}"
-                                                           TextWrapping="Wrap" />
-                        <ItemsControl ItemsSource="{Binding SelectedHookEvidenceDetails}">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                              <Grid ColumnDefinitions="116,*" Margin="0,2">
-                                <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
-                                <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-                              </Grid>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <Button Content="Copy hook evidence" Command="{Binding CopyHookEvidenceCommand}" Padding="10,4" FontSize="11" HorizontalAlignment="Left" />
+                        <Grid ColumnDefinitions="*,Auto">
+                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="HOOK INSPECTOR" Classes="kpi-label" VerticalAlignment="Center" />
+                          <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="7,2">
+                            <controls:LockTierSelectableTextBlock Text="{Binding SelectedHookEvidence.GuardStatus}" FontSize="9.5" FontWeight="Bold"
+                                                                  Foreground="{DynamicResource LockTier.Warning}"
+                                                                  Classes.tone-fail="{Binding IsSelectedHookEvidenceBlocked}"
+                                                                  Classes.tone-ok="{Binding IsSelectedHookEvidenceAllowed}" />
+                          </Border>
+                        </Grid>
+
+                        <StackPanel Spacing="2">
+                          <controls:LockTierSelectableTextBlock Text="EVENT" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding SelectedHookEvidenceTitle}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                          <StackPanel Grid.Column="0" Spacing="2">
+                            <controls:LockTierSelectableTextBlock Text="FRAMEWORK" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding SelectedHookEvidence.Framework}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <controls:LockTierSelectableTextBlock Text="DATE &amp; TIME" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding SelectedHookEvidence.DateTimeText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                          </StackPanel>
+                        </Grid>
+
+                        <StackPanel Spacing="2">
+                          <controls:LockTierSelectableTextBlock Text="WHAT THIS MEANS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding SelectedHookEvidenceExplanationText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="2">
+                          <controls:LockTierSelectableTextBlock Text="EVENT DETAIL" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          <ItemsControl ItemsSource="{Binding SelectedHookEvidenceDetails}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate>
+                                <Grid ColumnDefinitions="100,*" Margin="0,2">
+                                  <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding Label}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
+                                  <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Value}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+
+                        <Button Content="Copy Details" Command="{Binding CopyHookEvidenceCommand}" Padding="9,4" FontSize="10.5" HorizontalAlignment="Left" />
                       </StackPanel>
                       <controls:LockTierSelectableTextBlock IsVisible="{Binding !HasSelectedHookEvidence}"
                                  Text="Select a hook evidence row on the left to inspect its details."

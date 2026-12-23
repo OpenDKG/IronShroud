@@ -31,6 +31,26 @@ public sealed class ProtectionPathFamilyTests
     }
 
     [Fact]
+    public void Electron_prefixed_and_semver_version_folders_are_normalized()
+    {
+        Assert.Equal(
+            @"C:\Users\llm\AppData\Local\Discord\*\Discord.exe",
+            ProtectionPathFamily.Key(@"C:\Users\llm\AppData\Local\Discord\app-1.0.9163\Discord.exe"));
+
+        Assert.Equal(
+            @"C:\Users\llm\AppData\Local\LockTier\*\LockTier.Desktop.exe",
+            ProtectionPathFamily.Key(@"C:\Users\llm\AppData\Local\LockTier\v1.2.1\LockTier.Desktop.exe"));
+
+        Assert.Equal(
+            @"C:\Program Files\JetBrains\Rider\*\bin\rider64.exe",
+            ProtectionPathFamily.Key(@"C:\Program Files\JetBrains\Rider\2026.1\bin\rider64.exe"));
+
+        Assert.Equal(
+            @"C:\Apps\Tool\*\tool.exe",
+            ProtectionPathFamily.Key(@"C:\Apps\Tool\1.2.3-beta.1\tool.exe"));
+    }
+
+    [Fact]
     public void Ordinary_path_is_unchanged()
     {
         const string path = @"C:\Program Files\Google\Chrome\Application\chrome.exe";

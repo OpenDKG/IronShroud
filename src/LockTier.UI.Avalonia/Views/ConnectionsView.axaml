@@ -62,17 +62,17 @@
           <controls:LockTierSelectableTextBlock Grid.Column="8" Text="QUALITY" Classes="table-header" />
           <controls:LockTierSelectableTextBlock Grid.Column="9" Text="RULE" Classes="table-header" />
         </Grid>
-        <ListBox Grid.Row="2" Classes="data-list" ItemsSource="{Binding VisibleConnections}"
+        <ListBox Grid.Row="2" Classes="flat-list" ItemsSource="{Binding VisibleConnections}"
                  SelectedItem="{Binding SelectedConnection}" Background="Transparent" BorderThickness="0"
                  IsVisible="{Binding !IsGroupedByApp}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate>
-              <Grid ColumnDefinitions="1.3*,58,56,1.0*,1.0*,112,42,84,72,1*" Margin="0,2"
-                    Background="Transparent"
-                    ToolTip.Tip="{Binding RowTooltip}"
-                    Tag="{Binding $parent[ListBox].DataContext}">
-                <Grid.ContextMenu>
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,5" Padding="10,7"
+                      BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1"
+                      ToolTip.Tip="{Binding RowTooltip}"
+                      Tag="{Binding $parent[ListBox].DataContext}">
+                <Border.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="Copy row details"
                               Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyRowCommand}"
@@ -99,18 +99,22 @@
                               Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.EndTaskCommand}"
                               CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
                   </ContextMenu>
-                </Grid.ContextMenu>
-                <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding AppDisplayName}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding ProcessId}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
-                <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding ProtocolText}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
-                <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding LocalEndpoint}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
-                <controls:LockTierSelectableTextBlock Grid.Column="4" Text="{Binding RemoteEndpoint}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
-                <controls:LockTierSelectableTextBlock Grid.Column="5" Text="{Binding CountryText}" ToolTip.Tip="{Binding CountryFullText}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" />
-                <controls:LockTierSelectableTextBlock Grid.Column="6" Text="{Binding DirectionText}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
-                <controls:LockTierSelectableTextBlock Grid.Column="7" Text="{Binding State}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
-                <controls:LockTierSelectableTextBlock Grid.Column="8" Text="{Binding QualityText}" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
-                <controls:LockTierSelectableTextBlock Grid.Column="9" Text="{Binding RuleStatusText}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
-              </Grid>
+                </Border.ContextMenu>
+                <Grid ColumnDefinitions="1.3*,58,56,1.0*,1.0*,112,42,84,72,1*">
+                  <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding AppDisplayName}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding ProcessId}" Classes="mono" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding ProtocolText}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding LocalEndpoint}" Classes="mono" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="4" Text="{Binding RemoteEndpoint}" Classes="mono" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="5" Text="{Binding CountryText}" ToolTip.Tip="{Binding CountryFullText}" FontSize="11" Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Center" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="6" Text="{Binding DirectionText}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="7" Text="{Binding State}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
+                  <controls:LockTierSelectableTextBlock Grid.Column="8" Text="{Binding QualityText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                  <Border Grid.Column="9" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <controls:LockTierSelectableTextBlock Text="{Binding RuleStatusText}" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                  </Border>
+                </Grid>
+              </Border>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>

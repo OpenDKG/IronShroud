@@ -214,6 +214,14 @@
               <controls:LockTierSelectableTextBlock Text="{Binding Security.LastCheckedText}" FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" />
               <controls:LockTierSelectableTextBlock Text="{Binding Security.InstallStatusText}" FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
             </StackPanel>
+            <Border IsVisible="{Binding HasProtectionTestResult}"
+                    Background="{DynamicResource LockTier.SurfaceAlt}"
+                    BorderBrush="{DynamicResource LockTier.BorderStrong}"
+                    BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,2,0,0">
+              <controls:LockTierSelectableTextBlock Text="{Binding ProtectionTestText}"
+                                                      FontSize="11" Foreground="{DynamicResource LockTier.TextPrimary}"
+                                                      TextWrapping="Wrap" />
+            </Border>
           </StackPanel>
         </Border>
 

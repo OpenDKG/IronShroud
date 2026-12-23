@@ -140,7 +140,7 @@
                       <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Button Content="VT Check" Padding="8,3" FontSize="11"
                                 IsEnabled="{Binding HasHash}"
-                                ToolTip.Tip="Look up this SHA-256 hash online via VirusTotal (API key required). Local Community feed hashes are checked automatically on scan."
+                                ToolTip.Tip="Look up this SHA-256 hash online via VirusTotal (free personal API key supported — configure under Reputation provider). Local Community feed hashes are checked automatically on scan."
                                 Command="{Binding $parent[ItemsControl].DataContext.CheckHashCommand}"
                                 CommandParameter="{Binding}" />
                         <Button Content="Block" Classes="danger" Padding="8,3" FontSize="11"
@@ -160,9 +160,11 @@
       <Border Classes="card" Padding="16">
         <StackPanel Spacing="10">
           <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" Spacing="2">
+            <StackPanel Grid.Column="0" Spacing="4">
               <controls:LockTierSelectableTextBlock Text="Community feed" Classes="section-title" />
-              <controls:LockTierSelectableTextBlock Text="{Binding CommunityStatusText}" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="4" Padding="8,4" HorizontalAlignment="Left">
+                <controls:LockTierSelectableTextBlock Text="{Binding CommunityStatusText}" FontSize="11" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+              </Border>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <Button Content="Test feed" Command="{Binding TestCommunityCommand}" Padding="10,4" />

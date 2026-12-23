@@ -37,25 +37,69 @@ public static class ProtectionPathFamily
 
     private static bool IsVersionSegment(string segment)
     {
-        if (segment.Length < 5 || !char.IsAsciiDigit(segment[0]))
+        if (string.IsNullOrWhiteSpace(segment) || segment.Length < 3)
+        {
+            return false;
+        }
+
+        var span = segment.AsSpan();
+        // Handle common versioned install folder prefixes: app-1.0.9163 (Squirrel/Discord/Slack),
+        // v1.2.3 / v22.14.0, rel-1.2.3, ver-1.2.3, version-1.2.3
+        if (span.StartsWith("app-", StringComparison.OrdinalIgnoreCase))
+        {
+            span = span[4..];
+        }
+        else if (span.StartsWith("version-", StringComparison.OrdinalIgnoreCase))
+        {
+            span = span[8..];
+        }
+        else if (span.StartsWith("ver-", StringComparison.OrdinalIgnoreCase) ||
+                 span.StartsWith("rel-", StringComparison.OrdinalIgnoreCase))
+        {
+            span = span[4..];
+        }
+        else if ((span[0] == 'v' || span[0] == 'V') && span.Length >= 4 && char.IsAsciiDigit(span[1]))
+        {
+            span = span[1..];
+        }
+
+        // Strip optional semver pre-release/build suffix (e.g. 1.2.3-beta.1 or 1.2.3+build42)
+        var suffixIdx = span.IndexOfAny('-', '+');
+        if (suffixIdx > 0)
+        {
+            span = span[..suffixIdx];
+        }
+
+        if (span.Length < 3 || !char.IsAsciiDigit(span[0]) || !char.IsAsciiDigit(span[^1]))
         {
             return false;
         }
 
         var dots = 0;
-        foreach (var character in segment)
+        var prevDot = false;
+        foreach (var character in span)
         {
             if (character == '.')
             {
+                if (prevDot)
+                {
+                    return false;
+                }
+
                 dots++;
+                prevDot = true;
             }
-            else if (!char.IsAsciiDigit(character))
+            else if (char.IsAsciiDigit(character))
+            {
+                prevDot = false;
+            }
+            else
             {
                 return false;
             }
         }
 
-        return dots >= 2;
+        return dots >= 1;
     }
 
     private static bool IsHashSegment(string segment) =>

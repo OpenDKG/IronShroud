@@ -53,8 +53,9 @@ public sealed class AvaloniaSecurityDialogs(Func<Window?> ownerProvider) : ISecu
         };
 
         window.Content = Form(
-            "Hash-only lookup. No file is uploaded; only the SHA-256 is sent after an explicit scan action.",
-            [enabled, Label("API key"), key],
+            "Hash-only lookup. No file is uploaded; only the SHA-256 is sent after an explicit scan action.\n" +
+            "Need a key? Create a free account at virustotal.com, open your profile → API Key, and paste your free personal key below.",
+            [enabled, Label("VirusTotal API key (free tier supported)"), key],
             [cancel, save]);
 
         await window.ShowDialog(owner).ConfigureAwait(true);

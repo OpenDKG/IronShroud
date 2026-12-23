@@ -53,6 +53,14 @@
                         Command="{Binding SetAuditModeCommand}" Padding="12,4" />
               </StackPanel>
             </Border>
+            <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Turn LockTier desktop &amp; tray notifications On or Off">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="Notify On" Classes="segment" Classes.primary="{Binding IsNotificationsEnabled}"
+                        Command="{Binding SetNotificationsOnCommand}" Padding="9,4" FontSize="10.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding IsNotificationsDisabled}"
+                        Command="{Binding SetNotificationsOffCommand}" Padding="8,4" FontSize="10.5" />
+              </StackPanel>
+            </Border>
             <Button Content="Run Full Scan" Classes="primary" Command="{Binding RunFullLocalScanCommand}"
                     IsEnabled="{Binding !IsFullScanRunning}" Padding="11,5" FontSize="11"
                     ToolTip.Tip="Scan browser &amp; IDE extensions, AI/MCP configs, Downloads executables (SHA-256), hosts file, startup persistence, and running processes against LockTierGuard" />
@@ -60,6 +68,13 @@
             <Button Content="Refresh" Command="{Binding RefreshStatusCommand}" Padding="10,5" FontSize="11" />
           </StackPanel>
         </Grid>
+      </Border>
+
+      <Border IsVisible="{Binding HasLookupResult}"
+              Background="{DynamicResource LockTier.SurfaceAlt}"
+              BorderBrush="{DynamicResource LockTier.BorderStrong}"
+              BorderThickness="1" CornerRadius="6" Padding="12,8">
+        <controls:LockTierSelectableTextBlock Text="{Binding LookupResult}" FontSize="11" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
       </Border>
 
       <!-- Collective LockTierGuard Community Sharing Card -->
@@ -255,8 +270,8 @@
                                   CommandParameter="{Binding}" />
                       </ContextMenu>
                     </Border.ContextMenu>
-                    <Grid ColumnDefinitions="58,78,*,Auto" ColumnSpacing="8">
-                      <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding TimeLabel}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                    <Grid ColumnDefinitions="126,78,*,Auto" ColumnSpacing="8">
+                      <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeLabel}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
                       <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
                         <controls:LockTierSelectableTextBlock Text="{Binding Decision}" FontSize="9.5" FontWeight="Bold"
                                                            Classes.tone-fail="{Binding IsBlocked}"
@@ -301,8 +316,8 @@
                       <controls:LockTierSelectableTextBlock Text="{Binding SelectedHit.Category}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="2">
-                      <controls:LockTierSelectableTextBlock Text="TIME" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
-                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedHit.TimeLabel}" Classes="mono" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                      <controls:LockTierSelectableTextBlock Text="DATE &amp; TIME" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedHit.DateTimeLabel}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
                     </StackPanel>
                   </Grid>
 

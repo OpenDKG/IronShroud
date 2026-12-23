@@ -1,0 +1,272 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:LockTier.UI.Avalonia.Controls"
+             x:Class="LockTier.UI.Avalonia.Views.EnterpriseHowToView">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="26,18,26,28" Spacing="14">
+
+      <!-- Header -->
+      <Border Classes="card" Padding="20,16">
+        <StackPanel Spacing="4">
+          <controls:LockTierSelectableTextBlock Text="ENTERPRISE TEAM &amp; IT ADMIN WALKTHROUGH" Classes="kpi-label" />
+          <controls:LockTierSelectableTextBlock Text="Enterprise Guide" Classes="page-title" FontSize="21" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+          <controls:LockTierSelectableTextBlock Text="Everything LockTier Enterprise unlocks once activated with an offline ECDSA islic1. key — built for engineering, security, and air-gapped teams with zero cloud telemetry or vendor lock-in."
+                                                  FontSize="12" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" MaxWidth="860" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <!-- 5 Clean Enterprise Section Tabs -->
+      <Border Classes="segmented-control" HorizontalAlignment="Left">
+        <WrapPanel Orientation="Horizontal">
+          <Button Content="1. License &amp; Keys" Classes="segment" Classes.primary="{Binding IsLicenseTab}"
+                  Command="{Binding SelectLicenseTabCommand}" Padding="12,5" Margin="1" FontSize="10.5" />
+          <Button Content="2. SIEM &amp; Fleet" Classes="segment" Classes.primary="{Binding IsSiemFleetTab}"
+                  Command="{Binding SelectSiemFleetTabCommand}" Padding="12,5" Margin="1" FontSize="10.5" />
+          <Button Content="3. 2-Way PII DLP" Classes="segment" Classes.primary="{Binding IsDlpPacksTab}"
+                  Command="{Binding SelectDlpPacksTabCommand}" Padding="12,5" Margin="1" FontSize="10.5" />
+          <Button Content="4. Shadow AI &amp; Audit" Classes="segment" Classes.primary="{Binding IsShadowAiComplianceTab}"
+                  Command="{Binding SelectShadowAiComplianceTabCommand}" Padding="12,5" Margin="1" FontSize="10.5" />
+          <Button Content="5. MDM &amp; CI/CD" Classes="segment" Classes.primary="{Binding IsMdmCiTab}"
+                  Command="{Binding SelectMdmCiTabCommand}" Padding="12,5" Margin="1" FontSize="10.5" />
+        </WrapPanel>
+      </Border>
+
+      <!-- TAB 1: Offline License & Keys -->
+      <Border Classes="card" Padding="20" IsVisible="{Binding IsLicenseTab}">
+        <Grid ColumnDefinitions="*,20,440">
+          <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
+            <controls:LockTierSelectableTextBlock Text="01 · CRYPTOGRAPHIC OFFLINE LICENSING" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="Activate Once — Zero Cloud Phone-Home" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <controls:LockTierSelectableTextBlock Text="• Single Workstation: Open ENTERPRISE → License &amp; Fleet, paste your signed islic1. key, and click Activate License. The Enterprise sidebar group stays expanded automatically." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Fleet-Wide Provisioning: Deploy license.key via Intune/Jamf/Ansible to ProgramData\LockTier\license.key (Windows) or /etc/locktier/license.key (macOS/Linux)." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Strict Air-Gap Safe: Verification uses embedded ECDSA P-256 signatures — works with zero internet access and never leaks seat or usage telemetry." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14" VerticalAlignment="Center">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Width="13" Height="13" Foreground="{DynamicResource LockTier.Success}" Data="{DynamicResource LockTier.Icon.Enterprise}" />
+                <TextBlock Text="OFFLINE ECDSA P-256 VERIFICATION" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.1" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Success}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="islic1.&lt;payload&gt;.&lt;ecdsa-signature&gt;" FontSize="10.5" FontFamily="Consolas, Cascadia Mono, monospace" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="Organization · Tier · Seats · Expiry · Feature entitlements" FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                    <TextBlock Text="OFFLINE" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Success}" />
+                  </Border>
+                </Grid>
+              </Border>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Per-User vs Machine-Wide Paths" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                  <TextBlock Text="User: %LOCALAPPDATA%\LockTier\license.key" FontSize="9.5" FontFamily="Consolas, Cascadia Mono, monospace" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                  <TextBlock Text="MDM:  C:\ProgramData\LockTier\license.key" FontSize="9.5" FontFamily="Consolas, Cascadia Mono, monospace" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- TAB 2: SIEM & Self-Hosted Fleet -->
+      <Border Classes="card" Padding="20" IsVisible="{Binding IsSiemFleetTab}">
+        <Grid ColumnDefinitions="*,20,440">
+          <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
+            <controls:LockTierSelectableTextBlock Text="02 · SIEM TELEMETRY, FLEET &amp; IT POLICY LOCKS" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="Central Visibility Inside Your Own VPC" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <controls:LockTierSelectableTextBlock Text="• SIEM Webhook: Enter your internal HTTPS endpoint in License &amp; Fleet to stream HMAC-verified alerts to Splunk, Microsoft Sentinel, or Elastic." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Self-Hosted Fleet Console: Run locktier-fleet via Docker in your VPC, paste its URL + Bearer Token, and click Send Test Heartbeat to verify live endpoint posture." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• MANAGED BY IT Locks: Deploying managed-policy.json locks Firewall, Privacy DNS, Strict Offline, 2-Way DLP, and MCP Allowlist ON so endpoints cannot drift." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14" VerticalAlignment="Center">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Width="13" Height="13" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.ShieldCheck}" />
+                <TextBlock Text="SIEM · FLEET CONSOLE · MANAGED BY IT" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.1" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Grid ColumnDefinitions="*,10,*">
+                <Border Grid.Column="0" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="SIEM WEBHOOK" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
+                    <TextBlock Text="Splunk · Sentinel · Elastic" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="HMAC-verified HTTPS" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="FLEET CONSOLE" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
+                    <TextBlock Text="Client VPC / On-Prem" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="Live posture heartbeats" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                </Border>
+              </Grid>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Warning}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                  <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{DynamicResource LockTier.Warning}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="MANAGED BY IT: Tamper-proof MDM locks prevent disabling shields" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                </Grid>
+              </Border>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- TAB 3: 2-Way PII DLP & Industry Packs -->
+      <Border Classes="card" Padding="20" IsVisible="{Binding IsDlpPacksTab}">
+        <Grid ColumnDefinitions="*,20,440">
+          <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
+            <controls:LockTierSelectableTextBlock Text="03 · AI GATEWAY DLP &amp; INDUSTRY RULE PACKS" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="Stop Data Leaks Before Prompts Leave the Device" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <controls:LockTierSelectableTextBlock Text="• 2-Way PII Redaction: Redacts payment cards, IBANs, SSNs, and API keys in both outbound AI prompts and inbound tool outputs." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Per-Run Circuit Breaker: Automatically locks down a runaway AI agent session after N blocked policy probes." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• 4 Curated Industry Packs: Open Policies &amp; Compliance, check Engineering, Finance/PCI, Healthcare/HIPAA, or Web3 Treasury, and click Apply Selected DLP Packs (exports linear-time NonBacktracking dlp-rules.json)." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14" VerticalAlignment="Center">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Width="13" Height="13" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.ShieldCheck}" />
+                <TextBlock Text="2-WAY PII DLP + 4 REDOS-PROOF PACKS" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.1" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,8,Auto">
+                <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="9,7">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="Engineering IP" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="AWS · GitHub · Stripe · PEM" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                </Border>
+                <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="9,7">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="Finance / PCI-DSS" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="IBAN · SWIFT · Exchange" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                </Border>
+                <Border Grid.Row="2" Grid.Column="0" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="9,7">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="Healthcare / HIPAA" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="SSN · MRN · NPI · ICD-10" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                </Border>
+                <Border Grid.Row="2" Grid.Column="2" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="9,7">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="Web3 Treasury" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="EVM/WIF keys · Mnemonics" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                </Border>
+              </Grid>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Success}" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                <TextBlock Text="All regex rules compile with NonBacktracking (zero ReDoS risk)." FontSize="9.5" Foreground="{DynamicResource LockTier.Success}" />
+              </Border>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- TAB 4: Shadow AI & 1-Click Compliance Bundles -->
+      <Border Classes="card" Padding="20" IsVisible="{Binding IsShadowAiComplianceTab}">
+        <Grid ColumnDefinitions="*,20,440">
+          <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
+            <controls:LockTierSelectableTextBlock Text="04 · SHADOW AI GOVERNANCE &amp; AUDITOR EVIDENCE" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="Approved MCP Allowlist &amp; 1-Click Audit Bundles" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <controls:LockTierSelectableTextBlock Text="• Local Shadow AI Discovery: Click Scan Local AI &amp; MCP Assets in Policies &amp; Compliance to find every MCP server configured in Claude, Cursor, Windsurf, Antigravity, and VS Code — 100% offline." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Approve or Revoke Servers: Build your org's approved-mcp.json allowlist and toggle Enforce Approved MCP Allowlist to block unauthorized servers." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• 1-Click Compliance Bundle (.zip): Export evidence.json, COMPLIANCE_REPORT.md, mcp-receipts-status.json, and SHA256SUMS.txt mapped to SOC 2, ISO 27001, ISO 42001, HIPAA, and GDPR — guaranteed zero plaintext secrets." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14" VerticalAlignment="Center">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Width="13" Height="13" Foreground="{DynamicResource LockTier.Success}" Data="{DynamicResource LockTier.Icon.Agents}" />
+                <TextBlock Text="MCP ALLOWLIST + TAMPER-EVIDENT .ZIP" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.1" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="Local MCP Inventory" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="Per-server Approve / Revoke" FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Success}" BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                    <TextBlock Text="APPROVED" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Success}" />
+                  </Border>
+                  <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Critical}" BorderThickness="1" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                    <TextBlock Text="BLOCKED" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Critical}" />
+                  </Border>
+                </Grid>
+              </Border>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Success}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="1-CLICK COMPLIANCE BUNDLE (.zip)" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Success}" />
+                  <TextBlock Text="• evidence.json  ·  COMPLIANCE_REPORT.md" FontSize="9.5" FontFamily="Consolas, Cascadia Mono, monospace" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                  <TextBlock Text="• mcp-receipts-status.json  ·  SHA256SUMS.txt" FontSize="9.5" FontFamily="Consolas, Cascadia Mono, monospace" Foreground="{DynamicResource LockTier.TextSecondary}" />
+                  <TextBlock Text="SOC 2 · ISO 27001 · ISO 42001 · HIPAA · GDPR (0 secrets)" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- TAB 5: MDM Rollout & CI/CD -->
+      <Border Classes="card" Padding="20" IsVisible="{Binding IsMdmCiTab}">
+        <Grid ColumnDefinitions="*,20,440">
+          <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
+            <controls:LockTierSelectableTextBlock Text="05 · ZERO-TOUCH MDM ROLLOUT &amp; CI/CD GATE" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="Deploy Across 5 to 500+ Workstations in Minutes" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <controls:LockTierSelectableTextBlock Text="• Pick a Security Preset: Open Deployment Kit and choose Standard AI DevSecOps, Strict Air-Gapped, or Web3 Treasury (or customize individual MDM locks)." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Save managed-policy.json: Export or copy the generated read-only policy file to deploy alongside license.key." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Native OS &amp; CI Templates: Copy ready-to-run Microsoft Intune Win32 PowerShell, macOS Jamf bash, Linux Ansible playbooks, Fleet Docker Compose, and GitHub Actions locktier scan-org PR gates." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14" VerticalAlignment="Center">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Width="13" Height="13" Foreground="{DynamicResource LockTier.Success}" Data="{DynamicResource LockTier.Icon.Deploy}" />
+                <TextBlock Text="PRESET → MDM ROLLOUT &amp; CI/CD PIPELINE" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.1" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Success}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="1. SELECT PRESET &amp; SAVE managed-policy.json" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource LockTier.Success}" />
+                  <TextBlock Text="Standard AI DevSecOps · Strict Air-Gapped · Web3 Treasury" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                </StackPanel>
+              </Border>
+              <Grid ColumnDefinitions="*,8,*,8,*">
+                <Border Grid.Column="0" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="8,7">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="WINDOWS" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
+                    <TextBlock Text="Intune / SCCM" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="Win32 PS" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="8,7">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="MACOS" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
+                    <TextBlock Text="Jamf / MDM" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="Bash Script" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                </Border>
+                <Border Grid.Column="4" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="8,7">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="LINUX" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
+                    <TextBlock Text="Ansible / .deb" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="Playbook" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                </Border>
+              </Grid>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="Fleet Docker + GitHub Actions PR Gate" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="locktier scan-org . --local-audit" FontSize="9.5" FontFamily="Consolas, Cascadia Mono, monospace" Foreground="{DynamicResource LockTier.TextMuted}" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                    <TextBlock Text="1-CLICK COPY" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
+                  </Border>
+                </Grid>
+              </Border>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

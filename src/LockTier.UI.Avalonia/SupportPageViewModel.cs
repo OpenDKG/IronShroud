@@ -13,7 +13,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
     private readonly IUserInteraction _ui;
 
     public SupportPageViewModel(IUserInteraction ui)
-        : base("How to Use", "Step-by-step guide to using LockTier's protection layers", "S")
+        : base("Community Guide", "Visual walkthrough of LockTier's 12 free protection layers", "S")
     {
         _ui = ui ?? throw new ArgumentNullException(nameof(ui));
         _config = DonationDestinations.Load();
@@ -40,32 +40,46 @@ public sealed partial class SupportPageViewModel : PageViewModel
     public IReadOnlyList<UsageStep> UsageSteps { get; } =
     [
         new(
-            "1. Choose your interface mode (Mini, Simple, or Advanced)",
-            "Switch anytime from the top bar. Mini gives a compact 4-card live widget with instant toggles; Simple focuses on core PC protection (Firewall, Privacy DNS, LockTier Guard, Anti-Ransomware, Quarantine) with zero DKG or Blackbox setup; Advanced unlocks full telemetry, AI Agent dashboards, and optional integrations."),
+            "1. Pick your view (Mini, Simple, or Advanced)",
+            "Switch anytime from the top bar. Mini is a compact 5-shield live widget; Simple gives everyday one-click protection in plain language; Advanced unlocks full dashboards, AI Agent hooks, Device Shield (Layers 10–12), and Enterprise governance."),
         new(
-            "2. LockTier Guard, Anti-Ransomware & Live Inspector",
-            "Open LockTier Guard Dashboard to toggle between Block (On) and Audit (Monitor). LockTier syncs a compact ~319 KB SHA-256 verified Bloom filter (266,000+ open-license Malware, Ransomware, AI Supply Chain, Phishing, and Spyware indicators) so 99.9% of clean checks stay local (~0.01 ms). Use the search/filter bar in Live Threat Shield Activity and click any item to inspect full details or copy text on the right."),
+            "2. Check the top Defense Switch",
+            "Green (DEFENSE ACTIVE) means Firewall Shield, Privacy DNS, and LockTier Guard Block mode are all active. Amber (PARTIAL) means one or more layers are paused or in Audit mode. Red (DEFENSE OFF) means active blocking is off."),
         new(
-            "3. Safe Quarantine Vault & Restore & Trust",
-            "Confirmed malicious downloads are isolated into .quar in Block mode (running process stopped, execute bits stripped — never auto-deleted). If you intentionally want to keep a quarantined tool, click Restore & Trust to restore it and permanently allow its exact SHA-256 hash locally. You can click Revoke anytime."),
-        new(
-            "4. OS-Level Outbound Firewall (Network Control)",
+            "3. Approve or block apps once (Network Control)",
             OperatingSystem.IsWindows()
-                ? "LockTier creates or removes rules through its elevated service only while LockTier Shield is on. Complete and Light installs turn Shield on during setup; in an Optional install you choose."
+                ? "Complete and Light installs turn Shield on during setup, and firewall rules are written only while LockTier Shield is on. When an app connects to the internet for the first time, LockTier Shield asks Allow or Block and remembers your choice even after app updates."
                 : OperatingSystem.IsLinux()
-                    ? "LockTier Shield enforces rules through the root locktierd daemon with nftables (table inet locktier); Enable installs the daemon once through polkit."
-                    : "LockTier Shield enforces rules through the LockTierFilter network extension, approved once in System Settings > General > Login Items & Extensions."),
+                    ? "Complete and Light installs turn Shield on during setup, and firewall rules are written only while LockTier Shield is on. LockTier Shield enforces outbound rules through the root locktierd daemon with nftables (table inet locktier) and remembers your Allow/Block choices."
+                    : "Complete and Light installs turn Shield on during setup, and firewall rules are written only while LockTier Shield is on. LockTier Shield enforces outbound rules through the LockTierFilter network extension and remembers your Allow/Block choices."),
         new(
-            "5. Privacy Dashboard & Encrypted DNS (DoH)",
-            PlatformText.DaemonSwitchesDns
-                ? $"Privacy Dashboard filters ads, trackers, and malicious domains locally via DNS-over-HTTPS ({PlatformText.DnsResolverName}). Click Graph on any recently blocked domain to check or submit it to LockTierGuard without creating duplicates."
-                : $"Privacy Dashboard runs a loopback DNS-over-HTTPS resolver. Complete and Light installs turn it on and point adapter DNS at it; in an Optional install you choose. Click Graph on any recently blocked domain to check it in Cloudflare LockTierGuard and submit deduplicated privacy flags when new."),
+            "4. Keep ads, trackers & phishing out (Privacy Shield)",
+            $"Privacy Shield runs a local encrypted DNS-over-HTTPS resolver ({PlatformText.DnsResolverName}). Complete and Light installs turn it on and point adapter DNS at it automatically. Add custom allowed or blocked domains anytime in Privacy Shield."),
         new(
-            "6. Offline AI Agent & MCP Guard (plus optional DKG / Blackbox)",
-            "LockTier automatically scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for hidden Unicode prompt smuggling, tool poisoning, SHA-256 rug-pull tampering, and malicious npx/uvx packages — with no Blackbox or DKG node required. DKG, Blackbox and agent hooks are separate integrations; A Complete install, the default in Windows Setup, includes them, while Light leaves them out."),
+            "5. Guard your AI coding agents & secrets (Agents + Device Shield)",
+            "LockTier protects Claude Code, Cursor, Codex, Windsurf, Antigravity, Gemini CLI, and local MCP configs. A Complete install, the default in Windows Setup, includes them alongside Blackbox & OriginTrail DKG integration. Store real API keys inside Device Shield → Secret Vault so agents only ever see lt_vault_ placeholders."),
         new(
-            "7. Status Colors, Persistence & Self-Defense",
-            "Status colors follow one rule across LockTier: Green = healthy / active / Hooked, Amber = Degraded / Audit / pending, Red = Offline / Failed / Blocked. Persistence Watcher, hosts File Tamper Guard, and OS service auto-recovery run silently in the background. Open About LockTier below for a full breakdown of all 7 protection layers."),
+            "6. Safe Quarantine & 1-Click OS Hardening",
+            "Suspicious downloads are safely isolated as .quar (never deleted) in LockTier Guard — click Restore & Trust if you want to keep a tool. Use Device Shield → OS Posture to audit and fix Windows/macOS/Linux hardening checks with 1 click."),
+        new(
+            "7. Optional integrations & Enterprise",
+            "Everything works 100% locally and free across all 12 layers. Optional add-ons: free personal VirusTotal API key (Integrations), opt-in Community Sharing (OFF by default), and offline ECDSA Enterprise licenses (License & Fleet, Policies & Compliance, Deployment Kit)."),
+    ];
+
+    public IReadOnlyList<UsageStep> QuickRecipes { get; } =
+    [
+        new(
+            "An app asks for internet access",
+            "Click Allow for trusted apps (browsers, games, dev tools) or Block to stop unwanted telemetry. LockTier remembers your decision automatically across app updates."),
+        new(
+            "A downloaded file was quarantined",
+            "Open LockTier Guard Dashboard → Safe Quarantine Vault. Nothing is ever permanently deleted — inspect the reason, then click Restore & Trust (to permanently allow its SHA-256) or Delete."),
+        new(
+            "Protecting Claude, Cursor, or Codex",
+            "Open Agent Protection → Configure to install hooks, then click Test Protection to verify blocking immediately. For API keys, save them in Device Shield → Secret Vault and pass lt_vault_<alias> instead of real keys."),
+        new(
+            "Checking a suspicious file hash on VirusTotal",
+            "Open Integrations → Reputation provider → Configure and paste a free personal API key from virustotal.com. LockTier only ever sends the SHA-256 hash, never your files."),
     ];
 
     public bool HasBuyMeACoffee { get; }
@@ -87,6 +101,45 @@ public sealed partial class SupportPageViewModel : PageViewModel
     public string PayPalStatus => HasPayPal ? "External PayPal.Me page" : "Not configured";
 
     public string GitHubSponsorsStatus => HasGitHubSponsors ? "External sponsor page" : "Not configured";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsModesGuideTab))]
+    [NotifyPropertyChangedFor(nameof(IsFirewallGuideTab))]
+    [NotifyPropertyChangedFor(nameof(IsPrivacyGuideTab))]
+    [NotifyPropertyChangedFor(nameof(IsGuardGuideTab))]
+    [NotifyPropertyChangedFor(nameof(IsAgentsGuideTab))]
+    [NotifyPropertyChangedFor(nameof(IsDeviceGuideTab))]
+    [NotifyPropertyChangedFor(nameof(IsFaqGuideTab))]
+    private int _selectedGuideTab;
+
+    public bool IsModesGuideTab => SelectedGuideTab == 0;
+    public bool IsFirewallGuideTab => SelectedGuideTab == 1;
+    public bool IsPrivacyGuideTab => SelectedGuideTab == 2;
+    public bool IsGuardGuideTab => SelectedGuideTab == 3;
+    public bool IsAgentsGuideTab => SelectedGuideTab == 4;
+    public bool IsDeviceGuideTab => SelectedGuideTab == 5;
+    public bool IsFaqGuideTab => SelectedGuideTab == 6;
+
+    [RelayCommand]
+    private void SelectModesGuideTab() => SelectedGuideTab = 0;
+
+    [RelayCommand]
+    private void SelectFirewallGuideTab() => SelectedGuideTab = 1;
+
+    [RelayCommand]
+    private void SelectPrivacyGuideTab() => SelectedGuideTab = 2;
+
+    [RelayCommand]
+    private void SelectGuardGuideTab() => SelectedGuideTab = 3;
+
+    [RelayCommand]
+    private void SelectAgentsGuideTab() => SelectedGuideTab = 4;
+
+    [RelayCommand]
+    private void SelectDeviceGuideTab() => SelectedGuideTab = 5;
+
+    [RelayCommand]
+    private void SelectFaqGuideTab() => SelectedGuideTab = 6;
 
     [ObservableProperty]
     private string _actionStatus = "Optional support helps fund ongoing development. LockTier remains free and open-source.";

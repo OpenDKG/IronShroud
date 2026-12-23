@@ -131,6 +131,9 @@
     <DataTemplate DataType="local:EnterpriseGuidePageViewModel">
       <views:EnterpriseGuideView />
     </DataTemplate>
+    <DataTemplate DataType="local:EnterpriseHowToPageViewModel">
+      <views:EnterpriseHowToView />
+    </DataTemplate>
     <DataTemplate DataType="local:SettingsPageViewModel">
       <views:SettingsView />
     </DataTemplate>

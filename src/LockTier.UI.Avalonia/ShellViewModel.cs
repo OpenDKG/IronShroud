@@ -174,7 +174,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             getEcosystemStatus: () => (Security.BlackboxConnected, Security.DkgConnected),
             getDetectedAgentCount: () => Security.ProtectedAgents.Count(a =>
                 !string.Equals(a.Status, "NOT DETECTED", StringComparison.OrdinalIgnoreCase)));
-        DeviceShield = new DeviceShieldPageViewModel(interaction, ThreatShield);
+        DeviceShield = new DeviceShieldPageViewModel(
+            interaction,
+            ThreatShield,
+            openDeviceDashboard: () =>
+            {
+                if (DeviceDashboard is not null)
+                {
+                    SelectedPage = DeviceDashboard;
+                }
+            });
         DeviceDashboard = new DeviceDashboardPageViewModel(
             DeviceShield,
             openDeviceShield: () => SelectedPage = DeviceShield);
@@ -222,6 +231,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
                 ThreatShield.IsBlockMode,
                 ThreatShield.BlockedHitCount));
         EnterpriseGuide = new EnterpriseGuidePageViewModel(interaction);
+        EnterpriseHowTo = new EnterpriseHowToPageViewModel();
         SimpleHome = new SimpleHomePageViewModel(
             Overview,
             Firewall,
@@ -275,6 +285,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             Enterprise,
             EnterpriseCompliance,
             EnterpriseGuide,
+            EnterpriseHowTo,
         ];
 
         ApplyNavigationMode(_uiMode.Current, initialSetup: true);
@@ -296,6 +307,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
 
         AlertCenter.Changed += OnAlertCenterChanged;
+        NotificationSettingsStore.Changed += OnNotificationSettingsChanged;
         _updateChecker.Changed += OnUpdateCheckerChanged;
         _updateTimer.Tick += OnUpdateTimerTick;
         _trayProtectionTimer.Tick += OnTrayProtectionTimerTick;
@@ -419,6 +431,29 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             {
                 ToggleNavGroup("ENTERPRISE");
             }
+        }
+    }
+
+    private void OnNotificationSettingsChanged(object? sender, EventArgs e)
+    {
+        void NotifyAll()
+        {
+            foreach (var page in Pages)
+            {
+                page.NotifyNotificationStateChanged();
+            }
+
+            SimpleHome.NotifyNotificationStateChanged();
+            MiniHome.NotifyNotificationStateChanged();
+        }
+
+        if (global::Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            NotifyAll();
+        }
+        else
+        {
+            global::Avalonia.Threading.Dispatcher.UIThread.Post(NotifyAll);
         }
     }
 
@@ -821,6 +856,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             NavigationPages.Add(Enterprise);
             NavigationPages.Add(EnterpriseCompliance);
             NavigationPages.Add(EnterpriseGuide);
+            NavigationPages.Add(EnterpriseHowTo);
         }
         else
         {
@@ -993,6 +1029,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public EnterpriseCompliancePageViewModel EnterpriseCompliance { get; }
 
     public EnterpriseGuidePageViewModel EnterpriseGuide { get; }
+
+    public EnterpriseHowToPageViewModel EnterpriseHowTo { get; }
 
     public SettingsPageViewModel Settings { get; }
 
@@ -1237,6 +1275,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _theme.Changed -= OnThemeChanged;
         _uiMode.Changed -= OnUiModeChanged;
         AlertCenter.Changed -= OnAlertCenterChanged;
+        NotificationSettingsStore.Changed -= OnNotificationSettingsChanged;
         _cancellation.Cancel();
         _cancellation.Dispose();
         if (_ownsUpdateChecker)

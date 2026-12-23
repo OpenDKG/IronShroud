@@ -62,6 +62,14 @@
                         Command="{Binding PrivacyShield.SetProtectionOffCommand}" Padding="10,4" />
               </StackPanel>
             </Border>
+            <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Turn LockTier desktop &amp; tray notifications On or Off">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="Notify On" Classes="segment" Classes.primary="{Binding IsNotificationsEnabled}"
+                        Command="{Binding SetNotificationsOnCommand}" Padding="9,4" FontSize="10.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding IsNotificationsDisabled}"
+                        Command="{Binding SetNotificationsOffCommand}" Padding="8,4" FontSize="10.5" />
+              </StackPanel>
+            </Border>
           </StackPanel>
         </Grid>
       </Border>

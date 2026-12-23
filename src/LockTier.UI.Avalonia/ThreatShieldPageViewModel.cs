@@ -30,6 +30,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     internal ThreatShieldAuditStore AuditStore => _auditStore;
 
     public bool ClipboardShieldEnabled { get; set; } = true;
+    public bool ClipboardClickFixEnabled { get; set; } = true;
+    public bool ClipboardCryptoClipperEnabled { get; set; } = true;
+    public bool ClipboardAutoClearOnThreat { get; set; } = true;
+    public bool ClipboardSecretAutoClearEnabled { get; set; } = true;
+    public int ClipboardSecretClearSeconds { get; set; } = 45;
     private readonly LocalQuarantineStore _quarantineStore;
     private readonly HttpClient _http;
     private readonly string _relayBaseUrl;
@@ -220,8 +225,16 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     partial void OnSelectedCategoryFilterChanged(string value) => ApplyHitFilters();
 
+    private string? _pinnedHitKey;
+    private bool _syncingHits;
+
     partial void OnSelectedHitChanged(ThreatShieldHitRecord? value)
     {
+        if (!_syncingHits)
+        {
+            _pinnedHitKey = value is null ? null : HitIdentityKey(value);
+        }
+
         SelectedHitVerifyText = string.Empty;
         HasSelectedHitVerify = false;
         HasCopyStatus = false;
@@ -230,6 +243,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         OnPropertyChanged(nameof(SelectedHitHasFilePath));
         OnPropertyChanged(nameof(SelectedHitExplanationText));
     }
+
+    private static string HitIdentityKey(ThreatShieldHitRecord hit) =>
+        $"{hit.TimestampUtc.UtcTicks}|{hit.Decision}|{hit.Indicator}|{hit.ProcessOrSource}|{hit.Detail}";
 
     public ThreatShieldPageViewModel(
         LockTierGuardModeStore? modeStore = null,
@@ -365,7 +381,19 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
                 if (result.Verdict == ClipboardVerdict.Block)
                 {
-                    var enforced = IsBlockMode;
+                    if (string.Equals(result.Category, "security:crypto-clipper", StringComparison.OrdinalIgnoreCase) &&
+                        !ClipboardCryptoClipperEnabled)
+                    {
+                        continue;
+                    }
+
+                    if (string.Equals(result.Category, "security:clickfix", StringComparison.OrdinalIgnoreCase) &&
+                        !ClipboardClickFixEnabled)
+                    {
+                        continue;
+                    }
+
+                    var enforced = IsBlockMode && ClipboardAutoClearOnThreat;
                     if (enforced)
                     {
                         _ = ClipboardClickFixGuard.TryClearOsClipboard();
@@ -379,39 +407,53 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     _auditStore.RecordHit(
                         indicator: result.RuleId,
                         category: result.Category,
-                        decision: enforced ? "BLOCKED" : "AUDITED",
+                        decision: enforced ? "BLOCKED" : "FLAGGED",
                         processOrSource: "LockTier Clipboard Shield (Layer 10)",
                         detail: enforced
                             ? $"{result.Summary} Clipboard cleared automatically."
-                            : result.Summary);
+                            : $"{result.Summary} Flagged (auto-clear disabled or Audit mode).");
                 }
-                else if (result.Verdict == ClipboardVerdict.Warn && result.ShouldAutoClear && result.RecommendedClearSeconds > 0)
+                else if (result.Verdict == ClipboardVerdict.Warn && ClipboardSecretAutoClearEnabled)
                 {
+                    var clearSeconds = ClipboardSecretClearSeconds;
                     var secretSnapshot = current;
                     var capturedSeq = lastSeq;
-                    var clearDelay = TimeSpan.FromSeconds(result.RecommendedClearSeconds);
-                    _ = Task.Run(async () =>
+
+                    _auditStore.RecordHit(
+                        indicator: result.RuleId,
+                        category: result.Category,
+                        decision: "FLAGGED",
+                        processOrSource: "LockTier Clipboard Shield (Layer 10)",
+                        detail: clearSeconds > 0
+                            ? $"Sensitive API token or private key copied to clipboard. Scheduled auto-clear in {clearSeconds}s."
+                            : "Sensitive API token or private key copied to clipboard (warn-only mode).");
+
+                    if (clearSeconds > 0)
                     {
-                        try
+                        var clearDelay = TimeSpan.FromSeconds(clearSeconds);
+                        _ = Task.Run(async () =>
                         {
-                            await Task.Delay(clearDelay, ct).ConfigureAwait(false);
-                            if (ct.IsCancellationRequested || _disposed) return;
-                            if (OperatingSystem.IsWindows())
+                            try
                             {
-                                if (ClipboardClickFixGuard.GetWindowsClipboardSequenceNumber() != capturedSeq) return;
+                                await Task.Delay(clearDelay, ct).ConfigureAwait(false);
+                                if (ct.IsCancellationRequested || _disposed) return;
+                                if (OperatingSystem.IsWindows())
+                                {
+                                    if (ClipboardClickFixGuard.GetWindowsClipboardSequenceNumber() != capturedSeq) return;
+                                }
+                                else
+                                {
+                                    var nowText = ClipboardClickFixGuard.TryReadOsClipboardText();
+                                    if (!string.Equals(nowText, secretSnapshot, StringComparison.Ordinal)) return;
+                                }
+                                _ = ClipboardClickFixGuard.TryClearOsClipboard();
                             }
-                            else
+                            catch
                             {
-                                var nowText = ClipboardClickFixGuard.TryReadOsClipboardText();
-                                if (!string.Equals(nowText, secretSnapshot, StringComparison.Ordinal)) return;
+                                // Best-effort auto-clear
                             }
-                            _ = ClipboardClickFixGuard.TryClearOsClipboard();
-                        }
-                        catch
-                        {
-                            // Best-effort auto-clear
-                        }
-                    }, ct);
+                        }, ct);
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -1237,17 +1279,16 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
         OnPropertyChanged(nameof(HasHits));
         OnPropertyChanged(nameof(HasNoHits));
-        ApplyHitFilters(selectNewest: true);
+        ApplyHitFilters();
     }
 
-    private void ApplyHitFilters(bool selectNewest = false)
+    private void ApplyHitFilters()
     {
         var query = (ActivitySearchText ?? string.Empty).Trim();
         var actionFilter = SelectedActionFilter ?? "All";
         var categoryFilter = SelectedCategoryFilter ?? "All";
 
-        var previousSelected = SelectedHit;
-        FilteredHits.Clear();
+        var desired = new List<ThreatShieldHitRecord>();
         foreach (var hit in LiveHits)
         {
             if (!string.Equals(actionFilter, "All", StringComparison.OrdinalIgnoreCase) &&
@@ -1272,16 +1313,31 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 continue;
             }
 
-            FilteredHits.Add(hit);
+            desired.Add(hit);
         }
 
-        if (!selectNewest && previousSelected is not null && FilteredHits.Contains(previousSelected))
+        var pinnedKey = _pinnedHitKey ?? (SelectedHit is not null ? HitIdentityKey(SelectedHit) : null);
+        _syncingHits = true;
+        try
         {
-            SelectedHit = previousSelected;
+            CollectionSync.SyncInPlace(FilteredHits, desired);
+
+            var preserved = pinnedKey is not null
+                ? FilteredHits.FirstOrDefault(h => string.Equals(HitIdentityKey(h), pinnedKey, StringComparison.Ordinal))
+                : null;
+
+            if (preserved is not null)
+            {
+                SelectedHit = preserved;
+            }
+            else
+            {
+                SelectedHit = FilteredHits.Count > 0 ? FilteredHits[0] : null;
+            }
         }
-        else
+        finally
         {
-            SelectedHit = FilteredHits.Count > 0 ? FilteredHits[0] : null;
+            _syncingHits = false;
         }
 
         OnPropertyChanged(nameof(HasFilteredHits));

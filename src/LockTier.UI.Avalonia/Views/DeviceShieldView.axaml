@@ -2,220 +2,302 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:LockTier.UI.Avalonia.Controls"
              x:Class="LockTier.UI.Avalonia.Views.DeviceShieldView">
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Spacing="16" Margin="0,0,4,12">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="14" Margin="0,0,4,14">
 
-      <!-- =============================================================== -->
-      <!-- LAYER 10 · CLIPBOARD SHIELD (ClickFix & Crypto-Clipper)         -->
-      <!-- =============================================================== -->
+      <!-- Top Configuration Header -->
       <Border Classes="card" Padding="16">
-        <StackPanel Spacing="12">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <StackPanel Grid.Column="0" Spacing="3">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <controls:LockTierSelectableTextBlock Text="Layer 10 · Clipboard Shield" Classes="section-title" />
-                <Border CornerRadius="6" Padding="7,2" VerticalAlignment="Center"
-                        Background="{DynamicResource LockTier.SurfaceAlt}">
-                  <controls:LockTierSelectableTextBlock Text="{Binding ClipboardStatusBadge}" FontSize="9.5" FontWeight="Bold"
-                                                          Foreground="{DynamicResource LockTier.Success}" />
-                </Border>
-              </StackPanel>
-              <controls:LockTierSelectableTextBlock Text="Automatically intercepts fake-CAPTCHA ClickFix shell commands, silent crypto-wallet address swaps, and accidentally copied API tokens. Blocked items are cleared and recorded both here and in LockTier Guard."
-                                                      FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Grid.Column="0" Spacing="3">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LockTierSelectableTextBlock Text="Device Shield Configuration (Layers 10–12)" Classes="section-title" />
+              <Border CornerRadius="6" Padding="7,2" VerticalAlignment="Center"
+                      Background="{DynamicResource LockTier.SurfaceAlt}">
+                <controls:LockTierSelectableTextBlock Text="{Binding ClipboardStatusBadge}" FontSize="9.5" FontWeight="Bold"
+                                                        Foreground="{DynamicResource LockTier.Success}" />
+              </Border>
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <Button Content="Test Shield" Command="{Binding TestClipboardShieldCommand}" Padding="10,5" Cursor="Hand" />
-              <Button Content="{Binding ClipboardToggleLabel}" Command="{Binding ToggleClipboardShieldCommand}" Padding="10,5" Cursor="Hand" />
-            </StackPanel>
-          </Grid>
-
-          <controls:LockTierSelectableTextBlock Text="{Binding ClipboardActionStatus}"
-                                                  IsVisible="{Binding HasClipboardActionStatus}"
-                                                  FontSize="11" Foreground="{DynamicResource LockTier.Accent}" TextWrapping="Wrap" />
-
-          <Border Classes="inset-card" Padding="12,10" IsVisible="{Binding HasNoClipboardEvents}">
-            <controls:LockTierSelectableTextBlock Text="No clipboard attacks detected yet. Clipboard Shield is monitoring silently in the background — click 'Test Shield' to verify ClickFix detection."
-                                                    FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-          </Border>
-
-          <StackPanel Spacing="6" IsVisible="{Binding HasClipboardEvents}">
-            <controls:LockTierSelectableTextBlock Text="RECENT CLIPBOARD SHIELD DETECTIONS (ALSO LOGGED IN LOCKTIER GUARD)"
-                                                    FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextMuted}" />
-            <ItemsControl ItemsSource="{Binding ClipboardEvents}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Border Classes="inset-card" Classes.blocked-row="{Binding IsBlocked}" Padding="10,8" Margin="0,2">
-                    <Grid ColumnDefinitions="68,78,220,*" ColumnSpacing="10">
-                      <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding TimeText}" Classes="mono" FontSize="11"
-                                                              Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding VerdictText}" FontSize="10.5" FontWeight="Bold"
-                                                              Foreground="{DynamicResource LockTier.Danger}" VerticalAlignment="Center" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding Indicator}" Classes="mono" FontSize="10.5"
-                                                              Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding Detail}" FontSize="11"
-                                                              Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <controls:LockTierSelectableTextBlock Text="Configure Clipboard Shield detection rules, manage your encrypted Agent Secret Vault, and apply or revert OS hardening fixes."
+                                                    FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
           </StackPanel>
-        </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Content="Open Device Dashboard →" Command="{Binding OpenDeviceDashboardCommand}"
+                    IsVisible="{Binding CanOpenDeviceDashboard}" Padding="11,5" Cursor="Hand" />
+          </StackPanel>
+        </Grid>
       </Border>
 
-      <!-- =============================================================== -->
-      <!-- LAYER 11 · AGENT SECRET VAULT (Zero-Knowledge API Keys)         -->
-      <!-- =============================================================== -->
+      <!-- Organized 3-Tab Configuration Card (mirrors Privacy Shield / Agent Protection / Enterprise) -->
       <Border Classes="card" Padding="16">
-        <StackPanel Spacing="12">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <StackPanel Grid.Column="0" Spacing="3">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <controls:LockTierSelectableTextBlock Text="Layer 11 · Agent Secret Vault" Classes="section-title" />
-                <Border CornerRadius="6" Padding="7,2" VerticalAlignment="Center"
-                        Background="{DynamicResource LockTier.SurfaceAlt}">
-                  <controls:LockTierSelectableTextBlock Text="{Binding VaultSummaryBadge}" FontSize="9.5" FontWeight="Bold"
-                                                          Foreground="{DynamicResource LockTier.Accent}" />
-                </Border>
-              </StackPanel>
-              <controls:LockTierSelectableTextBlock Text="Stores your API keys encrypted locally (AES-256-GCM + Windows DPAPI). Give AI coding agents only the safe placeholder (lt_vault_alias) — the real key is injected strictly at outbound HTTPS egress and scrubbed from responses."
-                                                      FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-            </StackPanel>
-          </Grid>
+        <TabControl SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
 
-          <!-- Inline Add Secret Form -->
-          <Border Classes="inset-card" Padding="12,10">
-            <Grid ColumnDefinitions="150,200,*,Auto" ColumnSpacing="8">
-              <TextBox Grid.Column="0" Text="{Binding NewSecretAlias}" PlaceholderText="Alias (e.g. openai)" />
-              <TextBox Grid.Column="1" Text="{Binding NewSecretHost}" PlaceholderText="Allowed host (e.g. api.openai.com)" />
-              <TextBox Grid.Column="2" Text="{Binding NewSecretValue}" PlaceholderText="Paste API key or token" PasswordChar="•" />
-              <Button Grid.Column="3" Content="+ Add Secret" Classes="primary" Command="{Binding AddVaultSecretCommand}"
-                      Padding="12,5" VerticalAlignment="Center" Cursor="Hand" />
-            </Grid>
-          </Border>
+          <!-- =============================================================== -->
+          <!-- TAB 1: LAYER 10 · CLIPBOARD SHIELD OPTIONS & RULES              -->
+          <!-- =============================================================== -->
+          <TabItem Header="Clipboard Shield (Layer 10)">
+            <StackPanel Spacing="14" Margin="0,14,0,0">
 
-          <controls:LockTierSelectableTextBlock Text="{Binding VaultStatusMessage}"
-                                                  IsVisible="{Binding HasVaultStatusMessage}"
-                                                  FontSize="11" Foreground="{DynamicResource LockTier.Accent}" TextWrapping="Wrap" />
-
-          <Border Classes="inset-card" Padding="12,10" IsVisible="{Binding HasNoVaultEntries}">
-            <controls:LockTierSelectableTextBlock Text="No secrets stored in the vault yet. Add an API key above to generate a safe lt_vault_ placeholder for Claude Code, Cursor, Codex, or the local AI Gateway."
-                                                    FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-          </Border>
-
-          <StackPanel Spacing="6" IsVisible="{Binding HasVaultEntries}">
-            <ItemsControl ItemsSource="{Binding VaultEntries}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Border Classes="inset-card" Padding="10,8" Margin="0,2">
-                    <Grid ColumnDefinitions="130,190,*,Auto" ColumnSpacing="10">
-                      <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding Alias}" FontSize="11.5" FontWeight="SemiBold"
-                                                              Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Center" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Placeholder}" Classes="mono" FontSize="11"
-                                                              Foreground="{DynamicResource LockTier.Accent}" VerticalAlignment="Center" />
-                      <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
-                        <controls:LockTierSelectableTextBlock Text="{Binding AllowedHostDisplay}" FontSize="11"
-                                                                Foreground="{DynamicResource LockTier.TextSecondary}" />
-                        <controls:LockTierSelectableTextBlock Text="{Binding MaskedPreview}" Classes="mono" FontSize="10"
-                                                                Foreground="{DynamicResource LockTier.TextMuted}" />
-                      </StackPanel>
-                      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Button Content="Copy Placeholder" Padding="8,4" FontSize="10.5"
-                                Command="{Binding $parent[ItemsControl].DataContext.CopyVaultPlaceholderCommand}"
-                                CommandParameter="{Binding}" />
-                        <Button Content="Remove" Padding="8,4" FontSize="10.5"
-                                Command="{Binding $parent[ItemsControl].DataContext.RemoveVaultSecretCommand}"
-                                CommandParameter="{Binding}" />
-                      </StackPanel>
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        </StackPanel>
-      </Border>
-
-      <!-- =============================================================== -->
-      <!-- LAYER 12 · OS HARDENING & SYSTEM HEALTH                         -->
-      <!-- =============================================================== -->
-      <Border Classes="card" Padding="16">
-        <StackPanel Spacing="12">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-            <StackPanel Grid.Column="0" Spacing="3">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <controls:LockTierSelectableTextBlock Text="Layer 12 · OS Hardening &amp; System Health" Classes="section-title" />
-                <Border CornerRadius="6" Padding="8,2" VerticalAlignment="Center"
-                        Background="{DynamicResource LockTier.SurfaceAlt}">
-                  <controls:LockTierSelectableTextBlock Text="{Binding OsPostureScoreBadge}" FontSize="10" FontWeight="Bold"
-                                                          Foreground="{DynamicResource LockTier.Accent}" />
-                </Border>
-              </StackPanel>
-              <controls:LockTierSelectableTextBlock Text="{Binding OsPostureSummaryText}"
-                                                      FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-            </StackPanel>
-            <Button Grid.Column="1" Content="Re-Scan OS Posture" Command="{Binding ScanOsPostureCommand}"
-                    Classes="primary" Padding="12,5" VerticalAlignment="Center" Cursor="Hand" />
-          </Grid>
-
-          <controls:LockTierSelectableTextBlock Text="{Binding OsPostureActionStatus}"
-                                                  IsVisible="{Binding HasOsPostureActionStatus}"
-                                                  FontSize="11" Foreground="{DynamicResource LockTier.Accent}" TextWrapping="Wrap" />
-
-          <ItemsControl ItemsSource="{Binding OsPostureChecks}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Border Classes="inset-card" Padding="12,10" Margin="0,3">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                    <Border Grid.Column="0" CornerRadius="6" Padding="8,3" VerticalAlignment="Top"
-                            Background="{DynamicResource LockTier.SurfaceAlt}">
-                      <StackPanel Orientation="Horizontal" Spacing="4">
-                        <controls:LockTierSelectableTextBlock Text="PASS" FontSize="9.5" FontWeight="Bold"
-                                                                Foreground="{DynamicResource LockTier.Success}"
-                                                                IsVisible="{Binding IsPass}" />
-                        <controls:LockTierSelectableTextBlock Text="{Binding Status}" FontSize="9.5" FontWeight="Bold"
-                                                                Foreground="{DynamicResource LockTier.Warning}"
-                                                                IsVisible="{Binding !IsPass}" />
+              <!-- Master On / Off Switcher & Test -->
+              <Border Classes="inset-card" Padding="14">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                  <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                    <controls:LockTierSelectableTextBlock Text="Real-Time Clipboard Protection" FontSize="13" FontWeight="SemiBold"
+                                                            Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <controls:LockTierSelectableTextBlock Text="Monitors clipboard changes with zero idle CPU overhead on Windows (GetClipboardSequenceNumber) and cross-platform polling on Linux/macOS."
+                                                            FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Border Classes="segmented-control" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button Content="Active (On)" Classes="segment" Classes.primary="{Binding IsClipboardShieldOn}"
+                                Command="{Binding SetClipboardShieldOnCommand}" Padding="11,4" FontSize="11" />
+                        <Button Content="Paused (Off)" Classes="segment" Classes.primary="{Binding IsClipboardShieldOff}"
+                                Command="{Binding SetClipboardShieldOffCommand}" Padding="11,4" FontSize="11" />
                       </StackPanel>
                     </Border>
+                    <Button Content="Test Shield" Command="{Binding TestClipboardShieldCommand}" Padding="10,5" Cursor="Hand" />
+                  </StackPanel>
+                </Grid>
+              </Border>
 
-                    <StackPanel Grid.Column="1" Spacing="3">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <controls:LockTierSelectableTextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
-                                                                Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
-                        <Border CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
-                                Background="{DynamicResource LockTier.SurfaceAlt}"
-                                IsVisible="{Binding RequiresRestart}">
-                          <controls:LockTierSelectableTextBlock Text="Restart required" FontSize="9.5" FontWeight="SemiBold"
-                                                                  Foreground="{DynamicResource LockTier.Warning}" />
-                        </Border>
-                      </StackPanel>
-                      <controls:LockTierSelectableTextBlock Text="{Binding PlainExplanation}" FontSize="11.5"
-                                                              Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-                      <controls:LockTierSelectableTextBlock Text="{Binding Detail}" FontSize="10.5"
-                                                              Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-                    </StackPanel>
+              <Border IsVisible="{Binding HasClipboardActionStatus}"
+                      Background="{DynamicResource LockTier.SurfaceAlt}"
+                      BorderBrush="{DynamicResource LockTier.BorderStrong}"
+                      BorderThickness="1" CornerRadius="6" Padding="10,7">
+                <controls:LockTierSelectableTextBlock Text="{Binding ClipboardActionStatus}"
+                                                        FontSize="11" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+              </Border>
 
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                      <Button Content="{Binding ApplyButtonLabel}" Classes="primary" Padding="10,5" FontSize="11"
-                              IsVisible="{Binding CanApplyFix}"
-                              Command="{Binding $parent[ItemsControl].DataContext.ApplyOsPostureFixCommand}"
-                              CommandParameter="{Binding}" Cursor="Hand" />
-                      <Button Content="Undo" Padding="9,5" FontSize="11"
-                              IsVisible="{Binding CanUndo}"
-                              Command="{Binding $parent[ItemsControl].DataContext.UndoOsPostureFixCommand}"
-                              CommandParameter="{Binding}" Cursor="Hand" />
-                      <Button Content="Copy Cmd" Padding="8,5" FontSize="10.5"
-                              IsVisible="{Binding HasCommand}"
-                              Command="{Binding $parent[ItemsControl].DataContext.CopyOsPostureCommandCommand}"
-                              CommandParameter="{Binding}" Cursor="Hand" />
+              <!-- Granular Protection Options -->
+              <Border Classes="inset-card" Padding="14">
+                <StackPanel Spacing="12">
+                  <controls:LockTierSelectableTextBlock Text="DETECTION &amp; ENFORCEMENT OPTIONS" Classes="kpi-label" />
+
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                      <CheckBox Content="Block Fake-CAPTCHA &amp; ClickFix Command Lures"
+                                IsChecked="{Binding ClipboardClickFixEnabled, Mode=TwoWay}"
+                                IsEnabled="{Binding ClipboardShieldEnabled}"
+                                FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                      <controls:LockTierSelectableTextBlock Text="Detects disguised PowerShell -enc, hidden window IEX, mshta, certutil, and whitespace-padded 'Verify you are human' Win+R payloads."
+                                                              FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" Margin="26,0,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                   </Grid>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
+
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                      <CheckBox Content="Block Crypto-Clipper Wallet Address Swaps"
+                                IsChecked="{Binding ClipboardCryptoClipperEnabled, Mode=TwoWay}"
+                                IsEnabled="{Binding ClipboardShieldEnabled}"
+                                FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                      <controls:LockTierSelectableTextBlock Text="Detects malware silently replacing copied BTC, ETH/EVM, Solana, or TRON wallet addresses within 5 seconds."
+                                                              FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" Margin="26,0,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                      <CheckBox Content="Auto-Clear Clipboard Immediately on Confirmed Threat"
+                                IsChecked="{Binding ClipboardAutoClearOnThreat, Mode=TwoWay}"
+                                IsEnabled="{Binding ClipboardShieldEnabled}"
+                                FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                      <controls:LockTierSelectableTextBlock Text="When enabled (in Block mode), malicious payloads are wiped immediately and logged as BLOCKED. When disabled, threats are only logged as FLAGGED."
+                                                              FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" Margin="26,0,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,200" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                      <CheckBox Content="Guard Copied API Keys &amp; Private Keys"
+                                IsChecked="{Binding ClipboardSecretAutoClearEnabled, Mode=TwoWay}"
+                                IsEnabled="{Binding ClipboardShieldEnabled}"
+                                FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                      <controls:LockTierSelectableTextBlock Text="Flags copied OpenAI, Anthropic, GitHub, AWS, Stripe, or PEM private keys and clears the clipboard automatically after the chosen delay."
+                                                              FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" Margin="26,0,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                      <controls:LockTierSelectableTextBlock Text="Auto-clear delay" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <ComboBox ItemsSource="{Binding ClipboardSecretDelayOptions}"
+                                SelectedItem="{Binding SelectedClipboardSecretDelayOption}"
+                                IsEnabled="{Binding ClipboardSecretAutoClearEnabled}"
+                                HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                  </Grid>
+                </StackPanel>
+              </Border>
+
+              <!-- Compact Link to Live Detections on Device Dashboard (no duplicated table) -->
+              <Border Classes="inset-card" Padding="12,10">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding ClipboardSummaryText}"
+                                                          FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}"
+                                                          TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Content="View Live Detections →" Command="{Binding OpenDeviceDashboardCommand}"
+                          IsVisible="{Binding CanOpenDeviceDashboard}" Padding="10,4" FontSize="11" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+
+            </StackPanel>
+          </TabItem>
+
+          <!-- =============================================================== -->
+          <!-- TAB 2: LAYER 11 · AGENT SECRET VAULT                            -->
+          <!-- =============================================================== -->
+          <TabItem Header="Agent Secret Vault (Layer 11)">
+            <StackPanel Spacing="12" Margin="0,14,0,0">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="3">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:LockTierSelectableTextBlock Text="Zero-Knowledge API Key Vault" FontSize="13.5" FontWeight="SemiBold"
+                                                            Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <Border CornerRadius="6" Padding="7,2" VerticalAlignment="Center"
+                            Background="{DynamicResource LockTier.SurfaceAlt}">
+                      <controls:LockTierSelectableTextBlock Text="{Binding VaultSummaryBadge}" FontSize="9.5" FontWeight="Bold"
+                                                              Foreground="{DynamicResource LockTier.Accent}" />
+                    </Border>
+                  </StackPanel>
+                  <controls:LockTierSelectableTextBlock Text="Stores your API keys encrypted locally (AES-256-GCM + Windows DPAPI). Give AI coding agents only the safe placeholder (lt_vault_alias) — the real key is injected strictly at outbound HTTPS egress and scrubbed from responses."
+                                                          FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+
+              <!-- Inline Add Secret Form -->
+              <Border Classes="inset-card" Padding="12,10">
+                <Grid ColumnDefinitions="150,200,*,Auto" ColumnSpacing="8">
+                  <TextBox Grid.Column="0" Text="{Binding NewSecretAlias}" PlaceholderText="Alias (e.g. openai)" />
+                  <TextBox Grid.Column="1" Text="{Binding NewSecretHost}" PlaceholderText="Allowed host (e.g. api.openai.com)" />
+                  <TextBox Grid.Column="2" Text="{Binding NewSecretValue}" PlaceholderText="Paste API key or token" PasswordChar="•" />
+                  <Button Grid.Column="3" Content="+ Add Secret" Classes="primary" Command="{Binding AddVaultSecretCommand}"
+                          Padding="12,5" VerticalAlignment="Center" Cursor="Hand" />
+                </Grid>
+              </Border>
+
+              <controls:LockTierSelectableTextBlock Text="{Binding VaultStatusMessage}"
+                                                      IsVisible="{Binding HasVaultStatusMessage}"
+                                                      FontSize="11" Foreground="{DynamicResource LockTier.Accent}" TextWrapping="Wrap" />
+
+              <Border Classes="inset-card" Padding="12,10" IsVisible="{Binding HasNoVaultEntries}">
+                <controls:LockTierSelectableTextBlock Text="No secrets stored in the vault yet. Add an API key above to generate a safe lt_vault_ placeholder for Claude Code, Cursor, Codex, or the local AI Gateway."
+                                                        FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              </Border>
+
+              <StackPanel Spacing="6" IsVisible="{Binding HasVaultEntries}">
+                <ItemsControl ItemsSource="{Binding VaultEntries}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Classes="inset-card" Padding="10,8" Margin="0,2">
+                        <Grid ColumnDefinitions="130,190,*,Auto" ColumnSpacing="10">
+                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding Alias}" FontSize="11.5" FontWeight="SemiBold"
+                                                                  Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Center" />
+                          <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Placeholder}" Classes="mono" FontSize="11"
+                                                                  Foreground="{DynamicResource LockTier.Accent}" VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                            <controls:LockTierSelectableTextBlock Text="{Binding AllowedHostDisplay}" FontSize="11"
+                                                                    Foreground="{DynamicResource LockTier.TextSecondary}" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding MaskedPreview}" Classes="mono" FontSize="10"
+                                                                    Foreground="{DynamicResource LockTier.TextMuted}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Button Content="Copy Placeholder" Padding="8,4" FontSize="10.5"
+                                    Command="{Binding $parent[ItemsControl].DataContext.CopyVaultPlaceholderCommand}"
+                                    CommandParameter="{Binding}" />
+                            <Button Content="Remove" Padding="8,4" FontSize="10.5"
+                                    Command="{Binding $parent[ItemsControl].DataContext.RemoveVaultSecretCommand}"
+                                    CommandParameter="{Binding}" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </StackPanel>
+          </TabItem>
+
+          <!-- =============================================================== -->
+          <!-- TAB 3: LAYER 12 · OS HARDENING & REMEDIATION                    -->
+          <!-- =============================================================== -->
+          <TabItem Header="OS Hardening (Layer 12)">
+            <StackPanel Spacing="12" Margin="0,14,0,0">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="3">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <controls:LockTierSelectableTextBlock Text="System Hardening &amp; Safe Remediation" FontSize="13.5" FontWeight="SemiBold"
+                                                            Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <Border CornerRadius="6" Padding="8,2" VerticalAlignment="Center"
+                            Background="{DynamicResource LockTier.SurfaceAlt}">
+                      <controls:LockTierSelectableTextBlock Text="{Binding OsPostureScoreBadge}" FontSize="10" FontWeight="Bold"
+                                                              Foreground="{DynamicResource LockTier.Accent}" />
+                    </Border>
+                  </StackPanel>
+                  <controls:LockTierSelectableTextBlock Text="{Binding OsPostureSummaryText}"
+                                                          FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Re-Scan OS Posture" Command="{Binding ScanOsPostureCommand}"
+                        Classes="primary" Padding="12,5" VerticalAlignment="Center" Cursor="Hand" />
+              </Grid>
+
+              <controls:LockTierSelectableTextBlock Text="{Binding OsPostureActionStatus}"
+                                                      IsVisible="{Binding HasOsPostureActionStatus}"
+                                                      FontSize="11" Foreground="{DynamicResource LockTier.Accent}" TextWrapping="Wrap" />
+
+              <ItemsControl ItemsSource="{Binding OsPostureChecks}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="inset-card" Padding="12,10" Margin="0,3">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <Border Grid.Column="0" CornerRadius="6" Padding="8,3" VerticalAlignment="Top"
+                                Background="{DynamicResource LockTier.SurfaceAlt}">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <controls:LockTierSelectableTextBlock Text="PASS" FontSize="9.5" FontWeight="Bold"
+                                                                    Foreground="{DynamicResource LockTier.Success}"
+                                                                    IsVisible="{Binding IsPass}" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding Status}" FontSize="9.5" FontWeight="Bold"
+                                                                    Foreground="{DynamicResource LockTier.Warning}"
+                                                                    IsVisible="{Binding !IsPass}" />
+                          </StackPanel>
+                        </Border>
+
+                        <StackPanel Grid.Column="1" Spacing="3">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:LockTierSelectableTextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                                                    Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                            <Border CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
+                                    Background="{DynamicResource LockTier.SurfaceAlt}"
+                                    IsVisible="{Binding RequiresRestart}">
+                              <controls:LockTierSelectableTextBlock Text="Restart required" FontSize="9.5" FontWeight="SemiBold"
+                                                                      Foreground="{DynamicResource LockTier.Warning}" />
+                            </Border>
+                          </StackPanel>
+                          <controls:LockTierSelectableTextBlock Text="{Binding PlainExplanation}" FontSize="11.5"
+                                                                  Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding Detail}" FontSize="10.5"
+                                                                  Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Button Content="{Binding ApplyButtonLabel}" Classes="primary" Padding="10,5" FontSize="11"
+                                  IsVisible="{Binding CanApplyFix}"
+                                  Command="{Binding $parent[ItemsControl].DataContext.ApplyOsPostureFixCommand}"
+                                  CommandParameter="{Binding}" Cursor="Hand" />
+                          <Button Content="Undo" Padding="9,5" FontSize="11"
+                                  IsVisible="{Binding CanUndo}"
+                                  Command="{Binding $parent[ItemsControl].DataContext.UndoOsPostureFixCommand}"
+                                  CommandParameter="{Binding}" Cursor="Hand" />
+                          <Button Content="Copy Cmd" Padding="8,5" FontSize="10.5"
+                                  IsVisible="{Binding HasCommand}"
+                                  Command="{Binding $parent[ItemsControl].DataContext.CopyOsPostureCommandCommand}"
+                                  CommandParameter="{Binding}" Cursor="Hand" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </TabItem>
+
+        </TabControl>
       </Border>
 
     </StackPanel>

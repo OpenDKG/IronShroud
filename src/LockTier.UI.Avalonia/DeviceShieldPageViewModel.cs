@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -10,10 +11,17 @@ namespace LockTier.UI.Avalonia;
 
 public sealed record ClipboardEventRow(
     string TimeText,
+    string FullTimestampText,
     string VerdictText,
+    string Category,
     string Indicator,
+    string Source,
     string Detail,
-    bool IsBlocked);
+    bool IsBlocked,
+    bool IsFlagged,
+    bool IsPassed);
+
+public sealed record ClipboardDetailField(string Label, string Value);
 
 public sealed record VaultEntryRow(
     string Alias,
@@ -55,13 +63,15 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
     private readonly ThreatShieldPageViewModel _threatShield;
     private readonly ThreatShieldAuditStore _auditStore;
     private readonly AgentSecretVault _vault;
+    private readonly Action? _openDeviceDashboard;
     private bool _disposed;
 
     public DeviceShieldPageViewModel(
         IUserInteraction ui,
         ThreatShieldPageViewModel threatShield,
-        AgentSecretVault? vault = null)
-        : base("Device Shield", "Clipboard guard, zero-knowledge secret vault and OS hardening (Layers 10–12)", "\uE83D")
+        AgentSecretVault? vault = null,
+        Action? openDeviceDashboard = null)
+        : base("Device Shield", "Configure Clipboard Shield rules, Secret Vault keys, and OS Hardening fixes (Layers 10–12)", "\uE83D")
     {
         ArgumentNullException.ThrowIfNull(ui);
         ArgumentNullException.ThrowIfNull(threatShield);
@@ -69,6 +79,7 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
         _threatShield = threatShield;
         _auditStore = threatShield.AuditStore;
         _vault = vault ?? new AgentSecretVault();
+        _openDeviceDashboard = openDeviceDashboard;
 
         _auditStore.Updated += OnAuditStoreUpdated;
 
@@ -77,8 +88,16 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
         LoadInitialOsPosture();
     }
 
+    [ObservableProperty]
+    private int _selectedTabIndex;
+
+    public bool CanOpenDeviceDashboard => _openDeviceDashboard is not null;
+
+    [RelayCommand]
+    private void OpenDeviceDashboard() => _openDeviceDashboard?.Invoke();
+
     // -------------------------------------------------------------------------
-    // Layer 10 · Clipboard Shield
+    // Layer 10 · Clipboard Shield (Settings & Controls)
     // -------------------------------------------------------------------------
 
     public bool ClipboardShieldEnabled
@@ -90,11 +109,132 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
             {
                 _threatShield.ClipboardShieldEnabled = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(IsClipboardShieldOn));
+                OnPropertyChanged(nameof(IsClipboardShieldOff));
                 OnPropertyChanged(nameof(ClipboardStatusBadge));
                 OnPropertyChanged(nameof(ClipboardToggleLabel));
                 ClipboardActionStatus = value
-                    ? "Clipboard Shield resumed — watching for ClickFix lures, crypto-clipper swaps, and copied secrets."
+                    ? "Clipboard Shield active — watching for ClickFix lures, crypto-clipper swaps, and copied secrets."
                     : "Clipboard Shield paused — clipboard attacks will not be intercepted until resumed.";
+                HasClipboardActionStatus = true;
+            }
+        }
+    }
+
+    public bool IsClipboardShieldOn => ClipboardShieldEnabled;
+
+    public bool IsClipboardShieldOff => !ClipboardShieldEnabled;
+
+    [RelayCommand]
+    private void SetClipboardShieldOn() => ClipboardShieldEnabled = true;
+
+    [RelayCommand]
+    private void SetClipboardShieldOff() => ClipboardShieldEnabled = false;
+
+    public bool ClipboardClickFixEnabled
+    {
+        get => _threatShield.ClipboardClickFixEnabled;
+        set
+        {
+            if (_threatShield.ClipboardClickFixEnabled != value)
+            {
+                _threatShield.ClipboardClickFixEnabled = value;
+                OnPropertyChanged();
+                ClipboardActionStatus = value
+                    ? "Fake-CAPTCHA / ClickFix lure blocking enabled."
+                    : "Fake-CAPTCHA / ClickFix lure blocking disabled.";
+                HasClipboardActionStatus = true;
+            }
+        }
+    }
+
+    public bool ClipboardCryptoClipperEnabled
+    {
+        get => _threatShield.ClipboardCryptoClipperEnabled;
+        set
+        {
+            if (_threatShield.ClipboardCryptoClipperEnabled != value)
+            {
+                _threatShield.ClipboardCryptoClipperEnabled = value;
+                OnPropertyChanged();
+                ClipboardActionStatus = value
+                    ? "Crypto-Clipper wallet swap protection enabled (BTC, ETH, SOL, TRON)."
+                    : "Crypto-Clipper wallet swap protection disabled.";
+                HasClipboardActionStatus = true;
+            }
+        }
+    }
+
+    public bool ClipboardAutoClearOnThreat
+    {
+        get => _threatShield.ClipboardAutoClearOnThreat;
+        set
+        {
+            if (_threatShield.ClipboardAutoClearOnThreat != value)
+            {
+                _threatShield.ClipboardAutoClearOnThreat = value;
+                OnPropertyChanged();
+                ClipboardActionStatus = value
+                    ? "Confirmed clipboard threats will be cleared automatically (BLOCKED)."
+                    : "Clipboard threats will be logged as FLAGGED without clearing your clipboard.";
+                HasClipboardActionStatus = true;
+            }
+        }
+    }
+
+    public bool ClipboardSecretAutoClearEnabled
+    {
+        get => _threatShield.ClipboardSecretAutoClearEnabled;
+        set
+        {
+            if (_threatShield.ClipboardSecretAutoClearEnabled != value)
+            {
+                _threatShield.ClipboardSecretAutoClearEnabled = value;
+                OnPropertyChanged();
+                ClipboardActionStatus = value
+                    ? "Copied API keys & private keys will be flagged and auto-cleared."
+                    : "Copied secret auto-clear guard disabled.";
+                HasClipboardActionStatus = true;
+            }
+        }
+    }
+
+    public IReadOnlyList<string> ClipboardSecretDelayOptions { get; } =
+    [
+        "15 seconds",
+        "30 seconds",
+        "45 seconds (default)",
+        "60 seconds",
+        "Warn only (no clear)",
+    ];
+
+    public string SelectedClipboardSecretDelayOption
+    {
+        get => _threatShield.ClipboardSecretClearSeconds switch
+        {
+            <= 0 => "Warn only (no clear)",
+            <= 15 => "15 seconds",
+            <= 30 => "30 seconds",
+            <= 45 => "45 seconds (default)",
+            _ => "60 seconds",
+        };
+        set
+        {
+            var seconds = value switch
+            {
+                "15 seconds" => 15,
+                "30 seconds" => 30,
+                "60 seconds" => 60,
+                "Warn only (no clear)" => 0,
+                _ => 45,
+            };
+            if (_threatShield.ClipboardSecretClearSeconds != seconds)
+            {
+                _threatShield.ClipboardSecretClearSeconds = seconds;
+                OnPropertyChanged();
+                ClipboardActionStatus = seconds > 0
+                    ? $"Copied API keys & private keys will auto-clear after {seconds} seconds."
+                    : "Copied API keys & private keys will be flagged without auto-clearing.";
                 HasClipboardActionStatus = true;
             }
         }
@@ -106,7 +246,17 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
 
     public ObservableCollection<ClipboardEventRow> ClipboardEvents { get; } = [];
 
+    public event EventHandler? ClipboardEventsRefreshed;
+
     public int ClipboardBlockedCount => ClipboardEvents.Count(e => e.IsBlocked);
+
+    public int ClipboardFlaggedCount => ClipboardEvents.Count(e => e.IsFlagged);
+
+    public int ClipboardPassedCount => ClipboardEvents.Count(e => e.IsPassed);
+
+    public string ClipboardSummaryText => ClipboardEvents.Count == 0
+        ? "No clipboard detections recorded yet. Live findings appear in Device Dashboard and LockTier Guard."
+        : $"{ClipboardBlockedCount} blocked · {ClipboardFlaggedCount} flagged · {ClipboardPassedCount} passed. Inspect full history and copy details in Device Dashboard.";
 
     public bool HasClipboardEvents => ClipboardEvents.Count > 0;
 
@@ -172,25 +322,61 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
                 h.Indicator.StartsWith("clipboard:", StringComparison.OrdinalIgnoreCase) ||
                 h.Indicator.StartsWith("clipboard-test:", StringComparison.OrdinalIgnoreCase) ||
                 h.Indicator.Contains("clickfix", StringComparison.OrdinalIgnoreCase))
-            .Take(12)
+            .Take(50)
             .ToList();
 
-        ClipboardEvents.Clear();
+        var desired = new List<ClipboardEventRow>(layer10Hits.Count);
         foreach (var hit in layer10Hits)
         {
-            var isBlocked = hit.IsBlocked;
-            ClipboardEvents.Add(new ClipboardEventRow(
-                hit.TimestampUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture),
-                hit.Decision.ToUpperInvariant(),
+            var verdict = (hit.Decision ?? string.Empty).Trim().ToUpperInvariant();
+            var isBlocked = hit.IsBlocked ||
+                verdict is "BLOCKED" or "DENIED" or "QUARANTINED";
+            var isPassed = !isBlocked &&
+                verdict is "PASS" or "PASSED" or "ALLOWED" or "CLEAN" or "SAFE";
+            var isFlagged = !isBlocked && !isPassed;
+            var localTime = hit.TimestampUtc.ToLocalTime();
+
+            desired.Add(new ClipboardEventRow(
+                localTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+                localTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                string.IsNullOrWhiteSpace(verdict) ? "FLAGGED" : verdict,
+                string.IsNullOrWhiteSpace(hit.Category) ? "security:clipboard" : hit.Category,
                 hit.Indicator,
+                string.IsNullOrWhiteSpace(hit.ProcessOrSource) ? "LockTier Clipboard Shield (Layer 10)" : hit.ProcessOrSource,
                 hit.Detail,
-                isBlocked));
+                isBlocked,
+                isFlagged,
+                isPassed));
         }
 
+        CollectionSync.SyncInPlace(ClipboardEvents, desired);
+
         OnPropertyChanged(nameof(ClipboardBlockedCount));
+        OnPropertyChanged(nameof(ClipboardFlaggedCount));
+        OnPropertyChanged(nameof(ClipboardPassedCount));
+        OnPropertyChanged(nameof(ClipboardSummaryText));
         OnPropertyChanged(nameof(HasClipboardEvents));
         OnPropertyChanged(nameof(HasNoClipboardEvents));
+        ClipboardEventsRefreshed?.Invoke(this, EventArgs.Empty);
     }
+
+    internal Task CopyTextAsync(string text) => _ui.CopyTextAsync(text, CancellationToken.None);
+
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
+
+    internal static string SerializeClipboardEventJson(ClipboardEventRow row) =>
+        JsonSerializer.Serialize(
+            new
+            {
+                timestamp = row.FullTimestampText,
+                verdict = row.VerdictText,
+                layer = "Layer 10 · Clipboard Shield",
+                category = row.Category,
+                indicator = row.Indicator,
+                source = row.Source,
+                detail = row.Detail,
+            },
+            IndentedJsonOptions);
 
     // -------------------------------------------------------------------------
     // Layer 11 · Agent Secret Vault

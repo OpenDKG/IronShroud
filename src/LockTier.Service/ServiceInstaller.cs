@@ -82,7 +82,13 @@ internal static class ServiceInstaller
 
         if (enablePrivacy)
         {
-            var privacyStore = new PrivacyShieldSettingsStore();
+            // Always target machine-wide ProgramData\LockTier\privacy-shield.json (where LocalSystem
+            // LockTier.Service reads its configuration), because ServiceInstaller runs interactively
+            // (UserInteractive == true) and the default constructor would otherwise resolve LocalAppData.
+            var machinePrivacyPath = Path.Combine(
+                LockTier.Contracts.LockTierPaths.MachineDataDirectory,
+                "privacy-shield.json");
+            var privacyStore = new PrivacyShieldSettingsStore(machinePrivacyPath);
             // H19: Never overwrite an existing hardened Privacy Shield configuration on reinstall/upgrade.
             // Merge/preserve custom blockedDomains, upstreamDns, DoH, and adapter settings instead.
             var hasExistingPrivacy = File.Exists(privacyStore.SettingsPath);

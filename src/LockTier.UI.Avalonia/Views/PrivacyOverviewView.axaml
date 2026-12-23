@@ -38,6 +38,14 @@
                         Command="{Binding PrivacyShield.SetProtectionOffCommand}" Padding="12,4" />
               </StackPanel>
             </Border>
+            <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Turn LockTier desktop &amp; tray notifications On or Off">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="Notify On" Classes="segment" Classes.primary="{Binding IsNotificationsEnabled}"
+                        Command="{Binding SetNotificationsOnCommand}" Padding="9,4" FontSize="10.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding IsNotificationsDisabled}"
+                        Command="{Binding SetNotificationsOffCommand}" Padding="8,4" FontSize="10.5" />
+              </StackPanel>
+            </Border>
             <Button Content="Refresh" Command="{Binding PrivacyShield.RefreshCommand}" Padding="11,5" FontSize="11" />
             <Button Content="Configure" Command="{Binding OpenSettingsCommand}" Padding="11,5" FontSize="11" />
           </StackPanel>
@@ -147,20 +155,15 @@
             </Grid>
             <controls:LockTierSelectableTextBlock Text="{Binding PrivacyShield.RecentBlockedSummary}" FontSize="11"
                                                Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-            <Grid ColumnDefinitions="1.5*,1*,72,36,134,Auto,Auto,Auto" Margin="0,2">
-              <controls:LockTierSelectableTextBlock Text="DOMAIN" Classes="table-header" />
-              <controls:LockTierSelectableTextBlock Grid.Column="1" Text="APP" Classes="table-header" />
-              <controls:LockTierSelectableTextBlock Grid.Column="2" Text="KIND" Classes="table-header" />
-              <controls:LockTierSelectableTextBlock Grid.Column="3" Text="N" Classes="table-header" />
-              <controls:LockTierSelectableTextBlock Grid.Column="4" Text="DATE / TIME" Classes="table-header" />
-            </Grid>
-            <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
               <ItemsControl ItemsSource="{Binding PrivacyShield.RecentBlockedGroups}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Grid ColumnDefinitions="1.5*,1*,72,36,134,Auto,Auto,Auto" Margin="0,2" ToolTip.Tip="{Binding Tooltip}"
-                          Tag="{Binding $parent[UserControl].DataContext.PrivacyShield}">
-                      <Grid.ContextMenu>
+                    <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8"
+                            BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1"
+                            ToolTip.Tip="{Binding Tooltip}"
+                            Tag="{Binding $parent[UserControl].DataContext.PrivacyShield}">
+                      <Border.ContextMenu>
                         <ContextMenu>
                           <MenuItem Header="Copy domain"
                                     Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyBlockedDomainCommand}"
@@ -178,30 +181,44 @@
                                     Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.BlockBlockedDomainCommand}"
                                     CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext.Latest}" />
                         </ContextMenu>
-                      </Grid.ContextMenu>
-                      <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding Domain}" Classes="mono" FontSize="11"
-                                                         Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding AppDisplay}" FontSize="11"
-                                                         Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding CategoryText}" FontSize="10.5"
-                                                         Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding CountText}" FontSize="10.5" FontWeight="SemiBold"
-                                                         Foreground="{DynamicResource LockTier.Accent}" VerticalAlignment="Center" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="4" Text="{Binding LastLocalDateTimeText}" Classes="mono" FontSize="10.5"
-                                                         Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-                      <Button Grid.Column="5" Content="Graph" Padding="8,2" Margin="4,0,0,0" FontSize="10.5"
-                              ToolTip.Tip="Check this domain in Cloudflare LockTierGuard (submits as a deduplicated privacy FLAG if not yet tracked)."
-                              Command="{Binding $parent[UserControl].DataContext.PrivacyShield.CheckGraphCommand}"
-                              CommandParameter="{Binding Latest}" />
-                      <Button Grid.Column="6" Content="Allow" Padding="8,2" Margin="4,0,0,0" FontSize="10.5"
-                              IsVisible="{Binding CanAllow}"
-                              Command="{Binding $parent[UserControl].DataContext.PrivacyShield.AllowBlockedDomainCommand}"
-                              CommandParameter="{Binding Latest}" />
-                      <Button Grid.Column="7" Content="Block" Padding="8,2" Margin="4,0,0,0" FontSize="10.5"
-                              IsVisible="{Binding CanBlock}"
-                              Command="{Binding $parent[UserControl].DataContext.PrivacyShield.BlockBlockedDomainCommand}"
-                              CommandParameter="{Binding Latest}" />
-                    </Grid>
+                      </Border.ContextMenu>
+                      <Grid ColumnDefinitions="126,74,*,Auto,Auto,Auto" ColumnSpacing="8">
+                        <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding LastLocalDateTimeText}" Classes="mono" FontSize="10"
+                                                           Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                          <StackPanel Orientation="Horizontal">
+                            <controls:LockTierSelectableTextBlock Text="BLOCKED" FontSize="9.5" FontWeight="Bold"
+                                                               Foreground="{DynamicResource LockTier.Critical}" IsVisible="{Binding CanAllow}" />
+                            <controls:LockTierSelectableTextBlock Text="ALLOWED" FontSize="9.5" FontWeight="Bold"
+                                                               Foreground="{DynamicResource LockTier.Success}" IsVisible="{Binding CanBlock}" />
+                          </StackPanel>
+                        </Border>
+                        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                          <controls:LockTierSelectableTextBlock Text="{Binding Domain}" Classes="mono" FontSize="11.5"
+                                                             Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <controls:LockTierSelectableTextBlock Text="{Binding AppDisplay}" FontSize="10.5"
+                                                               Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding CategoryText}" FontSize="10"
+                                                               Foreground="{DynamicResource LockTier.TextMuted}" />
+                            <controls:LockTierSelectableTextBlock Text="{Binding CountText}" FontSize="10" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource LockTier.Accent}" />
+                          </StackPanel>
+                        </StackPanel>
+                        <Button Grid.Column="3" Content="Graph" Padding="8,3" FontSize="10.5" VerticalAlignment="Center"
+                                ToolTip.Tip="Check this domain in Cloudflare LockTierGuard (submits as a deduplicated privacy FLAG if not yet tracked)."
+                                Command="{Binding $parent[UserControl].DataContext.PrivacyShield.CheckGraphCommand}"
+                                CommandParameter="{Binding Latest}" />
+                        <Button Grid.Column="4" Content="Allow" Padding="8,3" FontSize="10.5" VerticalAlignment="Center"
+                                IsVisible="{Binding CanAllow}"
+                                Command="{Binding $parent[UserControl].DataContext.PrivacyShield.AllowBlockedDomainCommand}"
+                                CommandParameter="{Binding Latest}" />
+                        <Button Grid.Column="5" Content="Block" Padding="8,3" FontSize="10.5" VerticalAlignment="Center"
+                                IsVisible="{Binding CanBlock}"
+                                Command="{Binding $parent[UserControl].DataContext.PrivacyShield.BlockBlockedDomainCommand}"
+                                CommandParameter="{Binding Latest}" />
+                      </Grid>
+                    </Border>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
@@ -255,14 +272,15 @@
                 <ItemsControl ItemsSource="{Binding PrivacyShield.BlockedHistoryGroups}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <Border Padding="0,4" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="0,0,0,1">
+                      <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,5" Padding="9,7"
+                              BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1">
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                           <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding AppDisplay}" FontSize="11.5" FontWeight="SemiBold"
-                                                             Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                                             Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                           <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding SummaryText}" FontSize="10.5"
-                                                             Foreground="{DynamicResource LockTier.TextMuted}" />
-                          <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding LastLocalDateTimeText}" Classes="mono" FontSize="10.5"
-                                                             Foreground="{DynamicResource LockTier.TextMuted}" />
+                                                             Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                          <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding LastLocalDateTimeText}" Classes="mono" FontSize="10"
+                                                             Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
                         </Grid>
                       </Border>
                     </DataTemplate>

@@ -54,6 +54,21 @@ public sealed partial class ProtectionController(
         var connections = snapshots.Latest?.Connections ?? [];
         var rules = await coordinator.ListAsync(cancellationToken).ConfigureAwait(false);
         var now = DateTimeOffset.UtcNow;
+
+        // If a previously Blocked application updated into a new versioned folder (same ProtectionPathFamily),
+        // automatically carry forward and enforce its outbound Block rule so updates never bypass a Block.
+        if (settings.Enabled && decisions.Count > 0 && connections.Count > 0)
+        {
+            var carried = await EnforceBlockedFamilyUpdatesLockedAsync(settings, connections, rules, cancellationToken)
+                .ConfigureAwait(false);
+            if (carried.Updated)
+            {
+                settings = carried.Settings;
+                decisions = settings.Decisions ?? [];
+                rules = await coordinator.ListAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         var detected = settings.Enabled
             ? PendingAppDetector.Detect(connections, decisions, now: now)
             : [];
@@ -121,12 +136,170 @@ public sealed partial class ProtectionController(
 
             ProtectionWriteConsent.Set(true);
             LogEnabled(logger, actor, settings.DefaultPolicy);
+
+            // Re-apply all remembered Block decisions to the OS firewall (DisableAsync removes
+            // LockTier-owned rules while preserving Decisions, so re-enabling must restore them).
+            await ReapplyBlockedDecisionsLockedAsync(settings, actor, cancellationToken).ConfigureAwait(false);
+
             return await GetStatusLockedAsync(null, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private async Task ReapplyBlockedDecisionsLockedAsync(
+        ProtectionSettings settings,
+        string actor,
+        CancellationToken cancellationToken)
+    {
+        var blockedDecisions = (settings.Decisions ?? [])
+            .Where(d => d.Action == ProtectionDecisionAction.Block &&
+                        !string.IsNullOrWhiteSpace(d.AppPath) &&
+                        Path.IsPathFullyQualified(d.AppPath))
+            .ToList();
+        if (blockedDecisions.Count == 0)
+        {
+            return;
+        }
+
+        var existingRuleIds = new HashSet<Guid>(
+            (await coordinator.ListAsync(cancellationToken).ConfigureAwait(false))
+                .Select(r => r.ManagedRuleId));
+
+        foreach (var decision in blockedDecisions)
+        {
+            if (LockTier.Core.Protection.ProtectedProcesses.IsIgnored(decision.AppPath) ||
+                LockTier.Core.Protection.ProtectedProcesses.IsCriticalSystemProcess(decision.AppName, decision.AppPath))
+            {
+                continue;
+            }
+
+            var ruleId = decision.ManagedRuleId ?? RuleIdentity.ForApp(decision.AppPath, FirewallDirection.Outbound);
+            if (existingRuleIds.Contains(ruleId))
+            {
+                continue;
+            }
+
+            try
+            {
+                var spec = new RuleSpec
+                {
+                    ManagedRuleId = ruleId,
+                    AppPath = decision.AppPath,
+                    Direction = FirewallDirection.Outbound,
+                    Action = FirewallAction.Block,
+                    Profiles = FirewallProfile.All,
+                    Protocol = NetworkProtocol.Any,
+                    CreatedBy = actor,
+                    Description = $"LockTier Shield block for {decision.AppName}",
+                };
+                _ = await coordinator.ApplyAsync(spec, actor, cancellationToken).ConfigureAwait(false);
+                existingRuleIds.Add(ruleId);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogRuleFailure(logger, decision.AppPath, ex);
+            }
+        }
+    }
+
+    private async Task<(bool Updated, ProtectionSettings Settings)> EnforceBlockedFamilyUpdatesLockedAsync(
+        ProtectionSettings settings,
+        IReadOnlyList<LockTier.Contracts.Monitoring.LiveConnection> connections,
+        IReadOnlyList<ManagedRule> existingRules,
+        CancellationToken cancellationToken)
+    {
+        var decisions = (settings.Decisions ?? []).ToList();
+        var exactPaths = new HashSet<string>(decisions.Select(d => d.AppPath), StringComparer.OrdinalIgnoreCase);
+        var blockedFamilies = new Dictionary<string, ProtectionDecision>(StringComparer.OrdinalIgnoreCase);
+        foreach (var decision in decisions)
+        {
+            if (decision.Action == ProtectionDecisionAction.Block)
+            {
+                var key = ProtectionPathFamily.Key(decision.AppPath);
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    blockedFamilies[key] = decision;
+                }
+            }
+        }
+
+        if (blockedFamilies.Count == 0)
+        {
+            return (false, settings);
+        }
+
+        var existingRuleIds = new HashSet<Guid>(existingRules.Select(r => r.ManagedRuleId));
+        var updated = false;
+
+        foreach (var conn in connections)
+        {
+            if (conn.IsLoopback ||
+                conn.Direction != LockTier.Contracts.Monitoring.ConnectionDirection.Outbound ||
+                string.IsNullOrWhiteSpace(conn.AppPath) ||
+                !Path.IsPathFullyQualified(conn.AppPath) ||
+                exactPaths.Contains(conn.AppPath))
+            {
+                continue;
+            }
+
+            var familyKey = ProtectionPathFamily.Key(conn.AppPath);
+            if (!blockedFamilies.TryGetValue(familyKey, out var parentDecision))
+            {
+                continue;
+            }
+
+            if (LockTier.Core.Protection.ProtectedProcesses.IsIgnored(conn.AppPath) ||
+                LockTier.Core.Protection.ProtectedProcesses.IsCriticalSystemProcess(conn.AppDisplayName, conn.AppPath))
+            {
+                continue;
+            }
+
+            var ruleId = RuleIdentity.ForApp(conn.AppPath, FirewallDirection.Outbound);
+            if (!existingRuleIds.Contains(ruleId))
+            {
+                var spec = new RuleSpec
+                {
+                    ManagedRuleId = ruleId,
+                    AppPath = conn.AppPath,
+                    Direction = FirewallDirection.Outbound,
+                    Action = FirewallAction.Block,
+                    Profiles = FirewallProfile.All,
+                    Protocol = NetworkProtocol.Any,
+                    CreatedBy = "locktier-shield-family-carryover",
+                    Description = $"LockTier Shield block carried over from {parentDecision.AppName}",
+                };
+                var applied = await coordinator.ApplyAsync(spec, "locktier-shield", cancellationToken).ConfigureAwait(false);
+                if (!applied.Success)
+                {
+                    continue;
+                }
+
+                existingRuleIds.Add(ruleId);
+            }
+
+            decisions.Add(new ProtectionDecision
+            {
+                AppPath = conn.AppPath,
+                AppName = conn.AppDisplayName,
+                Action = ProtectionDecisionAction.Block,
+                DecidedUtc = DateTimeOffset.UtcNow,
+                ManagedRuleId = ruleId,
+            });
+            exactPaths.Add(conn.AppPath);
+            updated = true;
+        }
+
+        if (!updated)
+        {
+            return (false, settings);
+        }
+
+        var saved = settings with { Decisions = decisions };
+        _ = store.Save(saved);
+        return (true, saved);
     }
 
     public async Task<ProtectionStatus> DisableAsync(string actor, CancellationToken cancellationToken)

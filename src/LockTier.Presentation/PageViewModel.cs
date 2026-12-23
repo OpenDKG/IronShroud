@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace LockTier.Presentation;
 
@@ -61,7 +62,31 @@ public abstract class PageViewModel : ObservableObject
         set => SetProperty(ref _isNavItemVisible, value);
     }
 
+    public bool IsNotificationsEnabled => NotificationSettingsStore.Enabled;
+
+    public bool IsNotificationsDisabled => !NotificationSettingsStore.Enabled;
+
+    public IRelayCommand SetNotificationsOnCommand => _setNotificationsOnCommand ??= new RelayCommand(() =>
+    {
+        NotificationSettingsStore.SetEnabled(true);
+        NotifyNotificationStateChanged();
+    });
+
+    public IRelayCommand SetNotificationsOffCommand => _setNotificationsOffCommand ??= new RelayCommand(() =>
+    {
+        NotificationSettingsStore.SetEnabled(false);
+        NotifyNotificationStateChanged();
+    });
+
+    public void NotifyNotificationStateChanged()
+    {
+        OnPropertyChanged(nameof(IsNotificationsEnabled));
+        OnPropertyChanged(nameof(IsNotificationsDisabled));
+    }
+
     private string? _groupLabel;
     private bool _isGroupExpanded = true;
     private bool _isNavItemVisible = true;
+    private RelayCommand? _setNotificationsOnCommand;
+    private RelayCommand? _setNotificationsOffCommand;
 }

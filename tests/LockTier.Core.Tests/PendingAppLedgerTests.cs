@@ -76,6 +76,32 @@ public sealed class PendingAppLedgerTests
         Assert.Empty(decided.Pending);
     }
 
+    [Fact]
+    public void Decision_on_previous_version_folder_removes_pending_for_updated_version()
+    {
+        var updatedPending = new ProtectionPendingApp
+        {
+            AppPath = @"C:\Users\llm\AppData\Local\Discord\app-1.0.9164\Discord.exe",
+            AppName = "Discord.exe",
+            SocketCount = 1,
+            FirstObservedUtc = Now,
+            IsConnected = true,
+            LastSeenUtc = Now,
+            LatestConnectionFirstObservedUtc = Now,
+        };
+        var previousDecision = new ProtectionDecision
+        {
+            AppPath = @"C:\Users\llm\AppData\Local\Discord\app-1.0.9163\Discord.exe",
+            AppName = "Discord.exe",
+            Action = ProtectionDecisionAction.Allow,
+            DecidedUtc = Now.AddDays(-1),
+        };
+
+        var merged = PendingAppLedger.Merge([updatedPending], [], [updatedPending], [previousDecision], Now);
+
+        Assert.Empty(merged.Pending);
+    }
+
     private static ProtectionPendingApp Pending(string name, DateTimeOffset firstObserved) => new()
     {
         AppPath = @"C:\Tools\" + name,
