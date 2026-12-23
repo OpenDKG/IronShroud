@@ -3,10 +3,15 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.Versioning;
+using System.Security;
 using System.Security.Principal;
+using System.Text.Json;
 using Microsoft.Win32;
 
 namespace LockTier.Presentation;
+
+/// <summary>Tri-state registry read: known DWORD, key/value missing, or unreadable/denied.</summary>
+internal readonly record struct WindowsRegistryRead(bool Succeeded, int? Value);
 
 public sealed record HardeningCheckItem(
     string Id,
@@ -377,31 +382,51 @@ public static class OsHardeningAuditor
     }
 
     [SupportedOSPlatform("windows")]
-    private static List<HardeningCheckItem> RunWindowsAudit()
+    private static List<HardeningCheckItem> RunWindowsAudit() =>
+        BuildWindowsChecks(
+            ReadWindowsDword,
+            () => IsPrivacyShieldConfigured(Environment.GetEnvironmentVariable("LOCKTIER_DATA_DIR")));
+
+    internal static List<HardeningCheckItem> BuildWindowsChecks(
+        Func<string, string, WindowsRegistryRead> readDword,
+        Func<bool> privacyShieldActive)
     {
         var items = new List<HardeningCheckItem>();
 
         // 1. Windows Defender Real-Time Protection
-        var rtpDisabled = ReadDword(@"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring");
-        items.Add(rtpDisabled == 1
-            ? new HardeningCheckItem(
+        var rtp = readDword(@"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection", "DisableRealtimeMonitoring");
+        if (!rtp.Succeeded)
+        {
+            items.Add(new HardeningCheckItem(
                 "win.defender.rtp",
                 "Windows Defender Real-Time Protection",
                 "WARN",
-                "Real-Time Protection appears disabled.",
-                "Open Windows Security -> Virus & threat protection -> Manage settings -> turn on Real-time protection.",
-                PlainExplanation: "Scans files and processes for malware alongside LockTier's network and AI-agent shields.")
-            : new HardeningCheckItem(
-                "win.defender.rtp",
-                "Windows Defender Real-Time Protection",
-                "PASS",
-                "Real-Time Protection is active.",
-                "Keep Defender Real-Time Protection active alongside LockTier.",
+                "Could not verify Windows Defender Real-Time Protection (registry key missing or unreadable; a third-party AV or hardened baseline may be in use).",
+                "Open Windows Security -> Virus & threat protection and confirm real-time protection is on.",
                 PlainExplanation: "Scans files and processes for malware alongside LockTier's network and AI-agent shields."));
+        }
+        else
+        {
+            items.Add(rtp.Value == 1
+                ? new HardeningCheckItem(
+                    "win.defender.rtp",
+                    "Windows Defender Real-Time Protection",
+                    "WARN",
+                    "Real-Time Protection appears disabled.",
+                    "Open Windows Security -> Virus & threat protection -> Manage settings -> turn on Real-time protection.",
+                    PlainExplanation: "Scans files and processes for malware alongside LockTier's network and AI-agent shields.")
+                : new HardeningCheckItem(
+                    "win.defender.rtp",
+                    "Windows Defender Real-Time Protection",
+                    "PASS",
+                    "Real-Time Protection is active.",
+                    "Keep Defender Real-Time Protection active alongside LockTier.",
+                    PlainExplanation: "Scans files and processes for malware alongside LockTier's network and AI-agent shields."));
+        }
 
         // 2. Controlled Folder Access (Ransomware Protection)
-        var cfa = ReadDword(@"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access", "EnableControlledFolderAccess");
-        items.Add(cfa == 1
+        var cfa = readDword(@"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access", "EnableControlledFolderAccess");
+        items.Add(cfa.Succeeded && cfa.Value == 1
             ? new HardeningCheckItem(
                 "win.defender.cfa",
                 "Controlled Folder Access (Anti-Ransomware)",
@@ -415,15 +440,17 @@ public static class OsHardeningAuditor
                 "win.defender.cfa",
                 "Controlled Folder Access (Anti-Ransomware)",
                 "WARN",
-                "Controlled Folder Access is off.",
+                cfa.Succeeded
+                    ? "Controlled Folder Access is off."
+                    : "Could not verify Controlled Folder Access (registry key missing or unreadable).",
                 "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Enabled\"",
                 CanAutoRemediate: true,
                 RollbackCommand: "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\"",
                 PlainExplanation: "Blocks untrusted apps and ransomware from modifying or encrypting files in Documents and Desktop."));
 
         // 3. LSA Protection (RunAsPPL)
-        var ppl = ReadDword(@"SYSTEM\CurrentControlSet\Control\Lsa", "RunAsPPL");
-        items.Add(ppl is 1 or 2
+        var ppl = readDword(@"SYSTEM\CurrentControlSet\Control\Lsa", "RunAsPPL");
+        items.Add(ppl.Succeeded && ppl.Value is 1 or 2
             ? new HardeningCheckItem(
                 "win.lsa.ppl",
                 "LSA Credential Protection (RunAsPPL)",
@@ -438,7 +465,9 @@ public static class OsHardeningAuditor
                 "win.lsa.ppl",
                 "LSA Credential Protection (RunAsPPL)",
                 "WARN",
-                "LSA Protection is off.",
+                ppl.Succeeded
+                    ? "LSA Protection is off."
+                    : "Could not verify LSA Protection (registry key missing or unreadable).",
                 @"reg add HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v RunAsPPL /t REG_DWORD /d 1 /f",
                 CanAutoRemediate: true,
                 RollbackCommand: @"reg add HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v RunAsPPL /t REG_DWORD /d 0 /f",
@@ -446,31 +475,40 @@ public static class OsHardeningAuditor
                 PlainExplanation: "Prevents infostealers and malware from reading Windows passwords out of memory. Takes effect after a PC restart."));
 
         // 4. SMBv1 Server disabled
-        var smb1 = ReadDword(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1");
-        items.Add(smb1 == 1
+        var smb1 = readDword(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1");
+        items.Add(!smb1.Succeeded
             ? new HardeningCheckItem(
                 "win.smb1",
                 "Legacy SMBv1 Network Protocol",
                 "WARN",
-                "Outdated SMBv1 protocol is enabled.",
+                "Could not verify Legacy SMBv1 protocol state (registry key missing or unreadable).",
                 "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force\"",
                 CanAutoRemediate: true,
                 RollbackCommand: "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\"",
                 PlainExplanation: "Disables an obsolete Windows file-sharing protocol commonly exploited by network worms and ransomware.")
-            : new HardeningCheckItem(
-                "win.smb1",
-                "Legacy SMBv1 Network Protocol",
-                "PASS",
-                "Legacy SMBv1 protocol is disabled.",
-                "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force\"",
-                CanAutoRemediate: true,
-                RollbackCommand: "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\"",
-                PlainExplanation: "Disables an obsolete Windows file-sharing protocol commonly exploited by network worms and ransomware."));
+            : smb1.Value == 1
+                ? new HardeningCheckItem(
+                    "win.smb1",
+                    "Legacy SMBv1 Network Protocol",
+                    "WARN",
+                    "Outdated SMBv1 protocol is enabled.",
+                    "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force\"",
+                    CanAutoRemediate: true,
+                    RollbackCommand: "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\"",
+                    PlainExplanation: "Disables an obsolete Windows file-sharing protocol commonly exploited by network worms and ransomware.")
+                : new HardeningCheckItem(
+                    "win.smb1",
+                    "Legacy SMBv1 Network Protocol",
+                    "PASS",
+                    "Legacy SMBv1 protocol is disabled.",
+                    "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force\"",
+                    CanAutoRemediate: true,
+                    RollbackCommand: "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\"",
+                    PlainExplanation: "Disables an obsolete Windows file-sharing protocol commonly exploited by network worms and ransomware."));
 
-        // 5. Privacy Shield / LockTier Local DNS
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var privacyJson = Path.Combine(localAppData, "LockTier", "privacy-shield.json");
-        var privacyConfigured = File.Exists(privacyJson);
+        // 5. Privacy Shield / LockTier Local DNS (must be a valid, enabled settings file at the
+        // data directory actually used by the service/CLI, not merely any stale file existing).
+        var privacyConfigured = privacyShieldActive();
         items.Add(privacyConfigured
             ? new HardeningCheckItem(
                 "locktier.dns",
@@ -483,11 +521,110 @@ public static class OsHardeningAuditor
                 "locktier.dns",
                 "LockTier Privacy Shield DNS",
                 "WARN",
-                "Privacy Shield DNS is not configured yet.",
+                "Privacy Shield DNS configuration is missing, disabled, or unreadable.",
                 "Open the Privacy Shield tab in LockTier and switch it On.",
                 PlainExplanation: "Encrypts DNS queries via DoH and blocks ad, tracker, and phishing domains locally before connections open."));
 
         return items;
+    }
+
+    internal static bool IsPrivacyShieldConfigured(string? dataDirOverride)
+    {
+        var candidates = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(dataDirOverride))
+        {
+            candidates.Add(Path.Combine(dataDirOverride.Trim(), "privacy-shield.json"));
+        }
+        else
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(localAppData))
+            {
+                candidates.Add(Path.Combine(localAppData, "LockTier", "privacy-shield.json"));
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                var commonData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+                if (!string.IsNullOrWhiteSpace(commonData))
+                {
+                    candidates.Add(Path.Combine(commonData, "LockTier", "privacy-shield.json"));
+                }
+            }
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (IsPrivacyShieldEnabledFile(candidate))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool IsPrivacyShieldEnabledFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            var info = new FileInfo(path);
+            if (info.Length is <= 0 or > 256 * 1024)
+            {
+                return false;
+            }
+
+            using var doc = JsonDocument.Parse(
+                File.ReadAllText(path),
+                new JsonDocumentOptions { MaxDepth = 16 });
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            foreach (var property in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(property.Name, "enabled", StringComparison.OrdinalIgnoreCase) &&
+                    property.Value.ValueKind == JsonValueKind.True)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch (Exception exception) when (exception is
+                     IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static WindowsRegistryRead ReadWindowsDword(string subKeyPath, string valueName)
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(subKeyPath, writable: false);
+            if (key is null)
+            {
+                return new WindowsRegistryRead(false, null);
+            }
+
+            return key.GetValue(valueName) is int value
+                ? new WindowsRegistryRead(true, value)
+                : new WindowsRegistryRead(true, null);
+        }
+        catch (Exception exception) when (exception is
+                     SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return new WindowsRegistryRead(false, null);
+        }
     }
 
     private static List<HardeningCheckItem> RunLinuxAudit()
@@ -547,22 +684,10 @@ public static class OsHardeningAuditor
         return items;
     }
 
-    [SupportedOSPlatform("windows")]
-    private static int? ReadDword(string subKeyPath, string valueName)
-    {
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(subKeyPath, writable: false);
-            var val = key?.GetValue(valueName);
-            return val is int i ? i : null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
+    private static string? TryRunOutput(string fileName, string arguments) =>
+        TryRunOutput(fileName, arguments, TimeSpan.FromSeconds(2));
 
-    private static string? TryRunOutput(string fileName, string arguments)
+    internal static string? TryRunOutput(string fileName, string arguments, TimeSpan timeout)
     {
         try
         {
@@ -576,10 +701,47 @@ public static class OsHardeningAuditor
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
-            if (!proc.Start()) return null;
-            var stdout = proc.StandardOutput.ReadToEnd();
-            var stderr = proc.StandardError.ReadToEnd();
-            proc.WaitForExit(2000);
+            if (!proc.Start())
+            {
+                return null;
+            }
+
+            // Read asynchronously so a child that never closes stdout/stderr cannot block the
+            // audit beyond the bounded waiter; kill the process tree on timeout.
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+            var waitMs = (int)Math.Clamp(timeout.TotalMilliseconds, 100, 60_000);
+            if (!proc.WaitForExit(waitMs))
+            {
+                try
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                }
+
+                try
+                {
+                    Task.WaitAll([stdoutTask, stderrTask], 500);
+                }
+                catch (AggregateException)
+                {
+                }
+
+                return null;
+            }
+
+            try
+            {
+                Task.WaitAll([stdoutTask, stderrTask], 1500);
+            }
+            catch (AggregateException)
+            {
+            }
+
+            var stdout = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
+            var stderr = stderrTask.IsCompletedSuccessfully ? stderrTask.Result : string.Empty;
             return string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
         }
         catch
