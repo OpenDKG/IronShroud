@@ -6,11 +6,11 @@ This document provides the public executive summary of LockTier's **100+ consecu
 
 ---
 
-## 1. Assurance Snapshot (`v1.2.2`)
+## 1. Assurance Snapshot (`v1.2.3` + `R103` on `main`)
 
 | Metric | Verified Result |
 | --- | --- |
-| **Red-Team, Fuzzing & Formal Verification Rounds** | **100+ rounds** (incl. Decepticon, ARTEX/AOF & Lean 4) · **199 remediated findings in `v1.2.x`** (78H / 92M / 29L / **0 Critical**, on top of earlier `v1.0–v1.1` hardening) |
+| **Red-Team, Fuzzing & Formal Verification Rounds** | **103 rounds** (`R1–R103`, incl. Decepticon, ARTEX/AOF & Lean 4) · **207 remediated findings in `v1.2.x`** (`82H / 94M / 31L / 0 Critical`, incl. `R101-03` in `v1.2.3` and `R103` on `main` queued for `v1.2.4`; `R102` had `0` new findings — 7/7 overlap with `R47/R52/R55/R63/R65`) |
 | **Lean 4 (`code-proof`) Formal Verification** | **5 / 5** core security modules verified (`R56–R60`; 2 vault counterexamples fixed in `R57`) |
 | **Automated Regression Suite** | **4,500+ tests** passing across Community & Enterprise (`0` build warnings, `0` errors) |
 | **Developer False-Positive Corpus (`R91`)** | **0.00%** false positives across curated developer repos & everyday commands |
@@ -33,8 +33,8 @@ For a transparent three-tier breakdown of what LockTier **deterministically bloc
 | **Service Isolation & Local IPC** | Authenticated local IPC transport, binary integrity verification, privilege-isolated runtime extraction, and symlink-safe atomic configuration writes. | **VERIFIED** |
 | **AI Agent, Webshell & Payment Guard** | Canonicalized protected-scope enforcement, **ARTEX / AOF Webshell & Server-Child-Shell Guard** (blocks web/CMS server parents from spawning shells & detects PHP/ASPX/JSP webshell drops and chained AOF recon), **Non-Custodial Agent Payment & `x402` Guard** (blocks unlimited ERC-20 `approve`/`permit`, `setApprovalForAll`, blind signing, and `HTTP 402` loop drains with zero private-key custody), fail-closed `locktier mcp-wrap` stdio wrapper with SHA-256 Schema Pinning, `PreToolUse` guard & ECDSA P-256 hash-chained Signed Action Receipts, hidden-Unicode smuggling & MemoryTrap (`MEMORY.md`) detection, 12-browser & IDE (VS Code/Insiders/Cursor/Windsurf) extension risk & publisher impersonation auditing, and full `LT-AI-001`–`LT-AI-008` multi-agent static + workstation risk audit (hooks, `.claude/settings.local.json` inline secrets, ToxicSkills, skill rotsquatting, Chrome CDP `9222` & `0.0.0.0` Vite/Ollama/MCP ports, Git config RCE & nested bare repos, `.devcontainer/devcontainer.json` host execution, and `.github/workflows/*.yml` GhostAction secret exfiltration). | **VERIFIED** |
 | **AI Security Gateway & 2-Way DLP** | Bidirectional secret and PII inspection across nested fixed-point normalized views (MIME-wrapped Base64, UTF-16LE/BE, C-style hex, Unicode/URL unescaping), multi-layer compressed payloads (strict 4 MiB decompressed cap), multi-delta SSE streaming, RFC 3986 `userinfo@host` / bare-domain / `3xx` redirect URL inspection, high-value crypto lookalike blocking, strict Anti-DNS-Rebinding (`Host` loopback + browser `Origin` blocking), host-bound Agent Secret Vault injection with **Rehydration Boundary** (never rehydrating inside `tool_use`/URL/Markdown contexts) and response scrubbing, linear-time custom rule evaluation, and SSRF-hardened upstream transport. | **VERIFIED** |
-| **Enterprise Licensing & Fleet Console** | Offline ECDSA P-256 license verification (including modular `ai-devsecops`, `web3-shield`, and `enterprise` tiers), MDM managed policy enforcement, live endpoint compliance posture reporting, and bounded server concurrency and storage limits. | **VERIFIED** |
-| **Privacy & Threat Intelligence** | Zero-telemetry architecture, local RAM Bloom-filter lookups (`~0.01 ms`), cryptographically signed feed verification, and automatic sharing cutoff under commercial licenses. | **VERIFIED** |
+| **Enterprise Licensing & Fleet Console** | Offline ECDSA P-256 license verification (including modular `ai-devsecops`, `web3-shield`, and `enterprise` tiers) with MDM machine-wide anti-downgrade precedence, MDM managed policy enforcement (`LockProtectionOn` / `ForceStrictOffline` / `LockPrivacyShieldOn`), split least-privilege Fleet Admin/Ingest tokens (`*_TOKEN_FILE`), per-IP auth rate limiting (scoped so Ingest heartbeats never reset Admin failures), CSRF/Origin & `script-src 'self'` CSP, SQLite/BiDi sanitization, fixed `Dockerfile.fleet`, SSRF-hardened SIEM webhook validation (IPv6/metadata/DNS), and NFKC/zero-width semantic prompt normalization. | **VERIFIED** |
+| **Privacy & Threat Intelligence** | Zero-telemetry architecture, local RAM Bloom-filter lookups (`~0.01 ms`), cryptographically signed feed verification, calibrated developer-friendly Layer 10 Clipboard Shield (HTTPS remote-pipe tiering, single-use `Allow Once` restore, Unicode/BOM CSV formula neutralization), and automatic sharing cutoff under commercial licenses. | **VERIFIED** |
 
 ---
 

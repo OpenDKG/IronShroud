@@ -1,3 +1,19 @@
+## Unreleased (queued for 1.2.4)
+
+- **Security Hardening Round `R103` (7 New Verified Findings — `4H / 2M / 1L` across Community & Enterprise):**
+  - **`R103-01` (High):** Closed 10 Clipboard remote-pipe ClickFix evasion variants (`http://` blocks; HTTPS warns by default / blocks in strict mode).
+  - **`R103-02` (Medium):** Consumed `Restore Cleared (Allow Once)` clipboard exemption after single use instead of allowing reuse throughout the 60-second window.
+  - **`R103-03` (Medium):** Prevented shared-hosting roots from suppressing DGA/DNS-tunneling heuristics while keeping benign hostnames protected.
+  - **`R103-04` (High):** Ordered system tool directories ahead of user-writable `$HOME/.local/*` directories in `scripts/install-from-github.sh` prereq `PATH` handling.
+  - **`R103-05` (High, Enterprise):** Hardened `EnterpriseDlpEngine.IsSafeSiemWebhookUri` against IPv6 ULA/metadata (`fd00:ec2::254`, `fc00::1`, `::169.254.169.254`), Alibaba/cloud metadata (`100.100.100.200`, `192.0.0.192`), and loopback-alias DNS bypasses (`localtest.me`).
+  - **`R103-06` (Medium, Enterprise Fleet):** Scoped `AuthFailureRateLimiter` so valid Ingest heartbeat requests never reset Admin auth failure counters.
+  - **`R103-07` (Low):** Hardened `HistoryEventExport.EscapeCsvField` against Unicode whitespace, BOM, and zero-width padding before spreadsheet formula triggers.
+  - *Note on `R102`:* All 7 findings reported in `R102` were verified overlaps with fixes already shipped in `v1.2.2`/`v1.2.3` (`R47-01`, `R52-01`, `R55-01`, `R63-01`, `R63-03`, `R63-04`, `R65-01`) and are not double-counted.
+- **`Ironshroud → LockTier` Privacy Shield Upgrade Reliability:**
+  - Stopped lingering `Axiom.Service` / `Ironshroud.Service` / `Netpetra.Service` processes even when `sc query != 0`, migrated trusted legacy `ProgramData\*\privacy-shield.json` before seeding defaults, expanded `StartServerLockedAsync` port-53 retry backoff (`250ms–2s`), added a 3-second startup retry in `PrivacyShieldWorker`, and had `SetupDefaults` send `PrivacyConfigure` when `Enabled && !Running`.
+- **Integrations Hash-Only VirusTotal Drag & Drop + Single-File Check:**
+  - Added an Avalonia 12 Drag & Drop zone alongside **`Choose file…`** and **`Choose folder…`** under `Integrations → Local file scan` (strictly local SHA-256 hashing; zero file uploads; auto-queries VirusTotal for single files / up to 4 dropped files when an API key is configured).
+
 ## What's in 1.2.3
 
 - **Zero-False-Positive Daily Ergonomics for Developers & Everyday Users (`DailyUseZeroFalsePositiveTests`):**
