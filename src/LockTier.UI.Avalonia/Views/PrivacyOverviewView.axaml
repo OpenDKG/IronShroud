@@ -59,7 +59,7 @@
                                                     Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
           </StackPanel>
           <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center"
-                  ToolTip.Tip="Share anonymized non-PII threat indicators to strengthen collective defense. ON by default in Community Edition; OFF by default in Enterprise.">
+                  ToolTip.Tip="Optional (OFF by default — strict opt-in across Community and Enterprise). Share anonymized non-PII threat indicators to strengthen collective defense.">
             <StackPanel Orientation="Horizontal" Spacing="2">
               <Button Content="Sharing On" Classes="segment" Classes.primary="{Binding PrivacyShield.IsCommunitySharingEnabled}"
                       Command="{Binding PrivacyShield.SetCommunitySharingOnCommand}" Padding="10,4" />

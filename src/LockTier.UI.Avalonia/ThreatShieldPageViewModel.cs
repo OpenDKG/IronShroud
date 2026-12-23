@@ -895,23 +895,19 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     [NotifyPropertyChangedFor(nameof(IsCommunitySharingDisabled))]
     [NotifyPropertyChangedFor(nameof(CommunitySharingBadgeText))]
     [NotifyPropertyChangedFor(nameof(CommunitySharingDetailText))]
-    private bool _isCommunitySharingEnabled = true;
+    private bool _isCommunitySharingEnabled;
 
     private bool _isEnterpriseLicensed;
 
     public bool IsCommunitySharingDisabled => !IsCommunitySharingEnabled;
 
     public string CommunitySharingBadgeText => IsCommunitySharingEnabled
-        ? "SHARING ON"
-        : _isEnterpriseLicensed
-            ? "SHARING OFF · ENTERPRISE DEFAULT"
-            : "SHARING OFF";
+        ? "SHARING ON (OPT-IN)"
+        : "SHARING OFF (DEFAULT)";
 
     public string CommunitySharingDetailText => IsCommunitySharingEnabled
-        ? "Enabled by default in Community Edition to strengthen the shared LockTierGuard graph and protect all users against emerging malware, phishing & AI supply-chain attacks. Only anonymized, non-PII indicators (hashes, domains, package IDs) are shared — zero personal files, IPs, or prompts leave your device."
-        : _isEnterpriseLicensed
-            ? "Automatically disabled by default for Enterprise licenses to enforce strict zero-outbound corporate privacy. Admins may opt in manually or configure a self-hosted LockTierGuard relay."
-            : "Community threat sharing is off. Local Bloom protection & LockTierGuard feed updates remain active, but local heuristic detections are not shared back to the LockTierGuard graph.";
+        ? "Opt-in active — sharing anonymized non-PII indicators (hashes, domains, package IDs) with LockTierGuard to protect all users against emerging threats (zero personal files, IPs, or prompts leave your device). OFF by default across all editions."
+        : "OFF by default (strict opt-in across Community & Enterprise). Local Bloom protection and LockTierGuard feed updates remain 100% active without sending local detections.";
 
     public void RefreshCommunitySharingState()
     {

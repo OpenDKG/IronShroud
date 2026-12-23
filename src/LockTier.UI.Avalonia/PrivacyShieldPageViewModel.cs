@@ -278,23 +278,19 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
     [NotifyPropertyChangedFor(nameof(IsCommunitySharingDisabled))]
     [NotifyPropertyChangedFor(nameof(CommunitySharingBadgeText))]
     [NotifyPropertyChangedFor(nameof(CommunitySharingDetailText))]
-    private bool _isCommunitySharingEnabled = true;
+    private bool _isCommunitySharingEnabled;
 
     private bool _isEnterpriseLicensed;
 
     public bool IsCommunitySharingDisabled => !IsCommunitySharingEnabled;
 
     public string CommunitySharingBadgeText => IsCommunitySharingEnabled
-        ? "SHARING ON"
-        : _isEnterpriseLicensed
-            ? "SHARING OFF · ENTERPRISE DEFAULT"
-            : "SHARING OFF";
+        ? "SHARING ON (OPT-IN)"
+        : "SHARING OFF (DEFAULT)";
 
     public string CommunitySharingDetailText => IsCommunitySharingEnabled
-        ? "Enabled by default in Community Edition to strengthen collective Privacy & LockTierGuard defense (anonymized non-PII blocked threat indicators only; zero browsing history, IPs, or personal data). OFF by default for Enterprise licenses."
-        : _isEnterpriseLicensed
-            ? "Automatically disabled by default for Enterprise licenses to enforce strict zero-outbound corporate privacy."
-            : "Community threat sharing is off. Local DNS filtering and blocklist updates remain fully active.";
+        ? "Opt-in active — sharing anonymized non-PII blocked threat indicators with LockTierGuard (zero browsing history, IPs, or personal data). OFF by default across all editions."
+        : "OFF by default (strict opt-in across Community & Enterprise). Local DNS filtering and blocklist updates remain 100% active.";
 
     public void RefreshCommunitySharingState()
     {
