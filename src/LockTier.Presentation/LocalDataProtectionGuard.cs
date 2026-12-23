@@ -255,12 +255,19 @@ public static class LocalDataProtectionGuard
         }
 
         // 4. PEM / PGP header mentioned inline in prose/docs (e.g. "files start with -----BEGIN PRIVATE KEY----- and end")
-        //    A real key block always has the header alone on its own line.
+        //    A real key block always has the header alone on its own line. JSON API bodies encode that
+        //    line break as a literal \n, so also require that no base64 key material follows a real or
+        //    escaped line break; otherwise compact-JSON / prefixed PEM blocks are wrongly exempted.
         if (secretType is "PEM Private Key" or "PGP Private Key Block")
         {
             var lineStart = matchIndex == 0 ? 0 : fullContent.LastIndexOf('\n', matchIndex - 1) + 1;
             var before = fullContent.AsSpan(lineStart, matchIndex - lineStart).Trim();
             var afterStart = matchIndex + rawMatch.Length;
+            if (StartsWithPemKeyMaterialAfterBreak(fullContent.AsSpan(afterStart)))
+            {
+                return false;
+            }
+
             var lineEnd = fullContent.IndexOf('\n', afterStart);
             if (lineEnd < 0) lineEnd = fullContent.Length;
             var after = fullContent.AsSpan(afterStart, lineEnd - afterStart).Trim();
@@ -269,6 +276,123 @@ public static class LocalDataProtectionGuard
             if (before.Length > 0 || after.Length > 0 || !hasFollowingLine)
             {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool StartsWithPemKeyMaterialAfterBreak(ReadOnlySpan<char> tail)
+    {
+        if (tail.Length > 2048)
+        {
+            tail = tail[..2048];
+        }
+
+        var pos = 0;
+        while (pos < tail.Length && (tail[pos] == ' ' || tail[pos] == '\t'))
+        {
+            pos++;
+        }
+
+        var hadBreak = false;
+        while (pos < tail.Length)
+        {
+            if (tail[pos] is '\r' or '\n')
+            {
+                pos++;
+                hadBreak = true;
+                continue;
+            }
+
+            if (tail[pos] == '\\' && pos + 1 < tail.Length && tail[pos + 1] is 'n' or 'r')
+            {
+                pos += 2;
+                hadBreak = true;
+                continue;
+            }
+
+            break;
+        }
+
+        if (!hadBreak)
+        {
+            return false;
+        }
+
+        // Inspect up to the first few logical lines after the header (real or JSON-escaped newlines).
+        for (var line = 0; line < 10 && pos < tail.Length; line++)
+        {
+            var start = pos;
+            while (pos < tail.Length)
+            {
+                if (tail[pos] is '\r' or '\n')
+                {
+                    break;
+                }
+
+                if (tail[pos] == '\\' && pos + 1 < tail.Length && tail[pos + 1] is 'n' or 'r')
+                {
+                    break;
+                }
+
+                pos++;
+            }
+
+            var seg = tail[start..pos].Trim();
+            while (pos < tail.Length)
+            {
+                if (tail[pos] is '\r' or '\n')
+                {
+                    pos++;
+                    continue;
+                }
+
+                if (tail[pos] == '\\' && pos + 1 < tail.Length && tail[pos + 1] is 'n' or 'r')
+                {
+                    pos += 2;
+                    continue;
+                }
+
+                break;
+            }
+
+            if (seg.Length == 0)
+            {
+                continue;
+            }
+
+            if (seg.StartsWith("-----END", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            // PGP armor header lines (e.g. "Version: GnuPG v2") precede the blank line + base64 body.
+            if (seg.Contains(':'))
+            {
+                continue;
+            }
+
+            if (seg.Length >= 16)
+            {
+                var b64 = 0;
+                foreach (var ch in seg)
+                {
+                    if (char.IsAsciiLetterOrDigit(ch) || ch is '+' or '/' or '=')
+                    {
+                        b64++;
+                    }
+                }
+
+                if (b64 * 10 >= seg.Length * 9)
+                {
+                    return true;
+                }
+            }
+
+            if (line >= 2)
+            {
+                break;
             }
         }
 

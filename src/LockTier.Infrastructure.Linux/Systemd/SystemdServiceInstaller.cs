@@ -370,7 +370,7 @@ public sealed class SystemdServiceInstaller
         Directory.CreateDirectory(staged);
         SetMode(staged, ProtectedImageLayout.DirectoryMode);
 
-        foreach (var entry in Directory.EnumerateFileSystemEntries(sourceDirectory, "*", SearchOption.AllDirectories))
+        foreach (var entry in ProtectedImageLayout.EnumerateRegularEntriesNoReparse(sourceDirectory))
         {
             var relative = Path.GetRelativePath(sourceDirectory, entry);
             var target = Path.Combine(staged, relative);

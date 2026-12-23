@@ -24,6 +24,22 @@ public static class LegacyHookIdentity
         "ironshroud-",
     ];
 
+    private static readonly string[] LegacyHookSuffixes =
+    [
+        "codex-hook",
+        "claude-hook",
+        "cursor-hook",
+        "windsurf-hook",
+        "copilot-hook",
+        "gemini-hook",
+        "antigravity-hook",
+        "cline-hook",
+        "deepseek-hook",
+        "zcode-hook",
+        "guard-bridge",
+        "blackbox",
+    ];
+
     public static IReadOnlyList<string> LegacyScriptNames(string locktierName) =>
         LegacyScriptPrefixes
             .Select(prefix => locktierName.Replace("locktier-", prefix, StringComparison.OrdinalIgnoreCase))
@@ -32,26 +48,29 @@ public static class LegacyHookIdentity
 
     public static IReadOnlyList<string> AllLegacyDataDirectories => LegacyDataDirectories;
 
-    public static bool IsLegacyCommand(string? command) =>
-        !string.IsNullOrWhiteSpace(command) &&
-        (command.Contains("netpetra-", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("ironshroud-", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("axiom-codex-hook", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("axiom-claude-hook", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("axiom-cursor-hook", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("axiom-windsurf-hook", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("axiom-copilot-hook", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("axiom-gemini-hook", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("axiom-guard-bridge", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("axiom-blackbox", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("\\" + LegacyIdentity.DataDirectoryName + "\\", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("/" + LegacyIdentity.DataDirectoryName + "/", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("\\Axiom\\modules\\", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("/Axiom/modules/", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("\\IronShroud\\", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("/IronShroud/", StringComparison.OrdinalIgnoreCase) ||
-         command.Contains(LegacyIdentity.CopilotHookFileName, StringComparison.OrdinalIgnoreCase) ||
-         command.Contains("ironshroud.json", StringComparison.OrdinalIgnoreCase));
+    public static bool IsLegacyCommand(string? command)
+    {
+        if (string.IsNullOrWhiteSpace(command))
+        {
+            return false;
+        }
+
+        foreach (var prefix in LegacyScriptPrefixes)
+        {
+            foreach (var suffix in LegacyHookSuffixes)
+            {
+                if (command.Contains(prefix + suffix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return command.Contains("\\" + LegacyIdentity.DataDirectoryName + "\\", StringComparison.OrdinalIgnoreCase) ||
+               command.Contains("/" + LegacyIdentity.DataDirectoryName + "/", StringComparison.OrdinalIgnoreCase) ||
+               command.Contains(LegacyIdentity.CopilotHookFileName, StringComparison.OrdinalIgnoreCase) ||
+               command.Contains("ironshroud.json", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static bool IsLegacyManagedText(string? text) =>
         text is not null &&

@@ -55,13 +55,47 @@ public sealed class CodexProtection
     public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
 
     private string ManagedCommand =>
-        $"\"{PythonPath}\" \"{HookScriptPath}\" --bridge-version {AgentHookScript.Version}";
+        $"{QuotePosix(PythonPath)} {QuotePosix(HookScriptPath)} --bridge-version {AgentHookScript.Version}";
 
-    private string BaseManagedCommand => $"\"{PythonPath}\" \"{HookScriptPath}\"";
+    private string BaseManagedCommand => $"{QuotePosix(PythonPath)} {QuotePosix(HookScriptPath)}";
 
-    private string ManagedCommandWindows => $"& {ManagedCommand}";
+    private string ManagedCommandWindows =>
+        $"& {QuotePowerShell(PythonPath)} {QuotePowerShell(HookScriptPath)} --bridge-version {AgentHookScript.Version}";
 
-    private string BaseManagedCommandWindows => $"& {BaseManagedCommand}";
+    private string BaseManagedCommandWindows => $"& {QuotePowerShell(PythonPath)} {QuotePowerShell(HookScriptPath)}";
+
+    private static bool IsSafeDoubleQuoted(string value) =>
+        value.IndexOfAny(['$', '`', '"', '\r', '\n', '\u2018', '\u2019', '\u201A', '\u201B', '\u201C', '\u201D', '\u201E', '\u201F']) < 0 &&
+        !value.EndsWith('\\');
+
+    private static string QuotePosix(string value)
+    {
+        if (IsSafeDoubleQuoted(value))
+        {
+            return "\"" + value + "\"";
+        }
+
+        return "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+    }
+
+    private static string QuotePowerShell(string value)
+    {
+        if (IsSafeDoubleQuoted(value))
+        {
+            return "\"" + value + "\"";
+        }
+
+        var normalized = value
+            .Replace('\u2018', '\'')
+            .Replace('\u2019', '\'')
+            .Replace('\u201A', '\'')
+            .Replace('\u201B', '\'')
+            .Replace('\u201C', '\'')
+            .Replace('\u201D', '\'')
+            .Replace('\u201E', '\'')
+            .Replace('\u201F', '\'');
+        return "'" + normalized.Replace("'", "''", StringComparison.Ordinal) + "'";
+    }
 
     public bool IsCodexDetected =>
         Directory.Exists(ConfigDirectory) ||

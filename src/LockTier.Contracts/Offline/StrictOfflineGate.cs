@@ -38,7 +38,9 @@ public static class StrictOfflineGate
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            return false;
+            // An existing config that cannot be read or parsed must fail closed: silently
+            // returning false would re-enable egress while offline mode was configured.
+            return true;
         }
     }
 

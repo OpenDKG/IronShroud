@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using LockTier.Service.Hosting.Ipc;
+using Microsoft.Win32.SafeHandles;
 
 namespace LockTier.Infrastructure.Windows.Ipc;
 
@@ -42,6 +44,102 @@ public static class WindowsPipeCaller
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         "LockTier",
         "trusted-clients.json");
+
+    /// <summary>
+    /// Stable on-disk fingerprint of a pinned client executable: NTFS volume serial + file index +
+    /// MFT change time. A rename/replacement of a running executable (which leaves the client
+    /// process image path unchanged) changes both the file index and the change time, so a hash
+    /// check on the path alone can be satisfied by restoring the legitimate file after launch.
+    /// </summary>
+    public static string? TryGetFilePinningFingerprint(string path)
+    {
+        try
+        {
+            using var handle = CreateFileW(
+                path,
+                0x80, // FILE_READ_ATTRIBUTES
+                FileShare.ReadWrite | FileShare.Delete,
+                IntPtr.Zero,
+                FileMode.Open,
+                FileOptions.None,
+                IntPtr.Zero);
+            if (handle.IsInvalid)
+            {
+                return null;
+            }
+
+            if (!GetFileInformationByHandle(handle, out var basic))
+            {
+                return null;
+            }
+
+            var info = new FILE_BASIC_INFO();
+            if (!GetFileInformationByHandleEx(handle, 0, ref info, (uint)Marshal.SizeOf<FILE_BASIC_INFO>()))
+            {
+                return null;
+            }
+
+            return $"{basic.VolumeSerialNumber:X8}:{basic.FileIndexHigh:X8}{basic.FileIndexLow:X8}:{info.ChangeTime}";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILETIME
+    {
+        public uint Low;
+        public uint High;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BY_HANDLE_FILE_INFORMATION
+    {
+        public uint FileAttributes;
+        public FILETIME CreationTime;
+        public FILETIME LastAccessTime;
+        public FILETIME LastWriteTime;
+        public uint VolumeSerialNumber;
+        public uint FileSizeHigh;
+        public uint FileSizeLow;
+        public uint NumberOfLinks;
+        public uint FileIndexHigh;
+        public uint FileIndexLow;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_BASIC_INFO
+    {
+        public long CreationTime;
+        public long LastAccessTime;
+        public long LastWriteTime;
+        public long ChangeTime;
+        public uint FileAttributes;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(
+        string fileName,
+        uint desiredAccess,
+        FileShare shareMode,
+        IntPtr securityAttributes,
+        FileMode creationDisposition,
+        FileOptions flagsAndAttributes,
+        IntPtr templateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(
+        SafeFileHandle file,
+        out BY_HANDLE_FILE_INFORMATION fileInformation);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandleEx(
+        SafeFileHandle file,
+        int fileInformationClass,
+        ref FILE_BASIC_INFO fileInformation,
+        uint bufferSize);
 
     /// <summary>
     /// Full-access caller for the SID the pipe has already authenticated. <paramref name="sid"/>
@@ -187,7 +285,38 @@ public static class WindowsPipeCaller
             }
 
             var expectedBytes = Convert.FromHexString(expectedHex);
-            return CryptographicOperations.FixedTimeEquals(actualBytes, expectedBytes);
+            if (!CryptographicOperations.FixedTimeEquals(actualBytes, expectedBytes))
+            {
+                return false;
+            }
+
+            // H1 follow-up: the hash check above opens the file currently at the reported image
+            // path. QueryFullProcessImageNameW keeps returning the original path of a running
+            // executable even after it is renamed, so a same-user process can launch arbitrary code
+            // from this path, rename itself away, restore the genuine file at the path, and pass
+            // the hash check. When the installer pinned a file fingerprint (#pin), require the
+            // on-disk inode/change-time to still be the pinned one.
+            string? expectedPin = null;
+            foreach (var pair in hashes)
+            {
+                if (string.Equals(pair.Key, fileName + "#pin", StringComparison.OrdinalIgnoreCase))
+                {
+                    expectedPin = pair.Value?.Trim();
+                    break;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(expectedPin))
+            {
+                var actualPin = TryGetFilePinningFingerprint(fullClientPath);
+                if (string.IsNullOrWhiteSpace(actualPin) ||
+                    !string.Equals(actualPin, expectedPin, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or FormatException)
         {

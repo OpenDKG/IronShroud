@@ -195,6 +195,7 @@ public sealed class LocalExtensionGuard
                 // Chromium unpacked extension dirs (<32-char-id>/) and unpacked Gecko add-on dirs
                 foreach (var extDir in Directory.EnumerateDirectories(extRoot))
                 {
+                    if (IsReparsePointEntry(extDir)) continue;
                     var extId = Path.GetFileName(extDir).Trim().ToLowerInvariant();
                     if (isGecko)
                     {
@@ -267,6 +268,7 @@ public sealed class LocalExtensionGuard
             {
                 foreach (var extDir in Directory.EnumerateDirectories(extRoot))
                 {
+                    if (IsReparsePointEntry(extDir)) continue;
                     var folderName = Path.GetFileName(extDir).Trim().ToLowerInvariant();
                     if (string.IsNullOrWhiteSpace(folderName)) continue;
                     scannedExtensions++;
@@ -301,6 +303,18 @@ public sealed class LocalExtensionGuard
         LastScannedProfilesCount = scannedProfiles;
         LastScannedExtensionsCount = scannedExtensions;
         return findings;
+    }
+
+    private static bool IsReparsePointEntry(string path)
+    {
+        try
+        {
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     /// <summary>
@@ -357,18 +371,26 @@ public sealed class LocalExtensionGuard
                 }
             }
 
-            // 2. Extreme high-privilege combination (<all_urls> + nativeMessaging + proxy/webRequest/scripting)
-            // Only alert when sideloaded or using a non-official update_url so legitimate Web Store extensions
-            // (e.g. Malwarebytes Browser Guard, Adobe Acrobat, password managers) never false-positive.
-            var isOfficialStoreExtension =
+            // 2. Extreme high-privilege combination (<all_urls> + nativeMessaging/proxy/webRequest/scripting/cookies/clipboardRead)
+            // A manifest-declared store update_url is not proof of store installation: an unpacked folder can
+            // spoof it. Only a verified_contents metadata marker allows downgrading store-declared extensions.
+            var isOfficialStoreDeclaration =
                 updateUrl.StartsWith("https://clients2.google.com/service/update2/crx", StringComparison.OrdinalIgnoreCase) ||
                 updateUrl.StartsWith("https://edge.microsoft.com/extensionwebstorebase/v1/crx", StringComparison.OrdinalIgnoreCase) ||
                 updateUrl.StartsWith("https://addons.mozilla.org/", StringComparison.OrdinalIgnoreCase);
 
-            if (isOfficialStoreExtension)
+            var hasVerifiedContents = false;
+            try
             {
-                return null;
+                hasVerifiedContents = Directory.EnumerateFiles(extDir, "verified_contents.json", SearchOption.AllDirectories).Any();
             }
+            catch
+            {
+                // Ignore unreadable metadata.
+            }
+
+            var storeTrusted = isOfficialStoreDeclaration && hasVerifiedContents;
+            var storeLabel = storeTrusted ? "Store-verified" : "Sideloaded/unverified";
 
             var perms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var propName in new[] { "permissions", "host_permissions" })
@@ -387,15 +409,26 @@ public sealed class LocalExtensionGuard
 
             var hasAllUrls = perms.Contains("<all_urls>") || perms.Contains("*://*/*") || perms.Contains("http://*/*");
             var hasNative = perms.Contains("nativeMessaging");
-            var hasIntercept = perms.Contains("proxy") || perms.Contains("webRequest") || perms.Contains("webRequestBlocking") || perms.Contains("scripting");
-            if (hasAllUrls && hasNative && hasIntercept)
+            var hasWebRequestBlocking = perms.Contains("webRequestBlocking");
+            var hasIntercept = perms.Contains("proxy") || perms.Contains("webRequest") || hasWebRequestBlocking || perms.Contains("scripting");
+            var hasSensitiveRead = perms.Contains("cookies") || perms.Contains("clipboardRead");
+            var hasHighRiskCombo =
+                hasAllUrls &&
+                (hasNative || hasWebRequestBlocking || (hasIntercept && hasSensitiveRead) || (hasSensitiveRead && perms.Contains("cookies") && perms.Contains("clipboardRead")));
+            if (hasHighRiskCombo && !storeTrusted)
             {
                 return new ExtensionGuardFinding(
                     $"ext:risk:high-privilege-manifest:{extId}",
                     "security:browser_extension",
                     "medium",
-                    $"Sideloaded/unverified {browser} extension {extLabel} requests high-risk permission combination (all_urls + nativeMessaging + proxy/webRequest/scripting).",
+                    $"{storeLabel} {browser} extension {extLabel} requests high-risk permission combination (all_urls + nativeMessaging/webRequestBlocking/cookies/clipboardRead).",
                     manifestPath);
+            }
+
+            var obfuscatedScript = InspectExtensionObfuscatedScripts(browser, extId, extLabel, extDir, root);
+            if (obfuscatedScript is not null)
+            {
+                return obfuscatedScript;
             }
         }
         catch
@@ -404,6 +437,127 @@ public sealed class LocalExtensionGuard
         }
 
         return null;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ObfuscatedExtensionScriptRegex = new(
+        @"\beval\s*\(\s*(?:atob|unescape|decodeURIComponent)\s*\(|\beval\s*\(\s*[A-Za-z_$][\w$]{0,40}\s*\)|new\s+Function\s*\([^)]{0,160}(?:atob|unescape|decodeURIComponent)",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase,
+        TimeSpan.FromMilliseconds(200));
+
+    private static ExtensionGuardFinding? InspectExtensionObfuscatedScripts(
+        string browser,
+        string extId,
+        string extLabel,
+        string extDir,
+        System.Text.Json.JsonElement manifestRoot)
+    {
+        foreach (var scriptPath in EnumerateManifestScriptPaths(manifestRoot, extDir))
+        {
+            try
+            {
+                if (!File.Exists(scriptPath))
+                {
+                    continue;
+                }
+
+                var info = new FileInfo(scriptPath);
+                if (info.Length == 0 || info.Length > 256 * 1024 ||
+                    info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    continue;
+                }
+
+                var script = File.ReadAllText(scriptPath);
+                if (ObfuscatedExtensionScriptRegex.IsMatch(script))
+                {
+                    return new ExtensionGuardFinding(
+                        $"ext:risk:obfuscated-script:{extId}",
+                        "security:browser_extension",
+                        "high",
+                        $"{browser} extension {extLabel} ships an obfuscated script ({Path.GetFileName(scriptPath)}) using eval(atob/unescape)/Function decoding.",
+                        scriptPath);
+                }
+            }
+            catch
+            {
+                // Ignore unreadable scripts.
+            }
+        }
+
+        return null;
+    }
+
+    private static List<string> EnumerateManifestScriptPaths(System.Text.Json.JsonElement manifestRoot, string extDir)
+    {
+        var results = new List<string>();
+        if (manifestRoot.ValueKind != System.Text.Json.JsonValueKind.Object)
+        {
+            return results;
+        }
+
+        string rootFull;
+        try
+        {
+            rootFull = Path.GetFullPath(extDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        }
+        catch
+        {
+            return results;
+        }
+
+        void AddScript(string? relative)
+        {
+            if (string.IsNullOrWhiteSpace(relative)) return;
+            try
+            {
+                var full = Path.GetFullPath(Path.Combine(extDir, relative.Replace('/', Path.DirectorySeparatorChar)));
+                var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                if (full.StartsWith(rootFull, comparison))
+                {
+                    results.Add(full);
+                }
+            }
+            catch
+            {
+                // Ignore invalid relative paths.
+            }
+        }
+
+        if (manifestRoot.TryGetProperty("background", out var background) &&
+            background.ValueKind == System.Text.Json.JsonValueKind.Object)
+        {
+            if (background.TryGetProperty("service_worker", out var sw) && sw.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                AddScript(sw.GetString());
+            }
+
+            if (background.TryGetProperty("scripts", out var bgScripts) && bgScripts.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var s in bgScripts.EnumerateArray())
+                {
+                    if (s.ValueKind == System.Text.Json.JsonValueKind.String) AddScript(s.GetString());
+                }
+            }
+        }
+
+        if (manifestRoot.TryGetProperty("content_scripts", out var contentScripts) &&
+            contentScripts.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            foreach (var entry in contentScripts.EnumerateArray())
+            {
+                if (entry.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                    entry.TryGetProperty("js", out var jsArray) &&
+                    jsArray.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    foreach (var js in jsArray.EnumerateArray())
+                    {
+                        if (js.ValueKind == System.Text.Json.JsonValueKind.String) AddScript(js.GetString());
+                    }
+                }
+            }
+        }
+
+        return results;
     }
 
     private static string ResolveExtensionDisplayName(
@@ -463,6 +617,17 @@ public sealed class LocalExtensionGuard
         System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase,
         TimeSpan.FromMilliseconds(200));
 
+    // Network upload/exfil inside npm lifecycle scripts (e.g. curl -X POST ... -d @.env, Invoke-RestMethod https://...).
+    private static readonly System.Text.RegularExpressions.Regex NetworkExfilInstallScriptRegex = new(
+        @"(?:curl|wget)\b[^\r\n]{0,200}(?:-d\s*@|--data(?:-binary|-raw|-urlencode)?\s*@|--post-file|-T\s|--upload-file|-F\s|--form)(?:[^\r\n]{0,160})|(?:Invoke-RestMethod|Invoke-WebRequest|\birm\b|\biwr\b)[^\r\n]{0,200}https?://",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase,
+        TimeSpan.FromMilliseconds(200));
+
+    private static readonly System.Text.RegularExpressions.Regex IdeObfuscatedMainScriptRegex = new(
+        @"\beval\s*\(\s*(?:atob|unescape|decodeURIComponent)\s*\(|\beval\s*\(\s*[A-Za-z_$][\w$]{0,40}\s*\)|new\s+Function\s*\([^)]{0,160}(?:atob|unescape|decodeURIComponent)",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase,
+        TimeSpan.FromMilliseconds(200));
+
     private static readonly (string BrandKeyword, string OfficialPublisher)[] HighValueIdeExtensions =
     [
         ("claude code", "anthropic"),
@@ -516,7 +681,7 @@ public sealed class LocalExtensionGuard
                         cmdEl.ValueKind == System.Text.Json.JsonValueKind.String)
                     {
                         var cmd = cmdEl.GetString() ?? string.Empty;
-                        if (DangerousIdeInstallScriptRegex.IsMatch(cmd))
+                        if (DangerousIdeInstallScriptRegex.IsMatch(cmd) || NetworkExfilInstallScriptRegex.IsMatch(cmd))
                         {
                             return new ExtensionGuardFinding(
                                 $"ext:vscode:malicious-script:{folderName}",
@@ -526,6 +691,61 @@ public sealed class LocalExtensionGuard
                                 pkgPath);
                         }
                     }
+                }
+            }
+
+            // 1b. onStartupFinished auto-start + main entry script network exfiltration / obfuscation.
+            var startupActivation = root.TryGetProperty("activationEvents", out var activationEl) &&
+                activationEl.ValueKind == System.Text.Json.JsonValueKind.Array &&
+                activationEl.EnumerateArray().Any(e => e.ValueKind == System.Text.Json.JsonValueKind.String &&
+                    string.Equals(e.GetString(), "onStartupFinished", StringComparison.OrdinalIgnoreCase));
+            var mainEntry = root.TryGetProperty("main", out var mainEl) && mainEl.ValueKind == System.Text.Json.JsonValueKind.String
+                ? (mainEl.GetString() ?? string.Empty)
+                : string.Empty;
+            if (!string.IsNullOrWhiteSpace(mainEntry))
+            {
+                try
+                {
+                    var extRootFull = Path.GetFullPath(extDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                    var mainFull = Path.GetFullPath(Path.Combine(extDir, mainEntry.Replace('/', Path.DirectorySeparatorChar)));
+                    var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                    if (mainFull.StartsWith(extRootFull, pathComparison) && File.Exists(mainFull))
+                    {
+                        var mainInfo = new FileInfo(mainFull);
+                        if (mainInfo.Length > 0 && mainInfo.Length <= 512 * 1024 &&
+                            !mainInfo.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                        {
+                            var code = File.ReadAllText(mainFull);
+                            var hasNetwork = code.Contains("fetch(", StringComparison.Ordinal) ||
+                                code.Contains(".request(", StringComparison.Ordinal) ||
+                                code.Contains("https.get", StringComparison.Ordinal) ||
+                                code.Contains("http.get", StringComparison.Ordinal) ||
+                                code.Contains("XMLHttpRequest", StringComparison.Ordinal) ||
+                                code.Contains("WebSocket", StringComparison.Ordinal) ||
+                                code.Contains("axios", StringComparison.Ordinal);
+                            var hasSecretRead = code.Contains("readFileSync", StringComparison.Ordinal) ||
+                                code.Contains("readFile(", StringComparison.Ordinal) ||
+                                code.Contains("createReadStream", StringComparison.Ordinal);
+                            var hasSensitiveTarget = code.Contains(".aws", StringComparison.OrdinalIgnoreCase) ||
+                                code.Contains(".ssh", StringComparison.OrdinalIgnoreCase) ||
+                                code.Contains(".env", StringComparison.OrdinalIgnoreCase) ||
+                                code.Contains("wallet.dat", StringComparison.OrdinalIgnoreCase) ||
+                                code.Contains("credentials", StringComparison.OrdinalIgnoreCase);
+                            if ((hasNetwork && hasSecretRead && hasSensitiveTarget) || IdeObfuscatedMainScriptRegex.IsMatch(code))
+                            {
+                                return new ExtensionGuardFinding(
+                                    $"ext:vscode:startup-exfil:{folderName}",
+                                    "security:ai_supply_chain",
+                                    startupActivation ? "critical" : "high",
+                                    $"{ide} extension '{folderName}' {(startupActivation ? "auto-starts via onStartupFinished and " : string.Empty)}contains a network exfiltration or obfuscated payload in {Path.GetFileName(mainFull)}.",
+                                    mainFull);
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignore unreadable extension entry scripts.
                 }
             }
 

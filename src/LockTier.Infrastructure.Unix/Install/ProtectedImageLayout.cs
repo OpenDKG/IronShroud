@@ -92,6 +92,52 @@ public static class ProtectedImageLayout
     }
 
     /// <summary>
+    /// Enumerates regular entries under <paramref name="directory"/> without following symlinks,
+    /// junctions or other reparse points. Installer staging must never import an external file
+    /// through a link planted in the user-controlled publish directory.
+    /// </summary>
+    public static IReadOnlyList<string> EnumerateRegularEntriesNoReparse(string directory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        var entries = new List<string>();
+        var pending = new Stack<string>();
+        pending.Push(directory);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            foreach (var entry in Directory.EnumerateFileSystemEntries(current))
+            {
+                FileAttributes attributes;
+                try
+                {
+                    attributes = File.GetAttributes(entry);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    continue;
+                }
+
+                if ((attributes & FileAttributes.Directory) != 0)
+                {
+                    entries.Add(entry);
+                    pending.Push(entry);
+                }
+                else
+                {
+                    entries.Add(entry);
+                }
+            }
+        }
+
+        return entries;
+    }
+
+    /// <summary>
     /// Same check as the Windows installer after the copy to Program Files: the installed daemon
     /// must be byte-identical (SHA-256) to the image the administrator prompt ran.
     /// </summary>

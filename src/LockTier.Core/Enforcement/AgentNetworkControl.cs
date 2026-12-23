@@ -165,8 +165,12 @@ public static class AgentFirewallRulePlanner
                 "The executable path must be absolute.");
         }
 
-        if (IsWindowsSystemBinaryUnder(path, @"C:\Windows") ||
-            IsWindowsSystemBinaryUnder(path, Environment.GetFolderPath(Environment.SpecialFolder.Windows)))
+        // R36: Canonicalize path aliases (forward slashes, trailing dots/spaces on components,
+        // 8.3 short names) before the system-binary refusal so a Windows core binary cannot be
+        // firewall-blocked through an alias the rule validator accepts.
+        var systemPath = CanonicalizeForSystemBinaryCheck(path);
+        if (IsWindowsSystemBinaryUnder(systemPath, @"C:\Windows") ||
+            IsWindowsSystemBinaryUnder(systemPath, Environment.GetFolderPath(Environment.SpecialFolder.Windows)))
         {
             return Rejected(
                 EnforcementReasonCodes.InvalidRequest,
@@ -218,6 +222,41 @@ public static class AgentFirewallRulePlanner
     private static bool IsAbsolutePath(string path) =>
         Path.IsPathFullyQualified(path) ||
         (path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/'));
+
+    private static string CanonicalizeForSystemBinaryCheck(string path)
+    {
+        var normalized = path.Replace('/', '\\');
+        var parts = normalized.Split('\\');
+        for (var index = 0; index < parts.Length; index++)
+        {
+            parts[index] = parts[index].TrimEnd('.', ' ');
+        }
+
+        normalized = string.Join('\\', parts);
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                var buffer = new char[32768];
+                var length = GetLongPathNameW(normalized, buffer, (uint)buffer.Length);
+                if (length > 0 && length < buffer.Length)
+                {
+                    return new string(buffer, 0, (int)length);
+                }
+            }
+            catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or ArgumentException)
+            {
+            }
+        }
+
+        return normalized;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetLongPathNameW(
+        string lpszShortPath,
+        [System.Runtime.InteropServices.Out] char[] lpszLongPath,
+        uint cchBuffer);
 
     /// <summary>
     /// Windows system binaries are refused on every host: the check must not depend on the host's

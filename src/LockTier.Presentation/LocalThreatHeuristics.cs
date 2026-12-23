@@ -46,37 +46,8 @@ public static class LocalThreatHeuristics
 
     private static readonly string[] TempPathMarkers =
     [
-        @"\temp\", "/tmp/", @"\downloads\", "/downloads/", @"\appdata\local\temp\",
+        "\\temp\\", "\\tmp\\", "\\downloads\\", "\\appdata\\local\\temp\\",
     ];
-
-    private static readonly HashSet<string> KnownLegitimateRawIpApps = new(StringComparer.OrdinalIgnoreCase)
-    {
-        // Messaging, browsers, media & popular desktop apps
-        "telegram.exe", "telegram", "discord.exe", "discord", "code.exe", "spotify.exe",
-        "slack.exe", "zoom.exe", "steam.exe", "chrome.exe", "msedge.exe", "firefox.exe",
-        "brave.exe", "vivaldi.exe", "vivaldi", "zen.exe", "arc.exe", "teams.exe", "ms-teams.exe",
-        "whatsapp.exe", "signal.exe", "viber.exe", "skype.exe", "opera.exe", "opera_autoupdate.exe",
-        "obsidian.exe", "notion.exe", "1password.exe", "bitwarden.exe", "epicgameslauncher.exe", "battle.net.exe",
-        // Windows / Microsoft OS & Visual Studio updaters/services
-        "installer.exe", "setup.exe", "update.exe", "backgrounddownload.exe",
-        "vs_installer.exe", "vs_setup_bootstrapper.exe", "msiexec.exe", "tiworker.exe",
-        "trustedinstaller.exe", "usocoreworker.exe", "mousocoreworker.exe", "winget.exe",
-        "dotnet.exe", "msedgewebview2.exe", "onedrivesetup.exe", "onedrive.exe",
-        "officeclicktorun.exe", "svchost.exe", "wuauclt.exe", "searchhost.exe",
-        "widgets.exe", "smartscreen.exe", "msmpeng.exe", "googleupdate.exe", "googlecrashhandler.exe",
-        "nvcontainer.exe",
-        // Apple / macOS system daemons & Homebrew
-        "softwareupdated", "nsurlsessiond", "cloudd", "bird", "trustd", "appstored",
-        "itunescloudd", "com.apple.webkit.networking", "safari", "brew",
-        // Linux package managers & system daemons
-        "apt", "apt-get", "dpkg", "dnf", "yum", "pacman", "snapd", "flatpak",
-        "fwupd", "systemd-resolved", "systemd-timesyncd", "networkmanager", "packagekitd",
-        // Developer tools, IDEs & VPN clients
-        "cursor.exe", "windsurf.exe", "antigravity.exe", "claude.exe",
-        "node.exe", "node", "python.exe", "python3", "git.exe", "git", "gh.exe",
-        "docker.exe", "com.docker.backend", "jetbrains-toolbox.exe", "rider64.exe", "idea64.exe", "pycharm64.exe",
-        "protonvpn.exe", "protonvpn-service.exe", "mullvad-daemon.exe", "wireguard.exe", "tailscaled.exe", "openvpn.exe",
-    };
 
     private static readonly ConcurrentDictionary<string, DateTimeOffset> Cooldown = new(StringComparer.OrdinalIgnoreCase);
 
@@ -380,28 +351,57 @@ public static class LocalThreatHeuristics
             }
         }
 
+        // R35: DNS tunneling / exfil detection. Hex-encoded labels (dnscat2/Iodine default)
+        // cannot exceed 4.0 bits/char so the 4.05 DGA threshold above never fires, and URL-safe
+        // base64 labels contain '-' which the DGA branch skips. Inspect every label left of the
+        // TLD for long high-entropy hex or base64/base32-like tunnel chunks.
+        if (!IsProtectedInfrastructureIndicator($"ioc:domain:{canonical}"))
+        {
+            var labels = canonical.Split('.');
+            for (var index = 0; index < labels.Length - 1; index++)
+            {
+                var label = labels[index];
+                if (label.Length < 24)
+                {
+                    continue;
+                }
+
+                var labelEntropy = ShannonEntropy(label);
+                var hexOnly = label.All(Uri.IsHexDigit);
+                if ((hexOnly && labelEntropy >= 3.0) ||
+                    (label.Length >= 32 && labelEntropy >= 4.0))
+                {
+                    return new LocalHeuristicMatch(
+                        $"ioc:domain:{canonical}",
+                        "security:malware",
+                        $"DNS tunneling/exfil subdomain pattern (label length {label.Length}, entropy {labelEntropy:F2})",
+                        0.86);
+                }
+            }
+        }
+
         return null;
     }
 
     private static LocalHeuristicMatch? CheckSuspiciousTempOutbound(string rawIndicator, string processPath)
     {
-        var normPath = processPath.ToLowerInvariant();
-        var fileName = Path.GetFileName(normPath);
-        if (!string.IsNullOrEmpty(fileName) && KnownLegitimateRawIpApps.Contains(fileName))
-        {
-            return null;
-        }
-
-        // Skip legitimate Microsoft Visual Studio / Windows Setup / IDE updater binaries that
-        // routinely stage inside Temp\...\ServiceHub\Services\Microsoft.VisualStudio.Setup.Service\.
-        if (normPath.Contains("microsoft.visualstudio.setup.service", StringComparison.Ordinal) ||
-            fileName is "backgrounddownload.exe" or "vs_installer.exe" or "vs_setup_bootstrapper.exe" or "onedrivesetup.exe" or "googleupdate.exe")
-        {
-            return null;
-        }
-
+        // R36: Canonicalize the image path before classifying Temp/Downloads so separator
+        // aliases ("/" vs "\"), "."/".." segments, trailing dots/spaces, extended-length
+        // prefixes, NTFS streams and directory reparse points cannot hide a staging path.
+        var normPath = NormalizeStagingPath(processPath);
+        var lastSeparator = normPath.LastIndexOf('\\');
+        var fileName = lastSeparator >= 0 ? normPath[(lastSeparator + 1)..] : normPath;
         var inTemp = TempPathMarkers.Any(m => normPath.Contains(m, StringComparison.Ordinal));
         if (!inTemp)
+        {
+            return null;
+        }
+
+        // R36: A bare allowlisted filename (update.exe, setup.exe, svchost.exe, installer.exe,
+        // ...) must not exempt a binary running from a staging folder: malware can simply copy
+        // itself under a trusted updater name. Only the vendor setup service folder is exempt
+        // by path, because Windows Installer/VS/OneDrive updaters legitimately execute there.
+        if (normPath.Contains("microsoft.visualstudio.setup.service", StringComparison.Ordinal))
         {
             return null;
         }
@@ -425,6 +425,125 @@ public static class LocalThreatHeuristics
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// R36: Canonical lowercase staging-path form: strips extended-length prefixes, converts
+    /// separators to '\', resolves reparse points on existing directory ancestors, collapses
+    /// '.'/'..' segments, trims Win32 trailing dots/spaces and strips NTFS stream suffixes.
+    /// </summary>
+    private static string NormalizeStagingPath(string? processPath)
+    {
+        var raw = (processPath ?? string.Empty).Trim().Trim('"', '\'');
+        if (raw.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (raw.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+        {
+            raw = @"\\" + raw[8..];
+        }
+        else if (raw.StartsWith(@"\\?\", StringComparison.Ordinal) || raw.StartsWith(@"\\.\", StringComparison.Ordinal))
+        {
+            raw = raw[4..];
+        }
+
+        raw = raw.Replace('/', '\\');
+        if (Path.IsPathFullyQualified(raw))
+        {
+            try
+            {
+                raw = ResolveDirectoryLinks(Path.GetFullPath(raw));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+            }
+        }
+
+        var isUnc = raw.StartsWith(@"\\", StringComparison.Ordinal);
+        var rooted = !isUnc && raw.StartsWith('\\');
+        var body = isUnc ? raw[2..] : (rooted ? raw[1..] : raw);
+        var driveEnd = !isUnc && !rooted && body.Length >= 2 && char.IsAsciiLetter(body[0]) && body[1] == ':' ? 1 : 0;
+        var parts = body.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        var stack = new List<string>(parts.Length);
+        for (var index = 0; index < parts.Length; index++)
+        {
+            var part = parts[index];
+            if (!(driveEnd == 1 && index == 0))
+            {
+                if (part == ".")
+                {
+                    continue;
+                }
+
+                if (part == "..")
+                {
+                    if (stack.Count > driveEnd)
+                    {
+                        stack.RemoveAt(stack.Count - 1);
+                    }
+
+                    continue;
+                }
+
+                part = part.TrimEnd('.', ' ');
+                var colon = part.IndexOf(':', StringComparison.Ordinal);
+                if (colon >= 0)
+                {
+                    part = part[..colon];
+                }
+            }
+
+            if (part.Length > 0)
+            {
+                stack.Add(part);
+            }
+        }
+
+        var joined = string.Join('\\', stack);
+        return (isUnc ? @"\\" + joined : rooted ? "\\" + joined : joined).ToLowerInvariant();
+    }
+
+    private static string ResolveDirectoryLinks(string fullPath)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrEmpty(root))
+            {
+                return fullPath;
+            }
+
+            var relative = fullPath[root.Length..];
+            var parts = relative.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+            var current = root;
+            foreach (var part in parts)
+            {
+                var next = Path.Combine(current, part);
+                if (Directory.Exists(next))
+                {
+                    var info = new DirectoryInfo(next);
+                    if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+                    {
+                        var target = info.ResolveLinkTarget(returnFinalTarget: true);
+                        if (target is not null)
+                        {
+                            current = target.FullName;
+                            continue;
+                        }
+                    }
+                }
+
+                current = next;
+            }
+
+            return current;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return fullPath;
+        }
     }
 
     private static readonly string[] ProtectedDomains =

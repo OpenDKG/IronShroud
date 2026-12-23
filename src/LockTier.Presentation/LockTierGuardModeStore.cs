@@ -109,7 +109,9 @@ public sealed class LockTierGuardModeStore
         }
         catch
         {
-            return null;
+            // Fail closed when an existing mode file is corrupt/truncated. A missing path was
+            // already filtered above, so an exception here means the file exists but is bad.
+            return true;
         }
     }
 

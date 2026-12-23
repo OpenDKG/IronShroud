@@ -195,7 +195,7 @@ public sealed class AgentPaymentGuardEngine
             (_policy.AllowlistAddresses ?? []).Select(NormalizeAddress).Where(s => s.Length > 0),
             StringComparer.OrdinalIgnoreCase);
         _allowlistDomains = new HashSet<string>(
-            (_policy.AllowlistDomains ?? []).Select(d => StripInvisibleChars(d).Trim().ToLowerInvariant()).Where(s => s.Length > 0),
+            (_policy.AllowlistDomains ?? []).SelectMany(EnumerateDomainForms).Where(s => s.Length > 0),
             StringComparer.OrdinalIgnoreCase);
     }
 
@@ -1157,7 +1157,7 @@ public sealed class AgentPaymentGuardEngine
                 return new PaymentGuardDecision(
                     false,
                     "LT-PAY-BLOOM-ADDRESS",
-                    $"Blocked payment/approval to LockTierGuard blocklisted address '{normalizedAddress}'.");
+                    $"Blocked payment/approval to LockTierGuard blocklisted address '{MaskUntrustedValue(normalizedAddress)}'.");
             }
         }
 
@@ -1166,7 +1166,7 @@ public sealed class AgentPaymentGuardEngine
             return new PaymentGuardDecision(
                 false,
                 "LT-PAY-ADDRESS-NOT-ALLOWED",
-                $"Destination address '{normalizedAddress}' is not in payment_guard.allowlist_addresses.");
+                $"Destination address '{MaskUntrustedValue(normalizedAddress)}' is not in payment_guard.allowlist_addresses.");
         }
 
         return new PaymentGuardDecision(true, "ALLOW", "Address passed policy.");
@@ -1180,9 +1180,13 @@ public sealed class AgentPaymentGuardEngine
             return new PaymentGuardDecision(true, "ALLOW", "No domain.");
         }
 
+        // IDNA-canonicalize (Unicode/IDN host -> ASCII punycode) so blocklist/allowlist lookups
+        // match the same representation regardless of how the merchant host was written.
+        var ascii = ToAsciiDomain(norm);
+
         if (_policy.UseLockTierGuardBloom && _bloom is not null)
         {
-            if (_bloom.MightContain(norm) || _bloom.MightContain($"domain:{norm}") || _bloom.MightContain($"x402:{norm}"))
+            if (BloomDomainHit(norm) || (ascii.Length > 0 && !string.Equals(ascii, norm, StringComparison.Ordinal) && BloomDomainHit(ascii)))
             {
                 return new PaymentGuardDecision(
                     false,
@@ -1191,7 +1195,7 @@ public sealed class AgentPaymentGuardEngine
             }
         }
 
-        if (_allowlistDomains.Count > 0 && !_allowlistDomains.Contains(norm))
+        if (_allowlistDomains.Count > 0 && !_allowlistDomains.Contains(norm) && !(ascii.Length > 0 && _allowlistDomains.Contains(ascii)))
         {
             return new PaymentGuardDecision(
                 false,
@@ -1200,6 +1204,34 @@ public sealed class AgentPaymentGuardEngine
         }
 
         return new PaymentGuardDecision(true, "ALLOW", "Domain passed policy.");
+    }
+
+    private bool BloomDomainHit(string norm) =>
+        _bloom!.MightContain(norm) || _bloom.MightContain($"domain:{norm}") || _bloom.MightContain($"x402:{norm}");
+
+    private static string ToAsciiDomain(string domain)
+    {
+        if (string.IsNullOrEmpty(domain)) return string.Empty;
+        try
+        {
+            return new IdnMapping().GetAscii(domain).TrimEnd('.').ToLowerInvariant();
+        }
+        catch (ArgumentException)
+        {
+            return domain;
+        }
+    }
+
+    private static IEnumerable<string> EnumerateDomainForms(string? raw)
+    {
+        var norm = StripInvisibleChars(raw ?? string.Empty).Trim().TrimEnd('.').ToLowerInvariant();
+        if (norm.Length == 0) yield break;
+        yield return norm;
+        var ascii = ToAsciiDomain(norm);
+        if (ascii.Length > 0 && !string.Equals(ascii, norm, StringComparison.Ordinal))
+        {
+            yield return ascii;
+        }
     }
 
     private static readonly string[] RecipientFieldNames = ["to", "recipient", "payTo", "pay_to", "spender", "destination", "destination_address", "target"];
@@ -1270,7 +1302,7 @@ public sealed class AgentPaymentGuardEngine
                 return new PaymentGuardDecision(
                     false,
                     "LT-PAY-UNKNOWN-ASSET",
-                    $"Blocked unconfigured volatile asset '{volatileSymbol}' (add an explicit cap to volatileAssetPerTxCaps; LockTier never queries external price oracles).");
+                    $"Blocked unconfigured volatile asset '{MaskUntrustedValue(volatileSymbol)}' (add an explicit cap to volatileAssetPerTxCaps; LockTier never queries external price oracles).");
             }
 
             if (volatileUnits > cap)
@@ -1374,7 +1406,7 @@ public sealed class AgentPaymentGuardEngine
         {
             if (!TryParseNonNegativeDecimal(rawUsdAmount, out usdEquivalent))
             {
-                return new PaymentGuardDecision(false, "LT-PAY-INVALID-AMOUNT", $"Unparseable or negative USD amount '{rawUsdAmount}' (fail-closed).");
+                return new PaymentGuardDecision(false, "LT-PAY-INVALID-AMOUNT", $"Unparseable or negative USD amount '{MaskUntrustedValue(rawUsdAmount)}' (fail-closed).");
             }
 
             return new PaymentGuardDecision(true, "ALLOW", "Parsed explicit USD amount.");
@@ -1392,10 +1424,13 @@ public sealed class AgentPaymentGuardEngine
         CanonicalStablecoinInfo? stablecoin = null;
         if (!string.IsNullOrWhiteSpace(tokenContract))
         {
-            if (!string.IsNullOrWhiteSpace(chainId) &&
-                CanonicalStablecoinsByKey.TryGetValue($"{chainId}:{tokenContract}", out var exact))
+            if (!string.IsNullOrWhiteSpace(chainId))
             {
-                stablecoin = exact;
+                // A chain id was supplied: only the exact canonical (chain_id, contract) pair is trusted.
+                if (CanonicalStablecoinsByKey.TryGetValue($"{chainId}:{tokenContract}", out var exact))
+                {
+                    stablecoin = exact;
+                }
             }
             else if (CanonicalStablecoinsByAddress.TryGetValue(tokenContract, out var byAddr))
             {
@@ -1435,7 +1470,7 @@ public sealed class AgentPaymentGuardEngine
                 return new PaymentGuardDecision(
                     false,
                     "LT-PAY-UNKNOWN-ASSET",
-                    $"Blocked calldata transfer/approval for unknown token contract '{tokenContract ?? "unspecified"}' (no offline valuation).");
+                    $"Blocked calldata transfer/approval for unknown token contract '{MaskUntrustedValue(tokenContract)}' (no offline valuation).");
             }
 
             return new PaymentGuardDecision(true, "ALLOW", "Zero-value calldata.");
@@ -1451,7 +1486,7 @@ public sealed class AgentPaymentGuardEngine
                     return new PaymentGuardDecision(true, "ALLOW", $"Valued {stablecoin.Symbol} offline.");
                 }
 
-                return new PaymentGuardDecision(false, "LT-PAY-INVALID-AMOUNT", $"Unparseable or out-of-range stablecoin amount '{rawAmount}'.");
+                return new PaymentGuardDecision(false, "LT-PAY-INVALID-AMOUNT", $"Unparseable or out-of-range stablecoin amount '{MaskUntrustedValue(rawAmount)}'.");
             }
 
             // A supplied token contract must be in the canonical offline registry. Never let an
@@ -1461,7 +1496,7 @@ public sealed class AgentPaymentGuardEngine
                 return new PaymentGuardDecision(
                     false,
                     "LT-PAY-UNKNOWN-ASSET",
-                    $"Blocked non-canonical token contract '{tokenContract}' (symbol claim '{tokenSymbol ?? "none"}' is not trusted offline).");
+                    $"Blocked non-canonical token contract '{MaskUntrustedValue(tokenContract)}' (symbol claim '{MaskUntrustedValue(tokenSymbol)}' is not trusted offline).");
             }
 
             if (!string.IsNullOrWhiteSpace(tokenSymbol) && KnownStablecoinSymbols.Contains(tokenSymbol))
@@ -1474,7 +1509,7 @@ public sealed class AgentPaymentGuardEngine
                     return new PaymentGuardDecision(true, "ALLOW", $"Valued {tokenSymbol} offline.");
                 }
 
-                return new PaymentGuardDecision(false, "LT-PAY-INVALID-AMOUNT", $"Unparseable or out-of-range amount '{rawAmount}'.");
+                return new PaymentGuardDecision(false, "LT-PAY-INVALID-AMOUNT", $"Unparseable or out-of-range amount '{MaskUntrustedValue(rawAmount)}'.");
             }
 
             // Volatile asset (ETH, SOL, BTC, SATS, MATIC, ...)
@@ -1491,7 +1526,7 @@ public sealed class AgentPaymentGuardEngine
                 };
                 if (!TryParseAmountWithDecimals(rawAmount, dec, isBaseUnitDefault || rawAmount.StartsWith("0x", StringComparison.OrdinalIgnoreCase), out volatileUnits))
                 {
-                    return new PaymentGuardDecision(false, "LT-PAY-INVALID-AMOUNT", $"Unparseable or out-of-range {sym} amount '{rawAmount}'.");
+                    return new PaymentGuardDecision(false, "LT-PAY-INVALID-AMOUNT", $"Unparseable or out-of-range {sym} amount '{MaskUntrustedValue(rawAmount)}'.");
                 }
 
                 isVolatileOnly = true;
@@ -1511,7 +1546,7 @@ public sealed class AgentPaymentGuardEngine
             return new PaymentGuardDecision(
                 false,
                 "LT-PAY-UNKNOWN-ASSET",
-                $"Blocked payment for unknown asset '{tokenSymbol ?? tokenContract ?? "unspecified"}' (not in offline stablecoin registry or volatileAssetPerTxCaps).");
+                $"Blocked payment for unknown asset '{MaskUntrustedValue(tokenSymbol ?? tokenContract)}' (not in offline stablecoin registry or volatileAssetPerTxCaps).");
         }
 
         // Payment tool invoked with no amount (e.g. zero-value tx or approval revocation) — still subject to velocity cap.
@@ -1854,6 +1889,22 @@ public sealed class AgentPaymentGuardEngine
         }
 
         return null;
+    }
+
+    private static string MaskUntrustedValue(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "unspecified";
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length <= 8)
+        {
+            return $"*** (len {trimmed.Length})";
+        }
+
+        return $"{trimmed[..2]}…{trimmed[^2..]} (len {trimmed.Length})";
     }
 
     private static string StripInvisibleChars(string input)

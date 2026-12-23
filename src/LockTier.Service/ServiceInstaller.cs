@@ -8,6 +8,7 @@ using System.Text.Json;
 using LockTier.Contracts.Privacy;
 using LockTier.Contracts.Protection;
 using LockTier.Core.Protection;
+using LockTier.Infrastructure.Windows.Ipc;
 using LockTier.Service.Hosting.Dns;
 
 namespace LockTier.Service;
@@ -684,6 +685,10 @@ internal static class ServiceInstaller
                     {
                         using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
                         hashes[name] = Convert.ToHexString(SHA256.HashData(stream));
+                        if (WindowsPipeCaller.TryGetFilePinningFingerprint(fullPath) is { Length: > 0 } pin)
+                        {
+                            hashes[name + "#pin"] = pin;
+                        }
                     }
                 }
             }
@@ -692,6 +697,10 @@ internal static class ServiceInstaller
             {
                 using var stream = new FileStream(serviceTargetPath, FileMode.Open, FileAccess.Read, FileShare.Read);
                 hashes["LockTier.Service.exe"] = Convert.ToHexString(SHA256.HashData(stream));
+                if (WindowsPipeCaller.TryGetFilePinningFingerprint(serviceTargetPath) is { Length: > 0 } targetPin)
+                {
+                    hashes["LockTier.Service.exe#pin"] = targetPin;
+                }
             }
 
             if (hashes.Count == 0)
@@ -761,6 +770,32 @@ internal static class ServiceInstaller
 
     private static readonly string[] AllowedSiblingNativeDlls = ["e_sqlite3.dll"];
 
+    // SHA-256 hashes of the official SQLitePCLRaw.lib.e_sqlite3 2.1.13 native libraries for the
+    // supported Windows architectures. The source directory is normally the user-writable
+    // %LOCALAPPDATA%\Programs\LockTier install folder, so matching the file name alone is not
+    // enough: a same-user process can swap e_sqlite3.dll before elevation and have it copied into
+    // the SYSTEM-owned service directory. Only the authenticated upstream binaries are copied.
+    private static readonly string[] AllowedSiblingNativeDllSha256 =
+    [
+        "B7385D722C83FB52142A00477A726723745916D22A555711EE89834C1111FB2E", // win-x64
+        "4177542756BD94F75B55FB74367E0CF34E66A88FFAF95755489AF14C6CA2F792", // win-arm64
+        "D13EB819D1353D98C684C88672868BBFCC6A52EB5987BDF2557EC02FABCE4EA7", // win-x86
+    ];
+
+    private static bool HasAllowedSiblingNativeDllHash(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var hash = Convert.ToHexString(SHA256.HashData(stream));
+            return Array.Exists(AllowedSiblingNativeDllSha256, allowed => string.Equals(allowed, hash, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     internal static void CopySiblingNativeDlls(string sourceExePath, string targetDirectory)
     {
         var sourceDir = Path.GetDirectoryName(sourceExePath);
@@ -788,6 +823,12 @@ internal static class ServiceInstaller
             if (IsReparsePoint(dllPath) || IsReparsePoint(destPath))
             {
                 ServiceInstallLog.Write($"install: skipped reparse-point sibling library {fileName}");
+                continue;
+            }
+
+            if (!HasAllowedSiblingNativeDllHash(dllPath))
+            {
+                ServiceInstallLog.Write($"install: skipped sibling library {fileName} with unexpected SHA-256");
                 continue;
             }
 

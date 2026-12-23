@@ -67,6 +67,30 @@ public static class CommandDeobfuscator
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
+    // R37: ANSI-C quoted shell strings ($'\x63\x75\x72\x6c ...'), [char[]] array / [char]+[char]
+    // concatenation constructed commands, and $env:ComSpec / %COMSPEC% broker references.
+    private static readonly Regex AnsiCQuotedRegex = new(
+        @"\$'((?:\\.|[^'\\])*)'",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
+    private static readonly Regex CharArrayExpressionRegex = new(
+        @"\[char\[\]\]\s*\(?\s*@?\(?\s*(\d{1,5}(?:\s*,\s*\d{1,5})+)\s*\)?\s*\)?\s*(?:-join\s*(?:''|""))?",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex CharConcatExpressionRegex = new(
+        @"(?:\[char\]\s*\d{1,5}\s*\+\s*)+\[char\]\s*\d{1,5}",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex CharCodeRegex = new(@"\d{1,5}", RegexOptions.Compiled);
+
+    private static readonly Regex ComSpecReferenceRegex = new(
+        @"\$(?:\{env:comspec\}|env:comspec\b)|%comspec%",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
     /// <summary>
     /// Returns a normalized lowercase representation of <paramref name="commandLine"/> with
     /// backtick/caret obfuscation stripped, simple string concatenations collapsed, and any
@@ -91,6 +115,9 @@ public static class CommandDeobfuscator
         // and Unix ${IFS}/$IFS token splitting before fixed-point string concatenation.
         stripped = ExpandPowerShellVariables(stripped);
         stripped = IfsVariableRegex.Replace(stripped, " ");
+        stripped = DecodeAnsiCQuotedSegments(stripped);
+        stripped = DecodeCharExpressions(stripped);
+        stripped = ComSpecReferenceRegex.Replace(stripped, "cmd.exe");
 
         // 2. Collapse simple adjacent string concatenations ('i'+'e'+'x' -> 'iex') up to 4 passes.
         for (var pass = 0; pass < 4; pass++)
@@ -165,7 +192,22 @@ public static class CommandDeobfuscator
             (normalizedLower.Contains("mkfifo", StringComparison.Ordinal) &&
              (normalizedLower.Contains("nc ", StringComparison.Ordinal) || normalizedLower.Contains("ncat ", StringComparison.Ordinal))) ||
             (normalizedLower.Contains("socket.socket", StringComparison.Ordinal) &&
-             normalizedLower.Contains("dup2(", StringComparison.Ordinal)))
+             normalizedLower.Contains("dup2(", StringComparison.Ordinal)) ||
+            // R37: Perl / Ruby / Python pty one-liner reverse shells and nc/ncat -e shells.
+            (normalizedLower.Contains("use socket", StringComparison.Ordinal) &&
+             (normalizedLower.Contains("sockaddr_in", StringComparison.Ordinal) ||
+              normalizedLower.Contains("inet_aton", StringComparison.Ordinal)) &&
+             (normalizedLower.Contains("exec(", StringComparison.Ordinal) ||
+              normalizedLower.Contains("/bin/sh", StringComparison.Ordinal) ||
+              normalizedLower.Contains("/bin/bash", StringComparison.Ordinal))) ||
+            (normalizedLower.Contains("tcpsocket.open", StringComparison.Ordinal) &&
+             (normalizedLower.Contains("exec ", StringComparison.Ordinal) ||
+              normalizedLower.Contains("/bin/sh", StringComparison.Ordinal) ||
+              normalizedLower.Contains("/bin/bash", StringComparison.Ordinal))) ||
+            normalizedLower.Contains("pty.spawn", StringComparison.Ordinal) ||
+            ((normalizedLower.Contains("nc ", StringComparison.Ordinal) ||
+              normalizedLower.Contains("ncat ", StringComparison.Ordinal)) &&
+             normalizedLower.Contains(" -e ", StringComparison.Ordinal)))
         {
             return new LocalHeuristicMatch(
                 "ioc:script:reverse-shell",
@@ -254,7 +296,7 @@ public static class CommandDeobfuscator
               normalizedLower.Contains("tee ", StringComparison.Ordinal) ||
               normalizedLower.Contains("set-content", StringComparison.Ordinal)));
 
-        var hasChainOperator = normalizedLower.Contains("&&", StringComparison.Ordinal) ||
+        var hasChainOperator = normalizedLower.Contains('&', StringComparison.Ordinal) ||
                                normalizedLower.Contains(';', StringComparison.Ordinal) ||
                                normalizedLower.Contains('|', StringComparison.Ordinal) ||
                                normalizedLower.Contains('\n', StringComparison.Ordinal) ||
@@ -311,6 +353,93 @@ public static class CommandDeobfuscator
 
         return PowerShellVariableReferenceRegex.Replace(input, match =>
             variables.TryGetValue(match.Groups[1].Value, out var value) ? value : match.Value);
+    }
+
+    private static string DecodeAnsiCQuotedSegments(string input)
+    {
+        if (!input.Contains("$'", StringComparison.Ordinal))
+        {
+            return input;
+        }
+
+        return AnsiCQuotedRegex.Replace(input, match => DecodeAnsiCEscapes(match.Groups[1].Value));
+    }
+
+    private static string DecodeAnsiCEscapes(string value)
+    {
+        var sb = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var ch = value[i];
+            if (ch != '\\' || i + 1 >= value.Length)
+            {
+                sb.Append(ch);
+                continue;
+            }
+
+            var next = value[i + 1];
+            if (next is 'x' or 'X')
+            {
+                if (i + 3 < value.Length &&
+                    byte.TryParse(
+                        value.AsSpan(i + 2, 2),
+                        System.Globalization.NumberStyles.HexNumber,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out var hex) &&
+                    hex is >= 0x20 and <= 0x7E)
+                {
+                    sb.Append((char)hex);
+                    i += 3;
+                    continue;
+                }
+            }
+            else if (next is 'n' or 'r' or 't')
+            {
+                sb.Append(next == 'n' ? '\n' : next == 'r' ? '\r' : '\t');
+                i++;
+                continue;
+            }
+            else if (next is '\\' or '\'' or '"')
+            {
+                sb.Append(next);
+                i++;
+                continue;
+            }
+
+            sb.Append(ch);
+        }
+
+        return sb.ToString();
+    }
+
+    private static string DecodeCharExpressions(string input)
+    {
+        if (!input.Contains("[char", StringComparison.OrdinalIgnoreCase))
+        {
+            return input;
+        }
+
+        var result = CharArrayExpressionRegex.Replace(input, match => DecodeCharCodes(match.Groups[1].Value));
+        return CharConcatExpressionRegex.Replace(result, match => DecodeCharCodes(match.Value));
+    }
+
+    private static string DecodeCharCodes(string value)
+    {
+        var sb = new StringBuilder();
+        foreach (Match match in CharCodeRegex.Matches(value))
+        {
+            if (int.TryParse(
+                    match.Value,
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var code) &&
+                code is >= 0x20 and <= 0x7E)
+            {
+                sb.Append((char)code);
+            }
+        }
+
+        return sb.Length > 0 ? sb.ToString() : value;
     }
 
     private static string DecodeBackslashHex(string escaped)

@@ -13,9 +13,14 @@ public sealed record ProcessSpawnAudit(ProcessSpawnEvent Spawn, ProcessSpawnDeci
 /// </summary>
 public sealed class AgentProcessSpawnMonitor
 {
+    private const int MaxAgentLineagePids = 2048;
+
     private readonly HashSet<string> _seen = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> _order = new();
+    private readonly Dictionary<int, long> _agentDescendants = new();
+    private readonly Queue<(int Pid, long Sequence)> _agentLineageOrder = new();
     private readonly int _capacity;
+    private long _agentLineageSequence;
 
     public AgentProcessSpawnMonitor(int capacity = 256)
     {
@@ -36,7 +41,15 @@ public sealed class AgentProcessSpawnMonitor
     {
         ArgumentNullException.ThrowIfNull(spawn);
 
-        var decision = AgentProcessSpawnPolicy.Evaluate(spawn, allowlist);
+        var parentInLineage = spawn.ParentProcessId > 0 &&
+                              _agentDescendants.ContainsKey(spawn.ParentProcessId);
+        var parentIsAgent = AgentProcessSpawnPolicy.IsAgentImage(spawn.ParentImagePath);
+        var decision = AgentProcessSpawnPolicy.Evaluate(spawn, allowlist, parentInLineage);
+        if ((parentInLineage || parentIsAgent) && spawn.ProcessId > 0)
+        {
+            RememberAgentDescendant(spawn.ProcessId);
+        }
+
         if (decision.Verdict == ProcessSpawnVerdict.Allow)
         {
             return null;
@@ -57,5 +70,20 @@ public sealed class AgentProcessSpawnMonitor
         }
 
         return new ProcessSpawnAudit(spawn, decision);
+    }
+
+    private void RememberAgentDescendant(int processId)
+    {
+        var sequence = ++_agentLineageSequence;
+        _agentDescendants[processId] = sequence;
+        _agentLineageOrder.Enqueue((processId, sequence));
+        while (_agentLineageOrder.Count > MaxAgentLineagePids)
+        {
+            var oldest = _agentLineageOrder.Dequeue();
+            if (_agentDescendants.TryGetValue(oldest.Pid, out var current) && current == oldest.Sequence)
+            {
+                _agentDescendants.Remove(oldest.Pid);
+            }
+        }
     }
 }

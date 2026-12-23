@@ -38,6 +38,10 @@ public sealed record ThreatShieldSnapshot(
 public sealed class ThreatShieldAuditStore
 {
     private const int MaxInMemoryHits = 2000;
+    private const int MaxAuditLineChars = 16 * 1024;
+    private const long MaxAuditFileBytes = 16L * 1024 * 1024;
+    private const int MaxIndicatorChars = 512;
+    private const int MaxDetailChars = 1024;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly object _gate = new();
@@ -163,22 +167,22 @@ public sealed class ThreatShieldAuditStore
         string detail,
         string? filePath = null)
     {
-        var normalizedIndicator = (indicator ?? string.Empty).Trim();
+        var normalizedIndicator = Truncate((indicator ?? string.Empty).Trim(), MaxIndicatorChars);
         if (string.IsNullOrEmpty(normalizedIndicator))
         {
             return;
         }
 
-        var normalizedCategory = NormalizeCategoryLabel(category);
-        var normalizedDecision = (decision ?? "AUDITED").Trim().ToUpperInvariant();
+        var normalizedCategory = Truncate(NormalizeCategoryLabel(category), 64);
+        var normalizedDecision = Truncate((decision ?? "AUDITED").Trim(), 16).ToUpperInvariant();
         var record = new ThreatShieldHitRecord(
             DateTimeOffset.UtcNow,
             normalizedIndicator,
             normalizedCategory,
             normalizedDecision,
-            string.IsNullOrWhiteSpace(processOrSource) ? "LockTier Threat Shield" : processOrSource.Trim(),
-            (detail ?? string.Empty).Trim(),
-            string.IsNullOrWhiteSpace(filePath) ? null : filePath.Trim());
+            Truncate(string.IsNullOrWhiteSpace(processOrSource) ? "LockTier Threat Shield" : processOrSource.Trim(), 256),
+            Truncate((detail ?? string.Empty).Trim(), MaxDetailChars),
+            string.IsNullOrWhiteSpace(filePath) ? null : Truncate(filePath.Trim(), 512));
 
         lock (_gate)
         {
@@ -296,10 +300,10 @@ public sealed class ThreatShieldAuditStore
                 return;
             }
 
-            var lines = File.ReadAllLines(AuditPath);
-            for (var i = Math.Max(0, lines.Length - MaxInMemoryHits); i < lines.Length; i++)
+            var lines = ReadTailLinesBounded(AuditPath, MaxInMemoryHits, MaxAuditLineChars);
+            foreach (var rawLine in lines)
             {
-                var line = lines[i].Trim();
+                var line = rawLine.Trim();
                 if (string.IsNullOrEmpty(line))
                 {
                     continue;
@@ -363,11 +367,82 @@ public sealed class ThreatShieldAuditStore
 
             var line = JsonSerializer.Serialize(record, JsonOptions);
             File.AppendAllText(AuditPath, line + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            if (new FileInfo(AuditPath).Length > MaxAuditFileBytes)
+            {
+                RewriteAuditToDiskLocked();
+            }
         }
         catch
         {
             // Never crash UI on disk persistence errors.
         }
+    }
+
+    private static string Truncate(string value, int maxChars) =>
+        value.Length <= maxChars ? value : value[..maxChars];
+
+    /// <summary>Reads at most the last <paramref name="maxLines"/> JSONL lines with bounded memory.</summary>
+    private static string[] ReadTailLinesBounded(string path, int maxLines, int maxLineChars)
+    {
+        var tail = new Queue<string>(maxLines);
+        var builder = new StringBuilder(Math.Min(maxLineChars, 4096));
+        var overlong = false;
+        using var stream = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: 8192,
+            FileOptions.SequentialScan);
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 8192);
+        var buffer = new char[8192];
+
+        void EndLine()
+        {
+            if (!overlong && builder.Length > 0)
+            {
+                tail.Enqueue(builder.ToString().TrimEnd('\r'));
+                if (tail.Count > maxLines)
+                {
+                    tail.Dequeue();
+                }
+            }
+
+            builder.Clear();
+            overlong = false;
+        }
+
+        int read;
+        while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            for (var index = 0; index < read; index++)
+            {
+                var ch = buffer[index];
+                if (ch == '\n')
+                {
+                    EndLine();
+                }
+                else if (!overlong)
+                {
+                    if (builder.Length < maxLineChars)
+                    {
+                        builder.Append(ch);
+                    }
+                    else
+                    {
+                        overlong = true;
+                        builder.Clear();
+                    }
+                }
+            }
+        }
+
+        if (!overlong && builder.Length > 0)
+        {
+            EndLine();
+        }
+
+        return tail.ToArray();
     }
 
     private void RecalculateCountsLocked()

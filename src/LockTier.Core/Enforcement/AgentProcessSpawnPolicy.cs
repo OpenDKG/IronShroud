@@ -86,12 +86,25 @@ public static class AgentProcessSpawnPolicy
     ];
 
     /// <summary>
+    /// R37: Extensionless interpreter / LOLBin child names (and versioned spellings such as
+    /// python3.11, php8.2, ruby3.2) that Unix webshells use as indirect brokers. Non-Node
+    /// webserver parents block Windows executable extensions, so these names must be matched
+    /// explicitly or nginx/php-fpm/apache2/caddy can spawn them with an Allow verdict.
+    /// </summary>
+    private static readonly string[] WebServerShellOrReconChildPrefixes =
+    [
+        "python", "perl", "ruby", "node", "nodejs", "php", "lua", "awk", "gawk", "mawk",
+        "busybox", "expect", "base64", "openssl",
+    ];
+
+    /// <summary>
     /// Evaluates one spawn. <paramref name="allowlist"/> holds exact image paths the operator has
     /// approved; those always pass.
     /// </summary>
     public static ProcessSpawnDecision Evaluate(
         ProcessSpawnEvent spawn,
-        IReadOnlyCollection<string>? allowlist = null)
+        IReadOnlyCollection<string>? allowlist = null,
+        bool parentInAgentLineage = false)
     {
         ArgumentNullException.ThrowIfNull(spawn);
 
@@ -113,7 +126,8 @@ public static class AgentProcessSpawnPolicy
         }
 
         var parent = Normalize(spawn.ParentImagePath);
-        var fromAgent = parent.Length > 0 && IsAgent(parent);
+        var directAgentParent = parent.Length > 0 && IsAgent(parent);
+        var fromAgent = directAgentParent || parentInAgentLineage;
         var staging = IsStaging(image);
         var executable = HasExecutableExtension(image);
         var name = FileName(image);
@@ -159,6 +173,16 @@ public static class AgentProcessSpawnPolicy
         return new ProcessSpawnDecision(ProcessSpawnVerdict.Allow, "not agent-related");
     }
 
+    /// <summary>
+    /// True when <paramref name="path"/> names an AI coding agent executable (used by the
+    /// process-spawn monitor to remember agent descendants across multi-hop chains).
+    /// </summary>
+    public static bool IsAgentImage(string? path)
+    {
+        var normalized = Normalize(path);
+        return normalized.Length > 0 && IsAgent(normalized);
+    }
+
     private static bool IsAgent(string parent)
     {
         var name = FileName(parent);
@@ -188,7 +212,8 @@ public static class AgentProcessSpawnPolicy
     }
 
     private static bool IsWebServerShellOrReconChild(string childName) =>
-        Array.Exists(WebServerShellOrReconChildren, child => string.Equals(child, childName, StringComparison.OrdinalIgnoreCase));
+        Array.Exists(WebServerShellOrReconChildren, child => string.Equals(child, childName, StringComparison.OrdinalIgnoreCase)) ||
+        Array.Exists(WebServerShellOrReconChildPrefixes, prefix => childName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsNodeRuntimeParent(string parent)
     {

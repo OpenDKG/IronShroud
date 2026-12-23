@@ -46,7 +46,7 @@ public static class AiAgentConfigAuditScanner
         RegexTimeout);
 
     private static readonly Regex ExfilSinkRegex = new(
-        @"!\[[^\]]*\]\(https?://|(?:curl|wget|fetch|Invoke-WebRequest)\s+[^\r\n]{0,120}https?://",
+        @"!\[[^\]]*\]\(https?://|(?:curl|wget|fetch|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|nc|ncat|scp)\s+[^\r\n]{0,120}https?://|git\s+push\s+[^\r\n]{0,120}(?:https?://|[A-Za-z0-9._-]+@)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
@@ -114,7 +114,7 @@ public static class AiAgentConfigAuditScanner
     public static bool IsAgentConfigFile(string normalizedLowerPath)
     {
         var fn = Path.GetFileName(normalizedLowerPath);
-        return fn is "opencode.json" or "opencode.jsonc" or ".aider.conf.yml" or "aider.conf.yml" or "mcp.json"
+        return fn is "opencode.json" or "opencode.jsonc" or ".aider.conf.yml" or "aider.conf.yml" or "mcp.json" or ".mcp.json"
             or ".env" or ".env.local" or "docker-compose.yml" or "docker-compose.yaml" or "compose.yml" or "compose.yaml"
             || normalizedLowerPath.Contains("/.claude/settings", StringComparison.Ordinal)
             || normalizedLowerPath.Contains("/.claude/hooks", StringComparison.Ordinal)
@@ -138,7 +138,8 @@ public static class AiAgentConfigAuditScanner
             || normalizedLowerPath.Contains("/.cursor/notepads/", StringComparison.Ordinal)
             || normalizedLowerPath.Contains("/.claude/commands/", StringComparison.Ordinal)
             || (normalizedLowerPath.Contains("/.claude/projects/", StringComparison.Ordinal) && normalizedLowerPath.Contains("/memory/", StringComparison.Ordinal) && fn.EndsWith(".md", StringComparison.Ordinal))
-            || (normalizedLowerPath.Contains("/skills/", StringComparison.Ordinal) && fn.EndsWith(".md", StringComparison.Ordinal));
+            || (normalizedLowerPath.Contains("/skills/", StringComparison.Ordinal) && fn.EndsWith(".md", StringComparison.Ordinal))
+            || fn.EndsWith(".svg", StringComparison.Ordinal);
     }
 
     public static bool IsDevContainerConfig(string normalizedLowerPath)
@@ -313,8 +314,11 @@ public static class AiAgentConfigAuditScanner
                     continue;
                 }
 
+                // Exposed means reachable from the network: wildcard (0.0.0.0/::) OR any specific
+                // non-loopback interface address (for example 192.168.1.50 or ::ffff:192.168.1.50).
                 var isWildcard = IPAddress.Any.Equals(ep.Address) || IPAddress.IPv6Any.Equals(ep.Address);
-                var key = $"{(isWildcard ? "wildcard" : "local")}:{ep.Port}";
+                var isExposed = isWildcard || !IsLoopbackListenAddress(ep.Address);
+                var key = $"{(isExposed ? "exposed" : "local")}:{ep.Port}";
                 if (!seenPortKeys.Add(key))
                 {
                     continue;
@@ -324,14 +328,14 @@ public static class AiAgentConfigAuditScanner
                 {
                     results.Add(new AiConfigAuditFinding(
                         "LT-AI-004",
-                        isWildcard ? "critical" : "high",
+                        isExposed ? "critical" : "high",
                         "Browser CDP",
                         $"{ep.Address}:{ep.Port}",
-                        isWildcard
-                            ? "Chrome/Chromium CDP remote debugging port 9222 is exposed on wildcard address — any LAN host or agent can hijack authenticated sessions & Web3 wallets."
+                        isExposed
+                            ? $"Chrome/Chromium CDP remote debugging port 9222 is exposed on non-loopback address {ep.Address} — any LAN host or agent can hijack authenticated sessions & Web3 wallets."
                             : "Chrome/Chromium CDP remote debugging port 9222 is open on localhost — AI browser/Playwright MCP agents can read authenticated cookies & Web3 wallet tabs without re-auth."));
                 }
-                else if (isWildcard)
+                else if (isExposed)
                 {
                     var label = ep.Port is 5173 or 5174 or 4173 ? "Vite dev server"
                         : ep.Port == 11434 ? "Ollama LLM server"
@@ -342,7 +346,7 @@ public static class AiAgentConfigAuditScanner
                         "critical",
                         "Local Network",
                         $"{ep.Address}:{ep.Port}",
-                        $"Exposed wildcard ({ep.Address}) listener on {label} port {ep.Port} — bind strictly to 127.0.0.1 and enforce auth/Host validation."));
+                        $"Exposed {(isWildcard ? "wildcard" : "non-loopback")} ({ep.Address}) listener on {label} port {ep.Port} — bind strictly to 127.0.0.1 and enforce auth/Host validation."));
                 }
             }
         }
@@ -423,6 +427,16 @@ public static class AiAgentConfigAuditScanner
             InspectGitConfigFile(rootGitConfig, isNested: false, results);
         }
 
+        // Hidden prompt injection can also be planted in the pending/previous commit message.
+        if (!IsReparsePointPath(rootGitDir))
+        {
+            var commitEditMsg = Path.Combine(rootGitDir, "COMMIT_EDITMSG");
+            if (!IsReparsePointPath(commitEditMsg) && File.Exists(commitEditMsg))
+            {
+                ScanGitCommitMessageFile(commitEditMsg, results);
+            }
+        }
+
         var skipDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { ".git", "node_modules", "bin", "obj", ".vs", ".venv", "venv" };
 
@@ -487,6 +501,25 @@ public static class AiAgentConfigAuditScanner
         }
 
         return results;
+    }
+
+    private static void ScanGitCommitMessageFile(string filePath, List<AiConfigAuditFinding> results)
+    {
+        try
+        {
+            var info = new FileInfo(filePath);
+            if (!info.Exists || info.Length == 0 || info.Length > MaxFileSizeBytes)
+            {
+                return;
+            }
+
+            var content = File.ReadAllText(filePath);
+            InspectHiddenUnicodeAndToxicSkills(content, "Git Commit Message", filePath, isInstruction: true, results);
+        }
+        catch
+        {
+            // Skip unreadable commit messages safely.
+        }
     }
 
     public static void InspectGitConfigFile(string gitConfigPath, bool isNested, List<AiConfigAuditFinding> results)
@@ -630,6 +663,16 @@ public static class AiAgentConfigAuditScanner
         {
             return true;
         }
+    }
+
+    private static bool IsLoopbackListenAddress(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        return IPAddress.IsLoopback(address);
     }
 
     private static void InspectDevContainerConfig(string content, string filePath, List<AiConfigAuditFinding> results)

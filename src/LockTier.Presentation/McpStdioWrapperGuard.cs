@@ -145,6 +145,13 @@ public sealed class McpStdioWrapperGuard
                 return false;
             }
 
+            if (HasDuplicateJsonPropertyNames(toolsListResult))
+            {
+                status = "duplicate_json_key_blocked";
+                reason = "MCP tools/list contains duplicate JSON property names; ambiguous parser-dependent schemas are rejected fail-closed.";
+                return false;
+            }
+
             if (!HasUniqueToolNames(toolsListResult))
             {
                 status = "duplicate_tool_name_blocked";
@@ -245,6 +252,43 @@ public sealed class McpStdioWrapperGuard
         var joined = string.Join("\u001E", canonicalEntries);
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(joined));
         return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    private static bool HasDuplicateJsonPropertyNames(JsonElement element)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var prop in element.EnumerateObject())
+                {
+                    if (!names.Add(prop.Name))
+                    {
+                        return true;
+                    }
+
+                    if (HasDuplicateJsonPropertyNames(prop.Value))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    if (HasDuplicateJsonPropertyNames(item))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+
+            default:
+                return false;
+        }
     }
 
     private static bool HasUniqueToolNames(JsonElement toolsListResult)
@@ -496,7 +540,7 @@ public sealed class McpStdioWrapperGuard
             var seq = prevSeq + 1;
             var ts = DateTimeOffset.UtcNow.ToString("O");
 
-            var canonical = $"{seq}|{ts}|{serverId}|{method}|{toolName}|{decision}|{reason}|{prevHash}";
+            var canonical = $"{seq}|{ts}|{EscapeReceiptField(serverId)}|{EscapeReceiptField(method)}|{EscapeReceiptField(toolName)}|{EscapeReceiptField(decision)}|{EscapeReceiptField(reason)}|{prevHash}";
             var entryHashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
             var entryHash = Convert.ToHexString(entryHashBytes).ToLowerInvariant();
             var sigBytes = ecdsa.SignHash(entryHashBytes);
@@ -552,7 +596,7 @@ public sealed class McpStdioWrapperGuard
                 return false;
             }
 
-            var canonical = $"{r.Sequence}|{r.TimestampUtc}|{r.ServerId}|{r.Method}|{r.ToolName}|{r.Decision}|{r.Reason}|{r.PrevHash}";
+            var canonical = $"{r.Sequence}|{r.TimestampUtc}|{EscapeReceiptField(r.ServerId)}|{EscapeReceiptField(r.Method)}|{EscapeReceiptField(r.ToolName)}|{EscapeReceiptField(r.Decision)}|{EscapeReceiptField(r.Reason)}|{r.PrevHash}";
             var computedBytes = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
             var computedHex = Convert.ToHexString(computedBytes).ToLowerInvariant();
             if (!string.Equals(computedHex, r.EntryHash, StringComparison.OrdinalIgnoreCase))
@@ -575,6 +619,16 @@ public sealed class McpStdioWrapperGuard
 
         return true;
     }
+
+    // Escape receipt fields before joining with the canonical '|' delimiter so a value containing
+    // '|' (for example a client-supplied tool name) cannot shift field boundaries and forge a
+    // different (ToolName, Decision, Reason) tuple under the same ECDSA signature and entry hash.
+    private static string EscapeReceiptField(string? value) =>
+        (value ?? string.Empty)
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("|", "\\|", StringComparison.Ordinal)
+            .Replace("\r", "\\r", StringComparison.Ordinal)
+            .Replace("\n", "\\n", StringComparison.Ordinal);
 
     public async Task<int> RunStdioProxyAsync(
         string serverId,
@@ -795,29 +849,40 @@ public sealed class McpStdioWrapperGuard
                         }
                         else if (string.Equals(method, "tools/call", StringComparison.Ordinal))
                         {
-                            var toolName = string.Empty;
-                            var argsRaw = string.Empty;
-                            if (root.TryGetProperty("params", out var pEl) && pEl.ValueKind == JsonValueKind.Object)
+                            if (!root.TryGetProperty("params", out var pEl) || pEl.ValueKind != JsonValueKind.Object)
                             {
-                                toolName = pEl.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? string.Empty : string.Empty;
-                                argsRaw = pEl.TryGetProperty("arguments", out var aEl) ? aEl.GetRawText() : string.Empty;
-                            }
-
-                            var decision = EvaluateToolCall(serverId, toolName, argsRaw);
-                            AppendSignedReceipt(
-                                serverId,
-                                "tools/call",
-                                toolName,
-                                decision.Allowed ? "allowed" : "blocked",
-                                decision.Reason);
-
-                            if (!decision.Allowed)
-                            {
+                                // JSON-RPC 2.0 also permits positional params arrays. MCP tools/call must carry
+                                // an object {name, arguments}; anything else previously skipped the guard and
+                                // was forwarded unexamined, so reject non-object params fail-closed.
                                 blocked = true;
-                                await logOutput.WriteLineAsync($"[BLOCKED {decision.RuleId}] {decision.Reason}").ConfigureAwait(false);
-                                if (root.TryGetProperty("id", out var callIdEl))
+                                await logOutput.WriteLineAsync(
+                                    "[BLOCKED LT-MCP-MALFORMED-PARAMS] tools/call requires an object 'params'; positional/array params are rejected fail-closed.").ConfigureAwait(false);
+                                if (root.TryGetProperty("id", out var invalidParamsIdEl))
                                 {
-                                    await WriteClientLineAsync(BuildJsonRpcError(callIdEl, -32001, $"[{decision.RuleId}] {decision.Reason}")).ConfigureAwait(false);
+                                    await WriteClientLineAsync(BuildJsonRpcError(invalidParamsIdEl, -32602, "[LT-MCP-MALFORMED-PARAMS] tools/call params must be a JSON object.")).ConfigureAwait(false);
+                                }
+                            }
+                            else
+                            {
+                                var toolName = pEl.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? string.Empty : string.Empty;
+                                var argsRaw = pEl.TryGetProperty("arguments", out var aEl) ? aEl.GetRawText() : string.Empty;
+
+                                var decision = EvaluateToolCall(serverId, toolName, argsRaw);
+                                AppendSignedReceipt(
+                                    serverId,
+                                    "tools/call",
+                                    toolName,
+                                    decision.Allowed ? "allowed" : "blocked",
+                                    decision.Reason);
+
+                                if (!decision.Allowed)
+                                {
+                                    blocked = true;
+                                    await logOutput.WriteLineAsync($"[BLOCKED {decision.RuleId}] {decision.Reason}").ConfigureAwait(false);
+                                    if (root.TryGetProperty("id", out var callIdEl))
+                                    {
+                                        await WriteClientLineAsync(BuildJsonRpcError(callIdEl, -32001, $"[{decision.RuleId}] {decision.Reason}")).ConfigureAwait(false);
+                                    }
                                 }
                             }
                         }

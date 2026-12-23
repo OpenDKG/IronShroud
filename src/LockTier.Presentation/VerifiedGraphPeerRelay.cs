@@ -481,6 +481,13 @@ public sealed partial class VerifiedGraphPeerRelay : IDisposable
             return null;
         }
 
+        // K58/K153: honour Strict Offline Mode at call time too (it may be enabled at runtime after
+        // construction, e.g. UI toggle or offlineMode:true written after the app started).
+        if (LockTierGuardModeStore.IsStrictOfflineActive())
+        {
+            return null;
+        }
+
         // Tier (a): curator-signed snapshot endpoint (HTTPS CDN / GitHub Release or loopback DKG gateway).
         if (_snapshotFetchEnabled && _snapshotEndpointUri is not null)
         {

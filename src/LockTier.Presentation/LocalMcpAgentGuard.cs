@@ -696,17 +696,36 @@ public sealed class LocalMcpAgentGuard
         try
         {
             var full = Path.GetFullPath(path);
-            var cwd = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Directory.GetCurrentDirectory()))
-                      + Path.DirectorySeparatorChar;
-            if (!full.StartsWith(cwd, StringComparison.OrdinalIgnoreCase))
+            var name = Path.GetFileName(full);
+            // .mcp.json is Claude Code's project-scoped MCP config: it is always workspace-local,
+            // regardless of which directory the CLI was launched from.
+            if (name.Equals(".mcp.json", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var isVsCode = full.EndsWith(Path.Combine(".vscode", "mcp.json"), StringComparison.OrdinalIgnoreCase);
+            var isCursor = full.EndsWith(Path.Combine(".cursor", "mcp.json"), StringComparison.OrdinalIgnoreCase);
+            if (!isVsCode && !isCursor)
             {
                 return false;
             }
 
-            var name = Path.GetFileName(full);
-            return name.Equals(".mcp.json", StringComparison.OrdinalIgnoreCase) ||
-                   full.EndsWith(Path.Combine(".vscode", "mcp.json"), StringComparison.OrdinalIgnoreCase) ||
-                   full.EndsWith(Path.Combine(".cursor", "mcp.json"), StringComparison.OrdinalIgnoreCase);
+            // ~/.cursor/mcp.json is Cursor's global user config, not a repository shadow config.
+            if (isCursor)
+            {
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (!string.IsNullOrWhiteSpace(home))
+                {
+                    var globalCursor = Path.GetFullPath(Path.Combine(home, ".cursor", "mcp.json"));
+                    if (string.Equals(full, globalCursor, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
         catch
         {

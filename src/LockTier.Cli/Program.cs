@@ -1069,7 +1069,7 @@ internal static class Program
                     scannedFiles++;
                     var fn = Path.GetFileName(file).ToLowerInvariant();
                     var norm = file.Replace('\\', '/').ToLowerInvariant();
-                    if (fn is "mcp.json" or "claude_desktop_config.json" or "cline_mcp_settings.json"
+                    if (fn is "mcp.json" or ".mcp.json" or "claude_desktop_config.json" or "cline_mcp_settings.json"
                         or "agents.yaml" or "agents.yml" or "crew.yaml" or "autogen.json"
                         or "opencode.json" or "opencode.jsonc"
                         || norm.Contains("/.cursor/mcp.json")

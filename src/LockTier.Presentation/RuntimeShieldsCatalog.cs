@@ -65,7 +65,7 @@ public sealed class RuntimeShieldsCatalog
             }
 
             var raw = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            if (!TryParseAndApply(raw, out var count))
+            if (!TryParseAndApply(raw, out var count, rejectShieldRemoval: true))
             {
                 return false;
             }
@@ -132,6 +132,49 @@ public sealed class RuntimeShieldsCatalog
                     Reason: $"Runtime Shield [{rule.Title}] matched '{needle}' in {processName}.",
                     Confidence: string.Equals(rule.Severity, "critical", StringComparison.OrdinalIgnoreCase) ? 0.98 : 0.90);
             }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Evaluates signed <c>network_heuristic</c> runtime shield rules (for example the
+    /// <c>tb-shield-c2-staging-ports</c> rule for remote ports 4444/5555/1337/8444/9001/31337)
+    /// against one outbound connection endpoint. Returns null when no signed rule matches.
+    /// </summary>
+    public LocalHeuristicMatch? EvaluateNetworkEndpoint(int remotePort, string? processName, out bool shouldBlock)
+    {
+        shouldBlock = false;
+        if (remotePort <= 0 || remotePort > 65535)
+        {
+            return null;
+        }
+
+        var rules = _rules;
+        if (rules.Count == 0)
+        {
+            return null;
+        }
+
+        var proc = string.IsNullOrWhiteSpace(processName) ? "unknown" : processName.Trim().ToLowerInvariant();
+        foreach (var rule in rules)
+        {
+            if (!string.Equals(rule.Target, "network_heuristic", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!rule.MatchPorts.Contains(remotePort))
+            {
+                continue;
+            }
+
+            shouldBlock = string.Equals(rule.Action, "block", StringComparison.OrdinalIgnoreCase);
+            return new LocalHeuristicMatch(
+                Indicator: $"shield:{rule.Id}:{proc}",
+                PolicyCategory: rule.Category,
+                Reason: $"Runtime Shield [{rule.Title}] matched remote port {remotePort} in {proc}.",
+                Confidence: string.Equals(rule.Severity, "critical", StringComparison.OrdinalIgnoreCase) ? 0.98 : 0.90);
         }
 
         return null;
@@ -329,7 +372,7 @@ public sealed class RuntimeShieldsCatalog
         }
     }
 
-    private bool TryParseAndApply(string rawJson, out int count)
+    private bool TryParseAndApply(string rawJson, out int count, bool rejectShieldRemoval = false)
     {
         count = 0;
         try
@@ -409,6 +452,21 @@ public sealed class RuntimeShieldsCatalog
             }
 
             if (parsed.Count == 0) return false;
+
+            // Anti-rollback: a refresh served by the relay must never drop a shield that is already
+            // active. The v1 runtime-shields envelope has no signed monotonic sequence/timestamp
+            // (only the payload is signed), so an on-path attacker can replay an older legitimately
+            // signed manifest and re-open the IOCs newer shields covered. Refuse any downgrade that
+            // removes an active shield id; the current verified rule set stays in place.
+            if (rejectShieldRemoval && _rules.Count > 0)
+            {
+                var incomingIds = new HashSet<string>(parsed.Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
+                if (_rules.Any(active => !incomingIds.Contains(active.Id)))
+                {
+                    return false;
+                }
+            }
+
             _rules = parsed;
             count = parsed.Count;
             return true;
