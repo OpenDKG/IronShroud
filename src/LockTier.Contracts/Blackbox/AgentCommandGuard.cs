@@ -852,7 +852,7 @@ public static class AgentCommandGuard
                     continue
                 elif ch == "\\" and i + 1 < n:
                     word = "".join(out[word_start:word_start + 2])
-                    if not _re.match(r"[A-Za-z]:|\\\\|%|\.\\|~\\|\\", word + (segment[i:i + 2] if not word else "")):
+                    if not _re.match(r"[A-Za-z]:|\\\\|%|\.\\|~\\", word + (segment[i:i + 2] if not word else "")):
                         out.append(segment[i + 1])
                         i += 2
                         continue
@@ -1158,6 +1158,61 @@ public static class AgentCommandGuard
             return closes
 
 
+        def _decode_ansi_c(body: str) -> str:
+            # Decodes the backslash escapes of bash ANSI-C quoting ($'...'): \xHH, \uHHHH,
+            # \UHHHHHHHH, \NNN, \cX and the short control escapes.
+            import re as _re
+            if "\\" not in body:
+                return body
+            simple = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n",
+                      "r": "\r", "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?"}
+            out = []
+            i = 0
+            n = len(body)
+            while i < n:
+                ch = body[i]
+                if ch != "\\" or i + 1 >= n:
+                    out.append(ch)
+                    i += 1
+                    continue
+                nxt = body[i + 1]
+                if nxt in simple:
+                    out.append(simple[nxt])
+                    i += 2
+                    continue
+                if nxt == "x":
+                    match = _re.match(r"[0-9A-Fa-f]{1,2}", body[i + 2:])
+                    if match:
+                        value = int(match.group(), 16)
+                        if value:
+                            out.append(chr(value))
+                        i += 2 + len(match.group())
+                        continue
+                if nxt in "uU":
+                    width = 4 if nxt == "u" else 8
+                    match = _re.match(r"[0-9A-Fa-f]{1," + str(width) + r"}", body[i + 2:])
+                    if match:
+                        value = int(match.group(), 16)
+                        if 0 < value <= 0x10FFFF:
+                            out.append(chr(value))
+                        i += 2 + len(match.group())
+                        continue
+                if nxt in "01234567":
+                    match = _re.match(r"[0-7]{1,3}", body[i + 1:])
+                    value = int(match.group(), 8) & 0xFF
+                    if value:
+                        out.append(chr(value))
+                    i += 1 + len(match.group())
+                    continue
+                if nxt == "c" and i + 2 < n:
+                    out.append(chr(ord(body[i + 2].upper()) & 0x1F))
+                    i += 3
+                    continue
+                out.append("\\" + nxt)
+                i += 2
+            return "".join(out)
+
+
         def _shell_reading(text: str, escapes: bool = True):
             # Reads a command's quoting as a POSIX shell does. Returns the command without comments and
             # here-documents, the here-document bodies that a shell runs, the bodies with an unquoted
@@ -1222,9 +1277,14 @@ public static class AgentCommandGuard
                         break
                     if ansi:
                         # This quoting form has its own backslash escapes.
-                        body = _re.sub(r"\\(.)", lambda found: "" if found.group(1) in "'\"" else found.group(),
-                                       text[i + 2:end], flags=_re.DOTALL)
-                        emit("'" + body + "'")
+                        raw_ansi = text[i + 2:end]
+                        decoded_ansi = _decode_ansi_c(raw_ansi)
+                        if "'" not in decoded_ansi:
+                            emit("'" + decoded_ansi + "'")
+                        else:
+                            body = _re.sub(r"\\(.)", lambda found: "" if found.group(1) in "'\"" else found.group(),
+                                           raw_ansi, flags=_re.DOTALL)
+                            emit("'" + body + "'")
                     else:
                         emit(text[i:end + 1])
                     i = end + 1
@@ -1494,6 +1554,10 @@ public static class AgentCommandGuard
                 plain = _unescape_unquoted(segment)
                 if plain != segment:
                     found.append(plain)
+                if "\\" in segment:
+                    posix_plain = _join_words([word for word, _ in _tokenize_posix(segment)])
+                    if posix_plain != segment and posix_plain != plain:
+                        found.append(posix_plain)
                 literal = _tokenize_segment(segment)
                 readings = [literal]
                 shell_like = _tokenize_posix(segment)
@@ -1763,6 +1827,118 @@ public static class AgentCommandGuard
             return commands
 
 
+        def _brace_alternatives(body: str):
+            # The values of a brace group: comma list or short numeric/character range, else None.
+            import re as _re
+            parts = []
+            current = []
+            depth = 0
+            for ch in body:
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    if depth == 0:
+                        return None
+                    depth -= 1
+                elif ch == "," and depth == 0:
+                    parts.append("".join(current))
+                    current = []
+                    continue
+                current.append(ch)
+            if depth:
+                return None
+            parts.append("".join(current))
+            if len(parts) > 1:
+                return parts
+            numeric = _re.fullmatch(r"(-?\d+)\.\.(-?\d+)(?:\.\.(-?\d+))?", body)
+            if numeric:
+                start, end = int(numeric.group(1)), int(numeric.group(2))
+                step = int(numeric.group(3)) if numeric.group(3) else (1 if end >= start else -1)
+                if step == 0:
+                    step = 1
+                if abs(end - start) // abs(step) > 16:
+                    return None
+                return [str(value) for value in range(start, end + (1 if step > 0 else -1), step)]
+            letters = _re.fullmatch(r"([A-Za-z])\.\.([A-Za-z])", body)
+            if letters:
+                start, end = ord(letters.group(1)), ord(letters.group(2))
+                if abs(end - start) > 16:
+                    return None
+                return [chr(value) for value in range(start, end + (1 if end >= start else -1), 1 if end >= start else -1)]
+            return None
+
+
+        def _find_brace(text: str):
+            # (start, end, alternatives) of an expandable unquoted {group}, or None. Scans once and
+            # returns the innermost expandable group first so deeply nested braces stay linear.
+            quote = ""
+            stack = []
+            i = 0
+            n = len(text)
+            while i < n:
+                ch = text[i]
+                if quote:
+                    if ch == quote:
+                        quote = ""
+                    i += 1
+                    continue
+                if ch in ("'", '"'):
+                    quote = ch
+                    i += 1
+                    continue
+                if ch == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if ch == "$" and i + 1 < n and text[i + 1] == "{":
+                    depth = 1
+                    j = i + 2
+                    while j < n and depth:
+                        if text[j] == "{":
+                            depth += 1
+                        elif text[j] == "}":
+                            depth -= 1
+                        j += 1
+                    i = j
+                    continue
+                if ch == "{":
+                    stack.append(i)
+                    i += 1
+                    continue
+                if ch == "}" and stack:
+                    start = stack.pop()
+                    body = text[start + 1:i]
+                    if "{" not in body:
+                        alternatives = _brace_alternatives(body)
+                        if alternatives is not None:
+                            return start, i + 1, alternatives
+                i += 1
+            return None
+
+
+        def _brace_expansions(text: str) -> list:
+            # POSIX brace expansion (comma lists and bounded ranges) producing at most 32 variants.
+            if "{" not in text or "}" not in text:
+                return []
+            found = []
+            seen = set()
+
+            def walk(current: str, depth: int) -> None:
+                if len(found) >= 32 or depth > 8:
+                    return
+                group = _find_brace(current)
+                if group is None:
+                    if current != text and current not in seen:
+                        seen.add(current)
+                        found.append(current)
+                    return
+                start, end, alternatives = group
+                for alternative in alternatives[:8]:
+                    walk(current[:start] + alternative + current[end:], depth + 1)
+
+            walk(text, 0)
+            return found
+
+
         def _expand_command(command: str):
             # Every segment of a command and of the commands nested in it, inline interpreter code, and
             # the command texts themselves. Each check asks again, so recent results are kept.
@@ -1774,6 +1950,8 @@ public static class AgentCommandGuard
                 code = []
                 seen = {}
                 _collect_segments(command, 0, False, found, code, seen)
+                for expanded in _brace_expansions(command):
+                    _collect_segments(expanded, 0, False, found, code, seen)
                 if len(_expansions) >= 64:
                     _expansions.clear()
                 scripts = dict.fromkeys(text for text, _, strict in seen if strict)
@@ -2973,9 +3151,10 @@ public static class AgentCommandGuard
 
 
         def _text_as_read(command: str) -> str:
-            # The command as written, then the other spellings of its segments.
+            # The command as written, then each segment (including decoded and unescaped readings)
+            # and the other spellings of its segments.
             spelled = [spelling for segment in _split_shell_segments(command) if segment != _UNINSPECTABLE_SEGMENT
-                       for spelling in _segment_spellings(segment)]
+                       for spelling in [segment] + _segment_spellings(segment)]
             return " ; ".join(" ".join(text.lower().split()) for text in [command or ""] + list(dict.fromkeys(spelled)))
 
 
@@ -3756,6 +3935,8 @@ public static class AgentCommandGuard
                 return ("injection-heuristic", "Blackbox blocked this call: prompt-injection phrasing in the tool arguments.")
             command_text = _command_text(args)
             arg_path = _arg_path(args)
+            if "\x00" in command_text or "\x00" in arg_path:
+                return ("nesting", "Blackbox blocked this call: the command contains a null byte that cannot be inspected.")
             store = _sensitive_store(command_text)
             if not store:
                 store = _sensitive_store(arg_path)
