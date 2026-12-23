@@ -40,7 +40,7 @@ public static class EnterpriseDlpPacks
                 new("ENG_GITHUB_TOKEN", "CRITICAL", @"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b"),
                 new("ENG_STRIPE_SECRET", "CRITICAL", @"\b(?:sk|rk)_live_[A-Za-z0-9]{24,99}\b"),
                 new("ENG_DB_CONN_URI", "HIGH", @"\b(?:postgres|postgresql|mysql|mongodb\+srv|redis)://[^/\s:@]+:[^/\s@]+@[^\s]+"),
-                new("ENG_PEM_PRIVATE_KEY", "CRITICAL", @"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+                new("ENG_PEM_PRIVATE_KEY", "CRITICAL", @"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"),
             ]),
         new EnterpriseDlpPack(
             Id: "finance-pci",
@@ -49,7 +49,7 @@ public static class EnterpriseDlpPacks
             ComplianceTags: "PCI-DSS · SOX · GDPR",
             Rules:
             [
-                new("FIN_IBAN_CANDIDATE", "HIGH", @"\b[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}\b"),
+                new("FIN_IBAN_CANDIDATE", "HIGH", @"\b[A-Z]{2}[0-9]{2}(?:[A-Z0-9]{11,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,4})?)\b"),
                 new("FIN_SWIFT_BIC", "MEDIUM", @"\b[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b"),
                 new("FIN_ROUTING_ACCOUNT", "HIGH", @"\b(?:routing|aba)[_\s:-]{1,3}[0-9]{9}\b"),
                 new("FIN_EXCHANGE_KEY", "CRITICAL", @"\b(?:binance|coinbase|kraken|okx)_(?:api|secret)_[A-Za-z0-9]{20,64}\b"),
@@ -61,10 +61,10 @@ public static class EnterpriseDlpPacks
             ComplianceTags: "HIPAA · HITECH",
             Rules:
             [
-                new("HIPAA_US_SSN", "CRITICAL", @"\b[0-9]{3}-[0-9]{2}-[0-9]{4}\b"),
-                new("HIPAA_MRN_TAG", "HIGH", @"\b(?:MRN|PATIENT_ID|MED_REC)[#:\s-]{1,3}[A-Z0-9]{6,16}\b"),
-                new("HIPAA_NPI_TAG", "MEDIUM", @"\bNPI[#:\s-]{1,3}[0-9]{10}\b"),
-                new("HIPAA_ICD10_PATIENT", "MEDIUM", @"\b(?:diagnosis|icd10)[#:\s-]{1,3}[A-TV-Z][0-9]{2}\.[0-9A-Z]{1,4}\b"),
+                new("HIPAA_US_SSN", "CRITICAL", @"\b[0-9]{3}[ .\u2013\u2014-][0-9]{2}[ .\u2013\u2014-][0-9]{4}\b"),
+                new("HIPAA_MRN_TAG", "HIGH", @"(?i)\b(?:MRN|PATIENT_ID|MED_REC)[#:\s-]{1,3}[A-Z0-9]{6,16}\b"),
+                new("HIPAA_NPI_TAG", "MEDIUM", @"(?i)\bNPI[#:\s-]{1,3}[0-9]{10}\b"),
+                new("HIPAA_ICD10_PATIENT", "MEDIUM", @"(?i)\b(?:diagnosis|icd10)[#:\s-]{1,3}[A-TV-Z][0-9]{2}\.[0-9A-Z]{1,4}\b"),
             ]),
         new EnterpriseDlpPack(
             Id: "web3-treasury",
@@ -73,10 +73,10 @@ public static class EnterpriseDlpPacks
             ComplianceTags: "Web3 · Non-Custodial",
             Rules:
             [
-                new("WEB3_EVM_PRIVKEY_LABEL", "CRITICAL", @"\b(?:private_key|privkey|wallet_key)[""'\s:=]{1,4}0x[0-9a-fA-F]{64}\b"),
+                new("WEB3_EVM_PRIVKEY_LABEL", "CRITICAL", @"(?i)\b(?:private_key|privatekey|privkey|wallet_key|walletkey)[""'\s:=]{1,8}0x[0-9a-f]{64}\b"),
                 new("WEB3_WIF_PRIVKEY", "CRITICAL", @"\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}\b"),
-                new("WEB3_MNEMONIC_LABEL", "CRITICAL", @"\b(?:seed_phrase|mnemonic|recovery_phrase)[""'\s:=]{1,4}[a-z]{3,12}(?:\s+[a-z]{3,12}){11,23}\b"),
-                new("WEB3_SAFE_OWNER_SECRET", "HIGH", @"\b(?:gnosis|safe)_signer_key[""'\s:=]{1,4}[A-Za-z0-9+/=_-]{32,128}\b"),
+                new("WEB3_MNEMONIC_LABEL", "CRITICAL", @"(?i)\b(?:seed_phrase|seedphrase|mnemonic|recovery_phrase|recoveryphrase)[""'\s:=]{1,8}[a-z]{3,12}(?:\s+[a-z]{3,12}){11,23}\b"),
+                new("WEB3_SAFE_OWNER_SECRET", "HIGH", @"(?i)\b(?:gnosis|safe)_signer_key[""'\s:=]{1,8}[A-Za-z0-9+/=_-]{32,128}\b"),
             ]),
     ];
 
@@ -136,11 +136,17 @@ public static class EnterpriseDlpPacks
         string? outputPath = null)
     {
         var target = string.IsNullOrWhiteSpace(outputPath) ? DefaultDlpRulesPath() : Path.GetFullPath(outputPath);
+        string? tmp = null;
         try
         {
             var dir = Path.GetDirectoryName(target);
             if (!string.IsNullOrWhiteSpace(dir))
             {
+                if (StorageSafety.IsReparsePointInPath(dir))
+                {
+                    return (false, "Refused to write dlp-rules.json into a symlinked directory.", 0);
+                }
+
                 Directory.CreateDirectory(dir);
                 if (StorageSafety.IsReparsePointInPath(dir))
                 {
@@ -148,16 +154,22 @@ public static class EnterpriseDlpPacks
                 }
             }
 
-            if (File.Exists(target) && StorageSafety.IsReparsePointInPath(target))
+            if (StorageSafety.IsReparsePointInPath(target))
             {
                 return (false, "Refused to overwrite symlinked dlp-rules.json path.", 0);
             }
 
             var idList = selectedPackIds.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var json = BuildRulesJson(idList);
-            var tmp = $"{target}.{Guid.NewGuid():N}.tmp";
+            tmp = $"{target}.{Guid.NewGuid():N}.tmp";
             File.WriteAllText(tmp, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            if (StorageSafety.IsReparsePointInPath(target))
+            {
+                return (false, "Refused to overwrite symlinked dlp-rules.json path.", 0);
+            }
+
             File.Move(tmp, target, overwrite: true);
+            tmp = null;
 
             var count = All.Where(p => idList.Contains(p.Id, StringComparer.OrdinalIgnoreCase)).Sum(p => p.Rules.Count);
             return (true, target, count);
@@ -165,6 +177,22 @@ public static class EnterpriseDlpPacks
         catch (Exception ex)
         {
             return (false, ex.Message, 0);
+        }
+        finally
+        {
+            if (tmp is not null)
+            {
+                try
+                {
+                    if (File.Exists(tmp))
+                    {
+                        File.Delete(tmp);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
         }
     }
 
