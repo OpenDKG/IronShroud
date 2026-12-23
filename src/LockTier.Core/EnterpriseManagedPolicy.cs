@@ -348,6 +348,7 @@ public sealed record EnterpriseManagedPolicy
             while (!string.IsNullOrEmpty(current))
             {
                 if ((File.Exists(current) || Directory.Exists(current)) &&
+                    !IsMacOsSystemRootSymlink(current) &&
                     (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
                 {
                     return true;
@@ -369,4 +370,10 @@ public sealed record EnterpriseManagedPolicy
             return true;
         }
     }
+
+    private static bool IsMacOsSystemRootSymlink(string path) =>
+        OperatingSystem.IsMacOS() &&
+        (string.Equals(path, "/etc", StringComparison.Ordinal) ||
+         string.Equals(path, "/var", StringComparison.Ordinal) ||
+         string.Equals(path, "/tmp", StringComparison.Ordinal));
 }
