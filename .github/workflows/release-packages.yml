@@ -218,7 +218,7 @@ jobs:
             rid: osx-x64
             expected_arch: x86_64
             artifact: locktier-macos-intel
-          - runner: macos-14
+          - runner: macos-15
             rid: osx-arm64
             expected_arch: arm64
             artifact: locktier-macos-apple-silicon

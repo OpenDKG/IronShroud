@@ -111,8 +111,9 @@ Write-Host "Compressed payload archive: $payloadZip ($zipSize MB)" -ForegroundCo
 $payloadManifest = Join-Path $root "artifacts\publish\payload-sha256.json"
 Remove-Item $payloadManifest -Force -ErrorAction SilentlyContinue
 $payloadHashes = [ordered]@{}
+$payloadBase = (Resolve-Path -LiteralPath $payloadOut).Path.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
 Get-ChildItem -Path $payloadOut -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
-    $relative = [IO.Path]::GetRelativePath($payloadOut, $_.FullName).Replace('\', '/')
+    $relative = $_.FullName.Substring($payloadBase.Length).Replace('\', '/')
     $payloadHashes[$relative] = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 if ($payloadHashes.Count -eq 0) { throw "Payload tree is empty; refusing to publish Setup." }
