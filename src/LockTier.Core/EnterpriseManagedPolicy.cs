@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Globalization;
 using System.IO;
+using System.Text.Json;
 
 namespace LockTier.Core;
 
 /// <summary>
-/// Community Edition stub for MDM / GPO managed policy.
-/// Official LockTier release builds include the commercial policy loader.
+/// Community Edition managed policy loader for MDM / GPO deployed
+/// <c>managed-policy.json</c>. Official LockTier release builds include the commercial
+/// policy loader; this implementation still fails closed on deployed but unenforceable,
+/// corrupt, oversized, symlinked or ambiguous policy files.
 /// </summary>
 public sealed record EnterpriseManagedPolicy
 {
+    private const long MaxPolicyBytes = 64 * 1024;
+    private const int MaxStructuredItems = 512;
+    private const int MaxStringLength = 512;
+
+    private static readonly JsonDocumentOptions ParseOptions = new() { MaxDepth = 64 };
+
     public bool IsEnforced { get; init; }
     public bool LockProtectionOn { get; init; }
     public bool LockPrivacyShieldOn { get; init; }
@@ -37,6 +47,326 @@ public sealed record EnterpriseManagedPolicy
     public static EnterpriseManagedPolicy Load(LockTierLicenseInfo license, string? policyPath = null)
     {
         ArgumentNullException.ThrowIfNull(license);
-        return Inactive("Managed policy requires an official LockTier Enterprise release build.");
+
+        string path;
+        try
+        {
+            path = string.IsNullOrWhiteSpace(policyPath) ? DefaultPolicyPath() : Path.GetFullPath(policyPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return FailClosed("Managed policy path is invalid; failing closed with all managed controls locked.");
+        }
+
+        if (!File.Exists(path) && !Directory.Exists(path))
+        {
+            return Inactive(string.IsNullOrWhiteSpace(policyPath)
+                ? "No Enterprise managed policy active."
+                : $"No managed-policy.json deployed at {path}.");
+        }
+
+        var hasPolicyFeature = license.IsValid &&
+                               (license.HasFeature("managed-policy") || license.HasFeature("mdm-policy"));
+        if (!hasPolicyFeature)
+        {
+            // A policy is deployed on disk, but this build/license cannot enforce it. Never fall
+            // back to permissive defaults: lock every managed control.
+            return FailClosed("Managed policy is deployed on disk, but the active license lacks the 'managed-policy' / 'mdm-policy' feature. Failing closed with all managed controls locked.");
+        }
+
+        try
+        {
+            if (Directory.Exists(path) || IsReparsePointInPath(path))
+            {
+                return FailClosed("Managed policy file rejected (reparse point / symlink / directory). Failing closed.");
+            }
+
+            var info = new FileInfo(path);
+            if (info.Length == 0 || info.Length > MaxPolicyBytes)
+            {
+                return FailClosed("Managed policy file rejected (empty or exceeds 64 KB limit). Failing closed.");
+            }
+
+            var raw = File.ReadAllBytes(path);
+            if (raw.Length == 0 || raw.Length > MaxPolicyBytes)
+            {
+                return FailClosed("Managed policy file rejected (empty or exceeds 64 KB limit). Failing closed.");
+            }
+
+            using var doc = JsonDocument.Parse(raw, ParseOptions);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !TryReadProperties(root, out var props))
+            {
+                return FailClosed("Managed policy JSON must be an object with unique property names. Failing closed.");
+            }
+
+            if (!TryReadBool(props, "lockProtectionOn", out var lockProtection) ||
+                !TryReadBool(props, "lockPrivacyShieldOn", out var lockPrivacy) ||
+                !TryReadBool(props, "forceStrictOffline", out var strictOffline) ||
+                !TryReadBool(props, "enforceCircuitBreaker", out var enforceCircuitBreaker) ||
+                !TryReadBool(props, "forceOutboundPiiDlp", out var outboundDlp) ||
+                !TryReadBool(props, "forceInboundPiiDlp", out var inboundDlp) ||
+                !TryReadBool(props, "requireGatewayAuth", out var requireGatewayAuth) ||
+                !TryReadBool(props, "enforceApprovedMcpOnly", out var enforceMcp) ||
+                !TryReadMaxDenials(props, out var maxDenials) ||
+                !TryReadSafeString(props, "allowedRelayHost", out var allowedRelayHost) ||
+                !TryReadSafeString(props, "fleetEndpoint", out var fleetEndpoint) ||
+                !TryReadSafeString(props, "fleetToken", out var fleetToken) ||
+                !TryReadStringArray(props, "approvedMcpServers", out var approvedMcpServers) ||
+                !TryReadStringArray(props, "activeDlpPacks", out var activeDlpPacks))
+            {
+                return FailClosed("Managed policy contains an invalid, out-of-range or ambiguous field. Failing closed.");
+            }
+
+            if (allowedRelayHost is not null && !IsSafeHost(allowedRelayHost))
+            {
+                return FailClosed("Managed policy field 'allowedRelayHost' is invalid. Failing closed.");
+            }
+
+            if (fleetEndpoint is not null && !IsSafeFleetEndpoint(fleetEndpoint))
+            {
+                return FailClosed("Managed policy field 'fleetEndpoint' is invalid. Failing closed.");
+            }
+
+            if (fleetToken is not null && !IsSafeToken(fleetToken))
+            {
+                return FailClosed("Managed policy field 'fleetToken' is invalid. Failing closed.");
+            }
+
+            return new EnterpriseManagedPolicy
+            {
+                IsEnforced = true,
+                LockProtectionOn = lockProtection,
+                LockPrivacyShieldOn = lockPrivacy,
+                ForceStrictOffline = strictOffline,
+                EnforceCircuitBreaker = enforceCircuitBreaker,
+                CircuitBreakerMaxDenials = maxDenials,
+                ForceOutboundPiiDlp = outboundDlp,
+                ForceInboundPiiDlp = inboundDlp,
+                RequireGatewayAuth = requireGatewayAuth,
+                EnforceApprovedMcpOnly = enforceMcp,
+                ApprovedMcpServers = approvedMcpServers,
+                ActiveDlpPacks = activeDlpPacks,
+                AllowedRelayHost = allowedRelayHost,
+                FleetEndpoint = fleetEndpoint,
+                FleetToken = fleetToken,
+                StatusMessage = $"Enterprise managed policy enforced for {license.Organization}.",
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            return FailClosed($"Managed policy could not be loaded ({ex.Message}). Failing closed with all managed controls locked.");
+        }
+    }
+
+    private static EnterpriseManagedPolicy FailClosed(string reason) => new()
+    {
+        IsEnforced = true,
+        LockProtectionOn = true,
+        LockPrivacyShieldOn = true,
+        ForceStrictOffline = true,
+        EnforceCircuitBreaker = true,
+        CircuitBreakerMaxDenials = 1,
+        ForceOutboundPiiDlp = true,
+        ForceInboundPiiDlp = true,
+        RequireGatewayAuth = true,
+        EnforceApprovedMcpOnly = true,
+        ApprovedMcpServers = Array.Empty<string>(),
+        ActiveDlpPacks = Array.Empty<string>(),
+        AllowedRelayHost = null,
+        FleetEndpoint = null,
+        FleetToken = null,
+        StatusMessage = reason,
+    };
+
+    private static bool TryReadProperties(JsonElement root, out Dictionary<string, JsonElement> properties)
+    {
+        properties = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var property in root.EnumerateObject())
+        {
+            if (!properties.TryAdd(property.Name, property.Value))
+            {
+                properties.Clear();
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool TryReadBool(Dictionary<string, JsonElement> props, string name, out bool value)
+    {
+        value = false;
+        if (!props.TryGetValue(name, out var element))
+        {
+            return true;
+        }
+
+        if (element.ValueKind == JsonValueKind.True)
+        {
+            value = true;
+            return true;
+        }
+
+        return element.ValueKind == JsonValueKind.False;
+    }
+
+    private static bool TryReadMaxDenials(Dictionary<string, JsonElement> props, out int value)
+    {
+        value = 5;
+        if (!props.TryGetValue("circuitBreakerMaxDenials", out var element))
+        {
+            return true;
+        }
+
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out var parsed) || parsed < 1 || parsed > 100)
+        {
+            return false;
+        }
+
+        value = parsed;
+        return true;
+    }
+
+    private static bool TryReadSafeString(Dictionary<string, JsonElement> props, string name, out string? value)
+    {
+        value = null;
+        if (!props.TryGetValue(name, out var element))
+        {
+            return true;
+        }
+
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var text = element.GetString();
+        if (text is null)
+        {
+            return true;
+        }
+
+        if (text.Length > MaxStringLength || text.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        text = text.Trim();
+        value = text.Length == 0 ? null : text;
+        return true;
+    }
+
+    private static bool TryReadStringArray(Dictionary<string, JsonElement> props, string name, out string[] values)
+    {
+        values = Array.Empty<string>();
+        if (!props.TryGetValue(name, out var element))
+        {
+            return true;
+        }
+
+        if (element.ValueKind != JsonValueKind.Array || element.GetArrayLength() > MaxStructuredItems)
+        {
+            return false;
+        }
+
+        var items = new List<string>();
+        foreach (var item in element.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+            {
+                return false;
+            }
+
+            var text = item.GetString()?.Trim();
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
+
+            if (text.Length > 128 || text.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) == UnicodeCategory.Format))
+            {
+                return false;
+            }
+
+            items.Add(text);
+        }
+
+        values = items.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(v => v, StringComparer.OrdinalIgnoreCase).ToArray();
+        return true;
+    }
+
+    private static bool IsSafeHost(string host) =>
+        host.Length <= 253 &&
+        host.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-');
+
+    private static bool IsSafeFleetEndpoint(string endpoint)
+    {
+        if (endpoint.Length > 200 || !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return false;
+        }
+
+        if (string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return !string.IsNullOrWhiteSpace(uri.Host);
+        }
+
+        return string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+               uri.IsLoopback &&
+               !string.IsNullOrWhiteSpace(uri.Host);
+    }
+
+    private static bool IsSafeToken(string token)
+    {
+        if (token.Length < 16 || token.Length > MaxStringLength)
+        {
+            return false;
+        }
+
+        foreach (var ch in token)
+        {
+            if (char.IsControl(ch) || char.IsWhiteSpace(ch))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsReparsePointInPath(string path)
+    {
+        try
+        {
+            var current = Path.GetFullPath(path);
+            while (!string.IsNullOrEmpty(current))
+            {
+                if ((File.Exists(current) || Directory.Exists(current)) &&
+                    (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
+                    return true;
+                }
+
+                var parent = Path.GetDirectoryName(current);
+                if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+
+                current = parent;
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return true;
+        }
     }
 }
