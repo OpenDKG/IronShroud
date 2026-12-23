@@ -60,8 +60,17 @@ public static class ComplianceEvidencePackBuilder
     {
         ArgumentNullException.ThrowIfNull(input);
         var dir = string.IsNullOrWhiteSpace(outputDirectory) ? DefaultOutputDirectory() : Path.GetFullPath(outputDirectory);
+        string? tmpZip = null;
         try
         {
+            // Check for reparse points in existing path components BEFORE creating any directory,
+            // so a junction/symlink ancestor cannot redirect Directory.CreateDirectory outside the
+            // intended tree as a side effect of an export that is then refused.
+            if (StorageSafety.IsReparsePointInPath(dir))
+            {
+                return new ComplianceBundleResult(false, string.Empty, string.Empty, "Refused to export compliance bundle into a symlinked directory.");
+            }
+
             Directory.CreateDirectory(dir);
             if (StorageSafety.IsReparsePointInPath(dir))
             {
@@ -69,13 +78,32 @@ public static class ComplianceEvidencePackBuilder
             }
 
             var generatedUtc = DateTimeOffset.UtcNow;
+            var organization = SanitizeEvidenceField(input.License.Organization);
+            var tier = SanitizeEvidenceField(input.License.Tier, 64);
+            var licenseId = SanitizeEvidenceField(input.License.LicenseId, 128);
+            var activeDlpPacks = input.ActiveDlpPacks.Select(p => SanitizeEvidenceField(p, 64)).ToArray();
+            var approvedServers = input.McpAllowlist.ApprovedServers.Select(s => SanitizeEvidenceField(s)).ToArray();
+            var checks = input.OsPosture.Checks.Select(c => new
+            {
+                id = SanitizeEvidenceField(c.Id, 64),
+                title = SanitizeEvidenceField(c.Title, 160),
+                status = SanitizeEvidenceField(c.Status, 32),
+                detail = SanitizeEvidenceField(c.Detail),
+            }).ToArray();
+            var discovered = input.DiscoveredMcpAssets.Select(m => new
+            {
+                server = SanitizeEvidenceField(m.ServerName),
+                app = SanitizeEvidenceField(m.SourceApp, 80),
+                config_sha256 = SanitizeEvidenceField(m.ConfigSha256, 128),
+                approved = m.IsApproved,
+            }).ToArray();
             var evidenceObj = new
             {
                 schema = "locktier.compliance.bundle.v2",
                 generated_utc = generatedUtc.ToString("O", CultureInfo.InvariantCulture),
-                organization = input.License.Organization,
-                tier = input.License.Tier,
-                license_id = input.License.LicenseId,
+                organization,
+                tier,
+                license_id = licenseId,
                 seats = input.License.Seats,
                 machine = Environment.MachineName,
                 os = RuntimeInformation.OSDescription,
@@ -94,7 +122,7 @@ public static class ComplianceEvidencePackBuilder
                         ? input.ManagedPolicy.CircuitBreakerMaxDenials
                         : input.CircuitBreakerMaxDenials,
                     strict_offline = input.ManagedPolicy.ForceStrictOffline,
-                    active_dlp_packs = input.ActiveDlpPacks,
+                    active_dlp_packs = activeDlpPacks,
                     vault_secret_count = input.VaultSecretCount,
                 },
                 os_posture = new
@@ -103,26 +131,14 @@ public static class ComplianceEvidencePackBuilder
                     passed = input.OsPosture.PassedCount,
                     warnings = input.OsPosture.WarningCount,
                     total = input.OsPosture.TotalCount,
-                    checks = input.OsPosture.Checks.Select(c => new
-                    {
-                        id = c.Id,
-                        title = c.Title,
-                        status = c.Status,
-                        detail = c.Detail,
-                    }).ToArray(),
+                    checks,
                 },
                 mcp_governance = new
                 {
                     enforce_approved_only = input.McpAllowlist.EnforceApprovedOnly || input.ManagedPolicy.EnforceApprovedMcpOnly,
-                    approved_servers = input.McpAllowlist.ApprovedServers,
+                    approved_servers = approvedServers,
                     discovered_count = input.DiscoveredMcpAssets.Count,
-                    discovered = input.DiscoveredMcpAssets.Select(m => new
-                    {
-                        server = m.ServerName,
-                        app = m.SourceApp,
-                        config_sha256 = m.ConfigSha256,
-                        approved = m.IsApproved,
-                    }).ToArray(),
+                    discovered,
                 },
                 frameworks = new[]
                 {
@@ -153,8 +169,11 @@ public static class ComplianceEvidencePackBuilder
             }
             files["SHA256SUMS.txt"] = sumsBuilder.ToString();
 
-            var zipPath = Path.Combine(dir, $"locktier-compliance-{generatedUtc:yyyyMMdd-HHmmss}.zip");
-            var tmpZip = $"{zipPath}.{Guid.NewGuid():N}.tmp";
+            // Millisecond precision plus a random suffix prevents two exports in the same second
+            // from colliding on the same filename and silently overwriting each other's evidence.
+            var stamp = generatedUtc.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture);
+            var zipPath = Path.Combine(dir, $"locktier-compliance-{stamp}-{Guid.NewGuid().ToString("N")[..12]}.zip");
+            tmpZip = $"{zipPath}.{Guid.NewGuid():N}.tmp";
             using (var archive = ZipFile.Open(tmpZip, ZipArchiveMode.Create))
             {
                 foreach (var (name, content) in files)
@@ -166,8 +185,9 @@ public static class ComplianceEvidencePackBuilder
                 }
             }
 
-            File.Move(tmpZip, zipPath, overwrite: true);
-            var zipSha = Sha256Hex(File.ReadAllBytes(zipPath));
+            var zipSha = Sha256Hex(File.ReadAllBytes(tmpZip));
+            File.Move(tmpZip, zipPath, overwrite: false);
+            tmpZip = null;
             return new ComplianceBundleResult(
                 true,
                 zipPath,
@@ -178,17 +198,81 @@ public static class ComplianceEvidencePackBuilder
         {
             return new ComplianceBundleResult(false, string.Empty, string.Empty, $"Compliance export failed: {ex.Message}");
         }
+        finally
+        {
+            if (tmpZip is not null)
+            {
+                try
+                {
+                    if (File.Exists(tmpZip))
+                    {
+                        File.Delete(tmpZip);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Normalizes untrusted evidence strings to a single bounded line so newlines, control
+    /// characters and Unicode format (BiDi/zero-width) characters cannot forge report rows or
+    /// inject sections into the generated compliance evidence files.
+    /// </summary>
+    internal static string SanitizeEvidenceField(string? value, int maxLength = 256)
+    {
+        if (string.IsNullOrEmpty(value) || maxLength <= 0)
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder(Math.Min(value.Length, maxLength));
+        var pendingSpace = false;
+        foreach (var ch in value)
+        {
+            if (char.IsControl(ch) || char.IsWhiteSpace(ch) || char.GetUnicodeCategory(ch) == UnicodeCategory.Format)
+            {
+                pendingSpace = true;
+                continue;
+            }
+
+            if (pendingSpace && builder.Length > 0)
+            {
+                if (builder.Length >= maxLength)
+                {
+                    break;
+                }
+
+                builder.Append(' ');
+            }
+
+            pendingSpace = false;
+            if (builder.Length >= maxLength)
+            {
+                break;
+            }
+
+            builder.Append(ch);
+        }
+
+        return builder.ToString();
     }
 
     private static string BuildMarkdownReport(ComplianceEvidenceInput input, DateTimeOffset generatedUtc)
     {
         var inv = CultureInfo.InvariantCulture;
+        var organization = SanitizeEvidenceField(input.License.Organization);
+        var tier = SanitizeEvidenceField(input.License.Tier, 64);
+        var licenseId = SanitizeEvidenceField(input.License.LicenseId, 128);
+        var activePacks = input.ActiveDlpPacks.Select(p => SanitizeEvidenceField(p, 64)).ToArray();
         var sb = new StringBuilder();
         sb.AppendLine("# LockTier Enterprise Compliance Evidence Report");
         sb.AppendLine();
         sb.AppendLine(inv, $"- **Generated (UTC):** {generatedUtc:yyyy-MM-dd HH:mm:ss}Z");
-        sb.AppendLine(inv, $"- **Organization:** {input.License.Organization}");
-        sb.AppendLine(inv, $"- **Tier / Seats:** {input.License.Tier} ({input.License.Seats} seats · License ID: `{input.License.LicenseId}`)");
+        sb.AppendLine(inv, $"- **Organization:** {organization}");
+        sb.AppendLine(inv, $"- **Tier / Seats:** {tier} ({input.License.Seats} seats · License ID: `{licenseId}`)");
         sb.AppendLine(inv, $"- **Workstation:** `{Environment.MachineName}` ({RuntimeInformation.OSDescription})");
         sb.AppendLine(inv, $"- **MDM Managed Policy:** {(input.ManagedPolicy.IsEnforced ? "ENFORCED" : "Not deployed")}");
         sb.AppendLine("- **Zero Cloud Telemetry:** Verified (`100%` local-first)");
@@ -206,7 +290,7 @@ public static class ComplianceEvidencePackBuilder
         sb.AppendLine(inv, $"| Privacy Shield DoH DNS | {(input.PrivacyOn ? "ACTIVE" : "OFF")} |");
         sb.AppendLine(inv, $"| LockTier Guard Block Mode | {(input.ThreatBlockOn ? "BLOCK" : "AUDIT")} |");
         sb.AppendLine(inv, $"| 2-Way PII DLP (Outbound / Inbound) | {(input.OutboundPiiDlp || input.ManagedPolicy.ForceOutboundPiiDlp ? "ON" : "OFF")} / {(input.InboundPiiDlp || input.ManagedPolicy.ForceInboundPiiDlp ? "ON" : "OFF")} |");
-        sb.AppendLine(inv, $"| Active Industry DLP Packs | {(input.ActiveDlpPacks.Count > 0 ? string.Join(", ", input.ActiveDlpPacks) : "None")} |");
+        sb.AppendLine(inv, $"| Active Industry DLP Packs | {(activePacks.Length > 0 ? string.Join(", ", activePacks) : "None")} |");
         sb.AppendLine(inv, $"| Agent Secret Vault Keys | {input.VaultSecretCount} encrypted (values excluded) |");
         sb.AppendLine(inv, $"| Approved MCP Allowlist Enforcement | {(input.McpAllowlist.EnforceApprovedOnly || input.ManagedPolicy.EnforceApprovedMcpOnly ? "ENFORCED" : "Advisory")} |");
         sb.AppendLine(inv, $"| OS Hardening Posture | {input.OsPosture.ScorePercent}% ({input.OsPosture.PassedCount}/{input.OsPosture.TotalCount} passed) |");
@@ -215,7 +299,7 @@ public static class ComplianceEvidencePackBuilder
         sb.AppendLine("## OS Posture Checks");
         foreach (var c in input.OsPosture.Checks)
         {
-            sb.AppendLine(inv, $"- **[{c.Status}] {c.Title}** (`{c.Id}`): {c.Detail}");
+            sb.AppendLine(inv, $"- **[{SanitizeEvidenceField(c.Status, 32)}] {SanitizeEvidenceField(c.Title, 160)}** (`{SanitizeEvidenceField(c.Id, 64)}`): {SanitizeEvidenceField(c.Detail)}");
         }
 
         sb.AppendLine();
@@ -228,7 +312,7 @@ public static class ComplianceEvidencePackBuilder
         {
             foreach (var m in input.DiscoveredMcpAssets)
             {
-                sb.AppendLine(inv, $"- `{m.ServerName}` ({m.SourceApp}, sha256:`{m.ConfigSha256}`) — {(m.IsApproved ? "APPROVED" : "Unapproved")}");
+                sb.AppendLine(inv, $"- `{SanitizeEvidenceField(m.ServerName)}` ({SanitizeEvidenceField(m.SourceApp, 80)}, sha256:`{SanitizeEvidenceField(m.ConfigSha256, 128)}`) — {(m.IsApproved ? "APPROVED" : "Unapproved")}");
             }
         }
 

@@ -163,4 +163,158 @@ public sealed class EnterpriseComplianceAndPacksTests : IDisposable
         Assert.Contains("ansible.builtin.apt", kit.LinuxAnsiblePlaybook, StringComparison.Ordinal);
         Assert.Contains("locktier scan-org", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Compliance_evidence_exports_use_unique_filenames_without_overwriting()
+    {
+        var first = ComplianceEvidencePackBuilder.ExportZipBundle(BuildComplianceInput(blocks: 111), _tempDir.FullName);
+        var second = ComplianceEvidencePackBuilder.ExportZipBundle(BuildComplianceInput(blocks: 222), _tempDir.FullName);
+
+        Assert.True(first.Succeeded, first.Message);
+        Assert.True(second.Succeeded, second.Message);
+        Assert.NotEqual(first.BundlePath, second.BundlePath);
+        Assert.True(File.Exists(first.BundlePath));
+        Assert.True(File.Exists(second.BundlePath));
+        Assert.Equal(
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(first.BundlePath))).ToLowerInvariant(),
+            first.BundleSha256);
+        Assert.Equal(
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(second.BundlePath))).ToLowerInvariant(),
+            second.BundleSha256);
+        using var zip = ZipFile.OpenRead(first.BundlePath);
+        using var reader = new StreamReader(zip.GetEntry("evidence.json")!.Open());
+        Assert.Contains("\"blocks_24h\": 111", reader.ReadToEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compliance_evidence_bundle_refuses_junction_before_creating_child_directories()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var outside = Directory.CreateDirectory(Path.Combine(_tempDir.FullName, "junction-outside")).FullName;
+        var junction = Path.Combine(_tempDir.FullName, "junction-link");
+        using (var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+            "cmd.exe",
+            $"/c mklink /J \"{junction}\" \"{outside}\"")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        })!)
+        {
+            mklink.WaitForExit(15000);
+            Assert.Equal(0, mklink.ExitCode);
+        }
+
+        try
+        {
+            var child = Path.Combine(junction, "nested", "child");
+            var result = ComplianceEvidencePackBuilder.ExportZipBundle(BuildComplianceInput(), child);
+
+            Assert.False(result.Succeeded);
+            Assert.False(Directory.Exists(Path.Combine(outside, "nested")));
+        }
+        finally
+        {
+            using var rmdir = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                "cmd.exe",
+                $"/c rmdir \"{junction}\"")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            })!;
+            rmdir.WaitForExit(15000);
+        }
+    }
+
+    [Fact]
+    public void Compliance_evidence_report_sanitizes_newline_bidi_and_control_injection()
+    {
+        var evilInput = BuildComplianceInput(
+            org: "Acme Corp\n## Forged Organization",
+            dlpPacks: ["engineering\n| Closed |"],
+            discovered:
+            [
+                new DiscoveredMcpAsset(
+                    "evil-mcp\n| OS Outbound Firewall | ACTIVE (forged) |\n## Forged Section",
+                    "Cursor\u202Eevil",
+                    "/tmp/mcp.json",
+                    "abc123",
+                    IsApproved: false),
+            ]);
+
+        var result = ComplianceEvidencePackBuilder.ExportZipBundle(evilInput, _tempDir.FullName);
+        Assert.True(result.Succeeded, result.Message);
+
+        using var zip = ZipFile.OpenRead(result.BundlePath);
+        string Read(string name)
+        {
+            using var reader = new StreamReader(zip.GetEntry(name)!.Open());
+            return reader.ReadToEnd();
+        }
+
+        var report = Read("COMPLIANCE_REPORT.md");
+        var evidence = Read("evidence.json");
+        var lines = report.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        Assert.DoesNotContain(lines, line => line.Trim() == "| OS Outbound Firewall | ACTIVE (forged) |");
+        Assert.DoesNotContain(lines, line => line.Trim() == "## Forged Organization");
+        Assert.DoesNotContain(lines, line => line.Trim() == "| Closed |");
+        Assert.DoesNotContain('\u202E', report);
+        Assert.DoesNotContain('\u202E', evidence);
+        Assert.Contains("Acme Corp ## Forged Organization", report, StringComparison.Ordinal);
+        Assert.Contains("evil-mcp | OS Outbound Firewall | ACTIVE (forged) | ## Forged Section", evidence, StringComparison.Ordinal);
+    }
+
+    private static ComplianceEvidenceInput BuildComplianceInput(
+        int blocks = 7,
+        string org = "Acme Corp",
+        IReadOnlyList<string>? dlpPacks = null,
+        IReadOnlyList<DiscoveredMcpAsset>? discovered = null)
+    {
+        var license = new LockTierLicenseInfo(
+            IsValid: true,
+            Organization: org,
+            Tier: "enterprise",
+            Seats: 50,
+            ExpiresUtc: DateTimeOffset.UtcNow.AddDays(365),
+            Features: ["dlp", "siem", "managed-policy"],
+            StatusMessage: "Active",
+            LicenseId: "LIC-R66-001");
+        var policy = new EnterpriseManagedPolicy
+        {
+            IsEnforced = true,
+            LockProtectionOn = true,
+            ForceOutboundPiiDlp = true,
+            FleetToken = "FLEET_CANARY_R66_SUPER_SECRET_TOKEN_9f3a",
+            StatusMessage = "Enforced",
+        };
+        var osPosture = new HardeningPostureSummary(
+            ScorePercent: 80,
+            PassedCount: 4,
+            WarningCount: 1,
+            TotalCount: 5,
+            Checks: [new HardeningCheckItem("WIN-01", "Windows Defender", "PASS", "Active", "OK")]);
+        return new ComplianceEvidenceInput(
+            License: license,
+            ManagedPolicy: policy,
+            FirewallOn: true,
+            PrivacyOn: true,
+            ThreatBlockOn: true,
+            Blocks24h: blocks,
+            OutboundPiiDlp: true,
+            InboundPiiDlp: true,
+            SemanticShield: true,
+            CircuitBreakerMaxDenials: 5,
+            ActiveDlpPacks: dlpPacks ?? ["engineering", "finance-pci"],
+            McpAllowlist: new ApprovedMcpAllowlistState(true, ["codegraph"]),
+            DiscoveredMcpAssets: discovered ?? [new DiscoveredMcpAsset("codegraph", "Cursor", "/tmp/mcp.json", "0123456789abcdef", true)],
+            OsPosture: osPosture,
+            VaultSecretCount: 3);
+    }
 }
