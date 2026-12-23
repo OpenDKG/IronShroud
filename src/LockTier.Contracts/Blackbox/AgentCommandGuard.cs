@@ -2157,11 +2157,14 @@ public static class AgentCommandGuard
                 normalized = normalized[2:]
             parts = []
             for part in normalized.split("\\"):
-                if part in ("", "."):
-                    continue
+                if ":" in part and len(part) > 2:
+                    part = part.split(":", 1)[0]
                 if part == "..":
                     if parts:
                         parts.pop()
+                    continue
+                part = part.rstrip(". ")
+                if not part or part == ".":
                     continue
                 parts.append(part)
             return unc + "\\".join(parts)
@@ -2344,6 +2347,47 @@ public static class AgentCommandGuard
             return any(m in canonical_norm for m in path_markers) and _has_command_verb(command, file_verbs)
 
 
+        _SHORT_NAME_COMPONENTS = {
+            "aws": ".aws", "ssh": ".ssh", "gnupg": ".gnupg", "azure": ".azure", "kube": ".kube",
+            "claude": ".claude", "cursor": ".cursor", "codex": ".codex", "gemini": ".gemini",
+            "windsurf": ".windsurf", "progra": "programdata", "lockti": "locktier",
+            "creden": "credentials", "credent": "credentials", "env": ".env", "vault": "vault",
+            "secre": "secrets", "appdat": "appdata", "local": "local",
+        }
+
+
+        def _expand_short_names(text: str) -> str:
+            # Windows 8.3 aliases (AWS~1, PROGRA~3, CLAUDE~1, CREDEN~1...) are expanded so protected
+            # stores and guard files cannot be addressed through short names.
+            import re as _re
+
+            def replace(match):
+                raw = match.group(1).lower()
+                canonical = _SHORT_NAME_COMPONENTS.get(raw) or _SHORT_NAME_COMPONENTS.get(raw.lstrip("."))
+                return canonical if canonical else match.group(0)
+
+            return _re.sub(r"(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,7})~[0-9]+(?![A-Za-z0-9])", replace, text or "")
+
+
+        def _strip_ads_suffixes(text: str) -> str:
+            # NTFS alternate data streams ("file.txt:stream", ".env::$DATA") address the base file.
+            import re as _re
+            return _re.sub(r"([A-Za-z0-9_.-]):(?![\\/])(?:[A-Za-z0-9_.$-]+)", r"\1", text or "")
+
+
+        def _path_words(text: str) -> list:
+            # Path words for protected-token matching with Windows ADS and trailing dot/space removed.
+            cleaned = (text or "").replace("\\", " ").replace("/", " ").replace('"', " ").replace("'", " ").replace(":", " ")
+            words = []
+            for word in cleaned.split():
+                words.append(word)
+                for candidate in (word.split(":", 1)[0], word.rstrip(". ")):
+                    trimmed = candidate.rstrip(". ")
+                    if trimmed and trimmed not in words:
+                        words.append(trimmed)
+            return words
+
+
         @_remembered
         def _normalize_command(command: str) -> str:
             # Expands shell variables and Win32 path prefixes before any path check runs.
@@ -2367,6 +2411,7 @@ public static class AgentCommandGuard
             text = text.replace("\\\\?\\", "").replace("//?/", "").replace("\\\\.\\", "")
             text = text.replace('""', "").replace("''", "")
             text = text.replace("~/", home + "\\").replace("~\\", home + "\\")
+            text = _strip_ads_suffixes(_expand_short_names(text))
             return " ".join(text.split())
 
 
@@ -2446,7 +2491,7 @@ public static class AgentCommandGuard
             tokens = _protected_tokens(protected)
             for candidate in _inspected_texts(command):
                 text = _normalize_command(candidate)
-                words = text.replace("\\", " ").replace("/", " ").replace('"', " ").replace("'", " ").split()
+                words = _path_words(text)
                 if _any_word_matches(words, tokens) or _glob_hits(text, tokens):
                     return True
             return False
@@ -3206,10 +3251,9 @@ public static class AgentCommandGuard
 
 
         def _text_hits_protected(command: str, protected) -> bool:
-            import re as _re
             text = _normalize_command(command)
             tokens = _protected_tokens(protected)
-            words = [w for w in _re.split(r'[\s\\/"\'=:@,;()]+', text) if w]
+            words = _path_words(text)
             return _any_word_matches(words, tokens) or _glob_hits(text, tokens)
 
 
@@ -4022,7 +4066,7 @@ public static class AgentCommandGuard
                     return ("tamper", "Blackbox blocked this call: it modifies or accesses a protected LockTier / agent-hook configuration path.")
                 norm_arg = _normalize_command(arg_path)
                 tokens = _protected_tokens(protected)
-                words = norm_arg.replace("\\", " ").replace("/", " ").replace('"', " ").replace("'", " ").split()
+                words = _path_words(norm_arg)
                 if _any_word_matches(words, tokens) or _glob_hits(norm_arg, tokens):
                     return ("protected-path", "Blackbox blocked this call: it accesses a protected path.")
             if not command_text:
