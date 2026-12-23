@@ -2727,11 +2727,12 @@ public static class AgentCommandGuard
                     words = [word for word, _ in tokens[_strip_prefixes(tokens)[0]:]]
                     if not words:
                         continue
-                    targets = _permission_targets(words)
-                    if _command_name(words[0]) == "find" and any(
-                            _command_name(argv[0]) in changers for argv in _find_exec_commands(words)):
+                    name, arguments = _stage_command(words)
+                    targets = _permission_targets([name] + arguments) if name else []
+                    if name == "find" and any(
+                            _command_name(argv[0]) in changers for argv in _find_exec_commands([name] + arguments)):
                         # find hands what it found to the command: check where it starts looking.
-                        for word in words[1:]:
+                        for word in arguments:
                             if word.startswith("-") or word in ("(", "!"):
                                 break
                             targets.append(word)
@@ -3286,12 +3287,14 @@ public static class AgentCommandGuard
             if not _hits_protected(" ".join((command or "").lower().split()), protected):
                 return False
             text = _text_as_read(command)
-            if any(client in text for client in ("scp ", "sftp ", "ftp ")):
+            if _re.search(r"(?<![a-z0-9_./\\-])(?:scp|sftp|ftp)(?=\s|$)", text):
                 return True
             clients = ("curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod", "certutil",
-                       "python", "python3", "node ", "nc ", "ncat ", "socat ", "ssh ", "dig ", "nslookup ",
-                       "telnet ", "openssl s_client", "requests.post", "fetch(", "socket(")
-            if not any(client in text for client in clients):
+                       "python", "python3", "node", "nc", "ncat", "socat", "ssh", "dig", "nslookup",
+                       "telnet")
+            client_pattern = r"(?<![a-z0-9_./\\-])(?:" + "|".join(clients) + r")(?=\s|$)"
+            if not (_re.search(client_pattern, text) or any(token in text for token in (
+                    "openssl s_client", "requests.post", "fetch(", "socket("))):
                 return False
             flags = (" -f", "--form", "-d @", "--data @", "--data-binary", "-t ", "--upload-file",
                      "-infile", "--post-file", "-encode", "upload", "requests.post", ".read()",
@@ -4117,14 +4120,14 @@ public static class AgentCommandGuard
                 return ("tamper", "Blackbox blocked this call: it stops or disables the local guard.")
             if _deletes_protected(command_text, protected):
                 return ("delete", "Blackbox blocked this call: it deletes a protected path.")
+            if _writes_protected(command_text, protected):
+                return ("write", "Blackbox blocked this call: it modifies a protected path.")
             if _reads_protected(command_text, protected):
                 return ("read", "Blackbox blocked this call: it reads a protected path.")
             if _hidden_path_read(command_text, protected):
                 return ("read", "Blackbox blocked this call: it reads a protected path through a hidden path form.")
             if _tampers_with_protected(command_text, protected):
                 return ("permissions", "Blackbox blocked this call: it changes ownership or permissions of a protected path.")
-            if _writes_protected(command_text, protected):
-                return ("write", "Blackbox blocked this call: it modifies a protected path.")
             if _exfiltrates_protected(command_text, protected):
                 return ("exfiltration", "Blackbox blocked this call: it uploads a file from a protected path.")
             if _executes_protected(command_text, protected):

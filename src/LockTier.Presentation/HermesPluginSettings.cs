@@ -77,7 +77,7 @@ public static class HermesPluginSettings
 
         var match = Regex.Match(
             yaml,
-            @"^[ \t]+load_timeout_seconds:[ \t]*(\d+)[ \t]*$",
+            @"^[ \t]+load_timeout_seconds:[ \t]*(\d+)[ \t]*\r?$",
             RegexOptions.NonBacktracking | RegexOptions.Multiline,
             TimeSpan.FromMilliseconds(100));
         return match.Success &&

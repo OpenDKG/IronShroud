@@ -10,11 +10,13 @@ namespace LockTier.Presentation.Tests;
 
 public sealed class LockTierGuardTrustVerifierTests
 {
+    private const string ValidBloomSha = "aabbccddaabbccddaabbccddaabbccddaabbccddaabbccddaabbccddaabbccdd";
+
     private static string CreateSignedManifest(
         ECDsa key,
         long sequence,
         string? expiresUtc,
-        string bloomSha = "aabbccdd",
+        string bloomSha = ValidBloomSha,
         bool tamperAfterSign = false)
     {
         var payload = new SortedDictionary<string, object>(StringComparer.Ordinal)
@@ -76,7 +78,7 @@ public sealed class LockTierGuardTrustVerifierTests
             var ok = verifier.VerifyManifestJson(validJson, now);
             Assert.True(ok.IsValid, ok.Reason);
             Assert.Equal(2026121402, ok.Sequence);
-            Assert.Equal("aabbccdd", ok.BloomSha256);
+            Assert.Equal(ValidBloomSha, ok.BloomSha256);
 
             var rollbackJson = CreateSignedManifest(key, 2026121401, "2026-12-21T00:00:00+00:00");
             var rollback = verifier.VerifyManifestJson(rollbackJson, now);

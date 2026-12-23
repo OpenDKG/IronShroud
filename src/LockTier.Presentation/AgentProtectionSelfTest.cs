@@ -47,7 +47,7 @@ public static class HermesConfigLocation
 
         var updated = Regex.Replace(
             yaml,
-            @"^([ \t]*)mode:[ \t]*(audit|block|flag)[ \t]*$",
+            @"^([ \t]*)mode:[ \t]*(audit|block|flag)[ \t]*\r?$",
             "${1}mode: " + mode,
             RegexOptions.NonBacktracking | RegexOptions.Multiline,
             TimeSpan.FromMilliseconds(100));
@@ -68,7 +68,7 @@ public static class HermesConfigLocation
     public static bool IsBlockMode(string yaml) =>
         Regex.IsMatch(
             yaml ?? string.Empty,
-            @"^[ \t]*mode:[ \t]*block[ \t]*$",
+            @"^[ \t]*mode:[ \t]*block[ \t]*\r?$",
             RegexOptions.NonBacktracking | RegexOptions.Multiline,
             TimeSpan.FromMilliseconds(100));
 }
