@@ -56,7 +56,7 @@ public sealed class McpStdioWrapperGuard
 
     private static readonly Regex SecretExfilCommandRegex = new(
         @"(?:curl|wget|nc|ncat|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|scp|rsync)[^\r\n]{0,220}(?:\.env\b|~/\.ssh|\.ssh/id_|~/\.aws|lt_vault_|wallet\.dat|keystore|seed\s*phrase)|(?:\.env\b|~/\.ssh|\.ssh/id_|~/\.aws|lt_vault_|wallet\.dat|keystore)[^\r\n]{0,220}(?:curl|wget|nc|ncat|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|scp|rsync)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     private readonly string _stateDir;

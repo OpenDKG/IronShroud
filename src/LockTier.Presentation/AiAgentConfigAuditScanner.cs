@@ -76,8 +76,8 @@ public static class AiAgentConfigAuditScanner
         RegexTimeout);
 
     private static readonly Regex GitDangerousKeyRegex = new(
-        @"(?im)^\s*(?:fsmonitor|hookspath|sshcommand|external|clean|smudge)\s*=\s*(.+)$",
-        RegexOptions.Compiled,
+        @"^[ \t]*(?:fsmonitor|hookspath|sshcommand|external|clean|smudge)[ \t]*=[ \t]*(.+)$",
+        RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.Multiline,
         RegexTimeout);
 
     private static readonly Regex DevContainerInitCmdRegex = new(

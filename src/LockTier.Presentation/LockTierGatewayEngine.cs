@@ -49,8 +49,8 @@ public sealed class LockTierGatewayEngine : IDisposable
         RegexTimeout);
 
     private static readonly Regex BareDomainPathRegex = new(
-        @"(?<![A-Za-z0-9@._/-])([a-zA-Z0-9-]+\.[a-zA-Z0-9.-]*[a-zA-Z]{2,})(?::\d+)?/[^\s""'<>)\]]*",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        @"(?:^|[^A-Za-z0-9@._/-])([a-zA-Z0-9-]+\.[a-zA-Z0-9.-]*[a-zA-Z]{2,})(?::\d+)?/[^\s""'<>)\]]*",
+        RegexOptions.NonBacktracking | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     private static readonly HashSet<string> UrlInspectHeaderNames = new(StringComparer.OrdinalIgnoreCase)
@@ -59,16 +59,21 @@ public sealed class LockTierGatewayEngine : IDisposable
     };
 
     private static readonly Regex WrappedBase64CandidateRegex = new(
-        @"(?<![A-Za-z0-9+/_-])(?:[A-Za-z0-9+/_-]+(?:\\[rnt]|[ \t\r\n])+){1,}[A-Za-z0-9+/_-]+={0,2}(?![A-Za-z0-9+/=_-])",
-        RegexOptions.Compiled,
+        @"(?:^|[^A-Za-z0-9+/_-])([A-Za-z0-9+/_-]+(?:(?:\\[rnt]|[ \t\r\n])+[A-Za-z0-9+/_-]+)+={0,2})(?:$|[^A-Za-z0-9+/=_-])",
+        RegexOptions.NonBacktracking,
+        RegexTimeout);
+
+    private static readonly Regex WrappedWhitespaceRegex = new(
+        @"(?:\\[rnt]|[ \t\r\n])+",
+        RegexOptions.NonBacktracking,
         RegexTimeout);
 
     private static readonly (string Name, Regex Pattern)[] RedactablePatterns =
     [
-        ("PEM-PRIVATE-KEY", new Regex(@"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]{0,8192}?-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----", RegexOptions.Compiled, RegexTimeout)),
-        ("PGP-PRIVATE-KEY", new Regex(@"-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]{0,16384}?-----END PGP PRIVATE KEY BLOCK-----", RegexOptions.Compiled, RegexTimeout)),
+        ("PEM-PRIVATE-KEY", new Regex(@"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----(?:(?!-----BEGIN )[\s\S]){0,8192}?-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----", RegexOptions.Compiled, RegexTimeout)),
+        ("PGP-PRIVATE-KEY", new Regex(@"-----BEGIN PGP PRIVATE KEY BLOCK-----(?:(?!-----BEGIN )[\s\S]){0,16384}?-----END PGP PRIVATE KEY BLOCK-----", RegexOptions.Compiled, RegexTimeout)),
         ("PUTTY-PRIVATE-KEY", new Regex(@"PuTTY-User-Key-File-\d+:[^\r\n]*", RegexOptions.Compiled, RegexTimeout)),
-        ("AI-API-KEY", new Regex(@"\bsk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{24,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("AI-API-KEY", new Regex(@"\bsk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{24,}\b", RegexOptions.NonBacktracking, RegexTimeout)),
         ("STRIPE-SECRET", new Regex(@"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("STRIPE-WEBHOOK-SECRET", new Regex(@"\bwhsec_[A-Za-z0-9]{32,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("GITHUB-TOKEN", new Regex(@"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b", RegexOptions.Compiled, RegexTimeout)),
@@ -80,11 +85,11 @@ public sealed class LockTierGatewayEngine : IDisposable
         ("SLACK-TOKEN", new Regex(@"\bxox[baprs]-[0-9A-Za-z-]{12,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("GOOGLE-API-KEY", new Regex(@"\bAIza[0-9A-Za-z_-]{35}\b", RegexOptions.Compiled, RegexTimeout)),
         ("OPENDKG-TOKEN", new Regex(@"\bopd_[A-Za-z0-9_-]{16,}\b", RegexOptions.Compiled, RegexTimeout)),
-        ("TELEGRAM-BOT-TOKEN", new Regex(@"\b\d{8,11}:AA[A-Za-z0-9_-]{33}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("TELEGRAM-BOT-TOKEN", new Regex(@"\b\d{8,11}:AA[A-Za-z0-9_-]{33}\b", RegexOptions.NonBacktracking, RegexTimeout)),
         ("JWT-TOKEN", new Regex(@"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("DB-CONNECTION-STRING", new Regex(@"(?i)\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|amqp|mssql)://[^:\s/'""]+:[^@\s'""]{4,}@[^\s'""]+", RegexOptions.Compiled, RegexTimeout)),
         ("BEARER-TOKEN", new Regex(@"(?i)\bAuthorization\s*:\s*Bearer\s+[A-Za-z0-9._-]{20,}", RegexOptions.Compiled, RegexTimeout)),
-        ("HARDCODED-SECRET", new Regex(@"(?i)\b(?:DB_PASSWORD|DATABASE_PASSWORD|API_SECRET|CLIENT_SECRET|JWT_SECRET|APP_SECRET)\s*[:=]\s*['""]?[^\s'""#]{8,}['""]?", RegexOptions.Compiled, RegexTimeout)),
+        ("HARDCODED-SECRET", new Regex(@"(?i)\b(?:DB_PASSWORD|DATABASE_PASSWORD|API_SECRET|CLIENT_SECRET|JWT_SECRET|APP_SECRET)\s*[:=]\s*['""]?[^\s'""#]{8,}['""]?", RegexOptions.NonBacktracking, RegexTimeout)),
     ];
 
     private static readonly HashSet<string> HopByHopHeaders = new(StringComparer.OrdinalIgnoreCase)
@@ -112,19 +117,24 @@ public sealed class LockTierGatewayEngine : IDisposable
     // K133 + K144 + K145: Remove hard 2048/512 per-candidate caps (bounded by total 1 MiB fail-closed
     // decode budget) and add MIME / line-wrapped Base64 detection (LF/CRLF/space/tab or JSON \n).
     private static readonly Regex Base64CandidateRegex = new(
-        @"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,}={0,2}(?![A-Za-z0-9+/=_-])",
-        RegexOptions.Compiled,
+        @"(?:^|[^A-Za-z0-9+/_-])([A-Za-z0-9+/_-]{24,}={0,2})(?:$|[^A-Za-z0-9+/=_-])",
+        RegexOptions.NonBacktracking,
         RegexTimeout);
 
     private static readonly Regex MimeBase64CandidateRegex = new(
-        @"(?<![A-Za-z0-9+/_-])(?:[A-Za-z0-9+/_-]{16,}(?:\\r\\n|\\n|\\r|[\r\n \t])+){1,}[A-Za-z0-9+/_-]{4,}={0,2}(?![A-Za-z0-9+/=_-])",
-        RegexOptions.Compiled,
+        @"(?:^|[^A-Za-z0-9+/_-])([A-Za-z0-9+/_-]{16,}(?:(?:\\r\\n|\\n|\\r|[\r\n \t])+[A-Za-z0-9+/_-]{16,})*(?:\\r\\n|\\n|\\r|[\r\n \t])+[A-Za-z0-9+/_-]{4,}={0,2})(?:$|[^A-Za-z0-9+/=_-])",
+        RegexOptions.NonBacktracking,
         RegexTimeout);
 
     // K149: Match continuous hex, 0xNN C-style arrays, \xNN / \\xNN escape sequences, and comma-separated pairs.
     private static readonly Regex HexCandidateRegex = new(
-        @"(?<![0-9a-fA-F])(?:(?:0x|\\{1,2}x)?[0-9a-fA-F]{2}[\s,:;-]{0,3}){16,}(?![0-9a-fA-F])",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        @"(?:^|[^0-9a-fA-F])((?:(?:0x|\\{1,2}x)?[0-9a-fA-F]{2}[\s,:;-]{0,3}){16,})(?:$|[^0-9a-fA-F])",
+        RegexOptions.NonBacktracking | RegexOptions.IgnoreCase,
+        RegexTimeout);
+
+    private static readonly Regex WideHexCandidateRegex = new(
+        @"(?:^|[^0-9a-fA-F])((?:(?:0x|\\{1,2}x)?[0-9a-fA-F]{2}(?:[\s,:;-]|\\[rnt])*){16,})(?:$|[^0-9a-fA-F])",
+        RegexOptions.NonBacktracking | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     private readonly Uri _upstreamBaseUri;
@@ -497,12 +507,13 @@ public sealed class LockTierGatewayEngine : IDisposable
             {
                 foreach (Match match in WrappedBase64CandidateRegex.Matches(view))
                 {
-                    if (match.Value.Length > MaxInspectedBodyBytes)
+                    var wrappedToken = match.Groups[1].Value;
+                    if (wrappedToken.Length > MaxInspectedBodyBytes)
                     {
                         continue;
                     }
 
-                    var compact = Regex.Replace(match.Value, @"(?:\\[rnt]|[ \t\r\n])+", string.Empty);
+                    var compact = WrappedWhitespaceRegex.Replace(wrappedToken, string.Empty);
                     if (compact.Length < 24 || compact.Length > MaxInspectedBodyBytes ||
                         !LooksLikeStructuredBase64(compact) || !seenCandidates.Add("b64w:" + compact))
                     {
@@ -528,7 +539,7 @@ public sealed class LockTierGatewayEngine : IDisposable
             {
                 foreach (Match m in MimeBase64CandidateRegex.Matches(view))
                 {
-                    var collapsed = m.Value
+                    var collapsed = m.Groups[1].Value
                         .Replace(@"\r\n", string.Empty, StringComparison.Ordinal)
                         .Replace(@"\n", string.Empty, StringComparison.Ordinal)
                         .Replace(@"\r", string.Empty, StringComparison.Ordinal)
@@ -559,7 +570,7 @@ public sealed class LockTierGatewayEngine : IDisposable
             // 5. K144: Contiguous Base64 candidates (no 2048-char hard cap; bounded by 1 MiB budget)
             foreach (Match match in Base64CandidateRegex.Matches(view))
             {
-                var token = match.Value;
+                var token = match.Groups[1].Value;
                 if (!seenCandidates.Add("b64:" + token))
                 {
                     continue;
@@ -581,7 +592,7 @@ public sealed class LockTierGatewayEngine : IDisposable
             // 6. K143 + K144: Hex candidates (no 512-byte hard cap; re-enqueued so Hex(Hex(secret)) decodes!)
             foreach (Match match in HexCandidateRegex.Matches(view))
             {
-                var token = match.Value;
+                var token = match.Groups[1].Value;
                 if (!seenCandidates.Add("hex:" + token))
                 {
                     continue;
@@ -603,13 +614,9 @@ public sealed class LockTierGatewayEngine : IDisposable
             // 6b. Wide-separator hex forms: standard hex decoders ignore arbitrary whitespace runs.
             if (view.Length >= 32)
             {
-                foreach (Match wideMatch in Regex.Matches(
-                             view,
-                             @"(?<![0-9a-fA-F])(?:(?:0x|\\{1,2}x)?[0-9a-fA-F]{2}(?:[\s,:;-]|\\[rnt])*){16,}(?![0-9a-fA-F])",
-                             RegexOptions.IgnoreCase,
-                             RegexTimeout))
+                foreach (Match wideMatch in WideHexCandidateRegex.Matches(view))
                 {
-                    var wideToken = wideMatch.Value;
+                    var wideToken = wideMatch.Groups[1].Value;
                     if (!seenCandidates.Add("hexw:" + wideToken))
                     {
                         continue;

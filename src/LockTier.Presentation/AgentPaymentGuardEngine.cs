@@ -101,10 +101,35 @@ public sealed class AgentPaymentGuardEngine
     }
 
     // Payment / transaction-capable tool name tokens.
-    private static readonly Regex PaymentToolNameRegex = new(
-        @"(?:^|[_\-\.])(?:pay|payment|send_payment|transfer|send_usdc|send_usdt|send_token|send_eth|send_sol|send_tx|send_transaction|eth_sendtransaction|eth_sendrawtransaction|sign_transaction|sign_tx|approve|increase_allowance|set_approval_for_all|permit|x402|l402|pay_invoice|pay_lightning|broadcast_tx|execute_tx|swap_tokens)(?:$|[_\-\.])",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
-        RegexTimeout);
+    private static readonly string[] PaymentToolNameTokens =
+    [
+        "pay", "payment", "send_payment", "transfer", "send_usdc", "send_usdt", "send_token", "send_eth",
+        "send_sol", "send_tx", "send_transaction", "eth_sendtransaction", "eth_sendrawtransaction",
+        "sign_transaction", "sign_tx", "approve", "increase_allowance", "set_approval_for_all", "permit",
+        "x402", "l402", "pay_invoice", "pay_lightning", "broadcast_tx", "execute_tx", "swap_tokens",
+    ];
+
+    private static bool ContainsPaymentToolToken(string value)
+    {
+        foreach (var token in PaymentToolNameTokens)
+        {
+            var index = 0;
+            while ((index = value.IndexOf(token, index, StringComparison.OrdinalIgnoreCase)) >= 0)
+            {
+                var end = index + token.Length;
+                var beforeOk = index == 0 || value[index - 1] is '_' or '-' or '.';
+                var afterOk = end >= value.Length || value[end] is '_' or '-' or '.';
+                if (beforeOk && afterOk)
+                {
+                    return true;
+                }
+
+                index = end;
+            }
+        }
+
+        return false;
+    }
 
     // EVM 4-byte selectors
     private const string SelectorApprove = "095ea7b3";                    // approve(address,uint256)
@@ -230,8 +255,8 @@ public sealed class AgentPaymentGuardEngine
             return true;
         }
 
-        return PaymentToolNameRegex.IsMatch(canonical) ||
-               PaymentToolNameRegex.IsMatch(InsertCamelCaseBoundaries(canonical));
+        return ContainsPaymentToolToken(canonical) ||
+               ContainsPaymentToolToken(InsertCamelCaseBoundaries(canonical));
     }
 
     /// <summary>

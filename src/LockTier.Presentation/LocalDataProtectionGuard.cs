@@ -36,7 +36,7 @@ public static class LocalDataProtectionGuard
         ("PEM Private Key", "critical", new Regex(@"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----", RegexOptions.Compiled, RegexTimeout)),
         ("PGP Private Key Block", "critical", new Regex(@"-----BEGIN PGP PRIVATE KEY BLOCK-----", RegexOptions.Compiled, RegexTimeout)),
         ("PuTTY Private Key", "critical", new Regex(@"PuTTY-User-Key-File-\d+:", RegexOptions.Compiled, RegexTimeout)),
-        ("OpenAI / Anthropic API Key", "critical", new Regex(@"\bsk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{24,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("OpenAI / Anthropic API Key", "critical", new Regex(@"\bsk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{24,}\b", RegexOptions.NonBacktracking, RegexTimeout)),
         ("Stripe Live Secret Key", "critical", new Regex(@"(?<![A-Za-z0-9])(?:sk|rk)_live_[A-Za-z0-9]{20,}(?![A-Za-z0-9])", RegexOptions.Compiled, RegexTimeout)),
         ("Stripe Webhook Secret", "critical", new Regex(@"\bwhsec_[A-Za-z0-9]{32,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("GitHub Personal Access Token", "critical", new Regex(@"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b", RegexOptions.Compiled, RegexTimeout)),
@@ -50,11 +50,11 @@ public static class LocalDataProtectionGuard
         ("Slack Token", "high", new Regex(@"\bxox[baprs]-[0-9A-Za-z-]{12,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("Google API Key", "high", new Regex(@"\bAIza[0-9A-Za-z_-]{35}\b", RegexOptions.Compiled, RegexTimeout)),
         ("OpenDKG Access Token", "high", new Regex(@"\bopd_[A-Za-z0-9_-]{16,}\b", RegexOptions.Compiled, RegexTimeout)),
-        ("Telegram Bot Token", "high", new Regex(@"\b\d{8,11}:AA[A-Za-z0-9_-]{33}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("Telegram Bot Token", "high", new Regex(@"\b\d{8,11}:AA[A-Za-z0-9_-]{33}\b", RegexOptions.NonBacktracking, RegexTimeout)),
         ("JWT Token", "high", new Regex(@"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("Database Connection String", "critical", new Regex(@"(?i)\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|amqp|mssql)://[^:\s/'""]+:[^@\s'""]{4,}@[^\s'""]+", RegexOptions.Compiled, RegexTimeout)),
         ("Authorization Bearer Token", "high", new Regex(@"(?i)\bAuthorization\s*:\s*Bearer\s+[A-Za-z0-9._-]{20,}", RegexOptions.Compiled, RegexTimeout)),
-        ("Hardcoded Password / Secret", "high", new Regex(@"(?i)\b(?:DB_PASSWORD|DATABASE_PASSWORD|API_SECRET|CLIENT_SECRET|JWT_SECRET|APP_SECRET)\s*[:=]\s*['""]?[^\s'""#]{8,}['""]?", RegexOptions.Compiled, RegexTimeout)),
+        ("Hardcoded Password / Secret", "high", new Regex(@"(?i)\b(?:DB_PASSWORD|DATABASE_PASSWORD|API_SECRET|CLIENT_SECRET|JWT_SECRET|APP_SECRET)\s*[:=]\s*['""]?[^\s'""#]{8,}['""]?", RegexOptions.NonBacktracking, RegexTimeout)),
     ];
 
     private static readonly string[] ExfilCommandNeedles =

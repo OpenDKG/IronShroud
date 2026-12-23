@@ -253,9 +253,55 @@ public static class TraderShieldProvisioner
     }
 
     /// <summary>True when the config enables the trader shield for at least one wallet.</summary>
-    public static bool IsEnabled(string? configYaml) =>
-        !string.IsNullOrWhiteSpace(configYaml) &&
-        Regex.IsMatch(configYaml, @"(?ms)^\s+trader:\s*\n(?:[ \t]+.*\n)*?\s+enabled:\s*true\s*$");
+    public static bool IsEnabled(string? configYaml)
+    {
+        if (string.IsNullOrWhiteSpace(configYaml))
+        {
+            return false;
+        }
+
+        var lines = configYaml.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var inTraderBlock = false;
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine.TrimEnd(' ', '\t', '\r');
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            var indent = 0;
+            while (indent < line.Length && line[indent] is ' ' or '\t')
+            {
+                indent++;
+            }
+
+            if (indent == 0)
+            {
+                inTraderBlock = false;
+                continue;
+            }
+
+            var trimmed = line[indent..];
+            if (!inTraderBlock)
+            {
+                if (trimmed.Equals("trader:", StringComparison.Ordinal))
+                {
+                    inTraderBlock = true;
+                }
+
+                continue;
+            }
+
+            if (trimmed.StartsWith("enabled:", StringComparison.Ordinal) &&
+                trimmed[8..].Trim().Equals("true", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>EVM address: 0x plus forty hex characters.</summary>
     public static bool IsWalletAddress(string? value) =>

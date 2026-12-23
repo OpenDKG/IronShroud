@@ -19,12 +19,12 @@ public static class CommandDeobfuscator
 
     private static readonly Regex PsEncodedCommandRegex = new(
         @"(?:^|\s)(?:[-/]{1,2}|[\u2013\u2014\u2015])(?:ec|e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+[""']?([A-Za-z0-9+/=]{16,})[""']?",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     private static readonly Regex PsEncodedCommandOptionRegex = new(
         @"(?:^|\s)(?:[-/]{1,2}|[\u2013\u2014\u2015])(?:ec|e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+[""']?[A-Za-z0-9+/=]{4,}",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     private static readonly Regex UnixBase64PipeRegex = new(
@@ -59,7 +59,7 @@ public static class CommandDeobfuscator
 
     private static readonly Regex XxdHexPayloadRegex = new(
         @"\b((?:[0-9a-fA-F]{2}){6,})\s*\|\s*xxd\s+-r\s+-p\b",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        RegexOptions.NonBacktracking | RegexOptions.IgnoreCase,
         RegexTimeout);
 
     private static readonly Regex PhpExecutionSinkRegex = new(

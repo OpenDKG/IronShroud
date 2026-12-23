@@ -34,7 +34,7 @@ public static class HermesPluginSettings
 
         var lines = text.Split('\n').ToList();
         var pluginsIndex = lines.FindIndex(line =>
-            Regex.IsMatch(line, @"^plugins:\s*(#.*)?$"));
+            Regex.IsMatch(line, @"^plugins:[ \t]*(#.*)?$"));
         if (pluginsIndex < 0)
         {
             return $"plugins:\n  load_timeout_seconds: {value}\n" + text;
@@ -54,7 +54,7 @@ public static class HermesPluginSettings
 
         for (var index = pluginsIndex + 1; index < end; index++)
         {
-            var match = Regex.Match(lines[index], @"^(\s+)load_timeout_seconds:\s*\d+\s*(#.*)?$");
+            var match = Regex.Match(lines[index], @"^([ \t]+)load_timeout_seconds:[ \t]*\d+[ \t]*(#.*)?$");
             if (match.Success)
             {
                 var comment = match.Groups[2].Success ? " " + match.Groups[2].Value : string.Empty;
@@ -75,7 +75,11 @@ public static class HermesPluginSettings
             return false;
         }
 
-        var match = Regex.Match(yaml, @"(?m)^\s+load_timeout_seconds:\s*(\d+)\s*$");
+        var match = Regex.Match(
+            yaml,
+            @"^[ \t]+load_timeout_seconds:[ \t]*(\d+)[ \t]*$",
+            RegexOptions.NonBacktracking | RegexOptions.Multiline,
+            TimeSpan.FromMilliseconds(100));
         return match.Success &&
                int.TryParse(match.Groups[1].Value, out var seconds) &&
                seconds >= minimum;

@@ -66,10 +66,30 @@ public static class ClipboardClickFixGuard
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
-    private static readonly Regex SecretClipboardRegex = new(
-        @"(?:-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|sk-proj-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|sk_live_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,})",
-        RegexOptions.Compiled,
-        RegexTimeout);
+    private static readonly Regex[] SecretClipboardPatterns =
+    [
+        new Regex(@"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----", RegexOptions.Compiled, RegexTimeout),
+        new Regex(@"sk-proj-[A-Za-z0-9_-]{20,}", RegexOptions.Compiled, RegexTimeout),
+        new Regex(@"sk-ant-[A-Za-z0-9_-]{20,}", RegexOptions.Compiled, RegexTimeout),
+        new Regex(@"ghp_[A-Za-z0-9]{30,}", RegexOptions.Compiled, RegexTimeout),
+        new Regex(@"github_pat_[A-Za-z0-9_]{30,}", RegexOptions.Compiled, RegexTimeout),
+        new Regex(@"AKIA[0-9A-Z]{16}", RegexOptions.Compiled, RegexTimeout),
+        new Regex(@"sk_live_[A-Za-z0-9]{20,}", RegexOptions.Compiled, RegexTimeout),
+        new Regex(@"xox[baprs]-[A-Za-z0-9-]{20,}", RegexOptions.Compiled, RegexTimeout),
+    ];
+
+    private static bool ContainsClipboardSecret(string value)
+    {
+        foreach (var pattern in SecretClipboardPatterns)
+        {
+            if (pattern.IsMatch(value))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public static ClipboardInspectionResult Inspect(
         string? clipboardText,
@@ -163,7 +183,7 @@ public static class ClipboardClickFixGuard
         }
 
         // 3. High-risk secret in clipboard -> warn & recommend short auto-clear
-        if (SecretClipboardRegex.IsMatch(trimmed))
+        if (ContainsClipboardSecret(trimmed))
         {
             return new ClipboardInspectionResult(
                 ClipboardVerdict.Warn,

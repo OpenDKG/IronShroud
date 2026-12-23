@@ -169,9 +169,9 @@ public static class AgentPolicyEngine
 
     private static readonly Regex UnicodeEscapeBraceRegex = new(@"\\u\{([0-9A-Fa-f]{1,6})\}", RegexOptions.Compiled);
     private static readonly Regex UnicodeEscapeRegex = new(@"\\u([0-9A-Fa-f]{4})", RegexOptions.Compiled);
-    private static readonly Regex TokenSplitRegex = new(@"(\s+)", RegexOptions.Compiled);
-    private static readonly Regex SensitiveEnvRegex = new(@"(?:^|[\s/=:'""])\.env(?:\.local|\.production)?(?=$|[\s;""'|&])", RegexOptions.Compiled);
-    private static readonly Regex SensitiveKeyFileRegex = new(@"(?:^|[\s/='""])(?:id_rsa|id_ed25519|id_ecdsa)(?=$|[\s;""'|&])", RegexOptions.Compiled);
+    private static readonly Regex TokenSplitRegex = new(@"(\s+)", RegexOptions.NonBacktracking);
+    private static readonly Regex SensitiveEnvRegex = new(@"(?<![^\s/=:'""])\.env(?:\.local|\.production)?(?![^\s;""'|&])", RegexOptions.Compiled);
+    private static readonly Regex SensitiveKeyFileRegex = new(@"(?<![^\s/='""])(?:id_rsa|id_ed25519|id_ecdsa)(?![^\s;""'|&])", RegexOptions.Compiled);
 
     internal static string CanonicalizePathForPolicy(string? path)
     {

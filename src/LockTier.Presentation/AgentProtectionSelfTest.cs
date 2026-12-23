@@ -47,8 +47,10 @@ public static class HermesConfigLocation
 
         var updated = Regex.Replace(
             yaml,
-            @"(?m)^(\s*)mode:\s*(audit|block|flag)\s*$",
-            "${1}mode: " + mode);
+            @"^([ \t]*)mode:[ \t]*(audit|block|flag)[ \t]*$",
+            "${1}mode: " + mode,
+            RegexOptions.NonBacktracking | RegexOptions.Multiline,
+            TimeSpan.FromMilliseconds(100));
 
         if (!updated.Contains("mode:", StringComparison.Ordinal))
         {
@@ -64,7 +66,11 @@ public static class HermesConfigLocation
 
     /// <summary>True when the config text asks for block mode.</summary>
     public static bool IsBlockMode(string yaml) =>
-        Regex.IsMatch(yaml ?? string.Empty, @"(?m)^\s*mode:\s*block\s*$");
+        Regex.IsMatch(
+            yaml ?? string.Empty,
+            @"^[ \t]*mode:[ \t]*block[ \t]*$",
+            RegexOptions.NonBacktracking | RegexOptions.Multiline,
+            TimeSpan.FromMilliseconds(100));
 }
 
 /// <summary>One row of the post-install protection self-test.</summary>

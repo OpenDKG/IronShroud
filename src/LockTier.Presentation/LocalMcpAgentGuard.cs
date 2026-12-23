@@ -33,13 +33,19 @@ public sealed class LocalMcpAgentGuard
         Corrupt,
     }
 
-    private static readonly Regex NpxPackageRegex = new(
-        @"(?:^|\s)(?:npx|bunx|pnpx)\s+(?:-[a-zA-Z0-9]+\s+)*(@?[a-zA-Z0-9][a-zA-Z0-9._/-]*)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex[] NpxPackageRegexes =
+    [
+        new Regex(@"(?<!\S)npx\s+(?>-[a-zA-Z0-9]+\s+)*(@?[a-zA-Z0-9][a-zA-Z0-9._/-]*)", RegexOptions.Compiled | RegexOptions.IgnoreCase),
+        new Regex(@"(?<!\S)bunx\s+(?>-[a-zA-Z0-9]+\s+)*(@?[a-zA-Z0-9][a-zA-Z0-9._/-]*)", RegexOptions.Compiled | RegexOptions.IgnoreCase),
+        new Regex(@"(?<!\S)pnpx\s+(?>-[a-zA-Z0-9]+\s+)*(@?[a-zA-Z0-9][a-zA-Z0-9._/-]*)", RegexOptions.Compiled | RegexOptions.IgnoreCase),
+    ];
 
-    private static readonly Regex UvxPackageRegex = new(
-        @"(?:^|\s)(?:uvx|pipx|pip3?\s+install)\s+(?:-[a-zA-Z0-9]+\s+)*([a-zA-Z0-9][a-zA-Z0-9._-]*)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex[] UvxPackageRegexes =
+    [
+        new Regex(@"(?<!\S)uvx\s+(?>-[a-zA-Z0-9]+\s+)*([a-zA-Z0-9][a-zA-Z0-9._-]*)", RegexOptions.Compiled | RegexOptions.IgnoreCase),
+        new Regex(@"(?<!\S)pipx\s+(?>-[a-zA-Z0-9]+\s+)*([a-zA-Z0-9][a-zA-Z0-9._-]*)", RegexOptions.Compiled | RegexOptions.IgnoreCase),
+        new Regex(@"(?<!\S)pip3?\s+install\s+(?>-[a-zA-Z0-9]+\s+)*([a-zA-Z0-9][a-zA-Z0-9._-]*)", RegexOptions.Compiled | RegexOptions.IgnoreCase),
+    ];
 
     private static readonly string[] ToolPoisoningPatterns =
     [
@@ -594,21 +600,27 @@ public sealed class LocalMcpAgentGuard
         // Flatten JSON string arrays like "npx", "-y", "pkg-name" into space-separated form
         var normalized = text.Replace("\",\"", " ").Replace("\", \"", " ").Replace("\"", " ");
 
-        foreach (Match m in NpxPackageRegex.Matches(normalized))
+        foreach (var regex in NpxPackageRegexes)
         {
-            var pkg = CleanPackageName(m.Groups[1].Value);
-            if (!string.IsNullOrWhiteSpace(pkg))
+            foreach (Match m in regex.Matches(normalized))
             {
-                found.Add($"dep:npm:{pkg}@*");
+                var pkg = CleanPackageName(m.Groups[1].Value);
+                if (!string.IsNullOrWhiteSpace(pkg))
+                {
+                    found.Add($"dep:npm:{pkg}@*");
+                }
             }
         }
 
-        foreach (Match m in UvxPackageRegex.Matches(normalized))
+        foreach (var regex in UvxPackageRegexes)
         {
-            var pkg = CleanPackageName(m.Groups[1].Value);
-            if (!string.IsNullOrWhiteSpace(pkg))
+            foreach (Match m in regex.Matches(normalized))
             {
-                found.Add($"dep:pypi:{pkg}@*");
+                var pkg = CleanPackageName(m.Groups[1].Value);
+                if (!string.IsNullOrWhiteSpace(pkg))
+                {
+                    found.Add($"dep:pypi:{pkg}@*");
+                }
             }
         }
 
