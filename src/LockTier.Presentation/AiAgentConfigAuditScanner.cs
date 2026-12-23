@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Text.RegularExpressions;
+using LockTier.Contracts;
 using LockTier.Contracts.Threat;
 
 namespace LockTier.Presentation;
@@ -866,7 +867,9 @@ public static class AiAgentConfigAuditScanner
                 return;
             }
 
-            if (verifyRegistries && registryHttp is not null && IsPackageMissingOnRegistry(ecosystem, pkg, registryHttp))
+            if (verifyRegistries && registryHttp is not null &&
+                !StrictOfflineGate.IsActive() && !LockTierGuardModeStore.IsStrictOfflineActive() &&
+                IsPackageMissingOnRegistry(ecosystem, pkg, registryHttp))
             {
                 results.Add(new AiConfigAuditFinding(
                     "LT-AI-003",
@@ -901,6 +904,11 @@ public static class AiAgentConfigAuditScanner
 
     private static bool IsPackageMissingOnRegistry(string ecosystem, string pkg, HttpClient http)
     {
+        if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
+        {
+            return false;
+        }
+
         try
         {
             var url = ecosystem == "npm"

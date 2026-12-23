@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using LockTier.Contracts;
 using LockTier.Contracts.Threat;
 using LockTier.Core;
 
@@ -1280,6 +1281,23 @@ public sealed class LockTierGatewayEngine : IDisposable
                     },
                 });
                 await WriteJsonResponseAsync(resp, 501, errJson, "blocked", 1, ct).ConfigureAwait(false);
+                return;
+            }
+
+            // Strict Offline Gate: never emit SIEM events or forward to an upstream AI provider.
+            if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                await logOutput.WriteLineAsync($"[BLOCKED OFFLINE] {req.HttpMethod} {safeLogPath} :: Strict Offline Mode active; upstream forwarding disabled.").ConfigureAwait(false);
+                var offlineJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "locktier_gateway_offline",
+                        message = "Strict Offline Mode is active; upstream forwarding is disabled and no request was sent.",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 503, offlineJson, "blocked", 1, ct).ConfigureAwait(false);
                 return;
             }
 

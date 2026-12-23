@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LockTier.Contracts;
 using LockTier.Core;
 using LockTier.Presentation;
 
@@ -206,6 +207,12 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     [RelayCommand]
     private async Task SendFleetHeartbeatAsync()
     {
+        if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
+        {
+            SetFeedback("Strict Offline Mode is active - Fleet heartbeat was not sent.", isError: true);
+            return;
+        }
+
         if (!IsEnterpriseUnlocked)
         {
             SetFeedback("Activate a valid Enterprise license key before reporting to Fleet Console.", isError: true);

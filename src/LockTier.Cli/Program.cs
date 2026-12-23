@@ -1131,7 +1131,7 @@ internal static class Program
                 root,
                 scannedFiles,
                 elapsedSeconds = Math.Round(sw.Elapsed.TotalSeconds, 2),
-                bytesUploaded = verifyRegistries ? (int?)null : 0,
+                bytesUploaded = verifyRegistriesOnline ? (int?)null : 0,
                 shadowAiConfigCount = shadowConfigs.Count,
                 shadowAiConfigs = shadowConfigs,
                 mcpFindingCount = mcpFindings.Count,
