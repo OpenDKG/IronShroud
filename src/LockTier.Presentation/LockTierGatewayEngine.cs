@@ -1739,6 +1739,22 @@ public sealed class LockTierGatewayEngine : IDisposable
                 return;
             }
 
+            if (ResponseHeadersLeakInjectedSecret(upstreamResp, injectedSecrets))
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                await logOutput.WriteLineAsync($"[BLOCKED VAULT ECHO HEADER] {req.HttpMethod} {safeLogPath} :: upstream response header contained an injected vault secret").ConfigureAwait(false);
+                var vaultHeaderJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "locktier_gateway_response_blocked",
+                        message = "AI response header blocked by LockTier AI Security Gateway (injected vault secret echo or redirect leak).",
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 502, vaultHeaderJson, "blocked", 1, ct).ConfigureAwait(false);
+                return;
+            }
+
             var upstreamCt = upstreamResp.Content.Headers.ContentType?.MediaType ?? string.Empty;
             var isStreaming = upstreamCt.Contains("text/event-stream", StringComparison.OrdinalIgnoreCase);
             var hasContentEncoding = upstreamResp.Content.Headers.ContentEncoding.Count > 0 &&
@@ -1862,6 +1878,23 @@ public sealed class LockTierGatewayEngine : IDisposable
                 }
 
                 var inbound = InspectInboundResponse(respText, rawPath);
+                if (ContainsInjectedSecret(inbound.ProcessedBody, injectedSecrets, decodeTransforms: true) ||
+                    ContainsInjectedSecret(readInbound.Text, injectedSecrets, decodeTransforms: true))
+                {
+                    Interlocked.Increment(ref _requestsBlocked);
+                    await logOutput.WriteLineAsync($"[BLOCKED VAULT ECHO] {req.HttpMethod} {safeLogPath} :: injected vault secret echoed in response (plain or transformed)").ConfigureAwait(false);
+                    var vaultEchoJson = JsonSerializer.Serialize(new
+                    {
+                        error = new
+                        {
+                            code = "locktier_gateway_response_blocked",
+                            message = "AI response blocked by LockTier AI Security Gateway (injected vault secret echo).",
+                        },
+                    });
+                    await WriteJsonResponseAsync(resp, 502, vaultEchoJson, "blocked", 1, ct).ConfigureAwait(false);
+                    return;
+                }
+
                 var nonTextContentBlocked = !textLike &&
                     string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase) &&
                     inbound.Findings.Count > 0;
@@ -2025,7 +2058,8 @@ public sealed class LockTierGatewayEngine : IDisposable
 
                         var semanticCheck = InspectInboundResponse(buffered, $"sse-semantic:{rawPath}:{deltaField}");
                         var semanticHit = semanticCheck.Blocked ||
-                            (_redactSecrets && !deltaRedactedInPlace && semanticCheck.Findings.Count > 0);
+                            (_redactSecrets && !deltaRedactedInPlace && semanticCheck.Findings.Count > 0) ||
+                            ContainsInjectedSecret(buffered, injectedSecrets, decodeTransforms: true);
                         if (semanticHit)
                         {
                             Interlocked.Increment(ref _requestsBlocked);
@@ -2075,29 +2109,18 @@ public sealed class LockTierGatewayEngine : IDisposable
                         }
                     }
 
-                    if (injectedSecrets is { Count: > 0 })
+                    if (ContainsInjectedSecret(window, injectedSecrets, decodeTransforms: true))
                     {
-                        var windowHasInjected = injectedSecrets.Any(secret =>
-                            !string.IsNullOrEmpty(secret) && window.Contains(secret, StringComparison.Ordinal));
-                        if (windowHasInjected)
-                        {
-                            outLine = AgentSecretVault.ScrubInjectedSecrets(outLine, injectedSecrets);
-                            stripped = StripSseDataPrefix(outLine);
-                            window = slidingTail + stripped;
-                            if (injectedSecrets.Any(secret =>
-                                    !string.IsNullOrEmpty(secret) && window.Contains(secret, StringComparison.Ordinal)))
-                            {
-                                // The injected secret spans multiple SSE chunks and cannot be scrubbed
-                                // line-by-line; terminate before forwarding the completing chunk.
-                                Interlocked.Increment(ref _requestsBlocked);
-                                await logOutput.WriteLineAsync($"[BLOCKED SSE VAULT] {req.HttpMethod} {safeLogPath} :: split injected vault secret echo across SSE chunks").ConfigureAwait(false);
-                                var vaultErrEvent = Encoding.UTF8.GetBytes("event: error\ndata: {\"error\":{\"code\":\"locktier_gateway_response_blocked\",\"message\":\"SSE stream terminated by LockTier AI Security Gateway (DLP policy).\"}}\n\n");
-                                await resp.OutputStream.WriteAsync(vaultErrEvent, ct).ConfigureAwait(false);
-                                await resp.OutputStream.FlushAsync(ct).ConfigureAwait(false);
-                                resp.Close();
-                                return;
-                            }
-                        }
+                        // Injected vault secrets echoed in plain or transformed form (JSON escapes,
+                        // URL-encoding, Base64, hex, whitespace splits) cannot be scrubbed reliably;
+                        // terminate before forwarding the leaking chunk.
+                        Interlocked.Increment(ref _requestsBlocked);
+                        await logOutput.WriteLineAsync($"[BLOCKED SSE VAULT] {req.HttpMethod} {safeLogPath} :: injected vault secret echo (plain or transformed) across SSE chunks").ConfigureAwait(false);
+                        var vaultErrEvent = Encoding.UTF8.GetBytes("event: error\ndata: {\"error\":{\"code\":\"locktier_gateway_response_blocked\",\"message\":\"SSE stream terminated by LockTier AI Security Gateway (DLP policy).\"}}\n\n");
+                        await resp.OutputStream.WriteAsync(vaultErrEvent, ct).ConfigureAwait(false);
+                        await resp.OutputStream.FlushAsync(ct).ConfigureAwait(false);
+                        resp.Close();
+                        return;
                     }
 
                     var lineBytes = Encoding.UTF8.GetBytes(outLine + "\n");
@@ -2194,6 +2217,54 @@ public sealed class LockTierGatewayEngine : IDisposable
         }
 
         return payloads;
+    }
+
+    private static bool ContainsInjectedSecret(
+        string? text,
+        List<string>? injectedSecrets,
+        bool decodeTransforms)
+    {
+        if (string.IsNullOrEmpty(text) || injectedSecrets is null || injectedSecrets.Count == 0)
+        {
+            return false;
+        }
+
+        var view = decodeTransforms ? BuildNormalizedDlpView(text, out _) : text;
+        foreach (var secret in injectedSecrets)
+        {
+            if (!string.IsNullOrEmpty(secret) && view.Contains(secret, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ResponseHeadersLeakInjectedSecret(HttpResponseMessage response, List<string>? injectedSecrets)
+    {
+        if (injectedSecrets is null || injectedSecrets.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var header in response.Headers)
+        {
+            if (ContainsInjectedSecret(string.Join("\n", header.Value), injectedSecrets, decodeTransforms: true))
+            {
+                return true;
+            }
+        }
+
+        foreach (var header in response.Content.Headers)
+        {
+            if (ContainsInjectedSecret(string.Join("\n", header.Value), injectedSecrets, decodeTransforms: true))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsTextLikeContentType(string? contentType)
