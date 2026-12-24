@@ -565,6 +565,17 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         detail: enforced
                             ? $"{result.Summary} Clipboard cleared automatically (use Restore in Device Dashboard if intentional)."
                             : $"{result.Summary} Flagged (auto-clear disabled or Audit mode).");
+
+                    if (enforced)
+                    {
+                        var alertTitle = string.Equals(result.Category, "security:crypto-clipper", StringComparison.OrdinalIgnoreCase)
+                            ? "Crypto-Clipper blocked · Clipboard cleared"
+                            : "ClickFix threat blocked · Clipboard cleared";
+                        LockTierAlertService.Show(
+                            alertTitle,
+                            $"{result.Summary} Open Device Dashboard to inspect or restore once if intentional.",
+                            page: typeof(DeviceDashboardPageViewModel));
+                    }
                 }
                 else if (result.Verdict == ClipboardVerdict.Warn &&
                          string.Equals(result.Category, "security:clickfix-pipe", StringComparison.OrdinalIgnoreCase))
@@ -1862,6 +1873,14 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 $"Downloads Watcher ({fileName})",
                 detail,
                 filePath);
+
+            if (string.Equals(decision, "BLOCKED", StringComparison.Ordinal))
+            {
+                LockTierAlertService.Show(
+                    "Malicious download quarantined",
+                    $"{fileName} matched a malware signature and was moved to Safe Quarantine Vault.",
+                    page: typeof(ThreatShieldPageViewModel));
+            }
             return;
         }
 
@@ -1957,6 +1976,14 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 processOrSource,
                 $"Realtime LockTierGuard match ({verdict.ToUpperInvariant()}) in {ModeBadge} mode{enforcementNote}.",
                 filePath);
+
+            if (isBlockAction)
+            {
+                LockTierAlertService.Show(
+                    "Critical threat blocked",
+                    $"{processOrSource}: verified {category} threat blocked{enforcementNote}.",
+                    page: typeof(ThreatShieldPageViewModel));
+            }
         }
         catch
         {
@@ -2079,6 +2106,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             alert.Reason,
             alert.Detail,
             alert.FilePath);
+
+        LockTierAlertService.Show(
+            "Ransomware activity detected",
+            $"{alert.Reason} — open LockTier Guard immediately to review and isolate.",
+            page: typeof(ThreatShieldPageViewModel));
 
         // Share only generic ransomware family/extension signature (never local filenames or paths).
         if (alert.Indicator.StartsWith("ioc:ransomware:", StringComparison.OrdinalIgnoreCase))
@@ -2366,6 +2398,14 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     IsBlockMode && shouldTerminate ? "BLOCKED" : "FLAGGED",
                     $"Command Guard ({name})",
                     match.Reason + killedNote);
+
+                if (IsBlockMode && shouldTerminate)
+                {
+                    LockTierAlertService.Show(
+                        "Malicious process blocked",
+                        $"Command Guard ({name}): {match.Reason}{killedNote}.",
+                        page: typeof(ThreatShieldPageViewModel));
+                }
 
                 // Share only canonical generic attack signature ID (never raw command lines or user paths).
                 _ = PushLocalFlagAsync(new LocalHeuristicMatch(match.Indicator, match.PolicyCategory, match.Reason, match.Confidence));
