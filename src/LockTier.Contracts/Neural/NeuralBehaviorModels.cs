@@ -182,7 +182,7 @@ public static class NeuralTelemetrySanitizer
         }
 
         var ver = (modelVersion ?? "1.1.0").Trim();
-        if (ver.Length == 0 || ver.Length > 16 || !ver.All(ch => char.IsAsciiDigit(ch) || ch == '.'))
+        if (!IsSafeModelVersion(ver))
         {
             ver = "1.1.0";
         }
@@ -193,6 +193,32 @@ public static class NeuralTelemetrySanitizer
             Surface: surf,
             ModelVersion: ver,
             ConfidenceBucket: highConfidence ? "high" : "advisory");
+    }
+
+    // Only strict numeric "major.minor.patch" versions are permitted. This rejects
+    // IPv4 literals (4 dot-separated octets) and arbitrary free text from the outbound payload.
+    private static bool IsSafeModelVersion(string version)
+    {
+        if (version.Length == 0 || version.Length > 16)
+        {
+            return false;
+        }
+
+        var parts = version.Split('.');
+        if (parts.Length != 3)
+        {
+            return false;
+        }
+
+        foreach (var part in parts)
+        {
+            if (part.Length == 0 || part.Length > 4 || !part.All(char.IsAsciiDigit))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
 
@@ -209,6 +235,9 @@ public sealed record NeuralBundleVerificationResult(
 /// </summary>
 public static class NeuralModelVerifier
 {
+    public const string MinimumSupportedModelVersion = "1.1.0";
+    private const long MaxManifestBytes = 256 * 1024;
+
     public const string EmbeddedPublicKeyPem =
         "-----BEGIN PUBLIC KEY-----\n" +
         "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIT0SW1rPB7+/ywMWpbjoP0NfCu/m\n" +
@@ -261,6 +290,11 @@ public static class NeuralModelVerifier
 
         try
         {
+            if (new FileInfo(manifestPath).Length > MaxManifestBytes)
+            {
+                return new NeuralBundleVerificationResult(false, "", "manifest.json exceeds maximum supported size.");
+            }
+
             var raw = File.ReadAllText(manifestPath, Encoding.UTF8);
             using var doc = JsonDocument.Parse(raw, new JsonDocumentOptions { MaxDepth = 32 });
             var root = doc.RootElement;
@@ -268,8 +302,10 @@ public static class NeuralModelVerifier
                 !root.TryGetProperty("payload", out var payloadEl) ||
                 payloadEl.ValueKind != JsonValueKind.Object ||
                 !root.TryGetProperty("signatureAlg", out var algEl) ||
+                algEl.ValueKind != JsonValueKind.String ||
                 !string.Equals(algEl.GetString(), "ECDSA-P256-SHA256", StringComparison.Ordinal) ||
-                !root.TryGetProperty("signatureBase64", out var sigEl))
+                !root.TryGetProperty("signatureBase64", out var sigEl) ||
+                sigEl.ValueKind != JsonValueKind.String)
             {
                 return new NeuralBundleVerificationResult(false, "", "manifest.json is malformed or uses an unsupported signature algorithm.");
             }
@@ -296,9 +332,15 @@ public static class NeuralModelVerifier
                 return new NeuralBundleVerificationResult(false, "", "Unsupported Neural Guard schemaVersion.");
             }
 
-            var modelVersion = payloadEl.TryGetProperty("modelVersion", out var verEl)
+            var modelVersion = payloadEl.TryGetProperty("modelVersion", out var verEl) &&
+                               verEl.ValueKind == JsonValueKind.String
                 ? (verEl.GetString() ?? "unknown")
                 : "unknown";
+
+            if (!IsSupportedModelVersion(modelVersion))
+            {
+                return new NeuralBundleVerificationResult(false, modelVersion, "Unsupported or downgraded modelVersion.");
+            }
 
             if (!payloadEl.TryGetProperty("expiresUtc", out var expEl) ||
                 expEl.ValueKind != JsonValueKind.String ||
@@ -328,13 +370,15 @@ public static class NeuralModelVerifier
                 if (!filesEl.TryGetProperty(fileName, out var entry) ||
                     entry.ValueKind != JsonValueKind.Object ||
                     !entry.TryGetProperty("sha256", out var hashEl) ||
-                    !entry.TryGetProperty("bytes", out var bytesEl))
+                    hashEl.ValueKind != JsonValueKind.String ||
+                    !entry.TryGetProperty("bytes", out var bytesEl) ||
+                    bytesEl.ValueKind != JsonValueKind.Number ||
+                    !bytesEl.TryGetInt64(out var expectedBytes))
                 {
-                    return new NeuralBundleVerificationResult(false, modelVersion, $"manifest.json missing entry for {fileName}.");
+                    return new NeuralBundleVerificationResult(false, modelVersion, $"manifest.json missing or invalid entry for {fileName}.");
                 }
 
                 var expectedHex = (hashEl.GetString() ?? string.Empty).Trim();
-                var expectedBytes = bytesEl.GetInt64();
                 var targetPath = Path.Combine(fullDir, fileName);
                 if (!File.Exists(targetPath) || IsReparsePointInPath(targetPath))
                 {
@@ -365,10 +409,51 @@ public static class NeuralModelVerifier
                 $"Verified v{modelVersion} (ECDSA P-256 + SHA-256, {totalBytes / (1024.0 * 1024.0):F2} MB).",
                 totalBytes);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException or CryptographicException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException or CryptographicException or InvalidOperationException or OverflowException)
         {
             return new NeuralBundleVerificationResult(false, "", $"Bundle verification failed: {ex.Message}");
         }
+    }
+
+    private static bool IsSupportedModelVersion(string modelVersion)
+    {
+        if (string.IsNullOrEmpty(modelVersion) || modelVersion.Length > 16)
+        {
+            return false;
+        }
+
+        var parts = modelVersion.Split('.');
+        if (parts.Length != 3)
+        {
+            return false;
+        }
+
+        var numbers = new int[3];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var part = parts[i];
+            if (part.Length == 0 || part.Length > 5 || !part.All(char.IsAsciiDigit) ||
+                !int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out numbers[i]))
+            {
+                return false;
+            }
+        }
+
+        var minimum = MinimumSupportedModelVersion.Split('.').Select(p => int.Parse(p, CultureInfo.InvariantCulture)).ToArray();
+        for (var i = 0; i < 3; i++)
+        {
+            if (numbers[i] > minimum[i])
+            {
+                return true;
+            }
+
+            if (numbers[i] < minimum[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static string CanonicalizeJson(JsonElement element)

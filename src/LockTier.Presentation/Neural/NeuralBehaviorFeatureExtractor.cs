@@ -39,7 +39,7 @@ public static class NeuralBehaviorFeatureExtractor
 
     private static readonly (Regex Pattern, string Replacement)[] RedactRules =
     [
-        (new Regex(@"-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----[\s\S]{0,4096}?-----END [A-Z0-9 ]+PRIVATE KEY-----", RegexOptions.Compiled, RxTimeout), "<PEM_KEY>"),
+        (new Regex(@"-----BEGIN (?:[A-Z0-9 ]*?)PRIVATE KEY-----[\s\S]{0,4096}?(?:-----END (?:[A-Z0-9 ]*?)PRIVATE KEY-----|$)", RegexOptions.Compiled, RxTimeout), "<PEM_KEY>"),
         (new Regex(@"\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|hf_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{16,})\b", RegexOptions.Compiled, RxTimeout), "<SECRET>"),
         (new Regex(@"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", RegexOptions.Compiled, RxTimeout), "<JWT>"),
         (new Regex(@"(?i)([A-Z]:\\Users\\)[^\\\s""']+", RegexOptions.Compiled, RxTimeout), "$1<USER>"),
