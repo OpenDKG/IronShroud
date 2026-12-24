@@ -17,6 +17,8 @@
     <Compile Include="$(EnterpriseDir)\presentation\LocalSemanticPromptGuard.cs" Link="Enterprise\LocalSemanticPromptGuard.cs" />
   </ItemGroup>
 
+  <Import Project="$(EnterpriseDir)\msbuild\LockTier.Presentation.targets" Condition="Exists('$(EnterpriseDir)\msbuild\LockTier.Presentation.targets')" />
+
   <ItemGroup>
     <ProjectReference Include="..\LockTier.Contracts\LockTier.Contracts.csproj" />
     <ProjectReference Include="..\LockTier.Core\LockTier.Core.csproj" />

@@ -6,7 +6,11 @@
     <AssemblyName>LockTier.UI.Avalonia</AssemblyName>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
     <NoWarn>$(NoWarn);CA1822</NoWarn>
+    <EnterpriseDir Condition="'$(EnterpriseDir)' == '' and '$(LOCKTIER_ENTERPRISE_DIR)' != ''">$(LOCKTIER_ENTERPRISE_DIR)</EnterpriseDir>
+    <EnterpriseDir Condition="'$(EnterpriseDir)' == ''">$(MSBuildThisFileDirectory)..\..\enterprise</EnterpriseDir>
   </PropertyGroup>
+
+  <Import Project="$(EnterpriseDir)\msbuild\LockTier.UI.Avalonia.targets" Condition="Exists('$(EnterpriseDir)\msbuild\LockTier.UI.Avalonia.targets')" />
 
   <ItemGroup>
     <PackageReference Include="Avalonia" />

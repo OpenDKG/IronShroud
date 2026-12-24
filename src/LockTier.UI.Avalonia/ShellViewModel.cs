@@ -201,6 +201,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             timers,
             interaction,
             IsServiceMode ? serviceClient : null);
+        OnShellInitialized();
         Support = new SupportPageViewModel(interaction);
         Settings = new SettingsPageViewModel(
             _monitor,
@@ -1007,6 +1008,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public ThreatShieldPageViewModel ThreatShield { get; }
 
     public DeviceDashboardPageViewModel DeviceDashboard { get; }
+
+    partial void OnShellInitialized();
 
     public DeviceShieldPageViewModel DeviceShield { get; }
 

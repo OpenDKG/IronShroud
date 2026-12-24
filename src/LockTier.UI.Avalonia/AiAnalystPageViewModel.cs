@@ -105,7 +105,12 @@ public sealed partial class AiAnalystPageViewModel : PageViewModel, IActivatable
         SelectedFinding = FilteredHistory.FirstOrDefault();
         UpdateCredentialsText();
         UpdateStatus();
+        OnInitialized();
     }
+
+    partial void OnInitialized();
+
+    partial void OnDisposing();
 
     public IReadOnlyList<AiProviderOption> Providers { get; }
 
@@ -362,6 +367,7 @@ public sealed partial class AiAnalystPageViewModel : PageViewModel, IActivatable
         _autoTimer.Dispose();
         _busyTimer.StopTimer();
         _busyTimer.Dispose();
+        OnDisposing();
         try
         {
             _analysisCts?.Cancel();
