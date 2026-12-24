@@ -472,6 +472,34 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         : "REALTIME: CONNECTIONS";
 
     /// <summary>
+    /// Defense-in-depth gate for the Layer 10 Hybrid Neural ClickFix escalation: only narrow
+    /// grey-zone shell candidates may invoke the sidecar. Deterministic Block, crypto-address
+    /// snapshots, and high-risk secret auto-clear warnings (which may contain a shell-like
+    /// snippet) must never be overridden by a neural verdict.
+    /// </summary>
+    internal static bool ShouldEscalateClipboardToHybridNeural(
+        string? clipboardText,
+        ClipboardInspectionResult deterministicResult,
+        bool hybridClickFixEscalationEnabled)
+    {
+        if (!hybridClickFixEscalationEnabled || deterministicResult is null)
+        {
+            return false;
+        }
+
+        if (deterministicResult.Verdict == ClipboardVerdict.Block ||
+            deterministicResult.DetectedAddressType is not null ||
+            string.Equals(deterministicResult.RuleId, "clipboard.secret-auto-clear", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(deterministicResult.Category, "privacy:clipboard-secret", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(deterministicResult.Category, "security:secret-clipboard", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return ClipboardClickFixGuard.IsGreyZoneShellCandidate(clipboardText, deterministicResult);
+    }
+
+    /// <summary>
     /// Layer 10: Ultra-lightweight background Clipboard &amp; ClickFix watcher.
     /// On Windows checks GetClipboardSequenceNumber() (zero allocations when unchanged).
     /// Clears confirmed ClickFix / Crypto-Clipper hijacks in Block mode and auto-clears copied API secrets after 45s.
@@ -522,7 +550,10 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     strictRemotePipeBlock: ClipboardStrictRemotePipeBlock);
                 if (ClipboardClickFixEnabled &&
                     ClipboardClickFixGuard.IsGreyZoneShellCandidate(current, result) &&
-                    new NeuralGuardSettingsStore().Load().HybridClickFixEscalationEnabled)
+                    ShouldEscalateClipboardToHybridNeural(
+                        current,
+                        result,
+                        new NeuralGuardSettingsStore().Load().HybridClickFixEscalationEnabled))
                 {
                     var neuralScore = await NeuralGuardClient.TryScoreViaRunningSidecarAsync(
                         new NormalizedBehaviorEvent(
