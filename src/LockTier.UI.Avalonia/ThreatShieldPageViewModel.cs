@@ -477,6 +477,22 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     /// snapshots, and high-risk secret auto-clear warnings (which may contain a shell-like
     /// snippet) must never be overridden by a neural verdict.
     /// </summary>
+    private readonly NeuralGuardSettingsStore _neuralGuardSettingsStore = new();
+    private bool _cachedHybridClickFixEscalationEnabled = true;
+    private long _hybridClickFixSettingsLoadedAtMs = -1;
+
+    private bool IsHybridClickFixEscalationEnabledCached()
+    {
+        var nowMs = Environment.TickCount64;
+        if (_hybridClickFixSettingsLoadedAtMs < 0 || nowMs - _hybridClickFixSettingsLoadedAtMs >= 5000)
+        {
+            _cachedHybridClickFixEscalationEnabled = _neuralGuardSettingsStore.Load().HybridClickFixEscalationEnabled;
+            _hybridClickFixSettingsLoadedAtMs = nowMs;
+        }
+
+        return _cachedHybridClickFixEscalationEnabled;
+    }
+
     internal static bool ShouldEscalateClipboardToHybridNeural(
         string? clipboardText,
         ClipboardInspectionResult deterministicResult,
@@ -553,7 +569,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     ShouldEscalateClipboardToHybridNeural(
                         current,
                         result,
-                        new NeuralGuardSettingsStore().Load().HybridClickFixEscalationEnabled))
+                        IsHybridClickFixEscalationEnabledCached()))
                 {
                     var neuralScore = await NeuralGuardClient.TryScoreViaRunningSidecarAsync(
                         new NormalizedBehaviorEvent(
