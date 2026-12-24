@@ -63,7 +63,121 @@ public sealed record NeuralGuardSettings(
     NeuralGuardMode Mode = NeuralGuardMode.ShadowAdvisory,
     string? ModelDirectory = null,
     string? SidecarPath = null,
-    IReadOnlyList<string>? AllowlistedAppFamilies = null);
+    IReadOnlyList<string>? AllowlistedAppFamilies = null,
+    bool CommunitySharingEnabled = false);
+
+/// <summary>
+/// Strict enum-only anonymous behavioral telemetry payload sent ONLY when the user
+/// explicitly opts into Neural Community Sharing (OFF by default, blocked in Strict Offline).
+/// Carries ZERO user paths, commands, domains, IPs, app names, secrets, or device IDs.
+/// </summary>
+public sealed record NeuralAnonymousSignal(
+    string Family,
+    IReadOnlyList<string> Concepts,
+    string Surface,
+    string ModelVersion,
+    string ConfidenceBucket);
+
+public static class NeuralTelemetrySanitizer
+{
+    public static readonly HashSet<string> AllowedFamilies = new(StringComparer.Ordinal)
+    {
+        "clickfix_lure",
+        "credential_theft",
+        "webshell_aof",
+        "mcp_tool_abuse",
+        "prompt_exfil",
+        "c2_beacon_dga",
+        "ransomware_staging",
+    };
+
+    public static readonly HashSet<string> AllowedSurfaces = new(StringComparer.Ordinal)
+    {
+        "process_spawn",
+        "network_flow",
+        "dns_query",
+        "clipboard_event",
+        "mcp_agent_tool",
+        "gateway_dlp",
+    };
+
+    public static readonly HashSet<string> AllowedConcepts = new(StringComparer.Ordinal)
+    {
+        "clickfix_pipe_or_lure",
+        "obfuscated_shell",
+        "hidden_exec",
+        "credential_harvest",
+        "sensitive_path_access",
+        "secret_exfiltration",
+        "webshell_chain",
+        "reverse_shell",
+        "mcp_schema_tamper",
+        "mcp_privilege_escalation",
+        "tool_abuse",
+        "prompt_injection",
+        "prompt_exfil",
+        "c2_beacon",
+        "dga_or_dns_tunnel",
+        "ransomware_prep",
+        "shadow_copy_delete",
+        "mass_file_staging",
+        "lolbin_chain",
+        "temp_staging",
+        "behavioral_sequence",
+    };
+
+    public static NeuralAnonymousSignal? TryCreateSanitized(
+        string? family,
+        IEnumerable<string>? concepts,
+        string? surface,
+        string? modelVersion,
+        bool highConfidence)
+    {
+        var fam = (family ?? string.Empty).Trim().ToLowerInvariant();
+        if (!AllowedFamilies.Contains(fam))
+        {
+            return null;
+        }
+
+        var surf = (surface ?? string.Empty).Trim().ToLowerInvariant();
+        if (!AllowedSurfaces.Contains(surf))
+        {
+            surf = "process_spawn";
+        }
+
+        var safeConcepts = new List<string>(4);
+        if (concepts is not null)
+        {
+            foreach (var c in concepts)
+            {
+                var norm = (c ?? string.Empty).Trim().ToLowerInvariant();
+                if (AllowedConcepts.Contains(norm) && !safeConcepts.Contains(norm, StringComparer.Ordinal))
+                {
+                    safeConcepts.Add(norm);
+                    if (safeConcepts.Count >= 4) break;
+                }
+            }
+        }
+
+        if (safeConcepts.Count == 0)
+        {
+            safeConcepts.Add("behavioral_sequence");
+        }
+
+        var ver = (modelVersion ?? "1.1.0").Trim();
+        if (ver.Length == 0 || ver.Length > 16 || !ver.All(ch => char.IsAsciiDigit(ch) || ch == '.'))
+        {
+            ver = "1.1.0";
+        }
+
+        return new NeuralAnonymousSignal(
+            Family: fam,
+            Concepts: safeConcepts,
+            Surface: surf,
+            ModelVersion: ver,
+            ConfidenceBucket: highConfidence ? "high" : "advisory");
+    }
+}
 
 public sealed record NeuralBundleVerificationResult(
     bool IsValid,

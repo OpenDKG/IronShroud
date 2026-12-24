@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LockTier.Contracts;
 using LockTier.Contracts.Neural;
 using LockTier.Presentation;
 
@@ -87,6 +89,9 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     private bool _startWithWindows;
 
     [ObservableProperty]
+    private bool _sharingEnabled;
+
+    [ObservableProperty]
     private string _statusBadge = "OFF";
 
     [ObservableProperty]
@@ -125,6 +130,16 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     public bool IsNeuralOn => NeuralEnabled;
 
     public bool IsNeuralOff => !NeuralEnabled;
+
+    public bool IsSharingOn => SharingEnabled;
+
+    public bool IsSharingOff => !SharingEnabled;
+
+    public string SharingBadgeText => SharingEnabled ? "SHARING ON (OPT-IN)" : "SHARING OFF (DEFAULT)";
+
+    public string SharingDetailText => SharingEnabled
+        ? "Opt-in active: high-confidence behavioral detections send only anonymous attack-family counts (7 fixed enums) to the LockTier Neural AI cluster on guard.opendkg.org — 0 paths, 0 commands, 0 domains, 0 IPs, 0 user data."
+        : "100% local by default (zero outbound data). Enable opt-in sharing to contribute strictly anonymous attack-family counts (0 user data) to the LockTier Neural AI cluster in the Guard Observatory.";
 
     public bool IsRunning => _client.IsRunning;
 
@@ -168,6 +183,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             var saved = _settingsStore.Load();
             NeuralEnabled = saved.Enabled;
             StartWithWindows = saved.StartWithWindows;
+            SharingEnabled = saved.CommunitySharingEnabled;
             SyncAllowlist();
 
             var modelDir = _client.ResolveModelDirectory(saved);
@@ -243,6 +259,53 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     {
         if (_initializing) return;
         SaveSettings();
+    }
+
+    partial void OnSharingEnabledChanged(bool value)
+    {
+        RaiseSharingProperties();
+        if (_initializing) return;
+
+        if (value && (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive()))
+        {
+            _initializing = true;
+            SharingEnabled = false;
+            _initializing = false;
+            RaiseSharingProperties();
+            ActionStatus = "Strict Offline Mode is active; anonymous Neural pattern sharing remains OFF.";
+            HasActionStatus = true;
+            return;
+        }
+
+        SaveSettings();
+        ActionStatus = value
+            ? "Anonymous Neural pattern sharing enabled (opt-in: fixed threat-family counts only, 0 user data)."
+            : "Anonymous Neural pattern sharing turned OFF (100% local mode).";
+        HasActionStatus = true;
+    }
+
+    [RelayCommand]
+    private void SetSharingOn() => SharingEnabled = true;
+
+    [RelayCommand]
+    private void SetSharingOff() => SharingEnabled = false;
+
+    [RelayCommand]
+    private void OpenObservatory()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = NeuralGuardClient.DefaultObservatoryNeuralUrl,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            ActionStatus = $"Could not open Observatory: {ex.Message}";
+            HasActionStatus = true;
+        }
     }
 
     [RelayCommand]
@@ -428,6 +491,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         {
             Enabled = NeuralEnabled,
             StartWithWindows = StartWithWindows,
+            CommunitySharingEnabled = SharingEnabled,
         });
     }
 
@@ -481,6 +545,15 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         OnPropertyChanged(nameof(CompactMetricsText));
         OnPropertyChanged(nameof(IsMdmEnforced));
         OnPropertyChanged(nameof(MdmStatusText));
+        RaiseSharingProperties();
+    }
+
+    private void RaiseSharingProperties()
+    {
+        OnPropertyChanged(nameof(IsSharingOn));
+        OnPropertyChanged(nameof(IsSharingOff));
+        OnPropertyChanged(nameof(SharingBadgeText));
+        OnPropertyChanged(nameof(SharingDetailText));
     }
 
     private void OnFindingRaised(NormalizedBehaviorEvent ev, NeuralScoreResult score)

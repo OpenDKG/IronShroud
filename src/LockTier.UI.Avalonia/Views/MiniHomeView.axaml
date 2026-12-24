@@ -57,9 +57,9 @@
                  Foreground="{DynamicResource LockTier.Critical}" FontSize="10.5" TextWrapping="Wrap" />
     </StackPanel>
 
-    <!-- Compact 4-column dashboard row + Device Shield strip -->
+    <!-- Priority 3x2 dashboard grid (Row 1: Agent, Guard, Neural · Row 2: Device, Privacy, Network) -->
     <StackPanel Grid.Row="1" Spacing="8">
-    <Grid ColumnDefinitions="*,8,*,8,*,8,*">
+    <Grid ColumnDefinitions="*,8,*,8,*">
 
       <Border Grid.Column="0" Classes="card" Padding="10">
         <StackPanel Spacing="8">
@@ -125,45 +125,78 @@
         </StackPanel>
       </Border>
 
-      <Border Grid.Column="4" Classes="card" Padding="10">
+      <Border Grid.Column="4" Classes="card" Padding="10" IsVisible="{Binding HasNeural}">
         <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto">
-            <controls:LockTierSelectableTextBlock Text="NETWORK OVERVIEW" Classes="kpi-label" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="Open" Command="{Binding OpenNetworkOverviewCommand}" Padding="7,2" FontSize="10" />
+            <controls:LockTierSelectableTextBlock Text="NEURAL DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="1" Content="Open" Command="{Binding OpenNeuralCommand}" Padding="7,2" FontSize="10" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
-            <controls:LockTierSelectableTextBlock Text="Firewall" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+            <controls:LockTierSelectableTextBlock Text="AI Engine" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
             <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
               <StackPanel Orientation="Horizontal" Spacing="1">
-                <Button Content="On" Classes="segment" Classes.primary="{Binding Firewall.ShieldEnabled}"
-                        Command="{Binding Firewall.SetShieldOnCommand}" Padding="6,1" FontSize="9.5" />
-                <Button Content="Off" Classes="segment" Classes.primary="{Binding !Firewall.ShieldEnabled}"
-                        Command="{Binding Firewall.SetShieldOffCommand}" Padding="6,1" FontSize="9.5" />
+                <Button Content="On" Classes="segment" Classes.primary="{Binding Neural.IsNeuralOn}"
+                        Command="{Binding Neural.SetNeuralOnCommand}" Padding="6,1" FontSize="9.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding Neural.IsNeuralOff}"
+                        Command="{Binding Neural.SetNeuralOffCommand}" Padding="6,1" FontSize="9.5" />
               </StackPanel>
             </Border>
-            <controls:LockTierSelectableTextBlock Grid.Row="1" Text="Active sockets" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
-            <controls:LockTierSelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Overview.ConnectionsText}" FontSize="12.5" FontWeight="SemiBold"
+            <controls:LockTierSelectableTextBlock Grid.Row="1" Text="Status" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Neural.StatusBadge}" FontSize="11" FontWeight="SemiBold"
+                       Foreground="{DynamicResource LockTier.Accent}" TextTrimming="CharacterEllipsis" />
+            <controls:LockTierSelectableTextBlock Grid.Row="2" Text="Checked" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Neural.EventsScoredText}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Grid.Row="2" Text="Processes" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
-            <controls:LockTierSelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Overview.ProcessesText}" FontSize="12.5" FontWeight="SemiBold"
-                       Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Grid.Row="3" Text="Loopback" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
-            <controls:LockTierSelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Overview.LoopbackText}" FontSize="12.5" FontWeight="SemiBold"
-                       Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Grid.Row="4" Text="Throughput" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
-            <controls:LockTierSelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Overview.DownloadText}" FontSize="12.5" FontWeight="SemiBold"
-                       Foreground="{DynamicResource LockTier.Download}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="3" Text="Alerts" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Neural.HighConfCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource LockTier.Critical}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="4" Text="Latency" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Neural.LatencyP50Text}" FontSize="12" FontWeight="SemiBold"
+                       Foreground="{DynamicResource LockTier.Success}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Row 2: Device, Privacy, Network -->
+    <Grid ColumnDefinitions="*,8,*,8,*">
+
+      <Border Grid.Column="0" Classes="card" Padding="10" IsVisible="{Binding HasDeviceShield}">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <controls:LockTierSelectableTextBlock Text="DEVICE DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Open" Command="{Binding OpenDeviceShieldCommand}" Padding="7,2" FontSize="10" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
+            <controls:LockTierSelectableTextBlock Text="Clipboard" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="1">
+                <Button Content="On" Classes="segment" Classes.primary="{Binding IsDeviceShieldOn}"
+                        Command="{Binding ToggleDeviceShieldCommand}" Padding="6,1" FontSize="9.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding !IsDeviceShieldOn}"
+                        Command="{Binding ToggleDeviceShieldCommand}" Padding="6,1" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <controls:LockTierSelectableTextBlock Grid.Row="1" Text="Blocked" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DeviceShield.ClipboardBlockedCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource LockTier.Critical}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="2" Text="OS Health" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DeviceShield.OsPostureScoreBadge}" FontSize="12" FontWeight="SemiBold"
+                       Foreground="{DynamicResource LockTier.Success}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="3" Text="Vault" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DeviceShield.VaultSummaryBadge}" FontSize="11" FontWeight="SemiBold"
+                       Foreground="{DynamicResource LockTier.Accent}" />
           </Grid>
         </StackPanel>
       </Border>
 
-      <Border Grid.Column="6" Classes="card" Padding="10">
+      <Border Grid.Column="2" Classes="card" Padding="10">
         <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto">
             <controls:LockTierSelectableTextBlock Text="PRIVACY DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="Open" Command="{Binding OpenPrivacyCommand}" Padding="7,2" FontSize="10" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
             <controls:LockTierSelectableTextBlock Text="DNS" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
             <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
               <StackPanel Orientation="Horizontal" Spacing="1">
@@ -184,33 +217,37 @@
             <controls:LockTierSelectableTextBlock Grid.Row="3" Text="Blocked" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
             <controls:LockTierSelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PrivacyShield.BlockedCountText}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource LockTier.Critical}" />
-            <controls:LockTierSelectableTextBlock Grid.Row="4" Text="Errors" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
-            <controls:LockTierSelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding PrivacyShield.ErrorsCountText}" FontSize="12.5" FontWeight="SemiBold"
-                       Foreground="{DynamicResource LockTier.Warning}" />
           </Grid>
         </StackPanel>
       </Border>
-    </Grid>
 
-    <!-- Compact full-width Device Shield + LockTier Neural strips -->
-    <Grid ColumnDefinitions="*,8,*">
-      <Border Grid.Column="0" Classes="card" Padding="10,7" IsVisible="{Binding HasDeviceShield}">
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="DEVICE SHIELD" Classes="kpi-label" VerticalAlignment="Center" />
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <controls:LockTierSelectableTextBlock Text="{Binding DeviceShield.ClipboardBlockedCount, StringFormat=Blocked: {0}}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
-            <controls:LockTierSelectableTextBlock Text="{Binding DeviceShield.OsPostureScoreBadge, StringFormat=OS: {0}}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-          </StackPanel>
-          <Button Grid.Column="2" Content="Open" Command="{Binding OpenDeviceShieldCommand}" Padding="7,2" FontSize="10" />
-        </Grid>
-      </Border>
-      <Border Grid.Column="2" Classes="card" Padding="10,7" IsVisible="{Binding HasNeural}">
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="NEURAL DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
-          <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Neural.CompactMetricsText}" FontSize="10.5"
-                                                  Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-          <Button Grid.Column="2" Content="Open" Command="{Binding OpenNeuralCommand}" Padding="7,2" FontSize="10" />
-        </Grid>
+      <Border Grid.Column="4" Classes="card" Padding="10">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <controls:LockTierSelectableTextBlock Text="NETWORK DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Open" Command="{Binding OpenNetworkOverviewCommand}" Padding="7,2" FontSize="10" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
+            <controls:LockTierSelectableTextBlock Text="Firewall" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="1">
+                <Button Content="On" Classes="segment" Classes.primary="{Binding Firewall.ShieldEnabled}"
+                        Command="{Binding Firewall.SetShieldOnCommand}" Padding="6,1" FontSize="9.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding !Firewall.ShieldEnabled}"
+                        Command="{Binding Firewall.SetShieldOffCommand}" Padding="6,1" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <controls:LockTierSelectableTextBlock Grid.Row="1" Text="Active sockets" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Overview.ConnectionsText}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="2" Text="Processes" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Overview.ProcessesText}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="3" Text="Throughput" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" />
+            <controls:LockTierSelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Overview.DownloadText}" FontSize="12" FontWeight="SemiBold"
+                       Foreground="{DynamicResource LockTier.Download}" />
+          </Grid>
+        </StackPanel>
       </Border>
     </Grid>
     </StackPanel>
@@ -254,8 +291,13 @@
                      Classes.tone-ok="{Binding ThreatShield.IsConnected}"
                      Classes.tone-fail="{Binding ThreatShield.IsDisconnected}"
                      Classes.tone-idle="{Binding ThreatShield.IsChecking}" />
-            <controls:LockTierSelectableTextBlock Text="LockTier Guard" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
-            <Button Content="Open" Command="{Binding OpenThreatShieldCommand}" Padding="6,1" FontSize="9.5" />
+            <controls:LockTierSelectableTextBlock Text="Guard" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasNeural}" ToolTip.Tip="{Binding Neural.CompactMetricsText}">
+            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                     Classes.tone-ok="{Binding IsNeuralOn}"
+                     Classes.tone-idle="{Binding !IsNeuralOn}" />
+            <controls:LockTierSelectableTextBlock Text="Neural" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
           </StackPanel>
         </StackPanel>
       </Grid>

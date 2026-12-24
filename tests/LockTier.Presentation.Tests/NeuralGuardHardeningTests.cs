@@ -322,4 +322,49 @@ public sealed class NeuralGuardHardeningTests
             try { Directory.Delete(tempRoot, recursive: true); } catch { }
         }
     }
+
+    [Fact]
+    public void Anonymous_telemetry_sanitizer_allows_only_fixed_enums_and_blocks_user_data_and_offline()
+    {
+        // Benign or unknown/injected families are strictly rejected
+        Assert.Null(NeuralTelemetrySanitizer.TryCreateSanitized("benign", null, "process_spawn", "1.1.0", true));
+        Assert.Null(NeuralTelemetrySanitizer.TryCreateSanitized(@"C:\Users\alice\evil.exe", null, "process_spawn", "1.1.0", true));
+
+        // Arbitrary user strings injected as concepts, surface, or version are stripped/sanitized
+        var sanitized = NeuralTelemetrySanitizer.TryCreateSanitized(
+            family: "clickfix_lure",
+            concepts: ["clickfix_pipe_or_lure", @"C:\Users\alice\secret.txt", "sk-proj-1234567890", "obfuscated_shell"],
+            surface: "evil-custom-surface",
+            modelVersion: "1.1.0; rm -rf /",
+            highConfidence: true);
+
+        Assert.NotNull(sanitized);
+        Assert.Equal("clickfix_lure", sanitized!.Family);
+        Assert.Equal("process_spawn", sanitized.Surface);
+        Assert.Equal("1.1.0", sanitized.ModelVersion);
+        Assert.Equal("high", sanitized.ConfidenceBucket);
+        Assert.Equal(["clickfix_pipe_or_lure", "obfuscated_shell"], sanitized.Concepts);
+
+        // Default settings MUST keep CommunitySharingEnabled = false
+        var defaults = new NeuralGuardSettings();
+        Assert.False(defaults.CommunitySharingEnabled);
+        Assert.False(NeuralGuardClient.CanShareAnonymousTelemetry(defaults, out _));
+
+        // Opt-in enabled allows sharing unless Strict Offline is active
+        var optIn = defaults with { CommunitySharingEnabled = true };
+        var prevOffline = Environment.GetEnvironmentVariable(StrictOfflineGate.OfflineEnvVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(StrictOfflineGate.OfflineEnvVariable, null);
+            Assert.True(NeuralGuardClient.CanShareAnonymousTelemetry(optIn, out _));
+
+            Environment.SetEnvironmentVariable(StrictOfflineGate.OfflineEnvVariable, "1");
+            Assert.False(NeuralGuardClient.CanShareAnonymousTelemetry(optIn, out var offlineReason));
+            Assert.Contains("Strict Offline", offlineReason, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(StrictOfflineGate.OfflineEnvVariable, prevOffline);
+        }
+    }
 }

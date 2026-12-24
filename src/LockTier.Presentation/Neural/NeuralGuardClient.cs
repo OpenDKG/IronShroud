@@ -406,6 +406,97 @@ public sealed class NeuralGuardClient : IDisposable
     }
 
     public const string DefaultSignedBundleBaseUrl = "https://guard.opendkg.org/v1/neural/v1.1.0";
+    public const string DefaultTelemetryEndpointUrl = "https://guard.opendkg.org/v1/neural/telemetry";
+    public const string DefaultObservatoryNeuralUrl = "https://guard.opendkg.org/?focus=neural";
+
+    public static bool CanShareAnonymousTelemetry(NeuralGuardSettings? settings, out string reason)
+    {
+        if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
+        {
+            reason = "Strict Offline Mode is active; anonymous Neural pattern sharing is blocked.";
+            return false;
+        }
+
+        if (settings is null || !settings.CommunitySharingEnabled)
+        {
+            reason = "Anonymous Neural pattern sharing is OFF (default).";
+            return false;
+        }
+
+        reason = "Opt-in anonymous pattern sharing is active (enum family & concept counts only; 0 user data).";
+        return true;
+    }
+
+    /// <summary>
+    /// Sends a strict enum-only anonymous behavioral signal to guard.opendkg.org ONLY when
+    /// the user has explicitly enabled Neural Community Sharing and Strict Offline is inactive.
+    /// Zero paths, domains, IPs, commands, app names, secrets, or device IDs are ever transmitted.
+    /// </summary>
+    public async Task<bool> TryShareAnonymousFindingAsync(
+        NormalizedBehaviorEvent ev,
+        NeuralScoreResult score,
+        string modelVersion,
+        string? endpointOverride = null,
+        CancellationToken ct = default)
+    {
+        if (ev is null || score is null || !score.HighConfidence)
+        {
+            return false;
+        }
+
+        var settings = _settingsStore.Load();
+        if (!CanShareAnonymousTelemetry(settings, out _))
+        {
+            return false;
+        }
+
+        var signal = NeuralTelemetrySanitizer.TryCreateSanitized(
+            score.Family,
+            score.Concepts,
+            ev.Surface,
+            modelVersion,
+            score.HighConfidence);
+        if (signal is null)
+        {
+            return false;
+        }
+
+        var targetUrl = string.IsNullOrWhiteSpace(endpointOverride)
+            ? (Environment.GetEnvironmentVariable("LOCKTIER_NEURAL_TELEMETRY_URL") ?? DefaultTelemetryEndpointUrl)
+            : endpointOverride.Trim();
+        if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri) ||
+            !(string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+              (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && uri.IsLoopback)))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var handler = new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                ConnectTimeout = TimeSpan.FromSeconds(4),
+            };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("LockTier-NeuralGuard/1.3");
+            var json = JsonSerializer.Serialize(new
+            {
+                family = signal.Family,
+                concepts = signal.Concepts,
+                surface = signal.Surface,
+                model_version = signal.ModelVersion,
+                confidence_bucket = signal.ConfidenceBucket,
+            });
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var resp = await client.PostAsync(uri, content, ct).ConfigureAwait(false);
+            return resp.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     private static readonly string[] SignedBundleArtifacts =
     [
@@ -557,6 +648,10 @@ public sealed class NeuralGuardClient : IDisposable
                 if (score is not null && (score.Advisory || score.HighConfidence))
                 {
                     FindingRaised?.Invoke(ev, score);
+                    if (score.HighConfidence)
+                    {
+                        _ = TryShareAnonymousFindingAsync(ev, score, "1.1.0", ct: CancellationToken.None);
+                    }
                 }
             }
         }

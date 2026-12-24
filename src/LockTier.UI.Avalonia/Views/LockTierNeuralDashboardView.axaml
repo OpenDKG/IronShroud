@@ -58,6 +58,8 @@
               <Button Content="Update Model" Command="{Binding DownloadSignedModelCommand}" Padding="10,5" Cursor="Hand"
                       ToolTip.Tip="Sync the ECDSA P-256 signed LockTier Neural model package (~4.9 MB)" />
               <Button Content="Test Neural" Classes="primary" Command="{Binding TestNeuralCommand}" Padding="11,5" Cursor="Hand" />
+              <Button Content="Open Full Observatory" Command="{Binding OpenObservatoryCommand}" Padding="10,5" Cursor="Hand"
+                      ToolTip.Tip="Open the live LockTier Neural AI behavioral cluster in the Guard Observatory (guard.opendkg.org)" />
             </StackPanel>
           </Grid>
           <Border IsVisible="{Binding HasActionStatus}"
@@ -68,6 +70,34 @@
                                                     Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
           </Border>
         </StackPanel>
+      </Border>
+
+      <!-- Anonymous Neural Pattern Sharing Card (strictly opt-in, 0 user data, mirrors Guard Dashboard) -->
+      <Border Classes="card" Padding="16,12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:LockTierSelectableTextBlock Text="Anonymous Neural Pattern Sharing" FontSize="12.5" FontWeight="SemiBold"
+                                                      Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Center" />
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                <controls:LockTierSelectableTextBlock Text="{Binding SharingBadgeText}" FontSize="9" FontWeight="Bold"
+                                                        Classes.tone-ok="{Binding IsSharingOn}"
+                                                        Classes.tone-warn="{Binding IsSharingOff}" />
+              </Border>
+            </StackPanel>
+            <controls:LockTierSelectableTextBlock Text="{Binding SharingDetailText}" FontSize="11"
+                                                    Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center"
+                  ToolTip.Tip="Optional (OFF by default). Shares only fixed attack-family counts (0 file paths, 0 commands, 0 domains, 0 IPs, 0 user data) to the LockTier Neural AI node on guard.opendkg.org.">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Content="Sharing On" Classes="segment" Classes.primary="{Binding IsSharingOn}"
+                      Command="{Binding SetSharingOnCommand}" Padding="11,4" />
+              <Button Content="Sharing Off" Classes="segment" Classes.primary="{Binding IsSharingOff}"
+                      Command="{Binding SetSharingOffCommand}" Padding="11,4" />
+            </StackPanel>
+          </Border>
+        </Grid>
       </Border>
 
       <!-- 5 KPI Cards (symmetric with Device / Privacy / Guard Dashboards) -->
