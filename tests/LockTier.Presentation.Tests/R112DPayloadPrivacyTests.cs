@@ -86,6 +86,18 @@ public sealed class R112DPayloadPrivacyTests
     }
 
     [Fact]
+    public void R112D_05_reset_entity_payload_uses_same_opaque_entity_id()
+    {
+        using var doc = JsonDocument.Parse(NeuralGuardClient.BuildResetEntityPayloadJson(@"C:\Users\alice\session"));
+        var raw = doc.RootElement.GetProperty("entityId").GetString();
+        Assert.NotNull(raw);
+        Assert.Equal(NeuralGuardClient.BuildOpaqueEntityId(@"C:\Users\alice\session"), raw);
+        Assert.DoesNotContain("alice", raw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Users", raw, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(raw, NeuralGuardClient.BuildOpaqueEntityId(@"C:\Users\alice\session"));
+    }
+
+    [Fact]
     public async Task R112D_05_entity_id_is_opaque_and_stable_across_warm_calls()
     {
         var root = R112DTestSupport.CreateHardenedRoot();

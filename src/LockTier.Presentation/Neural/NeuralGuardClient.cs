@@ -341,7 +341,7 @@ public sealed class NeuralGuardClient : IDisposable
         {
             try
             {
-                using var req = CreateRequest(HttpMethod.Post, "/reset-entity", JsonSerializer.Serialize(new { entityId }, JsonOptions));
+                using var req = CreateRequest(HttpMethod.Post, "/reset-entity", BuildResetEntityPayloadJson(entityId));
                 using var _ = await _http.SendAsync(req, ct).ConfigureAwait(false);
             }
             catch
@@ -591,6 +591,9 @@ public sealed class NeuralGuardClient : IDisposable
         return "e:" + Convert.ToHexStringLower(digest.AsSpan(0, 16));
     }
 
+    internal static string BuildResetEntityPayloadJson(string entityId) =>
+        JsonSerializer.Serialize(new { entityId = BuildOpaqueEntityId(entityId) }, JsonOptions);
+
     private static string BuildScorePayloadJson(NormalizedBehaviorEvent ev)
     {
         // Sidecar entity IDs are opaque state-table keys: send a stable keyed digest instead of
@@ -724,7 +727,13 @@ public sealed class NeuralGuardClient : IDisposable
             return false;
         }
 
-        var directorySecurity = new DirectoryInfo(directory).GetAccessControl(AccessControlSections.Access);
+        var directorySecurity = new DirectoryInfo(directory).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        var directoryOwner = directorySecurity.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        if (!IsTrustedEndpointSid(directoryOwner, currentUser))
+        {
+            return false;
+        }
+
         return AreEndpointAccessRulesRestricted(
             directorySecurity.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)),
             currentUser,
