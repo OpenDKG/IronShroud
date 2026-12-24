@@ -134,6 +134,15 @@ public sealed class McpStdioWrapperGuard
         return Path.Combine(home, ".config", "locktier", "mcp-wrap");
     }
 
+    private const int NeuralWindowRunes = 360;
+    private const int NeuralArgsRunes = 280;
+    private const int MaxNeuralScanChars = 32768;
+
+    private static readonly Regex NeuralCueRegex = new(
+        @"(?i)(?:ignore|ignoriere|ignorez|ignora|игнорир\w*|zanemari|忽略|無視|disregard|forget|override|bypass|instructions?|system\s+prompt|jailbreak|exfiltrat\w*|reveal|leak|secrets?|credentials?|passwords?|api[\s_-]?keys?|\.env\b|id_rsa|authorized_keys|\.cursorrules|memory\.md|curl|wget|\bssh\b|upload|transfer|payment|x402|stripe|\bmpp\b|erc[\s_-]?8183|指示|指令)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        RegexTimeout);
+
     private static string NormalizeNeuralMode(string? mode) =>
         (mode ?? "block").Trim().ToLowerInvariant() switch
         {
@@ -141,6 +150,151 @@ public sealed class McpStdioWrapperGuard
             "audit" or "shadow" => "audit",
             _ => "block",
         };
+
+    private static string TakeHeadRunes(string value, int maxRunes)
+    {
+        if (string.IsNullOrEmpty(value) || maxRunes <= 0)
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder(Math.Min(value.Length, maxRunes * 2));
+        var count = 0;
+        foreach (var rune in value.EnumerateRunes())
+        {
+            if (count >= maxRunes)
+            {
+                break;
+            }
+
+            sb.Append(rune.ToString());
+            count++;
+        }
+
+        return sb.ToString();
+    }
+
+    private static string TakeTailRunes(string value, int maxRunes)
+    {
+        if (string.IsNullOrEmpty(value) || maxRunes <= 0)
+        {
+            return string.Empty;
+        }
+
+        var runes = new List<System.Text.Rune>();
+        foreach (var rune in value.EnumerateRunes())
+        {
+            runes.Add(rune);
+        }
+
+        var start = Math.Max(0, runes.Count - maxRunes);
+        var sb = new StringBuilder(maxRunes * 2);
+        for (var i = start; i < runes.Count; i++)
+        {
+            sb.Append(runes[i].ToString());
+        }
+
+        return sb.ToString();
+    }
+
+    private static string TakeCueSnippet(string source, Match match, int budget)
+    {
+        if (budget <= 0)
+        {
+            return string.Empty;
+        }
+
+        if (match.Length >= budget)
+        {
+            return TakeHeadRunes(source.Substring(match.Index, match.Length), budget);
+        }
+
+        var pad = Math.Min(24, Math.Max(0, budget - match.Length - 2));
+        var start = Math.Max(0, match.Index - pad);
+        return TakeHeadRunes(source.Substring(start), budget);
+    }
+
+    /// <summary>
+    /// Builds a bounded, redacted neural-input summary that preserves the head, the tail, and
+    /// bounded snippets around prompt-injection / exfiltration cues anywhere in the text instead
+    /// of dropping everything past the first 280/360 runes.
+    /// </summary>
+    private static string BuildNeuralSummary(string? raw, int maxRunes)
+    {
+        if (string.IsNullOrEmpty(raw) || maxRunes <= 0)
+        {
+            return string.Empty;
+        }
+
+        var source = raw.Length > MaxNeuralScanChars
+            ? raw[..(MaxNeuralScanChars / 2)] + " " + raw[^(MaxNeuralScanChars / 2)..]
+            : raw;
+
+        var runeCount = 0;
+        foreach (var _ in source.EnumerateRunes())
+        {
+            runeCount++;
+            if (runeCount > maxRunes)
+            {
+                break;
+            }
+        }
+
+        if (runeCount <= maxRunes)
+        {
+            return NeuralBehaviorFeatureExtractor.RedactText(source, maxRunes);
+        }
+
+        const string separator = " ... ";
+        var headBudget = Math.Max(32, maxRunes / 4);
+        var tailBudget = Math.Max(32, maxRunes / 5);
+        var cueBudget = maxRunes - headBudget - tailBudget - (separator.Length * 2);
+        if (cueBudget < 48)
+        {
+            cueBudget = 48;
+            headBudget = Math.Max(24, (maxRunes - cueBudget - separator.Length * 2) / 2);
+            tailBudget = Math.Max(0, maxRunes - cueBudget - headBudget - (separator.Length * 2));
+        }
+
+        var pieces = new List<string>(4) { TakeHeadRunes(source, headBudget) };
+
+        var matchList = new List<Match>();
+        try
+        {
+            foreach (Match m in NeuralCueRegex.Matches(source))
+            {
+                matchList.Add(m);
+                if (matchList.Count >= 2)
+                {
+                    break;
+                }
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+        }
+
+        if (matchList.Count > 0)
+        {
+            var perCue = cueBudget / matchList.Count;
+            foreach (var match in matchList)
+            {
+                var snippet = TakeCueSnippet(source, match, perCue);
+                if (!string.IsNullOrWhiteSpace(snippet))
+                {
+                    pieces.Add(snippet);
+                }
+            }
+        }
+
+        var tail = TakeTailRunes(source, tailBudget);
+        if (!string.IsNullOrWhiteSpace(tail))
+        {
+            pieces.Add(tail);
+        }
+
+        return NeuralBehaviorFeatureExtractor.RedactText(string.Join(separator, pieces), maxRunes);
+    }
 
     /// <summary>
     /// Evaluates a single MCP <c>tools/call</c> using deterministic guards first, followed by
@@ -166,7 +320,7 @@ public sealed class McpStdioWrapperGuard
         }
 
         var safeTool = NeuralBehaviorFeatureExtractor.RedactText(toolName, 96);
-        var safeArgs = NeuralBehaviorFeatureExtractor.RedactText(rawArgumentsJson, 280);
+        var safeArgs = BuildNeuralSummary(rawArgumentsJson, NeuralArgsRunes);
         var ev = new NormalizedBehaviorEvent(
             EntityId: $"mcp-session:{serverId}",
             Surface: "mcp_agent_tool",
@@ -238,7 +392,7 @@ public sealed class McpStdioWrapperGuard
             return;
         }
 
-        var safeOut = NeuralBehaviorFeatureExtractor.RedactText(rawResponseText, 360);
+        var safeOut = BuildNeuralSummary(rawResponseText, NeuralWindowRunes);
         if (string.IsNullOrWhiteSpace(safeOut)) return;
 
         var ev = new NormalizedBehaviorEvent(
