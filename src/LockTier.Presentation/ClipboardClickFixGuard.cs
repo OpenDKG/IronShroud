@@ -92,7 +92,12 @@ public static class ClipboardClickFixGuard
     }
 
     private static readonly Regex GreyZoneShellOneLinerRegex = new(
-        @"(?i)(?:\b(?:python3?|py)\s+[^\r\n]{0,40}-c\s+['""]|\bnode\s+[^\r\n]{0,40}-e\s+['""]|\bosascript\s+[^\r\n]{0,40}-e\s+['""]|\b(?:bash|sh|zsh)\s+-[lc]+\s+['""]|\b(?:curl|wget|irm|iwr)\b[^\r\n]{0,220}\|\s*(?:sh|bash|zsh|iex|python3?|node)\b|\bbase64\s+(?:-d|--decode)\b)",
+        @"(?i)(?:\b(?:python3?|py)\s+[^\r\n]{0,40}-c\s+['""]|\bnode\s+[^\r\n]{0,40}-e\s+['""]|\bosascript\s+[^\r\n]{0,40}-e\s+['""]|\b(?:perl|ruby|wsl)\s+[^\r\n]{0,40}-e\s+['""]|\b(?:bash|sh|zsh)\s+-[lc]+\s+['""]|\b(?:curl|wget|irm|iwr)\b[^\r\n]{0,220}\|\s*(?:sh|bash|zsh|iex|python3?|node)\b|\bbase64\s+(?:-d|--decode)\b)",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
+    private static readonly Regex GreyZoneSuspiciousCueRegex = new(
+        @"(?i)(?:https?://|\beval\b|\bexec\b|\bbase64\b|fromCharCode|\burllib\b|\brequests\b|\bfetch\s*\(|\bsocket\b|\bsubprocess\b|child_process|NSURL|do\s+shell\s+script|\b(?:curl|wget|irm|iwr|mshta|powershell|pwsh)\b|chmod\s+\+x|/tmp/|\|\s*(?:sh|bash|zsh|iex|python3?|node)\b)",
         RegexOptions.Compiled,
         RegexTimeout);
 
@@ -100,7 +105,7 @@ public static class ClipboardClickFixGuard
     /// Identifies narrow grey-zone clipboard shell/script candidates that were NOT hard-blocked
     /// deterministically (e.g. novel InstallFix / obfuscated python/node/osascript one-liners or
     /// flagged remote pipes) so Layer 13 Neural AI can verify them in ~2 ms with zero false positives
-    /// on ordinary prose, URLs, source code, crypto addresses, or API secrets.
+    /// on ordinary prose, URLs, source code, crypto addresses, API secrets, or harmless local one-liners.
     /// </summary>
     public static bool IsGreyZoneShellCandidate(string? clipboardText, ClipboardInspectionResult deterministicResult)
     {
@@ -130,7 +135,7 @@ public static class ClipboardClickFixGuard
             return false;
         }
 
-        return GreyZoneShellOneLinerRegex.IsMatch(trimmed);
+        return GreyZoneShellOneLinerRegex.IsMatch(trimmed) && GreyZoneSuspiciousCueRegex.IsMatch(trimmed);
     }
 
     public static ClipboardInspectionResult Inspect(

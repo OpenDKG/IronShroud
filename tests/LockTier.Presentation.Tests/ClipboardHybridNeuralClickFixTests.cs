@@ -12,6 +12,9 @@ public sealed class ClipboardHybridNeuralClickFixTests
     [InlineData("0x1111111111111111111111111111111111111111")]
     [InlineData("sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ123456")]
     [InlineData("public sealed class Foo {\n    public int Bar => 42;\n}")]
+    [InlineData("python3 -c \"print(1 + 1)\"")]
+    [InlineData("node -e \"console.log(process.version)\"")]
+    [InlineData("bash -c \"echo hello world\"")]
     public void Ordinary_text_urls_wallets_secrets_and_multiline_code_never_trigger_grey_zone(string text)
     {
         var det = ClipboardClickFixGuard.Inspect(text);
