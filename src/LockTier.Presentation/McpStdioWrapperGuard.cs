@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using LockTier.Contracts.Neural;
 using LockTier.Core;
 
 namespace LockTier.Presentation;
@@ -67,15 +68,30 @@ public sealed class McpStdioWrapperGuard
     private readonly HashSet<string> _allowedGitHosts;
     private readonly AgentPaymentGuardEngine? _paymentGuard;
     private readonly Func<EnterpriseManagedPolicy>? _managedPolicyProvider;
+    private readonly Func<NormalizedBehaviorEvent, CancellationToken, Task<NeuralScoreResult?>>? _neuralScorer;
+    private readonly string _neuralMode;
+    private readonly int _neuralTimeoutMs;
+    private readonly bool _neuralFailClosedOnTimeout;
     private readonly object _sync = new();
 
     public McpStdioWrapperGuard(
         string? stateDirectory = null,
         IEnumerable<string>? extraAllowedGitHosts = null,
         AgentPaymentGuardEngine? paymentGuard = null,
-        Func<EnterpriseManagedPolicy>? managedPolicyProvider = null)
+        Func<EnterpriseManagedPolicy>? managedPolicyProvider = null,
+        Func<NormalizedBehaviorEvent, CancellationToken, Task<NeuralScoreResult?>>? neuralScorer = null,
+        string neuralMode = "block",
+        int neuralTimeoutMs = 45,
+        bool neuralFailClosedOnTimeout = false)
     {
         _managedPolicyProvider = managedPolicyProvider;
+        _neuralMode = NormalizeNeuralMode(neuralMode);
+        _neuralTimeoutMs = Math.Clamp(neuralTimeoutMs, 10, 2000);
+        _neuralFailClosedOnTimeout = neuralFailClosedOnTimeout;
+        _neuralScorer = neuralScorer ?? (
+            string.Equals(_neuralMode, "off", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : (ev, ct) => NeuralGuardClient.TryScoreViaRunningSidecarAsync(ev, _neuralTimeoutMs, ct: ct));
         _stateDir = string.IsNullOrWhiteSpace(stateDirectory)
             ? GetDefaultStateDirectory()
             : Path.GetFullPath(stateDirectory);
@@ -116,6 +132,131 @@ public sealed class McpStdioWrapperGuard
 
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return Path.Combine(home, ".config", "locktier", "mcp-wrap");
+    }
+
+    private static string NormalizeNeuralMode(string? mode) =>
+        (mode ?? "block").Trim().ToLowerInvariant() switch
+        {
+            "off" or "disabled" or "none" => "off",
+            "audit" or "shadow" => "audit",
+            _ => "block",
+        };
+
+    /// <summary>
+    /// Evaluates a single MCP <c>tools/call</c> using deterministic guards first, followed by
+    /// the bounded synchronous Native Neural Agent Guard (~2 ms local + private Edge Judge)
+    /// when enabled. Feeds the 12-step session trajectory so Indirect Prompt Injection in
+    /// prior tool outputs informs the Pre-Execution decision.
+    /// </summary>
+    public async Task<McpToolGuardDecision> EvaluateToolCallWithNeuralAsync(
+        string serverId,
+        string toolName,
+        string? rawArgumentsJson,
+        CancellationToken ct = default)
+    {
+        var deterministic = EvaluateToolCall(serverId, toolName, rawArgumentsJson ?? "{}");
+        if (!deterministic.Allowed)
+        {
+            return deterministic;
+        }
+
+        if (_neuralScorer is null || string.Equals(_neuralMode, "off", StringComparison.Ordinal))
+        {
+            return deterministic;
+        }
+
+        var safeTool = NeuralBehaviorFeatureExtractor.RedactText(toolName, 96);
+        var safeArgs = NeuralBehaviorFeatureExtractor.RedactText(rawArgumentsJson, 280);
+        var ev = new NormalizedBehaviorEvent(
+            EntityId: $"mcp-session:{serverId}",
+            Surface: "mcp_agent_tool",
+            AppFamily: $"mcp-{serverId}",
+            ParentClass: "ai_agent",
+            Text: $"tools/call {safeTool} {safeArgs}".Trim(),
+            McpSchemaPinned: true);
+
+        NeuralScoreResult? score;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        linked.CancelAfter(_neuralTimeoutMs);
+        try
+        {
+            score = await _neuralScorer(ev, linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            score = null;
+        }
+        catch
+        {
+            score = null;
+        }
+
+        if (score is null)
+        {
+            if (_neuralFailClosedOnTimeout)
+            {
+                return new McpToolGuardDecision(
+                    false,
+                    "LT-NEURAL-PREEXEC-TIMEOUT",
+                    $"Blocked MCP tool '{toolName}' because Neural Pre-Execution Guard timed out or was unavailable (fail-closed policy).");
+            }
+
+            return deterministic;
+        }
+
+        if (score.HighConfidence)
+        {
+            var engineTag = score.EdgeVerified
+                ? $"Edge Judge {score.EdgeJudgeVersion ?? "v1.2.0-edge"}"
+                : "Local ONNX";
+            var detail = $"Neural Pre-Execution Guard ({engineTag}) flagged '{toolName}' as {score.Family} (risk={score.RiskScore:F2}).";
+            if (string.Equals(_neuralMode, "block", StringComparison.Ordinal))
+            {
+                return new McpToolGuardDecision(false, "LT-NEURAL-PREEXEC-BLOCK", detail);
+            }
+
+            return new McpToolGuardDecision(true, "LT-NEURAL-PREEXEC-AUDIT", $"[AUDIT] {detail}");
+        }
+
+        return deterministic;
+    }
+
+    /// <summary>
+    /// Feeds a redacted MCP <c>tools/call</c> response into the same 12-step GRU session state
+    /// so indirect prompt injections embedded in tool outputs are remembered on subsequent tool calls.
+    /// </summary>
+    public async Task FeedToolOutputToNeuralAsync(
+        string serverId,
+        string toolName,
+        string? rawResponseText,
+        CancellationToken ct = default)
+    {
+        if (_neuralScorer is null ||
+            string.Equals(_neuralMode, "off", StringComparison.Ordinal) ||
+            string.IsNullOrWhiteSpace(rawResponseText))
+        {
+            return;
+        }
+
+        var safeOut = NeuralBehaviorFeatureExtractor.RedactText(rawResponseText, 360);
+        if (string.IsNullOrWhiteSpace(safeOut)) return;
+
+        var ev = new NormalizedBehaviorEvent(
+            EntityId: $"mcp-session:{serverId}",
+            Surface: "gateway_dlp",
+            AppFamily: $"mcp-{serverId}",
+            ParentClass: "ai_agent",
+            Text: $"[TOOL_OUTPUT:{NeuralBehaviorFeatureExtractor.RedactText(toolName, 64)}] {safeOut}");
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        linked.CancelAfter(_neuralTimeoutMs);
+        try
+        {
+            _ = await _neuralScorer(ev, linked.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
     }
 
     /// <summary>
@@ -816,6 +957,14 @@ public sealed class McpStdioWrapperGuard
                             forwardLine = BuildJsonRpcError(idEl, -32001, "MCP tools/list schema verification failed (fail-closed).");
                         }
                     }
+                    else if (root.ValueKind == JsonValueKind.Object &&
+                        root.TryGetProperty("result", out var toolOutEl))
+                    {
+                        // Feed redacted PostToolOutput into the 12-step Neural session trajectory
+                        // so indirect prompt injections in tool outputs inform the next PreToolUse gate.
+                        var outSnippet = toolOutEl.GetRawText();
+                        _ = FeedToolOutputToNeuralAsync(serverId, "tool_response", outSnippet, ct);
+                    }
                 }
                 catch
                 {
@@ -921,12 +1070,17 @@ public sealed class McpStdioWrapperGuard
                                 var toolName = pEl.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? string.Empty : string.Empty;
                                 var argsRaw = pEl.TryGetProperty("arguments", out var aEl) ? aEl.GetRawText() : string.Empty;
 
-                                var decision = EvaluateToolCall(serverId, toolName, argsRaw);
+                                var decision = await EvaluateToolCallWithNeuralAsync(serverId, toolName, argsRaw, ct).ConfigureAwait(false);
+                                var receiptDecision = !decision.Allowed
+                                    ? "blocked"
+                                    : string.Equals(decision.RuleId, "LT-NEURAL-PREEXEC-AUDIT", StringComparison.Ordinal)
+                                        ? "audit_neural"
+                                        : "allowed";
                                 AppendSignedReceipt(
                                     serverId,
                                     "tools/call",
                                     toolName,
-                                    decision.Allowed ? "allowed" : "blocked",
+                                    receiptDecision,
                                     decision.Reason);
 
                                 if (!decision.Allowed)

@@ -1225,11 +1225,21 @@ internal static class Program
 
         var noPaymentGuard = args.Any(a => string.Equals(a, "--no-payment-guard", StringComparison.OrdinalIgnoreCase));
         var paymentPolicyPath = GetOptionValue(args, "--payment-policy");
+        var noNeuralGuard = args.Any(a => string.Equals(a, "--no-neural-guard", StringComparison.OrdinalIgnoreCase));
+        var neuralMode = noNeuralGuard ? "off" : (GetOptionValue(args, "--neural-mode") ?? "block");
+        if (!string.Equals(neuralMode, "block", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(neuralMode, "audit", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(neuralMode, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine($"Invalid --neural-mode '{neuralMode}'. Expected: block, audit, or off.");
+            return 1;
+        }
+
         var paymentGuard = noPaymentGuard
             ? new AgentPaymentGuardEngine(new AgentPaymentGuardPolicy { Enabled = false })
             : AgentPaymentGuardEngine.CreateFromStore(paymentPolicyPath, stateDirectory: stateDir);
 
-        var guard = new McpStdioWrapperGuard(stateDir, extraGitHosts, paymentGuard);
+        var guard = new McpStdioWrapperGuard(stateDir, extraGitHosts, paymentGuard, neuralMode: neuralMode);
         if (verifyReceipts)
         {
             var pubPem = guard.ExportPublicKeyPem();
@@ -1246,7 +1256,7 @@ internal static class Program
         var sepIdx = Array.IndexOf(args, "--");
         if (sepIdx < 0 || sepIdx >= args.Length - 1)
         {
-            Console.Error.WriteLine("Usage: locktier mcp-wrap --server <name> [--approve-schema-change] [--allow-git-host <host>] [--state-dir <dir>] -- <command> [args...]");
+            Console.Error.WriteLine("Usage: locktier mcp-wrap --server <name> [--approve-schema-change] [--allow-git-host <host>] [--neural-mode block|audit|off] [--state-dir <dir>] -- <command> [args...]");
             Console.Error.WriteLine("   or: locktier mcp-wrap --verify-receipts [--state-dir <dir>]");
             return 1;
         }
