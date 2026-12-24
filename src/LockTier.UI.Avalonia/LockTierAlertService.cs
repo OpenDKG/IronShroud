@@ -2,6 +2,7 @@
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -47,11 +48,12 @@ public static class LockTierAlertService
         bool force = false,
         Type? page = null,
         IReadOnlyList<string>? focusApps = null,
-        TimeSpan? lifetime = null)
+        TimeSpan? lifetime = null,
+        bool critical = false)
     {
         if (!Dispatcher.UIThread.CheckAccess())
         {
-            Dispatcher.UIThread.Post(() => Show(title, message, onOpen, force, page, focusApps, lifetime));
+            Dispatcher.UIThread.Post(() => Show(title, message, onOpen, force, page, focusApps, lifetime, critical));
             return;
         }
 
@@ -62,9 +64,9 @@ public static class LockTierAlertService
 
         // Record alerts in the in-app bell history only while notifications are enabled (or forced
         // by an explicit preview), so switching notifications off also keeps the red badge quiet.
-        AlertCenter.Record(title, message, page, focusApps);
+        AlertCenter.Record(title, message, page, focusApps, onOpen, critical);
 
-        if (!force && !ShouldNotify())
+        if (!force && !ShouldNotify(critical))
         {
             return;
         }
@@ -76,11 +78,12 @@ public static class LockTierAlertService
             force,
             page,
             focusApps ?? [],
-            lifetime ?? TimeSpan.FromSeconds(12)));
+            lifetime ?? (critical ? TimeSpan.FromSeconds(18) : TimeSpan.FromSeconds(12)),
+            critical));
         ShowNext();
     }
 
-    private static bool ShouldNotify()
+    private static bool ShouldNotify(bool critical = false)
     {
         if (!NotificationSettingsStore.Enabled)
         {
@@ -99,6 +102,13 @@ public static class LockTierAlertService
         if (window is null)
         {
             return false;
+        }
+
+        // Critical threats (malware, ransomware, ClickFix, Crypto-Clipper, High-Conf Neural) still
+        // pop an alert card even if the user is looking at another page inside LockTier.
+        if (critical)
+        {
+            return true;
         }
 
         return !window.IsVisible ||
@@ -205,7 +215,7 @@ public static class LockTierAlertService
             return;
         }
 
-        if (!Pending.Peek().Force && !ShouldNotify())
+        if (!Pending.Peek().Force && !ShouldNotify(Pending.Peek().Critical))
         {
             Pending.Clear();
             return;
@@ -249,7 +259,7 @@ public static class LockTierAlertService
 
         var heading = new TextBlock
         {
-            Text = "LockTier",
+            Text = request.Critical ? "LOCKTIER · CRITICAL THREAT" : "LockTier",
             Foreground = Critical,
             FontSize = 10,
             FontWeight = FontWeight.Bold,
@@ -319,34 +329,43 @@ public static class LockTierAlertService
         var card = new Border
         {
             Background = Surface,
-            BorderBrush = Border,
-            BorderThickness = new Thickness(1),
+            BorderBrush = request.Critical ? Critical : Border,
+            BorderThickness = new Thickness(request.Critical ? 1.5 : 1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(14),
+            Cursor = new Cursor(StandardCursorType.Hand),
             Child = content,
         };
 
-        toast.Content = card;
-        toast.Opened += (_, _) => Dispatcher.UIThread.Post(
-            () => Position(toast),
-            DispatcherPriority.Background);
-        open.Click += (_, _) =>
+        void InvokeOpen()
         {
             toast.Close();
-            if (request.OnOpen is not null)
-            {
-                request.OnOpen();
-                return;
-            }
-
-            // Bring the shell back first, then select the page the alert belongs to.
+            // Always bring the main window to foreground and navigate to the target page first,
+            // then invoke OnOpen so the exact finding/hit is pre-selected in the Inspector.
             _showWindow?.Invoke();
             if (request.Page is not null)
             {
                 _navigate?.Invoke(request.Page, request.FocusApps);
             }
-        };
+
+            request.OnOpen?.Invoke();
+        }
+
+        toast.Content = card;
+        toast.Opened += (_, _) => Dispatcher.UIThread.Post(
+            () => Position(toast),
+            DispatcherPriority.Background);
+        open.Click += (_, _) => InvokeOpen();
         close.Click += (_, _) => toast.Close();
+        card.PointerPressed += (_, args) =>
+        {
+            if (args.Source is Control src && (ReferenceEquals(src, close) || ReferenceEquals(src, open)))
+            {
+                return;
+            }
+
+            InvokeOpen();
+        };
 
         var closed = false;
         var timer = new DispatcherTimer { Interval = request.Lifetime };
@@ -403,5 +422,6 @@ public static class LockTierAlertService
         bool Force,
         Type? Page,
         IReadOnlyList<string> FocusApps,
-        TimeSpan Lifetime);
+        TimeSpan Lifetime,
+        bool Critical);
 }

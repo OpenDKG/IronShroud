@@ -174,6 +174,41 @@ public sealed class TotalScanTests
         });
     }
 
+    [Fact]
+    public void Critical_alert_action_labels_and_direct_finding_selection_work()
+    {
+        Assert.Equal("Inspect in Neural", AlertRecord.ActionTextFor(typeof(LockTierNeuralDashboardPageViewModel)));
+        Assert.Equal("Inspect in Guard", AlertRecord.ActionTextFor(typeof(ThreatShieldPageViewModel)));
+        Assert.Equal("Open Device Shield", AlertRecord.ActionTextFor(typeof(DeviceDashboardPageViewModel)));
+
+        TestAppBuilder.RunOnUiThread(() =>
+        {
+            using var shell = new ShellViewModel(new FakeSource(), new FakeTimerFactory());
+            var hit = new ThreatShieldHitRecord(
+                DateTimeOffset.UtcNow,
+                "ioc:ransomware:test-note",
+                "security:ransomware",
+                "DETECTED",
+                "Ransomware Shield",
+                "Suspicious mass rename detected");
+            shell.ThreatShield.LiveHits.Insert(0, hit);
+
+            var alert = new AlertRecord(
+                DateTimeOffset.Now,
+                "Ransomware activity detected",
+                "Click to inspect",
+                typeof(ThreatShieldPageViewModel),
+                onOpen: () => shell.ThreatShield.SelectLatestMatchingHit("ioc:ransomware:test-note"),
+                isCritical: true);
+
+            shell.OpenAlert(alert);
+
+            Assert.True(alert.IsRead);
+            Assert.Same(shell.ThreatShield, shell.SelectedPage);
+            Assert.Same(hit, shell.ThreatShield.SelectedHit);
+        });
+    }
+
     private sealed class FixedUiModeService(UiMode initial) : IUiModeService
     {
         public UiMode Current { get; private set; } = initial;

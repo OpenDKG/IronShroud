@@ -13,13 +13,17 @@ public sealed partial class AlertRecord : ObservableObject
         string title,
         string message,
         Type? page,
-        IReadOnlyList<string>? focusApps = null)
+        IReadOnlyList<string>? focusApps = null,
+        Action? onOpen = null,
+        bool isCritical = false)
     {
         At = at;
         Title = title;
         Message = message;
         Page = page;
         FocusApps = focusApps ?? [];
+        OnOpen = onOpen;
+        IsCritical = isCritical;
     }
 
     public DateTimeOffset At { get; }
@@ -35,6 +39,10 @@ public sealed partial class AlertRecord : ObservableObject
     /// <summary>Application paths the alert was about, used to highlight them after navigation.</summary>
     public IReadOnlyList<string> FocusApps { get; }
 
+    public Action? OnOpen { get; }
+
+    public bool IsCritical { get; }
+
     public string ActionText => ActionTextFor(Page);
 
     [ObservableProperty]
@@ -43,9 +51,14 @@ public sealed partial class AlertRecord : ObservableObject
     /// <summary>Label for the button that opens the page an alert belongs to.</summary>
     public static string ActionTextFor(Type? page) => page?.Name switch
     {
+        nameof(LockTierNeuralDashboardPageViewModel) => "Inspect in Neural",
+        nameof(ThreatShieldPageViewModel) => "Inspect in Guard",
+        nameof(DeviceDashboardPageViewModel) => "Open Device Shield",
+        nameof(DeviceShieldPageViewModel) => "Open OS Hardening",
+        nameof(PrivacyOverviewPageViewModel) or nameof(PrivacyShieldPageViewModel) => "Open Privacy DNS",
         nameof(SecurityPageViewModel) => "Open Security",
         nameof(FirewallPageViewModel) => "Open Firewall",
-        nameof(AgentsPageViewModel) => "Open Agents",
+        nameof(AgentsPageViewModel) or nameof(AgentDashboardPageViewModel) => "Open Agent Guard",
         _ => "Open LockTier",
     };
 }
@@ -68,9 +81,11 @@ public static class AlertCenter
         string title,
         string message,
         Type? page,
-        IReadOnlyList<string>? focusApps = null)
+        IReadOnlyList<string>? focusApps = null,
+        Action? onOpen = null,
+        bool isCritical = false)
     {
-        Items.Insert(0, new AlertRecord(DateTimeOffset.Now, title, message, page, focusApps));
+        Items.Insert(0, new AlertRecord(DateTimeOffset.Now, title, message, page, focusApps, onOpen, isCritical));
         while (Items.Count > MaxItems)
         {
             Items.RemoveAt(Items.Count - 1);

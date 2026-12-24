@@ -1762,6 +1762,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         {
             NavigateToPage(alert.Page, alert.FocusApps);
         }
+
+        alert.OnOpen?.Invoke();
     }
 
     private void OnAlertCenterChanged(object? sender, EventArgs e)

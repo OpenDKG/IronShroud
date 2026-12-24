@@ -742,9 +742,11 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             {
                 var pct = Math.Round(score.RiskScore * 100.0);
                 LockTierAlertService.Show(
-                    $"Neural Dashboard alert ({pct:0}% · {score.Family})",
-                    $"{ev.AppFamily}: suspicious behavior ({conceptsText}). Open Neural Dashboard to inspect or mark benign.",
-                    page: typeof(LockTierNeuralDashboardPageViewModel));
+                    $"Neural AI alert ({pct:0}% · {score.Family})",
+                    $"{ev.AppFamily}: suspicious behavior ({conceptsText}). Click to inspect, quarantine, or mark benign.",
+                    onOpen: () => SelectedFinding = row,
+                    page: typeof(LockTierNeuralDashboardPageViewModel),
+                    critical: true);
             }
             _ = RefreshHealthAsync();
         });
