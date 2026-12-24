@@ -224,6 +224,7 @@ public sealed class NeuralGuardClient : IDisposable
             var health = await GetHealthAsync(ct).ConfigureAwait(false);
             if (health.Running)
             {
+                TryWriteEndpointDescriptor(port, token, proc.Id);
                 _ = Task.Run(() => DrainQueueAsync(_workerCts!.Token), CancellationToken.None);
                 return (true, $"LockTier Neural running (model v{health.ModelVersion}, 99.9% local CPU · zero-PII Edge Judge on ~0.1% suspicious events).");
             }
@@ -251,6 +252,7 @@ public sealed class NeuralGuardClient : IDisposable
 
         try { cts?.Cancel(); } catch { }
         try { cts?.Dispose(); } catch { }
+        TryDeleteEndpointDescriptor();
         if (proc is not null)
         {
             try
@@ -423,6 +425,191 @@ public sealed class NeuralGuardClient : IDisposable
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Fast bounded pre-execution scoring helper (~2 ms local + optional ~2 ms Edge Judge)
+    /// used by Layer 10 Grey-Zone ClickFix escalation and in-process agent guards.
+    /// Returns <c>null</c> cleanly on timeout or if the sidecar is not running.
+    /// </summary>
+    public async Task<NeuralScoreResult?> ScorePreExecutionAsync(
+        NormalizedBehaviorEvent ev,
+        int timeoutMs = 45,
+        CancellationToken ct = default)
+    {
+        if (!IsRunning || ev is null) return null;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        linked.CancelAfter(Math.Clamp(timeoutMs, 10, 2000));
+        try
+        {
+            return await ScoreAsync(ev, linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    public static string DefaultEndpointDescriptorPath()
+    {
+        var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(baseDir))
+        {
+            baseDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".local",
+                "share");
+        }
+
+        return Path.Combine(baseDir, "LockTier", "neurald-endpoint.json");
+    }
+
+    /// <summary>
+    /// Connects to an already-warm <c>locktier-neurald</c> loopback sidecar discovered via
+    /// <c>neurald-endpoint.json</c> (verifying symlink safety and live PID) so headless
+    /// <c>locktier mcp-wrap</c> and agent hooks share one warm ONNX runtime in ~2 ms.
+    /// </summary>
+    public static async Task<NeuralScoreResult?> TryScoreViaRunningSidecarAsync(
+        NormalizedBehaviorEvent ev,
+        int timeoutMs = 45,
+        string? descriptorPath = null,
+        CancellationToken ct = default)
+    {
+        if (ev is null) return null;
+        var path = string.IsNullOrWhiteSpace(descriptorPath)
+            ? DefaultEndpointDescriptorPath()
+            : Path.GetFullPath(descriptorPath);
+
+        if (!File.Exists(path) || StorageSafety.IsReparsePointInPath(path))
+        {
+            return null;
+        }
+
+        NeuralEndpointDescriptor? desc;
+        try
+        {
+            desc = JsonSerializer.Deserialize<NeuralEndpointDescriptor>(File.ReadAllText(path, Encoding.UTF8), JsonOptions);
+        }
+        catch
+        {
+            return null;
+        }
+
+        if (desc is null || desc.Port is < 1024 or > 65535 || string.IsNullOrWhiteSpace(desc.Token))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var p = Process.GetProcessById(desc.ProcessId);
+            if (p.HasExited) return null;
+        }
+        catch
+        {
+            return null;
+        }
+
+        var (canonical, features, deltaTNorm) = NeuralBehaviorFeatureExtractor.Extract(ev);
+        var payload = JsonSerializer.Serialize(new
+        {
+            entityId = ev.EntityId,
+            canonicalText = canonical,
+            features,
+            deltaT = deltaTNorm,
+        }, JsonOptions);
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        linked.CancelAfter(Math.Clamp(timeoutMs, 10, 2000));
+        using var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            ConnectTimeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 10, 1000)),
+        };
+        using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 10, 2000)) };
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{desc.Port}/score")
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json"),
+            };
+            req.Headers.Add("X-LockTier-Neural-Token", desc.Token);
+            using var resp = await http.SendAsync(req, linked.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return null;
+
+            var body = await resp.Content.ReadAsStringAsync(linked.Token).ConfigureAwait(false);
+            var localScore = JsonSerializer.Deserialize<NeuralScoreResult>(body, JsonOptions);
+            if (localScore is null) return null;
+
+            if (localScore.EscalationPayload is not null)
+            {
+                using var helperClient = new NeuralGuardClient();
+                return await helperClient.TryEscalateToEdgeJudgeAsync(localScore, ct: linked.Token).ConfigureAwait(false);
+            }
+
+            return localScore;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private void TryWriteEndpointDescriptor(int port, string token, int pid)
+    {
+        try
+        {
+            var path = DefaultEndpointDescriptorPath();
+            var dir = Path.GetDirectoryName(path);
+            if (string.IsNullOrWhiteSpace(dir) || StorageSafety.IsReparsePointInPath(dir))
+            {
+                return;
+            }
+
+            Directory.CreateDirectory(dir);
+            if (StorageSafety.IsReparsePointInPath(path))
+            {
+                return;
+            }
+
+            var json = JsonSerializer.Serialize(
+                new NeuralEndpointDescriptor(port, token, pid, DateTimeOffset.UtcNow.ToString("O")),
+                JsonOptions);
+            var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tmp, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            if (!OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+                catch
+                {
+                }
+            }
+
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch
+        {
+        }
+    }
+
+    private static void TryDeleteEndpointDescriptor()
+    {
+        try
+        {
+            var path = DefaultEndpointDescriptorPath();
+            if (File.Exists(path) && !StorageSafety.IsReparsePointInPath(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
         }
     }
 

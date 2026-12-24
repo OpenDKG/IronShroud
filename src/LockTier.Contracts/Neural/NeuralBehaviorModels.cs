@@ -81,7 +81,21 @@ public sealed record NeuralGuardSettings(
     IReadOnlyList<string>? AllowlistedAppFamilies = null,
     bool CommunitySharingEnabled = false,
     bool AutoSyncModel = true,
-    bool EdgeJudgeEnabled = true);
+    bool EdgeJudgeEnabled = true,
+    bool PreExecutionAgentGuardEnabled = true,
+    string PreExecutionMode = "block",
+    bool HybridClickFixEscalationEnabled = true);
+
+/// <summary>
+/// Loopback endpoint descriptor written atomically with user-only permissions so
+/// <c>locktier mcp-wrap</c> and AI agent hooks can reuse a single warm <c>locktier-neurald</c>
+/// process (~2 ms per tool call, zero duplicated ONNX RAM).
+/// </summary>
+public sealed record NeuralEndpointDescriptor(
+    int Port,
+    string Token,
+    int ProcessId,
+    string StartedUtc);
 
 /// <summary>
 /// Strict enum-only anonymous behavioral telemetry payload sent ONLY when the user
