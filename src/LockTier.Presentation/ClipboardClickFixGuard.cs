@@ -467,7 +467,24 @@ public static class ClipboardClickFixGuard
     }
 
     private static readonly string[] ShellExecutableNames = ["sh", "bash", "zsh", "dash", "ksh", "fish", "ash"];
-    private static readonly string[] ShellWrapperNames = ["sudo", "env", "command", "exec", "nohup", "time", "busybox"];
+    private static readonly string[] ShellWrapperNames =
+    [
+        "sudo", "doas", "pkexec", "runuser", "env", "command", "exec", "nohup",
+        "time", "timeout", "nice", "setsid", "ionice", "stdbuf", "chrt", "taskset", "busybox",
+    ];
+
+    // Options of shell wrappers that consume the following token as their argument
+    // (e.g. `sudo -u root bash`, `env -u FOO bash`, `nice -n 10 bash`, `timeout -s KILL 10 bash`).
+    // Note: segment is lowercased before scanning, so flags like `-e` (sudo -E) and `-i` (env -i)
+    // must NOT be treated as value-taking options.
+    private static readonly HashSet<string> ShellWrapperOptionsWithArguments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "-u", "--user", "-g", "--group", "-h", "--host", "-p", "--prompt", "-c", "--close-from",
+        "-d", "--chdir", "-r", "--role", "-t", "--type", "--other-user", "--command-timeout",
+        "--chroot", "--unset", "-a", "-f", "--format", "-o", "--output",
+        "-n", "--adjustment", "-k", "--kill-after", "-s", "--signal",
+        "--class", "--classdata", "--cpu-list", "--input", "--error",
+    };
 
     private static bool ContainsCommandToken(string spaced, string name)
     {
@@ -517,7 +534,10 @@ public static class ClipboardClickFixGuard
     private static bool SegmentStartsWithShell(string segment)
     {
         var pos = 0;
-        for (var tokenIndex = 0; tokenIndex < 8 && pos < segment.Length; tokenIndex++)
+        var skipNextOptionValue = false;
+        var skipNextWrapperPositional = false;
+        var inWrapper = false;
+        for (var tokenIndex = 0; tokenIndex < 12 && pos < segment.Length; tokenIndex++)
         {
             while (pos < segment.Length && char.IsWhiteSpace(segment[pos]))
             {
@@ -541,6 +561,12 @@ public static class ClipboardClickFixGuard
                 continue;
             }
 
+            if (skipNextOptionValue)
+            {
+                skipNextOptionValue = false;
+                continue;
+            }
+
             var baseName = token.Replace('\\', '/');
             var slash = baseName.LastIndexOf('/');
             if (slash >= 0)
@@ -553,9 +579,35 @@ public static class ClipboardClickFixGuard
                 baseName = baseName[..^4];
             }
 
-            if (token[0] == '-' ||
-                Array.Exists(ShellWrapperNames, wrapper => string.Equals(wrapper, baseName, StringComparison.OrdinalIgnoreCase)))
+            if (token[0] == '-')
             {
+                if (!inWrapper)
+                {
+                    return false;
+                }
+
+                if (ShellWrapperOptionsWithArguments.Contains(token))
+                {
+                    skipNextOptionValue = true;
+                }
+
+                continue;
+            }
+
+            if (skipNextWrapperPositional)
+            {
+                skipNextWrapperPositional = false;
+                continue;
+            }
+
+            if (Array.Exists(ShellWrapperNames, wrapper => string.Equals(wrapper, baseName, StringComparison.OrdinalIgnoreCase)))
+            {
+                inWrapper = true;
+                if (string.Equals(baseName, "timeout", StringComparison.OrdinalIgnoreCase))
+                {
+                    skipNextWrapperPositional = true;
+                }
+
                 continue;
             }
 

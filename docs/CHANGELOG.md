@@ -1,5 +1,7 @@
 ## Unreleased (queued for 1.2.4)
 
+- **Security Hardening Round `R106` (1 New Verified Finding — `1H` + Extended Wrapper Coverage):**
+  - **`R106-01` (High):** Hardened `ClipboardClickFixGuard.SegmentStartsWithShell` to skip value-taking wrapper options (`sudo -u/--user/-g`, `env -u/--unset`, `nice -n`, `timeout -s/-k <duration>`, `ionice -c`, `doas -u`, `stdbuf -o`, chained wrappers like `sudo -u root /usr/bin/env -i bash`) and expanded `ShellWrapperNames` (`timeout`, `nice`, `setsid`, `ionice`, `doas`, `pkexec`, `runuser`, `stdbuf`, `chrt`, `taskset`) while keeping `curl ... | grep bash` and daily HTTPS installers false-positive free.
 - **Security Hardening Rounds `R104–R105` (2 New Verified Findings — `2H` across VirusTotal & All `StrictOfflineGate` Clients):**
   - **`R104-01` (High):** Closed Enterprise MDM `ForceStrictOffline` bypass in manual and drag-and-drop VirusTotal hash lookups (`SecurityPageViewModel.CheckHashAsync` / `ScanDroppedPathsAsync`).
   - **`R105-01` (High):** Bridged `EnterpriseManagedPolicy.ForceStrictOffline` directly into `StrictOfflineGate` via a `[ModuleInitializer]` (`StrictOfflineManagedPolicyBridge` in `LockTier.Core`) and added full regression tests (`StrictOfflineServiceClientsR105Tests`, `StrictOfflineRemainingClientsR105Tests`) proving zero outbound requests across `CommunityFeedClient`, `OpenDkgRelayClient`, `VirusTotalClient`, `RuntimeShieldsCatalog`, `LockTierGuardPushClient`, `LockTierGuardRelayClient`, and `PrivacyShieldSourceUpdater`.
