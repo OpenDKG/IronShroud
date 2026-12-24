@@ -306,6 +306,69 @@ public sealed class R110BNeuralRegressionTests : IDisposable
     }
 
     [Fact]
+    public void R110B_feature_extractor_redacts_pgp_and_dangling_pem_private_key_blocks()
+    {
+        var keyBody = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7";
+        var headers = new[]
+        {
+            "PRIVATE KEY",
+            "RSA PRIVATE KEY",
+            "EC PRIVATE KEY",
+            "OPENSSH PRIVATE KEY",
+            "ENCRYPTED PRIVATE KEY",
+            "PGP PRIVATE KEY BLOCK",
+        };
+
+        foreach (var header in headers)
+        {
+            // Full closed block.
+            var full = $"prefix -----BEGIN {header}-----\n{keyBody}\n-----END {header}----- suffix";
+            var fullOut = NeuralBehaviorFeatureExtractor.RedactText(full);
+            Assert.Contains("<PEM_KEY>", fullOut, StringComparison.Ordinal);
+            Assert.DoesNotContain($"BEGIN {header}", fullOut, StringComparison.Ordinal);
+            Assert.DoesNotContain(keyBody, fullOut, StringComparison.Ordinal);
+
+            // Dangling/unterminated block with no END line (e.g. truncated clipboard text).
+            var dangling = $"prefix -----BEGIN {header}-----\n{keyBody}";
+            var danglingOut = NeuralBehaviorFeatureExtractor.RedactText(dangling);
+            Assert.Contains("<PEM_KEY>", danglingOut, StringComparison.Ordinal);
+            Assert.DoesNotContain($"BEGIN {header}", danglingOut, StringComparison.Ordinal);
+            Assert.DoesNotContain(keyBody, danglingOut, StringComparison.Ordinal);
+
+            // Canonical text sent to the sidecar must not retain any private key material.
+            var ev = new NormalizedBehaviorEvent(
+                EntityId: $"r110b-pgp-{header}",
+                Surface: "clipboard_event",
+                AppFamily: "powershell",
+                ParentClass: "shell",
+                Text: $"run {dangling}");
+            var (canonical, _, _) = NeuralBehaviorFeatureExtractor.Extract(ev);
+            Assert.DoesNotContain($"BEGIN {header}", canonical, StringComparison.Ordinal);
+            Assert.DoesNotContain(keyBody, canonical, StringComparison.Ordinal);
+            Assert.Contains("<PEM_KEY>", canonical, StringComparison.Ordinal);
+        }
+
+        // Non-secret public key / certificate blocks must remain untouched.
+        var publicKey = $"-----BEGIN PUBLIC KEY-----\n{keyBody}\n-----END PUBLIC KEY-----";
+        var publicKeyOut = NeuralBehaviorFeatureExtractor.RedactText(publicKey);
+        Assert.DoesNotContain("<PEM_KEY>", publicKeyOut, StringComparison.Ordinal);
+        Assert.Contains("BEGIN PUBLIC KEY", publicKeyOut, StringComparison.Ordinal);
+        Assert.Contains(keyBody, publicKeyOut, StringComparison.Ordinal);
+
+        var pgpPublic = $"-----BEGIN PGP PUBLIC KEY BLOCK-----\n{keyBody}\n-----END PGP PUBLIC KEY BLOCK-----";
+        var pgpPublicOut = NeuralBehaviorFeatureExtractor.RedactText(pgpPublic);
+        Assert.DoesNotContain("<PEM_KEY>", pgpPublicOut, StringComparison.Ordinal);
+        Assert.Contains("BEGIN PGP PUBLIC KEY BLOCK", pgpPublicOut, StringComparison.Ordinal);
+        Assert.Contains(keyBody, pgpPublicOut, StringComparison.Ordinal);
+
+        var cert = $"-----BEGIN CERTIFICATE-----\n{keyBody}\n-----END CERTIFICATE-----";
+        var certOut = NeuralBehaviorFeatureExtractor.RedactText(cert);
+        Assert.DoesNotContain("<PEM_KEY>", certOut, StringComparison.Ordinal);
+        Assert.Contains("BEGIN CERTIFICATE", certOut, StringComparison.Ordinal);
+        Assert.Contains(keyBody, certOut, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void R110B_telemetry_sanitizer_blocks_free_text_paths_hosts_ips_usernames_in_every_field()
     {
         var hostile = new[]
