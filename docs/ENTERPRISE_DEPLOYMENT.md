@@ -1,6 +1,6 @@
 # LockTier Enterprise Silent Deployment Guide (Intune, SCCM, Jamf, Linux MDM)
 
-LockTier supports fully unattended, zero-telemetry deployment across Windows, macOS, and Linux endpoints with machine-wide cryptographic licensing (`islic1.`) and tamper-resistant MDM policy locking (`managed-policy.json`).
+LockTier supports fully unattended, zero-telemetry deployment across Windows, macOS, and Linux endpoints with machine-wide cryptographic licensing (`islic1.`, **flat per-human licensing with unlimited local AI agents & MCP servers**), tamper-resistant MDM policy locking (`managed-policy.json`), and offline ECDSA-signed **EU AI Act (Art. 9/12/15) / NIS2 (Art. 21) / DORA (Art. 6/9/17)** compliance bundles (`locktier.compliance.bundle.v3`).
 
 ---
 
@@ -113,9 +113,11 @@ All SIEM events are secret-free structured JSON — raw prompts, API keys, file 
 
 ---
 
-## 6. Self-Hosted Enterprise Fleet Console (Optional, Customer VPC Only)
+## 6. Offline ECDSA-Signed Compliance Attestations (`EU AI Act`, `NIS2`, `DORA`) & Self-Hosted Fleet Console
 
-For organizations managing 50–5,000+ endpoints that want a central green/red compliance view **without** sending telemetry to any third-party cloud (accessible from **Enterprise → Fleet Console** in the desktop UI or in any browser with **Dark Sovereign**, **Light Sovereign Warm**, and **Crisp Light** themes, custom ThreatGraph / ThinRelay node notes, and 1-click SHA-256 SOC2 / ISO 27001 / GDPR compliance export):
+Under **Enterprise → Policies & Compliance**, administrators can export a 1-click tamper-evident ZIP bundle (`locktier.compliance.bundle.v3`) mapped to **EU AI Act (Art. 9/12/15)**, **NIS2 (Art. 21)**, **DORA (Art. 6/9/17)**, **SOC 2**, **ISO 27001/42001**, **HIPAA**, and **GDPR** (including Layer 13 Neural Guard posture). Each bundle contains `evidence.json`, `COMPLIANCE_REPORT.md`, `mcp-receipts-status.json`, `SHA256SUMS.txt`, and an offline per-workstation **ECDSA P-256 signature (`attestation.sig.json`)** verifiable strictly offline via `ComplianceEvidencePackBuilder.VerifyComplianceBundleZip` with zero code upload or telemetry.
+
+For organizations managing 50–5,000+ endpoints that want a central green/red compliance view **without** sending telemetry to any third-party cloud (accessible from **Enterprise → Fleet Console** in the desktop UI or in any browser with **Dark Sovereign**, **Light Sovereign Warm**, and **Crisp Light** themes, custom ThreatGraph / ThinRelay node notes, and 1-click SHA-256 EU AI Act / NIS2 / DORA / SOC 2 / ISO 27001 / GDPR compliance export):
 
 ```bash
 docker build -f Dockerfile.fleet -t locktier-fleet:latest .
