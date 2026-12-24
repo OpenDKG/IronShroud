@@ -570,9 +570,33 @@ public partial class MainWindow : Window
     private void OnMinimizeClicked(object? sender, RoutedEventArgs e) =>
         WindowState = WindowState.Minimized;
 
+    private void OnTotalScanClicked(object? sender, RoutedEventArgs e)
+    {
+        AlertsPopup.IsOpen = false;
+        UpdatePopup.IsOpen = false;
+        TotalScanPopup.IsOpen = true;
+        if (DataContext is ShellViewModel shell && !shell.IsTotalScanRunning)
+        {
+            _ = shell.RunTotalScanCommand.ExecuteAsync(null);
+        }
+    }
+
+    private void OnTotalScanCloseClicked(object? sender, RoutedEventArgs e) =>
+        TotalScanPopup.IsOpen = false;
+
+    private void OnTotalScanInspectClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: TotalScanFindingItem item } && DataContext is ShellViewModel shell)
+        {
+            shell.InspectTotalScanItemCommand.Execute(item);
+            TotalScanPopup.IsOpen = false;
+        }
+    }
+
     private void OnUpdateClicked(object? sender, RoutedEventArgs e)
     {
         AlertsPopup.IsOpen = false;
+        TotalScanPopup.IsOpen = false;
         UpdatePopup.IsOpen = !UpdatePopup.IsOpen;
     }
 
@@ -582,6 +606,7 @@ public partial class MainWindow : Window
     private void OnAlertsClicked(object? sender, RoutedEventArgs e)
     {
         UpdatePopup.IsOpen = false;
+        TotalScanPopup.IsOpen = false;
         AlertsPopup.IsOpen = !AlertsPopup.IsOpen;
     }
 

@@ -100,6 +100,9 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     private bool _startWithWindows;
 
     [ObservableProperty]
+    private bool _autoSyncModel = true;
+
+    [ObservableProperty]
     private bool _sharingEnabled;
 
     [ObservableProperty]
@@ -196,6 +199,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             var saved = _settingsStore.Load();
             NeuralEnabled = saved.Enabled;
             StartWithWindows = saved.StartWithWindows;
+            AutoSyncModel = saved.AutoSyncModel;
             SharingEnabled = saved.CommunitySharingEnabled;
             SyncAllowlist();
 
@@ -216,6 +220,11 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             if (saved.Enabled && verify.IsValid)
             {
                 _ = StartNeuralAsync();
+            }
+
+            if (saved.Enabled && saved.AutoSyncModel && NeuralGuardClient.CanDownloadModelBundle(out _))
+            {
+                _ = CheckAndAutoSyncModelAsync(hasValidLocalBundle: verify.IsValid);
             }
         }
         finally
@@ -273,6 +282,20 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     {
         if (_initializing) return;
         SaveSettings();
+    }
+
+    partial void OnAutoSyncModelChanged(bool value)
+    {
+        if (_initializing) return;
+        SaveSettings();
+        ActionStatus = value
+            ? "Auto-sync enabled: LockTier Neural checks guard.opendkg.org for newer ECDSA-signed model updates automatically."
+            : "Auto-sync disabled: use 'Update Model' manually whenever you want to sync a new signed model.";
+        HasActionStatus = true;
+        if (value && NeuralEnabled && NeuralGuardClient.CanDownloadModelBundle(out _))
+        {
+            _ = CheckAndAutoSyncModelAsync(hasValidLocalBundle: _client.IsRunning);
+        }
     }
 
     partial void OnSharingEnabledChanged(bool value)
@@ -582,6 +605,40 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         await RefreshHealthAsync().ConfigureAwait(true);
     }
 
+    private async Task CheckAndAutoSyncModelAsync(bool hasValidLocalBundle)
+    {
+        try
+        {
+            var currentVer = hasValidLocalBundle ? _activeModelVersion : string.Empty;
+            var (updateAvailable, latestVersion, baseUrl) = await _client.CheckForModelUpdateAsync(currentVer).ConfigureAwait(true);
+            if (!updateAvailable || string.IsNullOrWhiteSpace(baseUrl) || _disposed)
+            {
+                return;
+            }
+
+            var (ok, message, _) = await _client.DownloadSignedBundleAsync(baseUrlOverride: baseUrl).ConfigureAwait(true);
+            if (ok && !_disposed)
+            {
+                if (!string.IsNullOrWhiteSpace(latestVersion))
+                {
+                    _activeModelVersion = latestVersion;
+                }
+
+                ModelBundleSummaryText = message;
+                ActionStatus = $"Auto-synced signed LockTier Neural v{_activeModelVersion}.";
+                HasActionStatus = true;
+                if (NeuralEnabled)
+                {
+                    _client.Stop();
+                    await StartNeuralAsync().ConfigureAwait(true);
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
     private void SaveSettings()
     {
         var current = _settingsStore.Load();
@@ -589,6 +646,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         {
             Enabled = NeuralEnabled,
             StartWithWindows = StartWithWindows,
+            AutoSyncModel = AutoSyncModel,
             CommunitySharingEnabled = SharingEnabled,
         });
     }

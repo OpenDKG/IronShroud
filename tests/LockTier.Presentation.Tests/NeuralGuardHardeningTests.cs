@@ -382,7 +382,8 @@ public sealed class NeuralGuardHardeningTests
                 Mode: NeuralGuardMode.HighConfidenceAlert,
                 ModelDirectory: Path.Combine(tempRoot, "models"),
                 AllowlistedAppFamilies: ["dotnet", "steam"],
-                CommunitySharingEnabled: true);
+                CommunitySharingEnabled: true,
+                AutoSyncModel: false);
 
             Assert.True(store1.Save(desired));
 
@@ -392,6 +393,7 @@ public sealed class NeuralGuardHardeningTests
             Assert.True(reloaded.Enabled);
             Assert.True(reloaded.StartWithWindows);
             Assert.True(reloaded.CommunitySharingEnabled);
+            Assert.False(reloaded.AutoSyncModel);
             Assert.Equal(desired.ModelDirectory, reloaded.ModelDirectory);
             Assert.Contains("dotnet", reloaded.AllowlistedAppFamilies!);
             Assert.Contains("steam", reloaded.AllowlistedAppFamilies!);

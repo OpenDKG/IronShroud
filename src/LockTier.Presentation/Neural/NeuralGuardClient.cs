@@ -416,8 +416,60 @@ public sealed class NeuralGuardClient : IDisposable
     }
 
     public const string DefaultSignedBundleBaseUrl = "https://guard.opendkg.org/v1/neural/v1.1.0";
+    public const string DefaultLatestCatalogUrl = "https://guard.opendkg.org/v1/neural/latest.json";
     public const string DefaultTelemetryEndpointUrl = "https://guard.opendkg.org/v1/neural/telemetry";
     public const string DefaultObservatoryNeuralUrl = "https://guard.opendkg.org/?focus=neural";
+
+    /// <summary>
+    /// Checks <c>guard.opendkg.org/v1/neural/latest.json</c> (300 B) for a newer ECDSA P-256
+    /// signed model bundle when Auto-Sync is enabled. Respects Strict Offline Mode and MDM policy.
+    /// </summary>
+    public async Task<(bool UpdateAvailable, string? LatestVersion, string? BaseUrl)> CheckForModelUpdateAsync(
+        string? currentVersion,
+        string? catalogUrlOverride = null,
+        CancellationToken ct = default)
+    {
+        if (!CanDownloadModelBundle(out _))
+        {
+            return (false, null, null);
+        }
+
+        var url = string.IsNullOrWhiteSpace(catalogUrlOverride) ? DefaultLatestCatalogUrl : catalogUrlOverride.Trim();
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            !(string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+              (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && uri.IsLoopback)))
+        {
+            return (false, null, null);
+        }
+
+        try
+        {
+            using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) };
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("LockTier-NeuralGuard/1.3");
+            using var resp = await client.GetAsync(uri, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return (false, null, null);
+
+            var raw = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (raw.Length > 8192) return (false, null, null);
+
+            using var doc = JsonDocument.Parse(raw);
+            var root = doc.RootElement;
+            var latest = root.TryGetProperty("latestVersion", out var lv) ? lv.GetString()?.Trim() : null;
+            var baseUrl = root.TryGetProperty("baseUrl", out var bu) ? bu.GetString()?.Trim() : null;
+            if (string.IsNullOrWhiteSpace(latest) || string.IsNullOrWhiteSpace(baseUrl))
+            {
+                return (false, null, null);
+            }
+
+            var isNewer = !string.Equals(latest, (currentVersion ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
+            return (isNewer, latest, baseUrl);
+        }
+        catch
+        {
+            return (false, null, null);
+        }
+    }
 
     public static bool CanShareAnonymousTelemetry(NeuralGuardSettings? settings, out string reason)
     {

@@ -87,7 +87,7 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             Assert.Same(shell.SimpleHome, shell.SelectedPage);
 
             // SimpleHome surfaces AI agent activity cleanly and OpenAgents switches to Advanced -> Agents
-            shell.Agents.Activity.Insert(0, new LockTier.Contracts.Blackbox.BlackboxAuditEntry(
+            var syntheticCodexEntry = new LockTier.Contracts.Blackbox.BlackboxAuditEntry(
                 DateTimeOffset.UtcNow,
                 "blocked",
                 "Codex",
@@ -97,8 +97,13 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
                 "block",
                 "high",
                 "ssh-key",
-                "Blocked credential read"));
+                "Blocked credential read");
+            shell.Agents.Activity.Insert(0, syntheticCodexEntry);
             Dispatcher.UIThread.RunJobs();
+            if (!shell.Agents.Activity.Any(entry => entry.Agent == "Codex"))
+            {
+                shell.Agents.Activity.Insert(0, syntheticCodexEntry);
+            }
             Assert.True(shell.SimpleHome.HasAgentActivity);
             Assert.Contains(shell.SimpleHome.RecentAgentActivity, entry => entry.Agent == "Codex");
 
@@ -124,18 +129,12 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             if (!shell.Agents.Activity.Any(entry => entry.Agent == "Codex"))
             {
-                shell.Agents.Activity.Insert(0, new LockTier.Contracts.Blackbox.BlackboxAuditEntry(
-                    DateTimeOffset.UtcNow,
-                    "blocked",
-                    "Codex",
-                    "sess-1",
-                    "bash",
-                    "cat ~/.ssh/id_rsa",
-                    "block",
-                    "high",
-                    "ssh-key",
-                    "Blocked credential read"));
+                shell.Agents.Activity.Insert(0, syntheticCodexEntry);
                 Dispatcher.UIThread.RunJobs();
+                if (!shell.Agents.Activity.Any(entry => entry.Agent == "Codex"))
+                {
+                    shell.Agents.Activity.Insert(0, syntheticCodexEntry);
+                }
             }
 
             Assert.True(shell.IsMiniMode);

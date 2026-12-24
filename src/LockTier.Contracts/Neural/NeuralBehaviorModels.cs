@@ -64,7 +64,8 @@ public sealed record NeuralGuardSettings(
     string? ModelDirectory = null,
     string? SidecarPath = null,
     IReadOnlyList<string>? AllowlistedAppFamilies = null,
-    bool CommunitySharingEnabled = false);
+    bool CommunitySharingEnabled = false,
+    bool AutoSyncModel = true);
 
 /// <summary>
 /// Strict enum-only anonymous behavioral telemetry payload sent ONLY when the user

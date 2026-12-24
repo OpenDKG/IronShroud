@@ -329,6 +329,10 @@
             <CheckBox Content="Start Neural shield automatically with Windows"
                       IsChecked="{Binding StartWithWindows, Mode=TwoWay}"
                       Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <CheckBox Content="Auto-sync signed model updates from guard.opendkg.org"
+                      IsChecked="{Binding AutoSyncModel, Mode=TwoWay}"
+                      Foreground="{DynamicResource LockTier.TextPrimary}"
+                      ToolTip.Tip="Automatically checks guard.opendkg.org/v1/neural/latest.json and downloads newer ECDSA P-256 signed model bundles (skipped in Strict Offline Mode)" />
             <WrapPanel Orientation="Horizontal">
               <Button Content="Sync / Update Model" Classes="primary"
                       Command="{Binding DownloadSignedModelCommand}" Padding="11,5" Margin="0,0,0,6" FontSize="11" />
