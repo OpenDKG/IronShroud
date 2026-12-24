@@ -6,11 +6,11 @@ This document provides the public executive summary of LockTier's **100+ consecu
 
 ---
 
-## 1. Assurance Snapshot (`v1.2.3` + `R103–R106` on `main`)
+## 1. Assurance Snapshot (`v1.2.3` + `R103–R107` on `main`)
 
 | Metric | Verified Result |
 | --- | --- |
-| **Red-Team, Fuzzing & Formal Verification Rounds** | **106 rounds** (`R1–R106`, incl. Decepticon, ARTEX/AOF & Lean 4) · **210 remediated findings in `v1.2.x`** (`85H / 94M / 31L / 0 Critical`, incl. `R101-03` in `v1.2.3` and `R103–R106` on `main` queued for `v1.2.4`; `R102` had `0` new findings — 7/7 overlap with `R47/R52/R55/R63/R65`) |
+| **Red-Team, Fuzzing & Formal Verification Rounds** | **107 rounds** (`R1–R107`, incl. Decepticon, ARTEX/AOF & Lean 4) · **211 remediated findings in `v1.2.x`** (`85H / 95M / 31L / 0 Critical`, incl. `R101-03` in `v1.2.3` and `R103–R107` on `main` queued for `v1.2.4`; `R102` had `0` new findings — 7/7 overlap with `R47/R52/R55/R63/R65`) |
 | **Lean 4 (`code-proof`) Formal Verification** | **5 / 5** core security modules verified (`R56–R60`; 2 vault counterexamples fixed in `R57`) |
 | **Automated Regression Suite** | **4,500+ tests** passing across Community & Enterprise (`0` build warnings, `0` errors) |
 | **Developer False-Positive Corpus (`R91`)** | **0.00%** false positives across curated developer repos & everyday commands |
