@@ -8,6 +8,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -29,8 +30,6 @@ public sealed class NeuralGuardClient : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const int MaxEdgeResponseBytes = 16384;
-    private const int MaxSidecarResponseBytes = 32768;
-    private const int MaxEndpointDescriptorBytes = 4096;
     private static readonly TimeSpan EdgeJudgeTimeout = TimeSpan.FromMilliseconds(2500);
     private static readonly HttpClient WarmSidecarHttpClient = new(new SocketsHttpHandler
     {
@@ -50,6 +49,7 @@ public sealed class NeuralGuardClient : IDisposable
     private readonly HashSet<string> _benignAllowlist = new(StringComparer.OrdinalIgnoreCase);
 
     private Process? _sidecar;
+    private nint _windowsJobHandle;
     private int _port;
     private string _sessionToken = string.Empty;
     private CancellationTokenSource? _workerCts;
@@ -200,6 +200,7 @@ public sealed class NeuralGuardClient : IDisposable
         psi.Environment["LOCKTIER_NEURAL_TOKEN"] = token;
 
         Process? proc;
+        nint jobHandle = 0;
         try
         {
             proc = Process.Start(psi);
@@ -215,6 +216,8 @@ public sealed class NeuralGuardClient : IDisposable
             catch
             {
             }
+
+            jobHandle = TryBindWindowsKillOnCloseJob(proc);
         }
         catch (Exception ex)
         {
@@ -223,6 +226,8 @@ public sealed class NeuralGuardClient : IDisposable
 
         lock (_sync)
         {
+            CloseWindowsJobHandle(_windowsJobHandle);
+            _windowsJobHandle = jobHandle;
             _sidecar = proc;
             _port = port;
             _sessionToken = token;
@@ -260,10 +265,13 @@ public sealed class NeuralGuardClient : IDisposable
     {
         Process? proc;
         CancellationTokenSource? cts;
+        nint jobHandle;
         lock (_sync)
         {
             proc = _sidecar;
             _sidecar = null;
+            jobHandle = _windowsJobHandle;
+            _windowsJobHandle = 0;
             _port = 0;
             _sessionToken = string.Empty;
             cts = _workerCts;
@@ -273,6 +281,7 @@ public sealed class NeuralGuardClient : IDisposable
         try { cts?.Cancel(); } catch { }
         try { cts?.Dispose(); } catch { }
         TryDeleteEndpointDescriptor();
+        CloseWindowsJobHandle(jobHandle);
         if (proc is not null)
         {
             try
@@ -532,14 +541,6 @@ public sealed class NeuralGuardClient : IDisposable
             return null;
         }
 
-        using var handler = new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            UseProxy = false,
-            ConnectTimeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 10, 1000)),
-        };
-        using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 10, 2000)) };
-
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{desc.Port}/score")
@@ -547,7 +548,7 @@ public sealed class NeuralGuardClient : IDisposable
                 Content = new StringContent(payload, Encoding.UTF8, "application/json"),
             };
             req.Headers.Add("X-LockTier-Neural-Token", desc.Token);
-            using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
+            using var resp = await WarmSidecarHttpClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode) return null;
             if (resp.Content.Headers.ContentLength is > EndpointScoreResponseMaxBytes) return null;
 
@@ -1829,6 +1830,119 @@ public sealed class NeuralGuardClient : IDisposable
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static nint TryBindWindowsKillOnCloseJob(Process proc)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return 0;
+        }
+
+        nint job = 0;
+        try
+        {
+            job = WindowsJobNative.CreateJobObjectW(0, null);
+            if (job == 0) return 0;
+
+            var info = new WindowsJobNative.JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+            info.BasicLimitInformation.LimitFlags = WindowsJobNative.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            var len = Marshal.SizeOf<WindowsJobNative.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>();
+            var ptr = Marshal.AllocHGlobal(len);
+            try
+            {
+                Marshal.StructureToPtr(info, ptr, fDeleteOld: false);
+                if (!WindowsJobNative.SetInformationJobObject(job, WindowsJobNative.JobObjectExtendedLimitInformation, ptr, (uint)len))
+                {
+                    WindowsJobNative.CloseHandle(job);
+                    return 0;
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(ptr);
+            }
+
+            if (!WindowsJobNative.AssignProcessToJobObject(job, proc.Handle))
+            {
+                WindowsJobNative.CloseHandle(job);
+                return 0;
+            }
+
+            return job;
+        }
+        catch
+        {
+            if (job != 0)
+            {
+                try { WindowsJobNative.CloseHandle(job); } catch { }
+            }
+
+            return 0;
+        }
+    }
+
+    private static void CloseWindowsJobHandle(nint job)
+    {
+        if (job == 0 || !OperatingSystem.IsWindows()) return;
+        try { WindowsJobNative.CloseHandle(job); } catch { }
+    }
+
+    private static class WindowsJobNative
+    {
+        public const int JobObjectExtendedLimitInformation = 9;
+        public const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct JOBOBJECT_BASIC_LIMIT_INFORMATION
+        {
+            public long PerProcessUserTimeLimit;
+            public long PerJobUserTimeLimit;
+            public uint LimitFlags;
+            public nuint MinimumWorkingSetSize;
+            public nuint MaximumWorkingSetSize;
+            public uint ActiveProcessLimit;
+            public nint Affinity;
+            public uint PriorityClass;
+            public uint SchedulingClass;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct IO_COUNTERS
+        {
+            public ulong ReadOperationCount;
+            public ulong WriteOperationCount;
+            public ulong OtherOperationCount;
+            public ulong ReadTransferCount;
+            public ulong WriteTransferCount;
+            public ulong OtherTransferCount;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        {
+            public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
+            public IO_COUNTERS IoInfo;
+            public nuint ProcessMemoryLimit;
+            public nuint JobMemoryLimit;
+            public nuint PeakProcessMemoryUsed;
+            public nuint PeakJobMemoryUsed;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern nint CreateJobObjectW(nint lpJobAttributes, string? lpName);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetInformationJobObject(nint hJob, int infoType, nint lpJobObjectInfo, uint cbJobObjectInfoLength);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool AssignProcessToJobObject(nint hJob, nint hProcess);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool CloseHandle(nint hObject);
     }
 
     public void Dispose()
