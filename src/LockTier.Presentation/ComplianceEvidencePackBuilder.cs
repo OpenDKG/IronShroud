@@ -32,7 +32,17 @@ public sealed record ComplianceBundleResult(
     bool Succeeded,
     string BundlePath,
     string BundleSha256,
-    string Message);
+    string Message)
+{
+    /// <summary>Lowercase hex SHA-256 fingerprint of the SPKI public key that signed the bundle.</summary>
+    public string AttestationKeyFingerprintSha256 { get; init; } = string.Empty;
+}
+
+public sealed record ComplianceBundleVerificationResult(
+    bool Verified,
+    string Detail,
+    string PublicKeyFingerprintSha256,
+    bool PublicKeyPinned);
 
 /// <summary>
 /// Builds a 1-click, tamper-evident, offline ECDSA-attested Compliance Evidence Bundle (<c>.zip</c>) mapped to
@@ -59,6 +69,16 @@ public static class ComplianceEvidencePackBuilder
     [
         "EU-AI-ACT", "NIS2", "DORA", "SOC2", "ISO27001", "ISO42001", "HIPAA", "GDPR",
     ];
+
+    private const int MaxBundleEntries = 32;
+    private const int MaxBundleEntryUncompressedBytes = 4 * 1024 * 1024;
+    private const int MaxBundleTotalUncompressedBytes = 8 * 1024 * 1024;
+    private const long CompressionRatioThresholdBytes = 256 * 1024;
+    private const int MaxBundleCompressionRatio = 250;
+    private const int MaxAttestationKeyFileBytes = 16 * 1024;
+    private const int MaxAttestationPublicKeyBytes = 4096;
+    private const int MaxAttestationSignatureBytes = 1024;
+    private const string P256OidValue = "1.2.840.10045.3.1.7";
 
     public static string DefaultOutputDirectory()
     {
@@ -204,7 +224,7 @@ public static class ComplianceEvidencePackBuilder
             var sumsText = sumsBuilder.ToString();
             files["SHA256SUMS.txt"] = sumsText;
             var keyDir = string.IsNullOrWhiteSpace(attestationKeyDirectory) ? dir : Path.GetFullPath(attestationKeyDirectory);
-            files["attestation.sig.json"] = BuildOfflineAttestationJson(sumsText, generatedUtc, keyDir);
+            files["attestation.sig.json"] = BuildOfflineAttestationJson(sumsText, generatedUtc, keyDir, out var keyFingerprint);
 
             // Millisecond precision plus a random suffix prevents two exports in the same second
             // from colliding on the same filename and silently overwriting each other's evidence.
@@ -229,7 +249,10 @@ public static class ComplianceEvidencePackBuilder
                 true,
                 zipPath,
                 zipSha,
-                $"Exported tamper-evident compliance bundle (SHA-256: {zipSha[..16]}…) to {zipPath}");
+                $"Exported tamper-evident compliance bundle (SHA-256: {zipSha[..16]}…, attestation key sha256:{keyFingerprint}) to {zipPath}")
+            {
+                AttestationKeyFingerprintSha256 = keyFingerprint,
+            };
         }
         catch (Exception ex)
         {
@@ -393,86 +416,232 @@ public static class ComplianceEvidencePackBuilder
     }
 
     /// <summary>
+    /// Computes the lowercase hex SHA-256 fingerprint of a base64 SubjectPublicKeyInfo (SPKI)
+    /// public key. Administrators pin this fingerprint/key offline to prevent key substitution.
+    /// </summary>
+    public static string ComputePublicKeyFingerprintSha256(string publicKeySpkiBase64)
+    {
+        if (string.IsNullOrWhiteSpace(publicKeySpkiBase64))
+        {
+            throw new ArgumentException("Public key SPKI base64 is required.", nameof(publicKeySpkiBase64));
+        }
+
+        var spki = Convert.FromBase64String(publicKeySpkiBase64);
+        if (spki.Length == 0)
+        {
+            throw new FormatException("Public key SPKI is empty.");
+        }
+
+        return Sha256Hex(spki);
+    }
+
+    /// <summary>
     /// Verifies a compliance bundle ZIP strictly offline: validates every file digest in
     /// <c>SHA256SUMS.txt</c>, rejects unhashed extra entries, and checks the ECDSA P-256
-    /// workstation attestation signature in <c>attestation.sig.json</c>.
+    /// workstation attestation signature in <c>attestation.sig.json</c>. This overload is
+    /// trust-on-first-use: the public key embedded in the bundle is used. Supply a pinned key
+    /// via <see cref="VerifyComplianceBundleZip(string, string?, out string)"/> to reject
+    /// bundles re-signed with a substituted key.
     /// </summary>
-    public static bool VerifyComplianceBundleZip(string zipPath, out string detail)
+    public static bool VerifyComplianceBundleZip(string zipPath, out string detail) =>
+        VerifyComplianceBundleZip(zipPath, expectedPublicKeySpkiBase64: null, out detail);
+
+    /// <summary>
+    /// Verifies a compliance bundle ZIP with an optional pinned base64 SPKI public key. When
+    /// <paramref name="expectedPublicKeySpkiBase64"/> is supplied, a bundle whose embedded key
+    /// differs (even if validly re-signed with another private key) is rejected.
+    /// </summary>
+    public static bool VerifyComplianceBundleZip(string zipPath, string? expectedPublicKeySpkiBase64, out string detail)
     {
-        detail = string.Empty;
+        var result = VerifyComplianceBundleZipDetailed(zipPath, expectedPublicKeySpkiBase64);
+        detail = result.Detail;
+        return result.Verified;
+    }
+
+    /// <summary>
+    /// Detailed offline verifier returning the exact attestation key fingerprint and whether a
+    /// pinned public key was enforced.
+    /// </summary>
+    public static ComplianceBundleVerificationResult VerifyComplianceBundleZipDetailed(
+        string zipPath,
+        string? expectedPublicKeySpkiBase64 = null)
+    {
+        static ComplianceBundleVerificationResult Fail(string message, string fingerprint = "", bool pinned = false) =>
+            new(false, message, fingerprint, pinned);
+
         if (string.IsNullOrWhiteSpace(zipPath) || !File.Exists(zipPath))
         {
-            detail = "Compliance bundle file not found.";
-            return false;
+            return Fail("Compliance bundle file not found.");
         }
 
         if (StorageSafety.IsReparsePointInPath(zipPath))
         {
-            detail = "Refused to verify compliance bundle through a symlink/reparse path.";
-            return false;
+            return Fail("Refused to verify compliance bundle through a symlink/reparse path.");
+        }
+
+        byte[]? expectedSpki = null;
+        if (!string.IsNullOrWhiteSpace(expectedPublicKeySpkiBase64))
+        {
+            try
+            {
+                var rawExpected = Convert.FromBase64String(expectedPublicKeySpkiBase64);
+                using var expectedKey = ECDsa.Create();
+                expectedKey.ImportSubjectPublicKeyInfo(rawExpected, out var expectedBytesRead);
+                if (expectedBytesRead != rawExpected.Length || !IsP256EcdsaKey(expectedKey))
+                {
+                    return Fail("Pinned expected public key is not an ECDSA P-256 SPKI key.", pinned: true);
+                }
+
+                expectedSpki = expectedKey.ExportSubjectPublicKeyInfo();
+            }
+            catch (Exception ex) when (ex is FormatException or CryptographicException or ArgumentException)
+            {
+                return Fail($"Invalid pinned expected public key SPKI: {ex.Message}", pinned: true);
+            }
         }
 
         try
         {
             using var archive = ZipFile.OpenRead(zipPath);
+            if (archive.Entries.Count > MaxBundleEntries)
+            {
+                return Fail($"Archive entry count {archive.Entries.Count} exceeds limit of {MaxBundleEntries}.");
+            }
+
             var entriesByName = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            var seenNamesCaseInsensitive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            long totalUncompressedBytes = 0;
             foreach (var entry in archive.Entries)
             {
-                if (entriesByName.ContainsKey(entry.FullName))
+                var entryName = entry.FullName;
+                if (!IsSafeBundleEntryName(entryName))
                 {
-                    detail = $"Duplicate archive entry '{entry.FullName}'.";
-                    return false;
+                    return Fail($"Unsafe archive entry name '{SanitizeEvidenceField(entryName, 120)}'.");
                 }
 
-                using var ms = new MemoryStream();
-                using var s = entry.Open();
-                s.CopyTo(ms);
-                entriesByName[entry.FullName] = ms.ToArray();
+                if (!seenNamesCaseInsensitive.Add(entryName))
+                {
+                    return Fail($"Case-colliding or duplicate archive entry '{SanitizeEvidenceField(entryName, 120)}'.");
+                }
+
+                if (entry.Length < 0 || entry.Length > MaxBundleEntryUncompressedBytes)
+                {
+                    return Fail($"Archive entry '{SanitizeEvidenceField(entryName, 120)}' exceeds uncompressed size limit of {MaxBundleEntryUncompressedBytes} bytes.");
+                }
+
+                if (entry.Length > CompressionRatioThresholdBytes &&
+                    entry.CompressedLength > 0 &&
+                    entry.Length > entry.CompressedLength &&
+                    (entry.Length / entry.CompressedLength) > MaxBundleCompressionRatio)
+                {
+                    return Fail($"Archive entry '{SanitizeEvidenceField(entryName, 120)}' exceeds compression ratio limit.");
+                }
+
+                using var ms = new MemoryStream(entry.Length > 0 ? (int)entry.Length : 0);
+                using (var s = entry.Open())
+                {
+                    var buffer = new byte[81920];
+                    int read;
+                    while ((read = s.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        if (ms.Length + read > MaxBundleEntryUncompressedBytes)
+                        {
+                            return Fail($"Archive entry '{SanitizeEvidenceField(entryName, 120)}' exceeds uncompressed size limit.");
+                        }
+
+                        if (totalUncompressedBytes + ms.Length + read > MaxBundleTotalUncompressedBytes)
+                        {
+                            return Fail($"Archive total uncompressed size exceeds limit of {MaxBundleTotalUncompressedBytes} bytes.");
+                        }
+
+                        ms.Write(buffer, 0, read);
+                    }
+                }
+
+                totalUncompressedBytes += ms.Length;
+                if (totalUncompressedBytes > MaxBundleTotalUncompressedBytes)
+                {
+                    return Fail($"Archive total uncompressed size exceeds limit of {MaxBundleTotalUncompressedBytes} bytes.");
+                }
+
+                entriesByName[entryName] = ms.ToArray();
             }
 
             if (!entriesByName.TryGetValue("SHA256SUMS.txt", out var sumsBytes) ||
                 !entriesByName.TryGetValue("attestation.sig.json", out var attBytes))
             {
-                detail = "Missing SHA256SUMS.txt or attestation.sig.json.";
-                return false;
+                return Fail("Missing SHA256SUMS.txt or attestation.sig.json.");
+            }
+
+            string sumsText;
+            try
+            {
+                sumsText = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(sumsBytes);
+            }
+            catch (DecoderFallbackException)
+            {
+                return Fail("Malformed SHA256SUMS.txt encoding.");
             }
 
             var expectedHashes = new Dictionary<string, string>(StringComparer.Ordinal);
-            var sumsText = Encoding.UTF8.GetString(sumsBytes);
-            foreach (var rawLine in sumsText.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            var seenSumsNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var rawLines = sumsText.Split('\n');
+            var lineCount = rawLines.Length;
+            if (lineCount > 0 && rawLines[^1].Length == 0)
             {
-                var line = rawLine.TrimEnd('\r');
-                var sep = line.IndexOf("  ", StringComparison.Ordinal);
-                if (sep != 64 || sep + 2 >= line.Length)
+                lineCount--;
+            }
+
+            for (var i = 0; i < lineCount; i++)
+            {
+                var line = rawLines[i];
+                if (line.Length > 0 && line[^1] == '\r')
                 {
-                    detail = "Malformed SHA256SUMS.txt line.";
-                    return false;
+                    line = line[..^1];
+                }
+
+                if (line.Length <= 66 || line.Contains('\r') || line[64] != ' ' || line[65] != ' ' || !IsLowerOrUpperHex64(line.AsSpan(0, 64)))
+                {
+                    return Fail("Malformed SHA256SUMS.txt line.");
                 }
 
                 var hex = line[..64].ToLowerInvariant();
-                var name = line[(sep + 2)..];
+                var name = line[66..];
+                if (!IsSafeBundleEntryName(name))
+                {
+                    return Fail($"Unsafe file name '{SanitizeEvidenceField(name, 120)}' in SHA256SUMS.txt.");
+                }
+
+                if (string.Equals(name, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "attestation.sig.json", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Fail($"SHA256SUMS.txt must not list reserved attestation file '{name}'.");
+                }
+
+                if (!seenSumsNames.Add(name))
+                {
+                    return Fail($"Duplicate or case-colliding entry '{name}' in SHA256SUMS.txt.");
+                }
+
                 expectedHashes[name] = hex;
             }
 
             if (expectedHashes.Count == 0)
             {
-                detail = "SHA256SUMS.txt contains no file digests.";
-                return false;
+                return Fail("SHA256SUMS.txt contains no file digests.");
             }
 
             foreach (var (name, expectedHex) in expectedHashes)
             {
                 if (!entriesByName.TryGetValue(name, out var contentBytes))
                 {
-                    detail = $"Missing hashed file '{name}' in bundle.";
-                    return false;
+                    return Fail($"Missing hashed file '{name}' in bundle.");
                 }
 
                 var actualHex = Sha256Hex(contentBytes);
                 if (!string.Equals(actualHex, expectedHex, StringComparison.Ordinal))
                 {
-                    detail = $"SHA-256 mismatch for '{name}'.";
-                    return false;
+                    return Fail($"SHA-256 mismatch for '{name}'.");
                 }
             }
 
@@ -482,8 +651,7 @@ public static class ComplianceEvidencePackBuilder
                     !string.Equals(entryName, "attestation.sig.json", StringComparison.Ordinal) &&
                     !expectedHashes.ContainsKey(entryName))
                 {
-                    detail = $"Unexpected unhashed archive entry '{entryName}'.";
-                    return false;
+                    return Fail($"Unexpected unhashed archive entry '{SanitizeEvidenceField(entryName, 120)}'.");
                 }
             }
 
@@ -493,43 +661,164 @@ public static class ComplianceEvidencePackBuilder
                 !string.Equals(root.GetProperty("algorithm").GetString(), "ECDSA-P256-SHA256", StringComparison.Ordinal) ||
                 !string.Equals(root.GetProperty("signed_target").GetString(), "SHA256SUMS.txt", StringComparison.Ordinal))
             {
-                detail = "Unsupported attestation metadata.";
-                return false;
+                return Fail("Unsupported attestation metadata.");
             }
 
             var expectedSumsSha = root.GetProperty("sha256sums_sha256").GetString() ?? string.Empty;
             if (!string.Equals(Sha256Hex(sumsBytes), expectedSumsSha, StringComparison.Ordinal))
             {
-                detail = "SHA256SUMS.txt digest mismatch against attestation.sig.json.";
-                return false;
+                return Fail("SHA256SUMS.txt digest mismatch against attestation.sig.json.");
             }
 
             var spki = Convert.FromBase64String(root.GetProperty("public_key_spki_base64").GetString() ?? string.Empty);
             var sig = Convert.FromBase64String(root.GetProperty("signature_base64").GetString() ?? string.Empty);
-            using var ecdsa = ECDsa.Create();
-            ecdsa.ImportSubjectPublicKeyInfo(spki, out _);
-            if (!ecdsa.VerifyData(sumsBytes, sig, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence))
+            if (spki.Length == 0 || spki.Length > MaxAttestationPublicKeyBytes || sig.Length == 0 || sig.Length > MaxAttestationSignatureBytes)
             {
-                detail = "ECDSA P-256 attestation signature verification failed.";
-                return false;
+                return Fail("Attestation public key or signature has an invalid length.");
             }
 
-            detail = $"Verified {expectedHashes.Count} file digests and offline ECDSA P-256 attestation.";
-            return true;
+            using var ecdsa = ECDsa.Create();
+            ecdsa.ImportSubjectPublicKeyInfo(spki, out var spkiBytesRead);
+            if (spkiBytesRead != spki.Length)
+            {
+                return Fail("Attestation public key contains trailing data.");
+            }
+
+            if (!IsP256EcdsaKey(ecdsa))
+            {
+                return Fail("Attestation public key is not ECDSA P-256.");
+            }
+
+            var canonicalSpki = ecdsa.ExportSubjectPublicKeyInfo();
+            var fingerprint = Sha256Hex(canonicalSpki);
+            if (root.TryGetProperty("public_key_sha256", out var declaredFingerprint) &&
+                declaredFingerprint.ValueKind != JsonValueKind.Null &&
+                !string.Equals(declaredFingerprint.GetString(), fingerprint, StringComparison.OrdinalIgnoreCase))
+            {
+                return Fail("Attestation public_key_sha256 fingerprint does not match the embedded public key.", fingerprint, expectedSpki is not null);
+            }
+
+            var pinned = expectedSpki is not null;
+            if (expectedSpki is not null && !CryptographicOperations.FixedTimeEquals(canonicalSpki, expectedSpki))
+            {
+                var expectedFingerprint = Sha256Hex(expectedSpki);
+                return Fail(
+                    $"Attestation public key does not match pinned expected key (bundle sha256:{fingerprint}, pinned sha256:{expectedFingerprint}).",
+                    fingerprint,
+                    pinned: true);
+            }
+
+            if (!ecdsa.VerifyData(sumsBytes, sig, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence))
+            {
+                return Fail("ECDSA P-256 attestation signature verification failed.", fingerprint, pinned);
+            }
+
+            var pinState = pinned ? "pinned" : "unpinned";
+            return new ComplianceBundleVerificationResult(
+                true,
+                $"Verified {expectedHashes.Count} file digests and offline ECDSA P-256 attestation (key sha256:{fingerprint}, {pinState}).",
+                fingerprint,
+                pinned);
         }
         catch (Exception ex)
         {
-            detail = $"Compliance verification failed: {ex.Message}";
+            return Fail($"Compliance verification failed: {ex.Message}");
+        }
+    }
+
+    private static bool IsSafeBundleEntryName(string? name)
+    {
+        if (string.IsNullOrEmpty(name) || name.Length > 128)
+        {
+            return false;
+        }
+
+        if (name[0] == '.' || name[^1] == '.')
+        {
+            return false;
+        }
+
+        foreach (var ch in name)
+        {
+            if (ch <= 0x20 || ch >= 0x7F)
+            {
+                return false;
+            }
+
+            if (ch is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsLowerOrUpperHex64(ReadOnlySpan<char> value)
+    {
+        if (value.Length != 64)
+        {
+            return false;
+        }
+
+        foreach (var ch in value)
+        {
+            var isHex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+            if (!isHex)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsP256EcdsaKey(ECDsa key)
+    {
+        try
+        {
+            if (key.KeySize != 256)
+            {
+                return false;
+            }
+
+            var parameters = key.ExportParameters(includePrivateParameters: false);
+            if (!parameters.Curve.IsNamed)
+            {
+                return false;
+            }
+
+            var oid = parameters.Curve.Oid;
+            if (string.Equals(oid?.Value, P256OidValue, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            return string.Equals(oid?.FriendlyName, "nistP256", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(oid?.FriendlyName, "ECDSA_P256", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException or NotSupportedException)
+        {
             return false;
         }
     }
 
-    private static string BuildOfflineAttestationJson(string sumsText, DateTimeOffset generatedUtc, string keyDir)
+    private static string BuildOfflineAttestationJson(
+        string sumsText,
+        DateTimeOffset generatedUtc,
+        string keyDir,
+        out string keyFingerprint)
     {
         using var ecdsa = LoadOrCreateLocalAttestationKey(keyDir);
+        if (!IsP256EcdsaKey(ecdsa))
+        {
+            throw new CryptographicException("Compliance attestation key must be ECDSA P-256.");
+        }
+
         var sumsBytes = Encoding.UTF8.GetBytes(sumsText);
         var sigBytes = ecdsa.SignData(sumsBytes, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
         var spkiBytes = ecdsa.ExportSubjectPublicKeyInfo();
+        keyFingerprint = Sha256Hex(spkiBytes);
 
         return JsonSerializer.Serialize(new
         {
@@ -538,6 +827,7 @@ public static class ComplianceEvidencePackBuilder
             signed_target = "SHA256SUMS.txt",
             sha256sums_sha256 = Sha256Hex(sumsBytes),
             public_key_spki_base64 = Convert.ToBase64String(spkiBytes),
+            public_key_sha256 = keyFingerprint,
             signature_base64 = Convert.ToBase64String(sigBytes),
             generated_utc = generatedUtc.ToString("O", CultureInfo.InvariantCulture),
             zero_telemetry = true,
@@ -553,60 +843,149 @@ public static class ComplianceEvidencePackBuilder
         }
 
         Directory.CreateDirectory(keyDir);
+        if (StorageSafety.IsReparsePointInPath(keyDir))
+        {
+            throw new IOException("Refused to load or write compliance attestation key in a symlinked directory.");
+        }
+
         var keyPath = Path.Combine(keyDir, "compliance-attestation.p8");
         if (File.Exists(keyPath))
+        {
+            return LoadExistingLocalAttestationKey(keyPath);
+        }
+
+        var created = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string? tmpPath = null;
+        try
+        {
+            var pkcs8 = created.ExportPkcs8PrivateKey();
+            tmpPath = $"{keyPath}.{Guid.NewGuid():N}.tmp";
+            WriteNewKeyFile(tmpPath, pkcs8);
+            File.Move(tmpPath, keyPath, overwrite: false);
+            tmpPath = null;
+            return created;
+        }
+        catch (IOException) when (File.Exists(keyPath) && !StorageSafety.IsReparsePointInPath(keyPath))
+        {
+            created.Dispose();
+            return LoadExistingLocalAttestationKey(keyPath);
+        }
+        catch
+        {
+            created.Dispose();
+            throw;
+        }
+        finally
+        {
+            if (tmpPath is not null)
+            {
+                try
+                {
+                    if (File.Exists(tmpPath))
+                    {
+                        File.Delete(tmpPath);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+    }
+
+    private static ECDsa LoadExistingLocalAttestationKey(string keyPath)
+    {
+        if (StorageSafety.IsReparsePointInPath(keyPath))
+        {
+            throw new IOException("Refused to read symlinked compliance attestation key.");
+        }
+
+        byte[] existingBytes;
+        using (var stream = new FileStream(keyPath, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
             if (StorageSafety.IsReparsePointInPath(keyPath))
             {
                 throw new IOException("Refused to read symlinked compliance attestation key.");
             }
 
-            var existingBytes = File.ReadAllBytes(keyPath);
-            var loaded = ECDsa.Create();
-            try
+            if (stream.Length <= 0 || stream.Length > MaxAttestationKeyFileBytes)
             {
-                loaded.ImportPkcs8PrivateKey(existingBytes, out _);
-                return loaded;
+                throw new InvalidDataException(
+                    $"Compliance attestation key file size is outside the allowed range (1..{MaxAttestationKeyFileBytes} bytes).");
             }
-            catch
+
+            existingBytes = new byte[(int)stream.Length];
+            var totalRead = 0;
+            while (totalRead < existingBytes.Length)
             {
-                loaded.Dispose();
-                throw;
+                var read = stream.Read(existingBytes, totalRead, existingBytes.Length - totalRead);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                totalRead += read;
+            }
+
+            if (totalRead != existingBytes.Length || stream.ReadByte() != -1)
+            {
+                throw new InvalidDataException(
+                    $"Compliance attestation key file size is outside the allowed range (1..{MaxAttestationKeyFileBytes} bytes).");
             }
         }
 
-        var created = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var loaded = ECDsa.Create();
         try
         {
-            var pkcs8 = created.ExportPkcs8PrivateKey();
-            var tmpPath = $"{keyPath}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllBytes(tmpPath, pkcs8);
-            if (!OperatingSystem.IsWindows())
+            loaded.ImportPkcs8PrivateKey(existingBytes, out var bytesRead);
+            if (bytesRead != existingBytes.Length)
             {
-                try
-                {
-                    File.SetUnixFileMode(tmpPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                }
-                catch
-                {
-                }
+                throw new CryptographicException("Compliance attestation key file contains trailing data.");
             }
 
-            File.Move(tmpPath, keyPath, overwrite: false);
-            return created;
-        }
-        catch (IOException) when (File.Exists(keyPath) && !StorageSafety.IsReparsePointInPath(keyPath))
-        {
-            created.Dispose();
-            var raceBytes = File.ReadAllBytes(keyPath);
-            var loaded = ECDsa.Create();
-            loaded.ImportPkcs8PrivateKey(raceBytes, out _);
+            if (!IsP256EcdsaKey(loaded))
+            {
+                throw new CryptographicException("Compliance attestation key must be ECDSA P-256.");
+            }
+
             return loaded;
         }
         catch
         {
-            created.Dispose();
+            loaded.Dispose();
             throw;
+        }
+    }
+
+    private static void WriteNewKeyFile(string tmpPath, byte[] pkcs8)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            using var stream = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            stream.Write(pkcs8, 0, pkcs8.Length);
+            stream.Flush(flushToDisk: true);
+            return;
+        }
+
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+        };
+        using (var stream = new FileStream(tmpPath, options))
+        {
+            stream.Write(pkcs8, 0, pkcs8.Length);
+            stream.Flush(flushToDisk: true);
+        }
+
+        try
+        {
+            File.SetUnixFileMode(tmpPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        catch
+        {
         }
     }
 
