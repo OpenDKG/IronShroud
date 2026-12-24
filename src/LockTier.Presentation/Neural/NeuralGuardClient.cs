@@ -9,6 +9,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using LockTier.Contracts;
 using LockTier.Contracts.Neural;
@@ -520,7 +521,7 @@ public sealed class NeuralGuardClient : IDisposable
 
         if (desc is null ||
             desc.Port is < EndpointMinimumPort or > EndpointMaximumPort ||
-            string.IsNullOrWhiteSpace(desc.Token))
+            !IsValidEndpointToken(desc.Token))
         {
             return null;
         }
@@ -600,7 +601,14 @@ public sealed class NeuralGuardClient : IDisposable
 
     internal const int EndpointMinimumPort = 1024;
     internal const int EndpointMaximumPort = 65535;
+    internal const int EndpointTokenHexLength = 64;
     internal static readonly TimeSpan EndpointDescriptorMaxAge = TimeSpan.FromHours(24);
+    private static readonly Regex EndpointTokenRegex = new(
+        "^[0-9a-fA-F]{64}$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    internal static bool IsValidEndpointToken(string? token) =>
+        token is not null && EndpointTokenRegex.IsMatch(token);
     private static readonly TimeSpan EndpointFutureSkewTolerance = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan EndpointProcessStartTolerance = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan EndpointProcessStartMaxLag = TimeSpan.FromSeconds(30);
