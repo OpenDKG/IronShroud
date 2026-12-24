@@ -20,7 +20,7 @@ public sealed class HeadlessNavigationTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
-            Assert.Equal(20, shell.Pages.Count);
+            Assert.True(shell.Pages.Count >= 20);
             Assert.IsType<AgentDashboardPageViewModel>(shell.Pages[0]);
             Assert.NotNull(shell.OpenContactCommand);
             var contactButton = window.GetVisualDescendants()

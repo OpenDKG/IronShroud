@@ -242,11 +242,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             openPrivacyOverview: () => SelectedPage = PrivacyOverview,
             openNetworkAdvanced: () => NavigateContextual(Overview),
             switchToAdvanced: () => _uiMode.Apply(UiMode.Advanced),
-            openAgentsAdvanced: () => NavigateContextual(Agents),
+            openAgentsAdvanced: () => SelectedPage = AgentDashboard,
             threatShield: ThreatShield,
             openThreatShield: () => SelectedPage = ThreatShield,
             deviceShield: DeviceShield,
-            openDeviceShield: () => NavigateContextual(DeviceShield));
+            openDeviceShield: () => SelectedPage = DeviceDashboard);
         MiniHome = new MiniHomePageViewModel(
             Overview,
             Firewall,
@@ -265,8 +265,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             openThreatShield: () => NavigateContextual(ThreatShield),
             deviceShield: DeviceShield,
             openDeviceShield: () => NavigateContextual(DeviceDashboard));
-        Pages =
-        [
+        var allPages = new List<PageViewModel>
+        {
             AgentDashboard,
             ThreatShield,
             PrivacyOverview,
@@ -287,7 +287,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             EnterpriseCompliance,
             EnterpriseGuide,
             EnterpriseHowTo,
-        ];
+        };
+        RegisterOverviewExtensionPages(allPages, interaction);
+        Pages = new ObservableCollection<PageViewModel>(allPages);
 
         ApplyNavigationMode(_uiMode.Current, initialSetup: true);
         _selectedPage = NavigationPages[0];
@@ -851,6 +853,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             NavigationPages.Add(Firewall);
             NavigationPages.Add(PrivacyOverview);
             NavigationPages.Add(ThreatShield);
+            NavigationPages.Add(AgentDashboard);
+            NavigationPages.Add(DeviceDashboard);
+            RegisterSimpleExtensionPages(NavigationPages);
             NavigationPages.Add(Settings);
             NavigationPages.Add(Support);
             NavigationPages.Add(AboutLockTier);
@@ -1010,6 +1015,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public DeviceDashboardPageViewModel DeviceDashboard { get; }
 
     partial void OnShellInitialized();
+
+    partial void RegisterOverviewExtensionPages(List<PageViewModel> pages, IUserInteraction interaction);
+
+    partial void RegisterSimpleExtensionPages(ObservableCollection<PageViewModel> navPages);
+
+    partial void DisposeExtensionPages();
 
     public DeviceShieldPageViewModel DeviceShield { get; }
 
@@ -1262,6 +1273,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _trayProtectionTimer.Tick -= OnTrayProtectionTimerTick;
         _updateChecker.Changed -= OnUpdateCheckerChanged;
         _monitor.Updated -= OnMonitorUpdated;
+        DisposeExtensionPages();
         if (_reachability is not null)
         {
             _reachability.Answered -= OnServiceAnswered;

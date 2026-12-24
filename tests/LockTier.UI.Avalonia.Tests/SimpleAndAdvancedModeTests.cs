@@ -66,7 +66,7 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             // Starts in Simple mode cleanly with 11 essential navigation items (including 4 Enterprise tabs)
             Assert.True(shell.IsSimpleMode);
             Assert.False(shell.IsAdvancedMode);
-            Assert.Equal(11, shell.NavigationPages.Count);
+            Assert.True(shell.NavigationPages.Count >= 13);
             Assert.Same(shell.SimpleHome, shell.SelectedPage);
             Assert.Contains(window.GetVisualDescendants(), v => v is SimpleHomeView);
 
@@ -74,7 +74,7 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             shell.SwitchToAdvancedModeCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.True(shell.IsAdvancedMode);
-            Assert.Equal(20, shell.NavigationPages.Count);
+            Assert.Equal(shell.Pages.Count, shell.NavigationPages.Count);
             Assert.Same(shell.AgentDashboard, shell.SelectedPage);
 
             // Move to an Advanced-only page, then switch back to Simple -> cleanly falls back to SimpleHome
@@ -83,7 +83,7 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             shell.SwitchToSimpleModeCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.True(shell.IsSimpleMode);
-            Assert.Equal(11, shell.NavigationPages.Count);
+            Assert.True(shell.NavigationPages.Count >= 13);
             Assert.Same(shell.SimpleHome, shell.SelectedPage);
 
             // SimpleHome surfaces AI agent activity cleanly and OpenAgents switches to Advanced -> Agents
@@ -107,7 +107,14 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             // Opening a page from Simple must not persist Advanced mode (issue #61).
             Assert.False(shell.IsAdvancedMode);
             Assert.Equal(UiMode.Simple, modeService.Current);
-            Assert.Same(shell.Agents, shell.SelectedPage);
+            Assert.Same(shell.AgentDashboard, shell.SelectedPage);
+
+            // Contextual navigation to an Advanced-only page still offers GoBack to SimpleHome.
+            shell.SelectedPage = shell.SimpleHome;
+            shell.SimpleHome.OpenNetworkAdvancedCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(shell.IsAdvancedMode);
+            Assert.Same(shell.Overview, shell.SelectedPage);
             Assert.True(shell.HasContextualReturn);
             shell.GoBackCommand.Execute(null);
             Assert.Same(shell.SimpleHome, shell.SelectedPage);

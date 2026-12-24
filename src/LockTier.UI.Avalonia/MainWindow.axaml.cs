@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        OnWindowInitialized();
         if (!OperatingSystem.IsWindows())
         {
             UseNativeCaption();
@@ -52,6 +53,8 @@ public partial class MainWindow : Window
     /// The XAML size is the preferred desktop size. On a smaller display the window must still open
     /// fully inside the screen working area at the active DPI scale, not at negative coordinates.
     /// </summary>
+    partial void OnWindowInitialized();
+
     private void FitToWorkingArea()
     {
         try
