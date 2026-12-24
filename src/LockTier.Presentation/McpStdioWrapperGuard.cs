@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using LockTier.Core;
 
 namespace LockTier.Presentation;
 
@@ -630,6 +631,48 @@ public sealed class McpStdioWrapperGuard
             .Replace("\r", "\\r", StringComparison.Ordinal)
             .Replace("\n", "\\n", StringComparison.Ordinal);
 
+    /// <summary>
+    /// Enforces Enterprise MDM <c>EnforceApprovedMcpOnly</c> (which takes strict precedence over
+    /// local user settings) and local <c>approved-mcp.json</c> enforcement before spawning any
+    /// wrapped MCP child process.
+    /// </summary>
+    public static McpToolGuardDecision EvaluateApprovedServerPolicy(
+        string serverId,
+        EnterpriseManagedPolicy? managedPolicy = null,
+        ApprovedMcpAllowlistState? localAllowlist = null)
+    {
+        var normalizedId = (serverId ?? string.Empty).Trim();
+        var managed = managedPolicy ?? StrictOfflineManagedPolicyBridge.LoadEffectivePolicy();
+        if (managed.IsEnforced && managed.EnforceApprovedMcpOnly)
+        {
+            var approvedByMdm = normalizedId.Length > 0 &&
+                                managed.ApprovedMcpServers.Any(s =>
+                                    string.Equals(s.Trim(), normalizedId, StringComparison.OrdinalIgnoreCase));
+            return approvedByMdm
+                ? new McpToolGuardDecision(true, "LT-MCP-APPROVED", $"MCP server '{normalizedId}' is approved by Enterprise MDM policy.")
+                : new McpToolGuardDecision(
+                    false,
+                    "LT-MCP-UNAPPROVED-SERVER",
+                    $"Blocked unapproved MCP server '{normalizedId}' (Enterprise MDM EnforceApprovedMcpOnly is active).");
+        }
+
+        var local = localAllowlist ?? ApprovedMcpAllowlistStore.Load();
+        if (local.EnforceApprovedOnly)
+        {
+            var approvedLocally = normalizedId.Length > 0 &&
+                                  local.ApprovedServers.Any(s =>
+                                      string.Equals(s.Trim(), normalizedId, StringComparison.OrdinalIgnoreCase));
+            return approvedLocally
+                ? new McpToolGuardDecision(true, "LT-MCP-APPROVED", $"MCP server '{normalizedId}' is in the approved MCP allowlist.")
+                : new McpToolGuardDecision(
+                    false,
+                    "LT-MCP-UNAPPROVED-SERVER",
+                    $"Blocked unapproved MCP server '{normalizedId}' (Approved MCP Allowlist enforcement is active).");
+        }
+
+        return new McpToolGuardDecision(true, "LT-MCP-ALLOW", "MCP server allowlist enforcement is not active.");
+    }
+
     public async Task<int> RunStdioProxyAsync(
         string serverId,
         string command,
@@ -638,6 +681,14 @@ public sealed class McpStdioWrapperGuard
         TextWriter logOutput,
         CancellationToken ct)
     {
+        var approvalDecision = EvaluateApprovedServerPolicy(serverId);
+        if (!approvalDecision.Allowed)
+        {
+            AppendSignedReceipt(serverId, "mcp-wrap/start", "*", "BLOCK", $"{approvalDecision.RuleId}: {approvalDecision.Reason}");
+            await logOutput.WriteLineAsync($"[LockTier mcp-wrap] BLOCKED ({approvalDecision.RuleId}): {approvalDecision.Reason}").ConfigureAwait(false);
+            return 2;
+        }
+
         var psi = new ProcessStartInfo
         {
             FileName = command,

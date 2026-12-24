@@ -156,7 +156,7 @@ public static class EnterpriseDeploymentKitGenerator
                   - uses: actions/checkout@v4
                   - name: Install LockTier CLI (ai-only profile, pinned release)
                     env:
-                      LOCKTIER_VERSION: v1.2.3
+                      LOCKTIER_VERSION: v1.2.4
                     run: bash ./scripts/install-cli.sh --profile ai-only
                   - name: Run LT-AI-001..008 & Secret Audit
                     run: locktier scan-org . --local-audit --format md

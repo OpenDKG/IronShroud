@@ -901,10 +901,36 @@ internal static class ServiceInstaller
                 }
 
                 // Trust only SYSTEM (S-1-5-18) or Administrators (S-1-5-32-544) owned legacy files.
-                var ownerSid = new FileInfo(legacyPath).GetAccessControl().GetOwner(typeof(SecurityIdentifier))?.Value;
+                var info = new FileInfo(legacyPath);
+                var ownerSid = info.GetAccessControl().GetOwner(typeof(SecurityIdentifier))?.Value;
                 if (ownerSid is not ("S-1-5-18" or "S-1-5-32-544"))
                 {
                     ServiceInstallLog.Write($"install warning: skipped untrusted legacy Privacy Shield config at {legacyPath} (owner={ownerSid ?? "unknown"})");
+                    continue;
+                }
+
+                // Bound size and validate JSON structure before migrating into ProgramData\LockTier.
+                if (info.Length is <= 0 or > 512 * 1024)
+                {
+                    ServiceInstallLog.Write($"install warning: skipped oversized/empty legacy Privacy Shield config at {legacyPath} ({info.Length} bytes)");
+                    continue;
+                }
+
+                using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(legacyPath)))
+                {
+                    if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
+                    {
+                        ServiceInstallLog.Write($"install warning: skipped non-object legacy Privacy Shield config at {legacyPath}");
+                        continue;
+                    }
+                }
+
+                var validated = new PrivacyShieldSettingsStore(legacyPath).Load();
+                if (validated.Port is not (53 or >= 1024 and <= 65535) ||
+                    string.IsNullOrWhiteSpace(validated.UpstreamDns) ||
+                    validated.UpstreamDns.Any(char.IsControl))
+                {
+                    ServiceInstallLog.Write($"install warning: skipped invalid legacy Privacy Shield config at {legacyPath} (port={validated.Port})");
                     continue;
                 }
 
@@ -913,7 +939,7 @@ internal static class ServiceInstaller
                 ServiceInstallLog.Write($"install: migrated legacy Privacy Shield config from {legacyPath} to ProgramData\\LockTier");
                 return;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
                 ServiceInstallLog.Write($"install warning: could not migrate legacy Privacy Shield config from {legacyPath}: {exception.Message}");
             }

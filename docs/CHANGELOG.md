@@ -1,5 +1,10 @@
-## Unreleased (queued for 1.2.4)
+## What's in 1.2.4
 
+- **Enterprise MDM Runtime Enforcement & ReDoS/Migration Hardening:**
+  - Enforced Enterprise MDM `EnforceApprovedMcpOnly` (and local `approved-mcp.json`) at runtime in `McpStdioWrapperGuard.RunStdioProxyAsync` before spawning any wrapped MCP child process (writing a signed `BLOCK` action receipt and returning exit code `2`; MDM policy overrides local allowlist).
+  - Upgraded `LocalSemanticPromptGuard` regexes in Enterprise to `RegexOptions.NonBacktracking` (guaranteed linear-time scan on 64 KB adversarial inputs with NFKC/zero-width normalization).
+  - Added strict size (`<= 512 KiB`), JSON object, port, and upstream DNS validation in `ServiceInstaller.TryMigrateLegacyPrivacyConfig` before migrating legacy `privacy-shield.json`.
+  - Switched macOS Apple Silicon (`osx-arm64`) release packaging runner from `macos-15` to `macos-14` for reliable arm64 artifact builds.
 - **Security Hardening Round `R108` (1 New Verified Finding — `1M`, Integrations Drag & Drop Path Safety + Clean Enterprise/MDM/Fleet Re-Audit):**
   - **`R108-01` (Medium):** Added `FileScanner.IsSafeLocalPath` before filesystem/network I/O in `SecurityPageViewModel.ScanDroppedPathsAsync` / `HashSingleFileSafeAsync` and `FileScanner.ScanAsync` to reject UNC/SMB paths (`\\attacker\share` NTLM leak), DOS device paths (`\\.\`, `\\?\`), mapped network drives, NTFS ADS, reserved DOS device names, and reparse-point ancestors, and switched `FileScanner.ScanAsync` to a bounded iterative walk (max 4,096 dirs, 200 files, skipping reparse entries and >64 MB files; locked behind `SecurityDragDropPathR108Tests`).
   - *Enterprise/MDM/Fleet/SIEM/MCP verification:* Zero new High/Medium findings across MDM (`LockProtectionOn`, `LockPrivacyShieldOn`, `ForceStrictOffline`), Licensing (`modules[]`/expiry/symlink), Fleet (`DELETE`/`compliance-export`/heartbeat), SIEM (`AllowAutoRedirect=false`), and `DkgMemoryClient`.
