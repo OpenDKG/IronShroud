@@ -113,6 +113,7 @@ public sealed partial class ShellViewModel
 
     private readonly LocalQuarantineStore _totalScanQuarantine = new();
     private readonly HashSet<string> _dismissedTotalScanIds = new(StringComparer.OrdinalIgnoreCase);
+    private bool _isEnablingAllTotalScanShields;
 
     public ObservableCollection<TotalScanFindingItem> TotalScanFindings { get; } = [];
 
@@ -175,7 +176,7 @@ public sealed partial class ShellViewModel
 
     public bool HasNoTotalScanFindings => HasTotalScanRun && !IsTotalScanRunning && TotalScanFindings.Count == 0;
 
-    public bool CanEnableAllTotalScanShields => IsTotalScanProtectionsTab && TotalScanProtectionsCount > 0 && !IsTotalScanRunning;
+    public bool CanEnableAllTotalScanShields => IsTotalScanProtectionsTab && TotalScanProtectionsCount > 0 && !IsTotalScanRunning && !_isEnablingAllTotalScanShields;
 
     public bool IsTotalScanAllClear => HasTotalScanRun && !IsTotalScanRunning && TotalScanCriticalCount == 0 && TotalScanWarningCount == 0;
 
@@ -286,15 +287,37 @@ public sealed partial class ShellViewModel
     [RelayCommand]
     private async Task EnableAllTotalScanShieldsAsync()
     {
-        var shieldItems = TotalScanFindings
-            .Where(f => f.Category == TotalScanCategory.Protection && f.HasAction && !f.IsResolved)
-            .ToList();
-        foreach (var item in shieldItems)
+        if (_disposed || _isEnablingAllTotalScanShields)
         {
-            await item.ExecuteActionAsync().ConfigureAwait(true);
+            return;
         }
 
-        RefreshTotalScanHeader();
+        _isEnablingAllTotalScanShields = true;
+        OnPropertyChanged(nameof(CanEnableAllTotalScanShields));
+        try
+        {
+            var shieldItems = TotalScanFindings
+                .Where(f => f.Category == TotalScanCategory.Protection && f.HasAction && !f.IsResolved)
+                .ToList();
+            foreach (var item in shieldItems)
+            {
+                if (_disposed)
+                {
+                    break;
+                }
+
+                await item.ExecuteActionAsync().ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            _isEnablingAllTotalScanShields = false;
+            OnPropertyChanged(nameof(CanEnableAllTotalScanShields));
+            if (!_disposed)
+            {
+                RefreshTotalScanHeader();
+            }
+        }
     }
 
     [RelayCommand]
@@ -329,12 +352,22 @@ public sealed partial class ShellViewModel
             {
             }
 
+            if (_disposed)
+            {
+                return;
+            }
+
             try
             {
                 await DeviceShield.ScanOsPostureCommand.ExecuteAsync(null).ConfigureAwait(true);
             }
             catch
             {
+            }
+
+            if (_disposed)
+            {
+                return;
             }
 
             try
@@ -345,6 +378,11 @@ public sealed partial class ShellViewModel
             {
             }
 
+            if (_disposed)
+            {
+                return;
+            }
+
             RebuildTotalScanFindings();
             HasTotalScanRun = true;
             TotalScanTimestampText = $"Last scan: {DateTimeOffset.Now:HH:mm:ss} · 6/6 modules checked";
@@ -352,8 +390,11 @@ public sealed partial class ShellViewModel
         finally
         {
             IsTotalScanRunning = false;
-            RefreshTotalScanHeader();
-            AutoSelectMostRelevantTotalScanTab();
+            if (!_disposed)
+            {
+                RefreshTotalScanHeader();
+                AutoSelectMostRelevantTotalScanTab();
+            }
         }
     }
 
@@ -891,31 +932,55 @@ public sealed partial class ShellViewModel
     /// </summary>
     internal static bool IsConfirmedCriticalGuardHit(ThreatShieldHitRecord hit)
     {
+        var ind = hit.Indicator ?? string.Empty;
+        var cat = (hit.Category ?? string.Empty).ToLowerInvariant();
+        var det = (hit.Detail ?? string.Empty).ToLowerInvariant();
+
+        // A FLAGGED decision is heuristic/audit/advisory by definition and must never inflate
+        // CRITICAL, even when its wording says "Malicious ... matched LockTierGuard" or Audit mode
+        // recorded a known package under FLAGGED. Hygiene advisories stay in Review even when the
+        // broad MCP block-mode recorder labels every config finding BLOCKED.
+        if (hit.IsFlagged || IsHygieneAdvisoryIndicator(ind))
+        {
+            return false;
+        }
+
         if (hit.IsBlocked)
         {
             return true;
         }
 
-        // If Guard is running in Audit mode, a confirmed known malware/ransomware/malicious-extension
-        // Bloom/Relay signature still counts as Critical even if it wasn't auto-blocked.
-        var cat = (hit.Category ?? string.Empty).ToLowerInvariant();
-        var det = (hit.Detail ?? string.Empty).ToLowerInvariant();
-        if (hit.IsFlagged)
+        // Non-blocked confirmed signatures (AUDITED/DETECTED): known malware/ransomware/spyware
+        // categories, or exact Runtime Shield findings whose detail confirms malicious removal
+        // wording (for example a malicious browser/IDE extension).
+        if (cat.Contains("malware", StringComparison.Ordinal) ||
+            cat.Contains("ransomware", StringComparison.Ordinal) ||
+            cat.Contains("spyware", StringComparison.Ordinal))
         {
-            return det.Contains("malicious ", StringComparison.Ordinal) &&
-                   (det.Contains("matched locktierguard", StringComparison.Ordinal) ||
-                    det.Contains("remove immediately", StringComparison.Ordinal) ||
-                    det.Contains("uninstall immediately", StringComparison.Ordinal));
+            return true;
         }
 
-        return cat.Contains("malware", StringComparison.Ordinal) ||
-               cat.Contains("ransomware", StringComparison.Ordinal) ||
-               cat.Contains("spyware", StringComparison.Ordinal);
+        return IsConfirmedMaliciousWording(det) &&
+               (cat.Contains("extension", StringComparison.Ordinal) ||
+                cat.Contains("supply_chain", StringComparison.Ordinal));
+    }
+
+    private static bool IsConfirmedMaliciousWording(string detailLower) =>
+        detailLower.Contains("malicious ", StringComparison.Ordinal) &&
+        (detailLower.Contains("matched locktierguard", StringComparison.Ordinal) ||
+         detailLower.Contains("remove immediately", StringComparison.Ordinal) ||
+         detailLower.Contains("uninstall immediately", StringComparison.Ordinal));
+
+    private static bool IsHygieneAdvisoryIndicator(string? indicator)
+    {
+        var ind = indicator ?? string.Empty;
+        return ind.Contains("mcp-unpinned-latest", StringComparison.OrdinalIgnoreCase) ||
+               ind.Contains("mcp-shadow-server", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static bool IsReviewAdvisoryGuardHit(ThreatShieldHitRecord hit)
     {
-        if (hit.IsFlagged)
+        if (hit.IsFlagged || IsHygieneAdvisoryIndicator(hit.Indicator))
         {
             return true;
         }

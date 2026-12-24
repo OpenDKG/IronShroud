@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -49,6 +50,7 @@ public sealed class LocalQuarantineStore
     [
         @"c:\windows\",
         @"c:\program files\locktier\",
+        @"c:\program files (x86)\locktier\",
         @"c:\programdata\locktier\",
         "/system/",
         "/usr/",
@@ -58,7 +60,13 @@ public sealed class LocalQuarantineStore
         "/etc/",
     ];
 
-    private readonly object _gate = new();
+    // Guard and Neural and Total Scan each construct their own LocalQuarantineStore over the same
+    // directory. Sharing one gate per directory and reloading the index/allowlist under the gate
+    // keeps a later write from one view model from dropping entries created by another.
+    private static readonly ConcurrentDictionary<string, object> SharedGates = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private readonly object _gate;
     private readonly List<QuarantinedFileEntry> _entries = new();
     private readonly List<AllowedHashEntry> _allowedHashes = new();
 
@@ -76,7 +84,13 @@ public sealed class LocalQuarantineStore
         QuarantineDirectory = Path.Combine(baseDir, "LockTier", "Quarantine");
         IndexPath = Path.Combine(QuarantineDirectory, "quarantine-index.json");
         AllowlistPath = Path.Combine(QuarantineDirectory, "allowlist.json");
-        LoadExisting();
+        var gateKey = Path.GetFullPath(QuarantineDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        _gate = SharedGates.GetOrAdd(gateKey, static _ => new object());
+        lock (_gate)
+        {
+            ReloadLocked();
+        }
     }
 
     public string QuarantineDirectory { get; }
@@ -91,6 +105,7 @@ public sealed class LocalQuarantineStore
     {
         lock (_gate)
         {
+            ReloadLocked();
             return _entries.ToArray();
         }
     }
@@ -99,6 +114,7 @@ public sealed class LocalQuarantineStore
     {
         lock (_gate)
         {
+            ReloadLocked();
             return _allowedHashes.ToArray();
         }
     }
@@ -113,6 +129,7 @@ public sealed class LocalQuarantineStore
 
         lock (_gate)
         {
+            ReloadLocked();
             return _allowedHashes.Any(e => string.Equals(e.Sha256, clean, StringComparison.OrdinalIgnoreCase));
         }
     }
@@ -127,6 +144,7 @@ public sealed class LocalQuarantineStore
 
         lock (_gate)
         {
+            ReloadLocked();
             _allowedHashes.RemoveAll(e => string.Equals(e.Sha256, clean, StringComparison.OrdinalIgnoreCase));
             _allowedHashes.Insert(0, new AllowedHashEntry(clean, string.IsNullOrWhiteSpace(fileName) ? "Trusted file" : fileName.Trim(), DateTimeOffset.UtcNow));
             SaveAllowlistLocked();
@@ -146,6 +164,7 @@ public sealed class LocalQuarantineStore
         bool removed;
         lock (_gate)
         {
+            ReloadLocked();
             removed = _allowedHashes.RemoveAll(e => string.Equals(e.Sha256, clean, StringComparison.OrdinalIgnoreCase)) > 0;
             if (removed)
             {
@@ -239,17 +258,26 @@ public sealed class LocalQuarantineStore
         return true;
     }
 
+    private static bool IsWindowsDevicePath(string path) =>
+        OperatingSystem.IsWindows() &&
+        (path.StartsWith(@"\\?\", StringComparison.Ordinal) ||
+         path.StartsWith(@"\\.\", StringComparison.Ordinal));
+
+    private static bool IsWindowsAlternateDataStreamPath(string fullPath) =>
+        OperatingSystem.IsWindows() && fullPath.IndexOf(':', 2) >= 0;
+
     public static bool IsProtectedSystemPath(string path)
     {
         var candidate = (path ?? string.Empty).Trim();
-        if (OperatingSystem.IsWindows() &&
-            (candidate.StartsWith(@"\\?\", StringComparison.Ordinal) ||
-             candidate.StartsWith(@"\\.\", StringComparison.Ordinal)))
+
+        // Windows device / extended-length namespace paths (\\?\GLOBALROOT, \\?\Volume{GUID},
+        // \\.\PIPE, ...) and \\?\UNC cannot be proven to be ordinary local user files.
+        if (IsWindowsDevicePath(candidate))
         {
-            candidate = candidate[4..];
+            return true;
         }
 
-        // UNC/device shares (\\localhost\c$\Windows, \\server\share) cannot be proven local and safe.
+        // UNC shares (\\localhost\c$\Windows, \\server\share) cannot be proven local and safe.
         if (candidate.StartsWith(@"\\", StringComparison.Ordinal) ||
             candidate.StartsWith("//", StringComparison.Ordinal) ||
             candidate.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase))
@@ -264,8 +292,46 @@ public sealed class LocalQuarantineStore
             return true;
         }
 
+        // LockTier's per-user data folder (%LocalAppData%\LockTier: quarantine index, allowlist,
+        // settings, audit stores) must never be moved into quarantine by any UI path.
+        try
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(localAppData))
+            {
+                var lockTierDataRoot = Path.GetFullPath(Path.Combine(localAppData, "LockTier"))
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    .ToLowerInvariant() + Path.DirectorySeparatorChar;
+                if (lower.StartsWith(lockTierDataRoot, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to the remaining checks.
+        }
+
         var selfDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar).ToLowerInvariant();
         return !string.IsNullOrEmpty(selfDir) && lower.StartsWith(selfDir + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
+    private bool IsInsideQuarantineDirectory(string fullPath)
+    {
+        try
+        {
+            var root = Path.GetFullPath(QuarantineDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var candidate = Path.GetFullPath(fullPath)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return string.Equals(candidate, root, StringComparison.OrdinalIgnoreCase) ||
+                   candidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     public QuarantineResult QuarantineFile(string filePath, string reason, bool killRunningProcess = true)
@@ -284,6 +350,21 @@ public sealed class LocalQuarantineStore
         catch (Exception ex)
         {
             return new QuarantineResult(false, $"Invalid file path: {ex.Message}");
+        }
+
+        if (IsWindowsDevicePath(fullPath))
+        {
+            return new QuarantineResult(false, "Refused: device or extended-length paths cannot be quarantined.");
+        }
+
+        if (IsWindowsAlternateDataStreamPath(fullPath))
+        {
+            return new QuarantineResult(false, "Refused: alternate data stream paths cannot be quarantined.");
+        }
+
+        if (IsInsideQuarantineDirectory(fullPath))
+        {
+            return new QuarantineResult(false, "Refused: cannot quarantine LockTier Safe Quarantine Vault files.");
         }
 
         if (IsProtectedSystemPath(fullPath))
@@ -344,6 +425,7 @@ public sealed class LocalQuarantineStore
 
             lock (_gate)
             {
+                ReloadLocked();
                 _entries.Insert(0, entry);
                 SaveIndexLocked();
             }
@@ -362,6 +444,7 @@ public sealed class LocalQuarantineStore
         QuarantinedFileEntry? entry;
         lock (_gate)
         {
+            ReloadLocked();
             entry = _entries.FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
         }
 
@@ -386,6 +469,9 @@ public sealed class LocalQuarantineStore
             var dest = (entry.OriginalPath ?? string.Empty).Trim();
             if (string.IsNullOrWhiteSpace(dest) ||
                 !Path.IsPathFullyQualified(dest) ||
+                IsWindowsDevicePath(dest) ||
+                IsWindowsAlternateDataStreamPath(dest) ||
+                IsInsideQuarantineDirectory(dest) ||
                 IsProtectedSystemPath(dest) ||
                 IsReparsePointInPath(dest))
             {
@@ -415,12 +501,47 @@ public sealed class LocalQuarantineStore
                 Directory.CreateDirectory(destDir);
             }
 
-            if (File.Exists(dest))
+            // Never overwrite an existing file, and never fail just because the .restored
+            // fallback name is already taken: walk to the first free non-reparse candidate.
+            string? restoreDest = null;
+            for (var attempt = 0; attempt < 64; attempt++)
             {
-                dest += ".restored";
+                var candidate = attempt switch
+                {
+                    0 => dest,
+                    1 => dest + ".restored",
+                    _ => dest + ".restored." + (attempt - 1),
+                };
+                if (IsReparsePointInPath(candidate) ||
+                    IsProtectedSystemPath(candidate) ||
+                    IsInsideQuarantineDirectory(candidate))
+                {
+                    return new QuarantineResult(false, "Refused: restore destination is not allowed.");
+                }
+
+                if (File.Exists(candidate) || Directory.Exists(candidate))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    File.Move(quarPath, candidate, overwrite: false);
+                    restoreDest = candidate;
+                    break;
+                }
+                catch (IOException) when (attempt < 63)
+                {
+                    // Another file appeared at this name; try the next suffix without overwriting.
+                }
             }
 
-            File.Move(quarPath, dest, overwrite: false);
+            if (restoreDest is null)
+            {
+                return new QuarantineResult(false, "Restore failed: could not find an unused destination file name.");
+            }
+
+            dest = restoreDest;
             if (trustHash)
             {
                 AllowHash(expectedSha, entry.FileName);
@@ -441,6 +562,7 @@ public sealed class LocalQuarantineStore
         QuarantinedFileEntry? entry;
         lock (_gate)
         {
+            ReloadLocked();
             entry = _entries.FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
         }
 
@@ -474,6 +596,7 @@ public sealed class LocalQuarantineStore
     {
         lock (_gate)
         {
+            ReloadLocked();
             _entries.RemoveAll(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
             SaveIndexLocked();
         }
@@ -511,6 +634,13 @@ public sealed class LocalQuarantineStore
         {
             // Best-effort process stop.
         }
+    }
+
+    private void ReloadLocked()
+    {
+        _entries.Clear();
+        _allowedHashes.Clear();
+        LoadExisting();
     }
 
     private void LoadExisting()

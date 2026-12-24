@@ -25,11 +25,47 @@ public static class LockTierAlertService
     private static IBrush Primary => LockTierDialogTheme.TextPrimary;
     private static IBrush Muted => LockTierDialogTheme.TextMuted;
     private static IBrush Critical => LockTierDialogTheme.Critical;
+    /// <summary>
+    /// Maximum number of toasts waiting behind the one currently on screen. A burst of detections
+    /// (for example hundreds of findings per second) is still recorded in Alert Center history but
+    /// cannot build an unbounded chain of topmost windows.
+    /// </summary>
+    internal const int MaxPendingToasts = 4;
+
     private static readonly Queue<AlertRequest> Pending = new();
     private static Func<Window?>? _windowProvider;
     private static Action? _showWindow;
     private static Action<Type, IReadOnlyList<string>>? _navigate;
     private static Window? _current;
+    private static Func<bool>? _fullscreenOverrideForTests;
+
+    /// <summary>Test seam for deterministic fullscreen / Focus Assist suppression checks.</summary>
+    internal static Func<bool>? FullscreenOverrideForTests
+    {
+        get => _fullscreenOverrideForTests;
+        set => _fullscreenOverrideForTests = value;
+    }
+
+    /// <summary>
+    /// Runs an alert callback (toast click, bell history click, navigation) without letting a stale
+    /// finding or a disposed page take down the UI thread. Callbacks are best-effort by design.
+    /// </summary>
+    internal static void InvokeAlertAction(Action? action)
+    {
+        if (action is null)
+        {
+            return;
+        }
+
+        try
+        {
+            action();
+        }
+        catch
+        {
+            // A toast/history entry can outlive the finding or page it referred to.
+        }
+    }
 
     public static void Configure(
         Func<Window?> windowProvider,
@@ -65,6 +101,11 @@ public static class LockTierAlertService
         // Record alerts in the in-app bell history only while notifications are enabled (or forced
         // by an explicit preview), so switching notifications off also keeps the red badge quiet.
         AlertCenter.Record(title, message, page, focusApps, onOpen, critical);
+
+        if (Pending.Count >= MaxPendingToasts)
+        {
+            return;
+        }
 
         if (!force && !ShouldNotify(critical))
         {
@@ -118,6 +159,11 @@ public static class LockTierAlertService
 
     private static bool IsUserInFullscreenOrGamingMode()
     {
+        if (_fullscreenOverrideForTests is not null)
+        {
+            return _fullscreenOverrideForTests();
+        }
+
         if (!OperatingSystem.IsWindows())
         {
             return false;
@@ -215,14 +261,27 @@ public static class LockTierAlertService
             return;
         }
 
-        if (!Pending.Peek().Force && !ShouldNotify(Pending.Peek().Critical))
+        // Drop only the queued non-critical entries that are no longer allowed (for example the
+        // main window became active again), so a critical alert queued behind them still shows.
+        // Notify Off / fullscreen / missing window makes ShouldNotify false for every entry, so the
+        // whole queue drains quietly while every alert stays in Alert Center history.
+        AlertRequest? next = null;
+        while (Pending.Count > 0)
         {
-            Pending.Clear();
+            var candidate = Pending.Dequeue();
+            if (candidate.Force || ShouldNotify(candidate.Critical))
+            {
+                next = candidate;
+                break;
+            }
+        }
+
+        if (next is null)
+        {
             return;
         }
 
-        var request = Pending.Dequeue();
-        var toast = BuildWindow(request);
+        var toast = BuildWindow(next);
         _current = toast;
         toast.Closed += (_, _) =>
         {
@@ -342,13 +401,14 @@ public static class LockTierAlertService
             toast.Close();
             // Always bring the main window to foreground and navigate to the target page first,
             // then invoke OnOpen so the exact finding/hit is pre-selected in the Inspector.
-            _showWindow?.Invoke();
+            // Each step is isolated: a stale finding behind the toast must never crash the UI thread.
+            InvokeAlertAction(_showWindow);
             if (request.Page is not null)
             {
-                _navigate?.Invoke(request.Page, request.FocusApps);
+                InvokeAlertAction(() => _navigate?.Invoke(request.Page, request.FocusApps));
             }
 
-            request.OnOpen?.Invoke();
+            InvokeAlertAction(request.OnOpen);
         }
 
         toast.Content = card;

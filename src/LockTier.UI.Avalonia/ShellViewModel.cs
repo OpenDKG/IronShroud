@@ -1760,10 +1760,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         AlertCenter.MarkRead(alert);
         if (alert.Page is not null)
         {
-            NavigateToPage(alert.Page, alert.FocusApps);
+            LockTierAlertService.InvokeAlertAction(() => NavigateToPage(alert.Page, alert.FocusApps));
         }
 
-        alert.OnOpen?.Invoke();
+        LockTierAlertService.InvokeAlertAction(alert.OnOpen);
     }
 
     private void OnAlertCenterChanged(object? sender, EventArgs e)

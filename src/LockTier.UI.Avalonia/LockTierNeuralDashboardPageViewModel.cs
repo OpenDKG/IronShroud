@@ -535,6 +535,37 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         HasActionStatus = true;
     }
 
+    /// <summary>
+    /// Toast and alert-history click target for a Neural detection. The finding may have been
+    /// cleared, marked benign, or trimmed out of the 100-row session list while the toast was open;
+    /// never select a row that is no longer present in the list.
+    /// </summary>
+    internal void OpenFindingFromAlert(NeuralFindingRow? row)
+    {
+        if (_disposed || row is null)
+        {
+            return;
+        }
+
+        if (!Findings.Contains(row))
+        {
+            ActionStatus = "That detection is no longer in the current session list.";
+            HasActionStatus = true;
+            return;
+        }
+
+        if (!FilteredFindings.Contains(row) &&
+            !string.Equals(SelectedFilter, "All", StringComparison.Ordinal))
+        {
+            SelectedFilter = "All";
+        }
+
+        if (FilteredFindings.Contains(row))
+        {
+            SelectedFinding = row;
+        }
+    }
+
     [RelayCommand]
     private async Task CopyFindingSummaryAsync(NeuralFindingRow? rowParam)
     {
@@ -774,7 +805,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                 LockTierAlertService.Show(
                     $"Neural AI alert ({pct:0}% · {score.Family})",
                     $"{ev.AppFamily}: suspicious behavior ({conceptsText}). Click to inspect, quarantine, or mark benign.",
-                    onOpen: () => SelectedFinding = row,
+                    onOpen: () => OpenFindingFromAlert(row),
                     page: typeof(LockTierNeuralDashboardPageViewModel),
                     critical: true);
             }
