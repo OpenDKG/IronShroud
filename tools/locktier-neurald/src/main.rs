@@ -450,7 +450,7 @@ impl Engine {
             families: payload.families,
             concepts: payload.concepts,
             states: EntityStates::new(cap),
-            emb_history: LruCache::new(cap),
+            emb_history: LruCache::new(NonZeroUsize::new(cap).unwrap()),
             events_scored: 0,
             recent_latencies_ms: VecDeque::with_capacity(256),
         })
