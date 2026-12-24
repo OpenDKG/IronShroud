@@ -1212,21 +1212,28 @@ internal static class Program
 
     private static async Task<int> RunMcpWrapAsync(string[] args)
     {
-        var stateDir = GetOptionValue(args, "--state-dir");
-        var verifyReceipts = args.Any(a => string.Equals(a, "--verify-receipts", StringComparison.OrdinalIgnoreCase));
+        // Wrapper flags must be parsed strictly from the wrapper section before the "--"
+        // delimiter. Arguments after "--" belong to the wrapped MCP server command and must
+        // never be able to change guard flags (e.g. child "--neural-mode off", "--no-neural-guard",
+        // "--no-payment-guard", "--allow-git-host", "--state-dir" or "--verify-receipts").
+        var sepIdx = Array.IndexOf(args, "--");
+        var wrapperArgs = sepIdx >= 0 ? args[..sepIdx] : args;
+
+        var stateDir = GetOptionValue(wrapperArgs, "--state-dir");
+        var verifyReceipts = wrapperArgs.Any(a => string.Equals(a, "--verify-receipts", StringComparison.OrdinalIgnoreCase));
         var extraGitHosts = new List<string>();
-        for (var i = 0; i < args.Length - 1; i++)
+        for (var i = 0; i < wrapperArgs.Length - 1; i++)
         {
-            if (string.Equals(args[i], "--allow-git-host", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(wrapperArgs[i], "--allow-git-host", StringComparison.OrdinalIgnoreCase))
             {
-                extraGitHosts.Add(args[i + 1]);
+                extraGitHosts.Add(wrapperArgs[i + 1]);
             }
         }
 
-        var noPaymentGuard = args.Any(a => string.Equals(a, "--no-payment-guard", StringComparison.OrdinalIgnoreCase));
-        var paymentPolicyPath = GetOptionValue(args, "--payment-policy");
-        var noNeuralGuard = args.Any(a => string.Equals(a, "--no-neural-guard", StringComparison.OrdinalIgnoreCase));
-        var neuralMode = noNeuralGuard ? "off" : (GetOptionValue(args, "--neural-mode") ?? "block");
+        var noPaymentGuard = wrapperArgs.Any(a => string.Equals(a, "--no-payment-guard", StringComparison.OrdinalIgnoreCase));
+        var paymentPolicyPath = GetOptionValue(wrapperArgs, "--payment-policy");
+        var noNeuralGuard = wrapperArgs.Any(a => string.Equals(a, "--no-neural-guard", StringComparison.OrdinalIgnoreCase));
+        var neuralMode = noNeuralGuard ? "off" : (GetOptionValue(wrapperArgs, "--neural-mode") ?? "block");
         if (!string.Equals(neuralMode, "block", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(neuralMode, "audit", StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(neuralMode, "off", StringComparison.OrdinalIgnoreCase))
@@ -1253,7 +1260,6 @@ internal static class Program
             return 2;
         }
 
-        var sepIdx = Array.IndexOf(args, "--");
         if (sepIdx < 0 || sepIdx >= args.Length - 1)
         {
             Console.Error.WriteLine("Usage: locktier mcp-wrap --server <name> [--approve-schema-change] [--allow-git-host <host>] [--neural-mode block|audit|off] [--state-dir <dir>] -- <command> [args...]");
@@ -1261,7 +1267,6 @@ internal static class Program
             return 1;
         }
 
-        var wrapperArgs = args[..sepIdx];
         var childCmd = args[sepIdx + 1];
         var childArgs = args[(sepIdx + 2)..];
         var serverId = GetOptionValue(wrapperArgs, "--server") ?? Path.GetFileNameWithoutExtension(childCmd);
