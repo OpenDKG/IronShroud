@@ -44,6 +44,10 @@ public sealed partial class DeviceDashboardPageViewModel : PageViewModel, IDispo
 
     public string ClipboardStatusBadge => DeviceShield.ClipboardStatusBadge;
 
+    public bool IsClipboardShieldOn => DeviceShield.IsClipboardShieldOn;
+
+    public bool IsClipboardShieldOff => DeviceShield.IsClipboardShieldOff;
+
     public string OsPostureSummaryText => DeviceShield.OsPostureSummaryText;
 
     public string ClipboardActionStatus => DeviceShield.ClipboardActionStatus;
@@ -180,6 +184,12 @@ public sealed partial class DeviceDashboardPageViewModel : PageViewModel, IDispo
     }
 
     [RelayCommand]
+    private void SetClipboardShieldOn() => DeviceShield.SetClipboardShieldOnCommand.Execute(null);
+
+    [RelayCommand]
+    private void SetClipboardShieldOff() => DeviceShield.SetClipboardShieldOffCommand.Execute(null);
+
+    [RelayCommand]
     private void TestClipboardShield() => DeviceShield.TestClipboardShieldCommand.Execute(null);
 
     [RelayCommand]
@@ -306,6 +316,8 @@ public sealed partial class DeviceDashboardPageViewModel : PageViewModel, IDispo
         OnPropertyChanged(nameof(OsPostureScoreBadge));
         OnPropertyChanged(nameof(OsChecksPassedSummary));
         OnPropertyChanged(nameof(ClipboardStatusBadge));
+        OnPropertyChanged(nameof(IsClipboardShieldOn));
+        OnPropertyChanged(nameof(IsClipboardShieldOff));
         OnPropertyChanged(nameof(OsPostureSummaryText));
         OnPropertyChanged(nameof(ClipboardActionStatus));
         OnPropertyChanged(nameof(HasClipboardActionStatus));

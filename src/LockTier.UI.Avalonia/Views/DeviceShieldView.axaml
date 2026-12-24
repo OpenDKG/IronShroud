@@ -2,6 +2,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:LockTier.UI.Avalonia.Controls"
              x:Class="LockTier.UI.Avalonia.Views.DeviceShieldView">
+  <UserControl.Styles>
+    <Style Selector=":is(TextBlock).tone-ok">
+      <Setter Property="Foreground" Value="{DynamicResource LockTier.Success}" />
+    </Style>
+    <Style Selector=":is(TextBlock).tone-warn">
+      <Setter Property="Foreground" Value="{DynamicResource LockTier.Warning}" />
+    </Style>
+  </UserControl.Styles>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="26,18,26,26" Spacing="14">
 
@@ -18,7 +26,8 @@
                 <Border CornerRadius="10" Padding="8,2" VerticalAlignment="Center"
                         Background="{DynamicResource LockTier.AccentSoft}">
                   <controls:LockTierSelectableTextBlock Text="{Binding ClipboardStatusBadge}" FontSize="9.5" FontWeight="Bold"
-                                                          Foreground="{DynamicResource LockTier.Success}" />
+                                                          Classes.tone-ok="{Binding IsClipboardShieldOn}"
+                                                          Classes.tone-warn="{Binding IsClipboardShieldOff}" />
                 </Border>
               </StackPanel>
               <controls:LockTierSelectableTextBlock Text="Configure Clipboard Shield detection rules, manage your encrypted Agent Secret Vault, and apply or revert OS hardening fixes."

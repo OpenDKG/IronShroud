@@ -31,7 +31,8 @@
                   <Border CornerRadius="10" Padding="8,2" VerticalAlignment="Center"
                           Background="{DynamicResource LockTier.AccentSoft}">
                     <controls:LockTierSelectableTextBlock Text="{Binding ClipboardStatusBadge}" FontSize="9.5" FontWeight="Bold"
-                                                            Foreground="{DynamicResource LockTier.Success}" />
+                                                            Classes.tone-ok="{Binding IsClipboardShieldOn}"
+                                                            Classes.tone-warn="{Binding IsClipboardShieldOff}" />
                   </Border>
                 </StackPanel>
                 <controls:LockTierSelectableTextBlock Text="Live Clipboard ClickFix &amp; Crypto-Clipper detections, encrypted Secret Vault count, and cross-platform OS hardening posture."
@@ -39,6 +40,14 @@
               </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Turn Device Shield real-time clipboard protection (ClickFix, Crypto-Clipper &amp; Secret Auto-Clear) On or Off">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <Button Content="Shield On" Classes="segment" Classes.primary="{Binding IsClipboardShieldOn}"
+                          Command="{Binding SetClipboardShieldOnCommand}" Padding="11,4" />
+                  <Button Content="Off" Classes="segment" Classes.primary="{Binding IsClipboardShieldOff}"
+                          Command="{Binding SetClipboardShieldOffCommand}" Padding="10,4" />
+                </StackPanel>
+              </Border>
               <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Turn LockTier desktop &amp; tray notifications On or Off">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                   <Button Content="Notify On" Classes="segment" Classes.primary="{Binding IsNotificationsEnabled}"
@@ -48,7 +57,7 @@
                 </StackPanel>
               </Border>
               <Button Content="Test Clipboard" Command="{Binding TestClipboardShieldCommand}" Padding="10,5" Cursor="Hand" />
-              <Button Content="Configure Device Shield" Classes="primary" Command="{Binding OpenDeviceShieldCommand}" Padding="12,5" Cursor="Hand" />
+              <Button Content="Configure" Classes="primary" Command="{Binding OpenDeviceShieldCommand}" Padding="11,5" Cursor="Hand" />
             </StackPanel>
           </Grid>
           <Border IsVisible="{Binding HasClipboardActionStatus}"
