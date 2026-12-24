@@ -93,21 +93,27 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "locktier": {
+        "type": "Project",
+        "dependencies": {
+          "LockTier.Presentation": "[1.2.4, )"
+        }
+      },
       "locktier.contracts": {
         "type": "Project"
       },
       "locktier.core": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[0.98.0, )"
+          "LockTier.Contracts": "[1.2.4, )"
         }
       },
       "locktier.presentation": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[0.98.0, )",
-          "LockTier.Core": "[0.98.0, )",
-          "CommunityToolkit.Mvvm": "[8.4.2, )"
+          "CommunityToolkit.Mvvm": "[8.4.2, )",
+          "LockTier.Contracts": "[1.2.4, )",
+          "LockTier.Core": "[1.2.4, )"
         }
       },
       "CommunityToolkit.Mvvm": {

@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\LockTier.Presentation\LockTier.Presentation.csproj" />
     <ProjectReference Include="..\..\src\LockTier.Contracts\LockTier.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\LockTier.Cli\LockTier.Cli.csproj" />
   </ItemGroup>
 
   <ItemGroup>

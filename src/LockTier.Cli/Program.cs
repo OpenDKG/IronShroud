@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LockTier.Contracts.Neural;
 using LockTier.Contracts.Threat;
 using LockTier.Core;
@@ -1266,9 +1269,23 @@ internal static class Program
 
     private static async Task<int> RunNeuralCommandAsync(string[] args)
     {
-        var jsonMode = args.Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
-        var sub = args.FirstOrDefault(a => !a.StartsWith('-'))?.Trim().ToLowerInvariant() ?? "status";
-        var bundleOverride = GetOptionValue(args, "--bundle");
+        if (!NeuralCliArguments.TryParse(args, out var invocation, out var usageError))
+        {
+            if (invocation.Json)
+            {
+                Console.WriteLine(JsonSerializer.Serialize(new { ok = false, error = usageError }, PrettyJson));
+            }
+            else
+            {
+                Console.Error.WriteLine(usageError);
+            }
+
+            return 1;
+        }
+
+        var jsonMode = invocation.Json;
+        var sub = invocation.Subcommand;
+        var bundleOverride = invocation.BundleOverride;
 
         var store = new NeuralGuardSettingsStore();
         using var client = new NeuralGuardClient(store);
@@ -1322,7 +1339,11 @@ internal static class Program
 
             case "enable":
             {
-                store.Save(settings with { Enabled = true });
+                if (!store.Save(settings with { Enabled = true }))
+                {
+                    return ReportNeuralSaveFailure(jsonMode, settings.Enabled);
+                }
+
                 if (jsonMode)
                 {
                     Console.WriteLine(JsonSerializer.Serialize(new { enabled = true, autoSyncModel = settings.AutoSyncModel }, PrettyJson));
@@ -1352,7 +1373,11 @@ internal static class Program
                     return 2;
                 }
 
-                store.Save(settings with { Enabled = false });
+                if (!store.Save(settings with { Enabled = false }))
+                {
+                    return ReportNeuralSaveFailure(jsonMode, settings.Enabled);
+                }
+
                 if (jsonMode)
                 {
                     Console.WriteLine(JsonSerializer.Serialize(new { enabled = false }, PrettyJson));
@@ -1400,6 +1425,21 @@ internal static class Program
         }
     }
 
+    private static int ReportNeuralSaveFailure(bool jsonMode, bool effectiveEnabled)
+    {
+        const string message = "Could not persist LockTier Neural AI settings (settings path is a symlink, reparse point, or not writable).";
+        if (jsonMode)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new { enabled = effectiveEnabled, error = message }, PrettyJson));
+        }
+        else
+        {
+            Console.Error.WriteLine("[FAIL] " + message);
+        }
+
+        return 1;
+    }
+
     private static int RunTotalScanCommand(string[] args)
     {
         var jsonMode = args.Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
@@ -1428,7 +1468,7 @@ internal static class Program
 
         foreach (var f in extFindings)
         {
-            var entry = new { module = "Extensions", indicator = f.Indicator, severity = f.Severity, summary = f.Summary, path = f.ExtensionPath };
+            var entry = new { module = "Extensions", indicator = f.Indicator, severity = f.Severity, summary = CliOutputSanitizer.RedactUrls(f.Summary), path = f.ExtensionPath };
             if (string.Equals(f.Severity, "critical", StringComparison.OrdinalIgnoreCase))
             {
                 criticalFindings.Add(entry);
@@ -1441,7 +1481,7 @@ internal static class Program
 
         foreach (var f in mcpFindings)
         {
-            var entry = new { module = "MCP Guard", indicator = f.Indicator, severity = f.Severity, summary = f.Summary, path = f.ConfigPath };
+            var entry = new { module = "MCP Guard", indicator = f.Indicator, severity = f.Severity, summary = CliOutputSanitizer.RedactUrls(f.Summary), path = f.ConfigPath };
             if (string.Equals(f.Severity, "critical", StringComparison.OrdinalIgnoreCase))
             {
                 criticalFindings.Add(entry);
@@ -1517,5 +1557,145 @@ internal static class Program
             }
         }
         return null;
+    }
+}
+
+/// <summary>Validated arguments for <c>locktier neural</c>, independent of option ordering.</summary>
+public sealed record NeuralCliInvocation(string Subcommand, bool Json, string? BundleOverride);
+
+/// <summary>Strict parser for <c>locktier neural [status|verify|sync|enable|disable] [--bundle &lt;dir&gt;] [--json]</c>.</summary>
+public static class NeuralCliArguments
+{
+    private const string Usage = "Usage: locktier neural <status|verify|sync|enable|disable> [--bundle <dir>] [--json]";
+
+    private static readonly HashSet<string> Subcommands = new(StringComparer.Ordinal)
+    {
+        "status",
+        "verify",
+        "sync",
+        "enable",
+        "disable",
+    };
+
+    public static bool TryParse(string[] args, out NeuralCliInvocation invocation, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var json = args.Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
+        string? bundle = null;
+        string? subcommand = null;
+
+        static NeuralCliInvocation Result(string? subcommand, bool json, string? bundle) =>
+            new(subcommand ?? "status", json, bundle);
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i];
+            if (string.Equals(arg, "--json", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            else if (string.Equals(arg, "--bundle", StringComparison.OrdinalIgnoreCase))
+            {
+                var value = i + 1 < args.Length ? args[i + 1] : null;
+                if (string.IsNullOrWhiteSpace(value) || value.StartsWith('-'))
+                {
+                    invocation = Result(subcommand, json, bundle);
+                    error = $"--bundle requires a directory path. {Usage}";
+                    return false;
+                }
+
+                bundle = value;
+                i++;
+            }
+            else if (arg.StartsWith("--bundle=", StringComparison.OrdinalIgnoreCase))
+            {
+                bundle = arg["--bundle=".Length..];
+                if (string.IsNullOrWhiteSpace(bundle))
+                {
+                    invocation = Result(subcommand, json, bundle);
+                    error = $"--bundle requires a directory path. {Usage}";
+                    return false;
+                }
+            }
+            else if (arg.StartsWith('-'))
+            {
+                invocation = Result(subcommand, json, bundle);
+                error = $"Unknown neural option: {arg}. {Usage}";
+                return false;
+            }
+            else if (subcommand is null)
+            {
+                var candidate = arg.Trim().ToLowerInvariant();
+                if (!Subcommands.Contains(candidate))
+                {
+                    invocation = Result(null, json, bundle);
+                    error = $"Unknown neural subcommand: {arg}. {Usage}";
+                    return false;
+                }
+
+                subcommand = candidate;
+            }
+            else
+            {
+                invocation = Result(subcommand, json, bundle);
+                error = $"Unexpected neural argument: {arg}. {Usage}";
+                return false;
+            }
+        }
+
+        invocation = Result(subcommand, json, bundle);
+        error = null;
+        return true;
+    }
+}
+
+/// <summary>Redacts URL credentials, paths, queries, and fragments before findings are printed by the CLI.</summary>
+public static class CliOutputSanitizer
+{
+    private static readonly Regex InlineUrlPattern = new(
+        "\\bhttps?://[^\\s\"'<>()]+",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public static string RedactUrls(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return text ?? string.Empty;
+        }
+
+        return InlineUrlPattern.Replace(text, static match =>
+        {
+            var raw = match.Value;
+            var trimmed = raw.TrimEnd('.', ',', ';', ':');
+            var suffix = raw[trimmed.Length..];
+            if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.Host))
+            {
+                return "<redacted-url>" + suffix;
+            }
+
+            var builder = new StringBuilder();
+            builder.Append(uri.Scheme).Append("://").Append(uri.Host);
+            if (!uri.IsDefaultPort)
+            {
+                builder.Append(':').Append(uri.Port.ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (!string.IsNullOrEmpty(uri.AbsolutePath) && uri.AbsolutePath != "/")
+            {
+                builder.Append("/...");
+            }
+
+            if (!string.IsNullOrEmpty(uri.Query))
+            {
+                builder.Append("?...");
+            }
+
+            if (!string.IsNullOrEmpty(uri.Fragment))
+            {
+                builder.Append("#...");
+            }
+
+            return builder.ToString() + suffix;
+        });
     }
 }

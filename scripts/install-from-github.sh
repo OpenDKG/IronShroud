@@ -23,7 +23,8 @@ fail() {
 
 usage() {
     printf '%s\n' \
-        'Usage: install-from-github.sh [--full|--partial|--slim|--custom|--enterprise] [--license-file <path>] [--policy-file <path>]' \
+        'Usage: install-from-github.sh [--profile <full|partial|slim|custom|enterprise>] [--full|--partial|--slim|--custom|--enterprise] [--license-file <path>] [--policy-file <path>]' \
+        '  --profile <name>     Select a deployment profile (same as passing the matching flag below).' \
         '  --full (default)     Install all 13 layers ON: Firewall, Privacy DNS, Guard Block, Device Shield, LockTier Neural AI & AI agent hooks.' \
         '  --partial (--light)  Install all local shields + LockTier Neural AI without AI coding agent hooks.' \
         '  --slim               Personal Essentials: Firewall, Privacy DNS, Guard, Device Shield & Neural AI (Simple UI; upgrade to Full in Settings).' \
@@ -35,15 +36,32 @@ provision_enterprise_unix_files() {
     if [[ -z $license_file && -z $policy_file ]]; then
         return 0
     fi
-    sudo install -d -m 0755 /etc/locktier
+    # /etc/locktier is root-owned; refuse to follow a planted symlink or non-directory anyway.
+    if [[ -L /etc/locktier || ( -e /etc/locktier && ! -d /etc/locktier ) ]]; then
+        fail 'Refusing to deploy Enterprise files: /etc/locktier is a symlink or not a directory.'
+    fi
+    # Validate every source before writing anything, and prefix leading-dash names so they cannot be parsed as install options.
+    local license_src='' policy_src=''
     if [[ -n $license_file ]]; then
         [[ -f $license_file && ! -L $license_file ]] || fail "License file not found or is a symlink: $license_file"
-        sudo install -m 0644 "$license_file" /etc/locktier/license.key
-        printf 'Deployed Enterprise license to /etc/locktier/license.key\n'
+        license_src=$license_file
+        [[ $license_src == /* ]] || license_src="./$license_src"
     fi
     if [[ -n $policy_file ]]; then
         [[ -f $policy_file && ! -L $policy_file ]] || fail "Managed policy file not found or is a symlink: $policy_file"
-        sudo install -m 0644 "$policy_file" /etc/locktier/managed-policy.json
+        policy_src=$policy_file
+        [[ $policy_src == /* ]] || policy_src="./$policy_src"
+    fi
+    sudo install -d -m 0755 /etc/locktier
+    [[ -d /etc/locktier && ! -L /etc/locktier ]] || fail 'Refusing to deploy Enterprise files: /etc/locktier is not a real directory.'
+    if [[ -n $license_src ]]; then
+        [[ ! -L /etc/locktier/license.key ]] || fail 'Refusing to overwrite symlinked /etc/locktier/license.key.'
+        sudo install -m 0644 "$license_src" /etc/locktier/license.key
+        printf 'Deployed Enterprise license to /etc/locktier/license.key\n'
+    fi
+    if [[ -n $policy_src ]]; then
+        [[ ! -L /etc/locktier/managed-policy.json ]] || fail 'Refusing to overwrite symlinked /etc/locktier/managed-policy.json.'
+        sudo install -m 0644 "$policy_src" /etc/locktier/managed-policy.json
         printf 'Deployed Enterprise managed policy to /etc/locktier/managed-policy.json\n'
     fi
 }
@@ -402,8 +420,53 @@ install_macos() {
     open "$application"
 }
 
+apply_profile() {
+    case "$1" in
+        full|complete)
+            mode='full'
+            install_blackbox=false
+            install_dkg=false
+            install_hooks=true
+            ;;
+        partial|light)
+            mode='partial'
+            install_blackbox=false
+            install_dkg=false
+            install_hooks=false
+            ;;
+        slim)
+            mode='slim'
+            install_blackbox=false
+            install_dkg=false
+            install_hooks=false
+            ;;
+        custom|optional)
+            mode='custom'
+            ;;
+        enterprise)
+            mode='enterprise'
+            install_blackbox=false
+            install_dkg=false
+            install_hooks=true
+            ;;
+        *)
+            fail "Unknown profile: $1 (expected full, partial, slim, custom, or enterprise)."
+            ;;
+    esac
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --profile)
+            [[ $# -ge 2 && -n $2 ]] || fail '--profile requires a profile name.'
+            shift
+            apply_profile "$1"
+            ;;
+        --profile=*)
+            profile_name=${1#--profile=}
+            [[ -n $profile_name ]] || fail '--profile requires a profile name.'
+            apply_profile "$profile_name"
+            ;;
         --complete|--full)
             mode='full'
             install_blackbox=false
