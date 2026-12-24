@@ -33,6 +33,55 @@ internal sealed record SetupInstallResult(
 
 internal static class SetupInstaller
 {
+    internal static string? NormalizeChosenInstallDir(string? chosenPath, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(chosenPath))
+        {
+            error = "Install folder cannot be empty.";
+            return null;
+        }
+
+        string full;
+        try
+        {
+            full = Path.GetFullPath(chosenPath.Trim().Trim('"'));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            error = $"Invalid install folder path: {ex.Message}";
+            return null;
+        }
+
+        if (full.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            error = "Network / UNC paths are not supported for local LockTier installation. Choose a local drive.";
+            return null;
+        }
+
+        if (StorageSafety.IsReparsePointInPath(full))
+        {
+            error = "Selected folder contains a symbolic link or junction. Choose a normal local directory.";
+            return null;
+        }
+
+        var trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var root = Path.GetPathRoot(full)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var isDriveRoot = string.Equals(trimmed, root, StringComparison.OrdinalIgnoreCase);
+        var leafName = isDriveRoot ? string.Empty : Path.GetFileName(trimmed);
+
+        // If the user selects a drive root (e.g. D:\) or a parent apps directory (e.g. C:\Program Files or D:\Apps)
+        // that is NOT already named "LockTier" and doesn't already hold a LockTier install, automatically scope
+        // into a dedicated "LockTier" subfolder so Clean Binary Update never touches unrelated files.
+        var existingHere = DetectExistingInstallation(full);
+        if (!existingHere.Exists && !string.Equals(leafName, "LockTier", StringComparison.OrdinalIgnoreCase))
+        {
+            full = Path.Combine(full, "LockTier");
+        }
+
+        return full;
+    }
+
     public static ExistingInstallationInfo DetectExistingInstallation(string installDir)
     {
         if (string.IsNullOrWhiteSpace(installDir))

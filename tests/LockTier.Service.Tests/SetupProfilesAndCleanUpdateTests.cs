@@ -174,4 +174,24 @@ public sealed class SetupProfilesAndCleanUpdateTests : IDisposable
             Assert.False(string.IsNullOrWhiteSpace(details.NotIncludedNote));
         }
     }
+
+    [Fact]
+    public void NormalizeChosenInstallDir_appends_LockTier_subfolder_and_rejects_unc_paths()
+    {
+        var parentApps = Path.Combine(_tempDir.FullName, "Apps");
+        Directory.CreateDirectory(parentApps);
+
+        var scoped = SetupInstaller.NormalizeChosenInstallDir(parentApps, out var err1);
+        Assert.Null(err1);
+        Assert.Equal(Path.Combine(parentApps, "LockTier"), scoped);
+
+        var alreadyNamed = Path.Combine(parentApps, "LockTier");
+        var kept = SetupInstaller.NormalizeChosenInstallDir(alreadyNamed, out var err2);
+        Assert.Null(err2);
+        Assert.Equal(alreadyNamed, kept);
+
+        var unc = SetupInstaller.NormalizeChosenInstallDir(@"\\fileserver\share\LockTier", out var err3);
+        Assert.Null(unc);
+        Assert.False(string.IsNullOrWhiteSpace(err3));
+    }
 }

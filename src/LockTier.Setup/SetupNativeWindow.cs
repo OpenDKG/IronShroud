@@ -123,6 +123,7 @@ internal sealed class SetupNativeWindow : IDisposable
         EntHardenedPresetCheck,
         EntStrictOfflineCheck,
         WriteScopeLink,
+        BrowseInstallDirBtn,
         ShortcutCheck,
         LaunchCheck,
         AgreeRow,
@@ -206,6 +207,7 @@ internal sealed class SetupNativeWindow : IDisposable
     private bool _suppressLicenseTextEvent;
 
     // Common install toggles & operation state
+    private string _installDir;
     private bool _createShortcut;
     private bool _startAfterInstall;
     private bool _acceptRisk;
@@ -245,6 +247,7 @@ internal sealed class SetupNativeWindow : IDisposable
         _optBlackbox = options.EffectiveInstallBlackbox;
         _optDkg = options.EffectiveInstallDkg;
         _optAgentHooks = options.EffectiveInstallAgentHooks;
+        _installDir = options.InstallDir;
         _createShortcut = options.CreateShortcut;
         _startAfterInstall = options.StartAfterInstall;
         _acceptRisk = options.AcceptRisk;
@@ -690,7 +693,7 @@ internal sealed class SetupNativeWindow : IDisposable
 
     private void RefreshExistingState()
     {
-        _existing = SetupInstaller.DetectExistingInstallation(_initialOptions.InstallDir);
+        _existing = SetupInstaller.DetectExistingInstallation(_installDir);
     }
 
     private void ReadAndVerifyLicenseEdit()
@@ -1271,14 +1274,21 @@ internal sealed class SetupNativeWindow : IDisposable
         SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, stripH, S(6), _palette.Border, 1f);
 
         int ox = pad + S(14);
-        int pathMaxW = innerW - S(308);
-        SetupGdiPlus.DrawText(g, "Path:", _gpSmall, ox, y, S(38), stripH, _palette.TextMuted, _fmtNearCenter);
-        SetupGdiPlus.DrawText(g, _initialOptions.InstallDir, _gpMono, ox + S(38), y, Math.Max(S(140), pathMaxW), stripH, _palette.TextPrimary, _fmtNearCenter);
+        int changeW = S(76);
+        int chk1X = pad + innerW - S(236);
+        int chk2X = pad + innerW - S(122);
+        int changeRight = chk1X - S(10);
+        int changeLeft = changeRight - changeW;
+        int pathMaxW = Math.Max(S(110), changeLeft - (ox + S(38)) - S(8));
 
-        int chk1X = pad + innerW - S(254);
-        int chk2X = pad + innerW - S(130);
-        DrawCheckRow(g, HitId.ShortcutCheck, chk1X, y + S(7), S(118), S(24), _createShortcut, "Start Menu", _gpSmall);
-        DrawCheckRow(g, HitId.LaunchCheck, chk2X, y + S(7), S(122), S(24), _startAfterInstall, "Launch after", _gpSmall);
+        SetupGdiPlus.DrawText(g, "Path:", _gpSmall, ox, y, S(38), stripH, _palette.TextMuted, _fmtNearCenter);
+        SetupGdiPlus.DrawText(g, _installDir, _gpMono, ox + S(38), y, pathMaxW, stripH, _palette.TextPrimary, _fmtNearCenter);
+
+        var browseRect = new RECT { Left = changeLeft, Top = y + S(6), Right = changeRight, Bottom = y + stripH - S(6) };
+        DrawButton(g, HitId.BrowseInstallDirBtn, browseRect, "Change…", primary: false, danger: false, enabled: true);
+
+        DrawCheckRow(g, HitId.ShortcutCheck, chk1X, y + S(7), S(108), S(24), _createShortcut, "Start Menu", _gpSmall);
+        DrawCheckRow(g, HitId.LaunchCheck, chk2X, y + S(7), S(116), S(24), _startAfterInstall, "Launch after", _gpSmall);
 
         return y + stripH + S(8);
     }
@@ -1895,6 +1905,10 @@ internal sealed class SetupNativeWindow : IDisposable
                 ResizeToFitContent();
                 break;
 
+            case HitId.BrowseInstallDirBtn:
+                BrowseInstallDirectory();
+                break;
+
             case HitId.ShortcutCheck:
                 _createShortcut = !_createShortcut;
                 InvalidateWindow();
@@ -1926,7 +1940,7 @@ internal sealed class SetupNativeWindow : IDisposable
                 var repairLabel = SetupProfileCatalog.Get(ActiveInstallMode).Name;
                 int repairAns = NativeMethods.MessageBox(
                     _hwnd,
-                    $"Repair LockTier at {_initialOptions.InstallDir} using {repairLabel}?",
+                    $"Repair LockTier at {_installDir} using {repairLabel}?",
                     "LockTier Setup — Repair",
                     MbYesNo | MbIconQuestion);
                 if (repairAns == IdYes)
@@ -1938,7 +1952,7 @@ internal sealed class SetupNativeWindow : IDisposable
             case HitId.UninstallBtn:
                 int unAns = NativeMethods.MessageBox(
                     _hwnd,
-                    $"Uninstall LockTier from {_initialOptions.InstallDir}?\n\n" +
+                    $"Uninstall LockTier from {_installDir}?\n\n" +
                     "This closes LockTier, removes the Windows service, LockTier:: firewall rules, agent hooks, Neural sidecar, Start Menu shortcut and autostart entry.\n\n" +
                     "Also delete saved LockTier history, quarantine vault, policy and per-user settings?\n" +
                     "  • Yes = Uninstall AND delete all LockTier data folders\n" +
@@ -1971,6 +1985,30 @@ internal sealed class SetupNativeWindow : IDisposable
                 }
                 break;
         }
+    }
+
+    private void BrowseInstallDirectory()
+    {
+        var chosen = SetupFolderPicker.PickFolder(_hwnd, "Choose LockTier Installation Folder", _installDir);
+        if (string.IsNullOrWhiteSpace(chosen))
+        {
+            return;
+        }
+
+        var normalized = SetupInstaller.NormalizeChosenInstallDir(chosen, out var error);
+        if (normalized is null)
+        {
+            _ = NativeMethods.MessageBox(
+                _hwnd,
+                error ?? "The selected folder cannot be used for installation.",
+                "LockTier Setup — Invalid Folder",
+                MbOk | MbIconWarning);
+            return;
+        }
+
+        _installDir = normalized;
+        RefreshExistingState();
+        ResizeToFitContent();
     }
 
     private void ShowProfileInfo(SetupInstallMode mode)
@@ -2194,6 +2232,7 @@ internal sealed class SetupNativeWindow : IDisposable
 
         var options = _initialOptions with
         {
+            InstallDir = _installDir,
             CreateShortcut = _createShortcut,
             StartAfterInstall = _startAfterInstall,
             CompleteInstallation = activeMode is SetupInstallMode.Complete or SetupInstallMode.Enterprise,
@@ -2261,7 +2300,11 @@ internal sealed class SetupNativeWindow : IDisposable
             _ = NativeMethods.PostMessage(_hwnd, WmAppLog, 0, 0);
         });
 
-        var uninstallOptions = _initialOptions with { RemoveData = removeData || _initialOptions.RemoveData };
+        var uninstallOptions = _initialOptions with
+        {
+            InstallDir = _installDir,
+            RemoveData = removeData || _initialOptions.RemoveData,
+        };
 
         _ = Task.Run(async () =>
         {
@@ -2373,7 +2416,7 @@ internal sealed class SetupNativeWindow : IDisposable
 
     private void LaunchInstalledLockTier()
     {
-        string desktopTarget = Path.Combine(_initialOptions.InstallDir, "LockTier.Desktop.exe");
+        string desktopTarget = Path.Combine(_installDir, "LockTier.Desktop.exe");
         if (!File.Exists(desktopTarget))
         {
             _ = NativeMethods.MessageBox(_hwnd, "LockTier.Desktop.exe was not found in the install directory.", "LockTier Setup", MbOk | MbIconError);
@@ -2385,7 +2428,7 @@ internal sealed class SetupNativeWindow : IDisposable
             using var started = Process.Start(new ProcessStartInfo(desktopTarget)
             {
                 UseShellExecute = true,
-                WorkingDirectory = _initialOptions.InstallDir,
+                WorkingDirectory = _installDir,
             });
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
