@@ -208,4 +208,27 @@ public sealed class McpWrapNeuralPreExecTests : IDisposable
         Assert.DoesNotContain("sk-proj-ABCDEF", capturedText, StringComparison.Ordinal);
         Assert.Contains("<SECRET>", capturedText, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Large_tool_output_preserves_both_head_and_tail_against_padding_truncation()
+    {
+        string? capturedOutput = null;
+        var guard = new McpStdioWrapperGuard(
+            stateDirectory: _stateDir,
+            neuralScorer: (ev, _) =>
+            {
+                capturedOutput = ev.Text;
+                return Task.FromResult<NeuralScoreResult?>(
+                    new NeuralScoreResult(0.10f, false, false, "benign", [], 1.2f));
+            },
+            neuralMode: "block");
+
+        var longPadding = new string('A', 600);
+        var paddedOutput = $"HEADER_START {longPadding} TAIL_MARKER_PAYLOAD_9876";
+        await guard.FeedToolOutputToNeuralAsync("docs", "fetch_doc", paddedOutput);
+
+        Assert.NotNull(capturedOutput);
+        Assert.Contains("HEADER_START", capturedOutput, StringComparison.Ordinal);
+        Assert.Contains("TAIL_MARKER_PAYLOAD_9876", capturedOutput, StringComparison.Ordinal);
+    }
 }

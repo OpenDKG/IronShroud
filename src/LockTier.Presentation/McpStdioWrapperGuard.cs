@@ -166,7 +166,7 @@ public sealed class McpStdioWrapperGuard
         }
 
         var safeTool = NeuralBehaviorFeatureExtractor.RedactText(toolName, 96);
-        var safeArgs = NeuralBehaviorFeatureExtractor.RedactText(rawArgumentsJson, 280);
+        var safeArgs = RedactHeadAndTail(rawArgumentsJson, 320);
         var ev = new NormalizedBehaviorEvent(
             EntityId: $"mcp-session:{serverId}",
             Surface: "mcp_agent_tool",
@@ -238,7 +238,7 @@ public sealed class McpStdioWrapperGuard
             return;
         }
 
-        var safeOut = NeuralBehaviorFeatureExtractor.RedactText(rawResponseText, 360);
+        var safeOut = RedactHeadAndTail(rawResponseText, 400);
         if (string.IsNullOrWhiteSpace(safeOut)) return;
 
         var ev = new NormalizedBehaviorEvent(
@@ -257,6 +257,27 @@ public sealed class McpStdioWrapperGuard
         catch
         {
         }
+    }
+
+    private static string RedactHeadAndTail(string? text, int maxTotal)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = text.Trim();
+        if (trimmed.Length <= maxTotal)
+        {
+            return NeuralBehaviorFeatureExtractor.RedactText(trimmed, maxTotal);
+        }
+
+        // Preserve both head and tail so indirect prompt injections appended after long benign
+        // padding remain visible to the 12-step Neural trajectory encoder.
+        var half = Math.Max(48, (maxTotal - 5) / 2);
+        var head = NeuralBehaviorFeatureExtractor.RedactText(trimmed[..half], half);
+        var tail = NeuralBehaviorFeatureExtractor.RedactText(trimmed[^half..], half);
+        return $"{head} ... {tail}";
     }
 
     /// <summary>
@@ -960,10 +981,11 @@ public sealed class McpStdioWrapperGuard
                     else if (root.ValueKind == JsonValueKind.Object &&
                         root.TryGetProperty("result", out var toolOutEl))
                     {
-                        // Feed redacted PostToolOutput into the 12-step Neural session trajectory
-                        // so indirect prompt injections in tool outputs inform the next PreToolUse gate.
+                        // Await bounded PostToolOutput feed (~2 ms, capped at _neuralTimeoutMs)
+                        // so the 12-step Neural session trajectory deterministically records tool
+                        // outputs BEFORE the next tools/call Pre-Execution check.
                         var outSnippet = toolOutEl.GetRawText();
-                        _ = FeedToolOutputToNeuralAsync(serverId, "tool_response", outSnippet, ct);
+                        await FeedToolOutputToNeuralAsync(serverId, "tool_response", outSnippet, ct).ConfigureAwait(false);
                     }
                 }
                 catch
