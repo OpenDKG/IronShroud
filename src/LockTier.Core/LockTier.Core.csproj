@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="LockTier.Presentation" />
     <InternalsVisibleTo Include="LockTier.UI.Avalonia.Tests" />
   </ItemGroup>
 

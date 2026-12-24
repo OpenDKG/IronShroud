@@ -16,11 +16,38 @@ public static class StrictOfflineGate
 
     public const string ConfigPathEnvVariable = "LOCKTIER_OFFLINE_CONFIG";
 
+    private static volatile Func<bool>? _managedPolicyOfflineCheck;
+
+    /// <summary>
+    /// Registers an optional machine-wide MDM policy callback (wired by <c>LockTier.Core</c>
+    /// module initialization) so every client consulting <see cref="IsActive"/> automatically
+    /// honors Enterprise <c>ForceStrictOffline</c>.
+    /// </summary>
+    public static void RegisterManagedPolicyOfflineCheck(Func<bool>? check) =>
+        _managedPolicyOfflineCheck = check;
+
     public static bool IsActive()
     {
         if (IsEnvActive())
         {
             return true;
+        }
+
+        var managedCheck = _managedPolicyOfflineCheck;
+        if (managedCheck is not null)
+        {
+            try
+            {
+                if (managedCheck())
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+                // Fail closed if the managed-policy probe fails unexpectedly.
+                return true;
+            }
         }
 
         try

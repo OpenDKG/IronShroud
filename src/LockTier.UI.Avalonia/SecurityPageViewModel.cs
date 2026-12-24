@@ -1801,10 +1801,24 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             return;
         }
 
+        if (IsStrictOfflineActive())
+        {
+            row.VerdictText = "VT: Strict Offline";
+            FileScanStatus = "Strict Offline Mode is active - VirusTotal lookup was not sent.";
+            return;
+        }
+
         if (!_reputationSettings.Enabled || string.IsNullOrWhiteSpace(_reputationSettings.ApiKey))
         {
             await SetupReputationAsync().ConfigureAwait(true);
-            if (!_reputationSettings.Enabled || string.IsNullOrWhiteSpace(_reputationSettings.ApiKey))
+            if (IsStrictOfflineActive())
+        {
+            row.VerdictText = "VT: Strict Offline";
+            FileScanStatus = "Strict Offline Mode is active - VirusTotal lookup was not sent.";
+            return;
+        }
+
+        if (!_reputationSettings.Enabled || string.IsNullOrWhiteSpace(_reputationSettings.ApiKey))
             {
                 return;
             }
@@ -1963,6 +1977,9 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
     private const int MaxAutoVirusTotalDropLookups = 4;
 
+    private static bool IsStrictOfflineActive() =>
+        StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive();
+
     [RelayCommand]
     private async Task ScanSingleFileAsync()
     {
@@ -2055,6 +2072,19 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
             // Auto-query VirusTotal (hash-only) for small drops/single files when an API key is configured.
             // Larger folder drops stay manual per-row to respect VirusTotal free-tier rate limits (4 req/min).
+            if (IsReputationConfigured && IsStrictOfflineActive())
+            {
+                foreach (var row in hashedRows)
+                {
+                    row.VerdictText = "VT: Strict Offline";
+                }
+
+                FileScanStatus = hashedRows.Count == 1
+                    ? $"Hashed {hashedRows[0].Name} locally. Strict Offline Mode is active; VirusTotal lookup skipped."
+                    : $"Hashed {hashedRows.Count} file(s) locally. Strict Offline Mode is active; VirusTotal lookups skipped.";
+                return;
+            }
+
             if (IsReputationConfigured && hashedRows.Count <= MaxAutoVirusTotalDropLookups)
             {
                 IsCheckingHash = true;

@@ -33,9 +33,19 @@ public sealed class LockTierGuardModeStore
 
     public string ConfigPath { get; }
 
+    /// <summary>
+    /// Test-only seam for simulating machine-wide MDM policy without writing to ProgramData.
+    /// Production always loads the real managed policy from the machine path.
+    /// </summary>
+    internal static Func<EnterpriseManagedPolicy>? ManagedPolicyLoaderForTests
+    {
+        get => StrictOfflineManagedPolicyBridge.ManagedPolicyLoaderForTests;
+        set => StrictOfflineManagedPolicyBridge.ManagedPolicyLoaderForTests = value;
+    }
+
     public string GetMode()
     {
-        var managedPolicy = EnterpriseManagedPolicy.Load(LockTierLicenseVerifier.LoadFromMachineOrEnvironment());
+        var managedPolicy = StrictOfflineManagedPolicyBridge.LoadEffectivePolicy();
         if (managedPolicy.IsEnforced && managedPolicy.LockProtectionOn)
         {
             return BlockMode;
@@ -73,7 +83,7 @@ public sealed class LockTierGuardModeStore
             return true;
         }
 
-        var managedPolicy = EnterpriseManagedPolicy.Load(LockTierLicenseVerifier.LoadFromMachineOrEnvironment());
+        var managedPolicy = StrictOfflineManagedPolicyBridge.LoadEffectivePolicy();
         if (managedPolicy.IsEnforced && managedPolicy.ForceStrictOffline)
         {
             return true;

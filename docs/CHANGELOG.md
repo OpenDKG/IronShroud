@@ -1,5 +1,7 @@
 ## Unreleased (queued for 1.2.4)
 
+- **Security Hardening Round `R104` (1 New Verified Finding — `1H` + Full `StrictOfflineGate` MDM Bridge):**
+  - **`R104-01` (High):** Closed Enterprise MDM `ForceStrictOffline` bypass in manual and drag-and-drop VirusTotal hash lookups (`SecurityPageViewModel.CheckHashAsync` / `ScanDroppedPathsAsync`) AND bridged `EnterpriseManagedPolicy.ForceStrictOffline` directly into `StrictOfflineGate` via a `[ModuleInitializer]` (`StrictOfflineManagedPolicyBridge` in `LockTier.Core`) so every outbound client (`VirusTotalClient`, `LockTierGuardPushClient`, `LockTierGuardRelayClient`, `PrivacyShieldSourceUpdater`, `OpenDkgRelayClient`, `CommunityFeedClient`, `AiAnalystClient`, HIBP, and CLI scanners) fails closed automatically with zero outbound requests.
 - **Security Hardening Round `R103` (7 New Verified Findings — `4H / 2M / 1L` across Community & Enterprise):**
   - **`R103-01` (High):** Closed 10 Clipboard remote-pipe ClickFix evasion variants (`http://` blocks; HTTPS warns by default / blocks in strict mode).
   - **`R103-02` (Medium):** Consumed `Restore Cleared (Allow Once)` clipboard exemption after single use instead of allowing reuse throughout the 60-second window.
