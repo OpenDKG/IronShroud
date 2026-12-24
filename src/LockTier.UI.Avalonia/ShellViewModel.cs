@@ -244,9 +244,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             openPrivacyOverview: () => SelectedPage = PrivacyOverview,
             openNetworkAdvanced: () => NavigateContextual(Overview),
             switchToAdvanced: () => _uiMode.Apply(UiMode.Advanced),
-            openAgentsAdvanced: () => SelectedPage = AgentDashboard,
+            openAgentsAdvanced: () => NavigateContextual(AgentDashboard),
             threatShield: ThreatShield,
-            openThreatShield: () => SelectedPage = ThreatShield,
+            openThreatShield: () => NavigateContextual(ThreatShield),
             deviceShield: DeviceShield,
             openDeviceShield: () => SelectedPage = DeviceDashboard);
         MiniHome = new MiniHomePageViewModel(
@@ -1197,8 +1197,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             _lastNavigationPage = SelectedPage;
         }
 
-        _contextualReturnPage = NavigationPages.Contains(page) ? null : _lastNavigationPage ?? SelectedPage;
+        var fromHome = ReferenceEquals(SelectedPage, SimpleHome) || ReferenceEquals(SelectedPage, MiniHome);
+        var returnTarget = (!NavigationPages.Contains(page) || (fromHome && !ReferenceEquals(page, SelectedPage)))
+            ? _lastNavigationPage ?? SelectedPage
+            : null;
         SelectedPage = page;
+        _contextualReturnPage = returnTarget;
         RaiseNavigationStateChanged();
     }
 

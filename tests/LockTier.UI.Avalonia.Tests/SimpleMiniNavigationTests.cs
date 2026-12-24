@@ -52,7 +52,7 @@ public sealed class SimpleMiniNavigationTests
             Assert.Same(shell.SimpleHome, shell.SelectedPage);
 
             shell.SimpleHome.OpenAgentsCommand.Execute(null);
-            Assert.Same(shell.Agents, shell.SelectedPage);
+            Assert.Same(shell.AgentDashboard, shell.SelectedPage);
             Assert.Equal(UiMode.Simple, mode.Current);
             shell.GoBackCommand.Execute(null);
             Assert.Same(shell.SimpleHome, shell.SelectedPage);
