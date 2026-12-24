@@ -40,7 +40,7 @@ internal static class CollectionSync
         for (var index = 0; index < desired.Count; index++)
         {
             var item = desired[index];
-            var current = IndexOf(target, item, comparer, index);
+            var current = IndexOfFrom(target, item, comparer, index);
             if (current < 0)
             {
                 target.Insert(index, item);
@@ -50,23 +50,20 @@ internal static class CollectionSync
                 target.Move(current, index);
             }
         }
+
+        while (target.Count > desired.Count)
+        {
+            target.RemoveAt(target.Count - 1);
+        }
     }
 
-    private static int IndexOf<T>(
+    private static int IndexOfFrom<T>(
         ObservableCollection<T> list,
         T item,
         IEqualityComparer<T> comparer,
         int startIndex)
     {
         for (var index = startIndex; index < list.Count; index++)
-        {
-            if (comparer.Equals(list[index], item))
-            {
-                return index;
-            }
-        }
-
-        for (var index = 0; index < startIndex && index < list.Count; index++)
         {
             if (comparer.Equals(list[index], item))
             {
