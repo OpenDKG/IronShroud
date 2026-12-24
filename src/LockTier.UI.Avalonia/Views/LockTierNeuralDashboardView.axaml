@@ -147,7 +147,7 @@
             <controls:LockTierSelectableTextBlock Text="CPU LATENCY (P50)" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="{Binding LatencyP50Text}" Classes="kpi-value" FontSize="23"
                                                     Foreground="{DynamicResource LockTier.Success}" />
-            <controls:LockTierSelectableTextBlock Text="100% local · 0 cloud calls" FontSize="11"
+            <controls:LockTierSelectableTextBlock Text="99.9% local · zero-PII Edge" FontSize="11"
                                                     Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </Border>

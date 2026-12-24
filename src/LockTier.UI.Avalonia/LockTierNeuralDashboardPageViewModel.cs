@@ -119,7 +119,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     private string _statusBadge = "OFF";
 
     [ObservableProperty]
-    private string _statusText = "100% local behavioral AI shield — watches for stealth attacks privately on your PC with zero cloud telemetry.";
+    private string _statusText = "Zero-telemetry behavioral AI shield — 99.9% scored locally on your CPU; ~0.1% suspicious events optionally verified via irreversible zero-PII vectors on guard.opendkg.org.";
 
     [ObservableProperty]
     private string _actionStatus = string.Empty;
@@ -486,7 +486,9 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         {
             _activeModelVersion = string.IsNullOrWhiteSpace(health.ModelVersion) ? _activeModelVersion : health.ModelVersion;
             StatusBadge = $"RUNNING · v{_activeModelVersion}";
-            StatusText = "LockTier Neural is active locally on your CPU (0 cloud calls, bounded 4,096-entity memory).";
+            StatusText = EdgeJudgeEnabled
+                ? "LockTier Neural active: 99.9% scored locally on CPU; ~0.1% suspicious events verified via zero-PII numeric vectors on guard.opendkg.org (zero server storage)."
+                : "LockTier Neural active in 100% local Stage-1 mode on your CPU (Edge Judge OFF, 0 outbound calls).";
             EventsScoredText = health.EventsScored.ToString("N0", CultureInfo.InvariantCulture);
             TrackedEntitiesText = $"{health.TrackedEntities:N0} / 4,096";
             LatencyP50Text = health.P50LatencyMs > 0 ? $"{health.P50LatencyMs:0.0} ms" : "< 2 ms";

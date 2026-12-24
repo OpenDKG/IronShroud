@@ -225,7 +225,7 @@ public sealed class NeuralGuardClient : IDisposable
             if (health.Running)
             {
                 _ = Task.Run(() => DrainQueueAsync(_workerCts!.Token), CancellationToken.None);
-                return (true, $"Local AI Behavioral Guard running (model v{health.ModelVersion}, CPU-only, 0 cloud calls).");
+                return (true, $"LockTier Neural running (model v{health.ModelVersion}, 99.9% local CPU · zero-PII Edge Judge on ~0.1% suspicious events).");
             }
 
             await Task.Delay(200, ct).ConfigureAwait(false);
