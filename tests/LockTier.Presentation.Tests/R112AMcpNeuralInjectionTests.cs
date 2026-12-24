@@ -546,6 +546,33 @@ public sealed class R112AMcpNeuralInjectionTests : IDisposable
     }
 
     [Fact]
+    public async Task R112A_08_fail_closed_policy_blocks_after_unscored_post_tool_output()
+    {
+        var feedCalled = false;
+        var guard = new McpStdioWrapperGuard(
+            stateDirectory: Path.Combine(_root, "state-failclosed-feed"),
+            neuralScorer: (ev, _) =>
+            {
+                if (ev.Text.StartsWith("[TOOL_OUTPUT:", StringComparison.Ordinal))
+                {
+                    feedCalled = true;
+                    return Task.FromResult<NeuralScoreResult?>(null);
+                }
+                return Task.FromResult<NeuralScoreResult?>(Benign);
+            },
+            neuralMode: "block",
+            neuralTimeoutMs: 50,
+            neuralFailClosedOnTimeout: true);
+
+        await guard.FeedToolOutputToNeuralAsync("srv", "read_file", "untrusted tool output body");
+        var decision = await guard.EvaluateToolCallWithNeuralAsync("srv", "list_files", "{}");
+
+        Assert.True(feedCalled);
+        Assert.False(decision.Allowed, "Fail-closed policy must block when prior tool output could not be scored.");
+        Assert.Equal("LT-NEURAL-PREEXEC-TIMEOUT", decision.RuleId);
+    }
+
+    [Fact]
     public async Task R112A_02_post_tool_output_is_scored_before_next_tool_call_is_evaluated()
     {
         var script = R112AChildScripts.WriteScript(_root, "poison_child.py", PoisonChildScript);

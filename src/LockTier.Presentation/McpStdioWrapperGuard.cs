@@ -75,6 +75,7 @@ public sealed class McpStdioWrapperGuard
     private readonly int _neuralTimeoutMs;
     private readonly bool _neuralFailClosedOnTimeout;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _taintedSessions = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _unscoredToolOutputSessions = new(StringComparer.Ordinal);
     private readonly object _sync = new();
 
     public McpStdioWrapperGuard(
@@ -689,6 +690,14 @@ public sealed class McpStdioWrapperGuard
             return new McpToolGuardDecision(true, "LT-NEURAL-PREEXEC-AUDIT", $"[AUDIT] {taintDetail}");
         }
 
+        if (_neuralFailClosedOnTimeout && _unscoredToolOutputSessions.ContainsKey(serverId ?? string.Empty))
+        {
+            return new McpToolGuardDecision(
+                false,
+                "LT-NEURAL-PREEXEC-TIMEOUT",
+                $"Blocked MCP tool '{toolName}' because a prior tool output could not be scored by the Neural Guard (fail-closed policy).");
+        }
+
         var safeTool = NeuralBehaviorFeatureExtractor.RedactText(toolName, 96);
         var safeArgs = BuildNeuralSummary(rawArgumentsJson, NeuralArgsRunes);
         var ev = new NormalizedBehaviorEvent(
@@ -783,7 +792,17 @@ public sealed class McpStdioWrapperGuard
         {
         }
 
-        if (score is not null && score.HighConfidence)
+        if (score is null)
+        {
+            if (_neuralFailClosedOnTimeout)
+            {
+                _unscoredToolOutputSessions.TryAdd(serverId ?? string.Empty, true);
+            }
+
+            return;
+        }
+
+        if (score.HighConfidence)
         {
             var engineTag = score.EdgeVerified
                 ? $"Edge Judge {score.EdgeJudgeVersion ?? "v1.2.0-edge"}"
