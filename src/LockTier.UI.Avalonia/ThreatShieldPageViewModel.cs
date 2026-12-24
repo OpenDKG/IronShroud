@@ -13,6 +13,7 @@ using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LockTier.Contracts.Neural;
 using LockTier.Contracts.Threat;
 using LockTier.Presentation;
 
@@ -519,6 +520,34 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     lastCryptoAddress,
                     elapsedSinceCrypto,
                     strictRemotePipeBlock: ClipboardStrictRemotePipeBlock);
+                if (ClipboardClickFixEnabled &&
+                    ClipboardClickFixGuard.IsGreyZoneShellCandidate(current, result) &&
+                    new NeuralGuardSettingsStore().Load().HybridClickFixEscalationEnabled)
+                {
+                    var neuralScore = await NeuralGuardClient.TryScoreViaRunningSidecarAsync(
+                        new NormalizedBehaviorEvent(
+                            EntityId: "clipboard-guard",
+                            Surface: "clipboard_event",
+                            AppFamily: "clipboard-guard",
+                            ParentClass: "browser",
+                            Text: current),
+                        timeoutMs: 45,
+                        ct: ct).ConfigureAwait(false);
+                    if (neuralScore is { HighConfidence: true } &&
+                        string.Equals(neuralScore.Family, "clickfix_lure", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var engineLabel = neuralScore.EdgeVerified
+                            ? $"Edge Judge {neuralScore.EdgeJudgeVersion ?? "v1.2.0-edge"}"
+                            : "Local ONNX";
+                        result = new ClipboardInspectionResult(
+                            ClipboardVerdict.Block,
+                            "security:clickfix",
+                            "clipboard.clickfix.neural",
+                            $"Hybrid Neural ClickFix Guard ({engineLabel}, risk={neuralScore.RiskScore:F2}) confirmed obfuscated ClickFix/InstallFix shell lure.",
+                            ShouldAutoClear: true,
+                            RecommendedClearSeconds: 0);
+                    }
+                }
                 if (result.DetectedAddressType is not null && result.Verdict == ClipboardVerdict.Clean)
                 {
                     lastCryptoAddress = current.Trim();

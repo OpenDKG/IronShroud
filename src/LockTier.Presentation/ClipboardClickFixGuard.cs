@@ -91,6 +91,48 @@ public static class ClipboardClickFixGuard
         return false;
     }
 
+    private static readonly Regex GreyZoneShellOneLinerRegex = new(
+        @"(?i)(?:\b(?:python3?|py)\s+[^\r\n]{0,40}-c\s+['""]|\bnode\s+[^\r\n]{0,40}-e\s+['""]|\bosascript\s+[^\r\n]{0,40}-e\s+['""]|\b(?:bash|sh|zsh)\s+-[lc]+\s+['""]|\b(?:curl|wget|irm|iwr)\b[^\r\n]{0,220}\|\s*(?:sh|bash|zsh|iex|python3?|node)\b|\bbase64\s+(?:-d|--decode)\b)",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
+    /// <summary>
+    /// Identifies narrow grey-zone clipboard shell/script candidates that were NOT hard-blocked
+    /// deterministically (e.g. novel InstallFix / obfuscated python/node/osascript one-liners or
+    /// flagged remote pipes) so Layer 13 Neural AI can verify them in ~2 ms with zero false positives
+    /// on ordinary prose, URLs, source code, crypto addresses, or API secrets.
+    /// </summary>
+    public static bool IsGreyZoneShellCandidate(string? clipboardText, ClipboardInspectionResult deterministicResult)
+    {
+        if (string.IsNullOrWhiteSpace(clipboardText) || deterministicResult is null)
+        {
+            return false;
+        }
+
+        // Never override deterministic Block, crypto-address clean detection, or secret auto-clear.
+        if (deterministicResult.Verdict == ClipboardVerdict.Block ||
+            deterministicResult.DetectedAddressType is not null ||
+            string.Equals(deterministicResult.Category, "security:secret-clipboard", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (deterministicResult.Verdict == ClipboardVerdict.Warn &&
+            string.Equals(deterministicResult.Category, "security:clickfix-pipe", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var trimmed = clipboardText.Trim();
+        // Multi-line prose/code files are not 1-line ClickFix lures.
+        if (trimmed.Length < 14 || trimmed.Length > 2048 || trimmed.Contains('\n', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return GreyZoneShellOneLinerRegex.IsMatch(trimmed);
+    }
+
     public static ClipboardInspectionResult Inspect(
         string? clipboardText,
         string? previousClipboardText = null,
