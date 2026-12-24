@@ -418,12 +418,12 @@ public sealed class NeuralGuardClient : IDisposable
         try
         {
             using var req = CreateRequest(HttpMethod.Post, "/score", payload);
-            using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode) return null;
+            if (resp.Content.Headers.ContentLength is > EndpointScoreResponseMaxBytes) return null;
 
-            var body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            var localScore = JsonSerializer.Deserialize<NeuralScoreResult>(body, JsonOptions);
-            if (localScore is null) return null;
+            var body = await ReadBoundedResponseTextAsync(resp.Content, EndpointScoreResponseMaxBytes, ct).ConfigureAwait(false);
+            if (body is null || !TryParseLocalScoreResult(body, out var localScore) || localScore is null) return null;
 
             // Stage-2 Hybrid Bridge: only ~0.1% suspicious events include a numeric EscalationPayload.
             // Escalates strictly anonymized 128-dim int8 embeddings (0 text, 0 paths, 0 PII) to
@@ -552,15 +552,7 @@ public sealed class NeuralGuardClient : IDisposable
             if (resp.Content.Headers.ContentLength is > EndpointScoreResponseMaxBytes) return null;
 
             var body = await ReadBoundedResponseTextAsync(resp.Content, EndpointScoreResponseMaxBytes, linked.Token).ConfigureAwait(false);
-            if (body is null) return null;
-            var localScore = JsonSerializer.Deserialize<NeuralScoreResult>(body, JsonOptions);
-            if (localScore is null ||
-                !float.IsFinite(localScore.RiskScore) ||
-                localScore.RiskScore < 0f ||
-                localScore.RiskScore > 1f)
-            {
-                return null;
-            }
+            if (body is null || !TryParseLocalScoreResult(body, out var localScore) || localScore is null) return null;
 
             if (localScore.EscalationPayload is not null)
             {
@@ -578,6 +570,9 @@ public sealed class NeuralGuardClient : IDisposable
 
     private const int MaxEntityIdRunes = 96;
     private const int MaxSurfaceRunes = 32;
+    private const int MaxScoreConcepts = 32;
+    private const int MaxScoreFamilyLength = 64;
+    private const int MaxScoreConceptLength = 128;
 
     internal const int EndpointMinimumPort = 1024;
     internal const int EndpointMaximumPort = 65535;
@@ -627,6 +622,167 @@ public sealed class NeuralGuardClient : IDisposable
             features,
             deltaT = deltaTNorm,
         }, JsonOptions);
+    }
+
+    private static bool TryParseLocalScoreResult(string body, out NeuralScoreResult? score)
+    {
+        score = null;
+        if (string.IsNullOrWhiteSpace(body) || body.Length > EndpointScoreResponseMaxBytes)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body, new JsonDocumentOptions
+            {
+                MaxDepth = 8,
+                AllowTrailingCommas = false,
+                CommentHandling = JsonCommentHandling.Disallow,
+            });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (!TryGetRequiredNumber(root, "riskScore", out var riskScore) ||
+                !double.IsFinite(riskScore) || riskScore < 0.0 || riskScore > 1.0 ||
+                !TryGetRequiredBool(root, "advisory", out var advisory) ||
+                !TryGetRequiredBool(root, "highConfidence", out var highConfidence) ||
+                !TryGetRequiredString(root, "family", MaxScoreFamilyLength, out var family) ||
+                family.Length == 0 ||
+                !root.TryGetProperty("concepts", out var conceptsElement) ||
+                conceptsElement.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            var concepts = new List<string>();
+            foreach (var conceptElement in conceptsElement.EnumerateArray())
+            {
+                if (concepts.Count >= MaxScoreConcepts || conceptElement.ValueKind != JsonValueKind.String)
+                {
+                    return false;
+                }
+
+                var concept = conceptElement.GetString();
+                if (concept is null || concept.Length > MaxScoreConceptLength)
+                {
+                    return false;
+                }
+
+                concepts.Add(concept);
+            }
+
+            if (!TryGetRequiredNumber(root, "latencyMs", out var latency) ||
+                !double.IsFinite(latency) || latency < 0.0 || latency > 60000.0)
+            {
+                return false;
+            }
+
+            NeuralEscalationPayload? escalation = null;
+            if (root.TryGetProperty("escalationPayload", out var escalationElement) &&
+                escalationElement.ValueKind != JsonValueKind.Null)
+            {
+                if (escalationElement.ValueKind != JsonValueKind.Object ||
+                    !TryGetRequiredString(escalationElement, "encoderVersion", 32, out var encoderVersion) ||
+                    encoderVersion.Length == 0 ||
+                    !TryGetRequiredString(escalationElement, "embeddingsBase64", 8192, out var embeddingsBase64) ||
+                    embeddingsBase64.Length == 0 ||
+                    !TryGetFloatArray(escalationElement, "scales", 1, 64, out var scales) ||
+                    !TryGetFloatArray(escalationElement, "dts", scales.Count, scales.Count, out var dts))
+                {
+                    return false;
+                }
+
+                escalation = new NeuralEscalationPayload(encoderVersion, embeddingsBase64, scales, dts);
+            }
+
+            score = new NeuralScoreResult(
+                RiskScore: (float)riskScore,
+                Advisory: advisory,
+                HighConfidence: highConfidence,
+                Family: family,
+                Concepts: concepts,
+                LatencyMs: (float)latency,
+                EscalationPayload: escalation);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryGetRequiredNumber(JsonElement element, string name, out double value)
+    {
+        value = 0;
+        return element.TryGetProperty(name, out var property) &&
+               property.ValueKind == JsonValueKind.Number &&
+               property.TryGetDouble(out value);
+    }
+
+    private static bool TryGetRequiredBool(JsonElement element, string name, out bool value)
+    {
+        value = false;
+        if (!element.TryGetProperty(name, out var property) ||
+            property.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return false;
+        }
+
+        value = property.GetBoolean();
+        return true;
+    }
+
+    private static bool TryGetRequiredString(JsonElement element, string name, int maxLength, out string value)
+    {
+        value = string.Empty;
+        if (!element.TryGetProperty(name, out var property) || property.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var text = property.GetString();
+        if (text is null || text.Length > maxLength)
+        {
+            return false;
+        }
+
+        value = text;
+        return true;
+    }
+
+    private static bool TryGetFloatArray(JsonElement element, string name, int minCount, int maxCount, out List<float> values)
+    {
+        values = new List<float>();
+        if (!element.TryGetProperty(name, out var property) ||
+            property.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        var count = property.GetArrayLength();
+        if (count < minCount || count > maxCount)
+        {
+            return false;
+        }
+
+        foreach (var item in property.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Number ||
+                !item.TryGetSingle(out var value) ||
+                !float.IsFinite(value))
+            {
+                values.Clear();
+                return false;
+            }
+
+            values.Add(value);
+        }
+
+        return true;
     }
 
     private static bool TryReadBoundedUtf8File(string path, int maxBytes, out string text)
