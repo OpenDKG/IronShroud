@@ -75,7 +75,7 @@ public static class CommandDeobfuscator
         RegexTimeout);
 
     private static readonly Regex CharArrayExpressionRegex = new(
-        @"\[char\[\]\]\s*\(?\s*@?\(?\s*(\d{1,5}(?:\s*,\s*\d{1,5})+)\s*\)?\s*\)?\s*(?:-join\s*(?:''|""))?",
+        @"\[char\[\]\]\s*\(?\s*@?\(?\s*(\d{1,5}(?:\s*,\s*\d{1,5})+)\s*\)?\s*\)?\s*(?:-join\s*(?:''|"")?)?",
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
@@ -298,7 +298,7 @@ public static class CommandDeobfuscator
         var hasRawWebClientDownload = normalizedLower.Contains("downloadstring", StringComparison.Ordinal) ||
                                       normalizedLower.Contains("downloadfile", StringComparison.Ordinal);
         var hasPsIex = normalizedLower.Contains("invoke-expression", StringComparison.Ordinal) ||
-                       Regex.IsMatch(normalizedLower, @"(?:^|[;&|(\s'""])iex(?:\s|\(|['"");|&]|$)", RegexOptions.None, RegexTimeout);
+                       Regex.IsMatch(normalizedLower, @"(?:^|[;&|(\s'""])iex(?:\s|\(|\)|['"");|&]|$)", RegexOptions.None, RegexTimeout);
         if (isPs && (hasRawWebClientDownload || hasPsWebCmdlet) && hasPsIex)
         {
             var isHiddenOrEncoded =
@@ -444,7 +444,8 @@ public static class CommandDeobfuscator
                 var beforeOk = search == 0 || !IsCommandWordChar(normalizedLower[search - 1]);
                 var afterPos = search + alias.Length;
                 var afterOk = afterPos < normalizedLower.Length &&
-                              (char.IsWhiteSpace(normalizedLower[afterPos]) || normalizedLower[afterPos] == '(');
+                              (char.IsWhiteSpace(normalizedLower[afterPos]) ||
+                               normalizedLower[afterPos] is '(' or ')' or '\'' or '"');
                 if (beforeOk && afterOk)
                 {
                     return true;
