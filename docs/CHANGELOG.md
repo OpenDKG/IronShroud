@@ -1,6 +1,7 @@
 ## What's in 1.2.4
 
 - **Enterprise MDM Runtime Enforcement & ReDoS/Migration Hardening:**
+  - Added desktop toast notifications (`LockTierAlertService.Show`) for critical computer-threatening blocks only (ClickFix & Crypto-Clipper clipboard auto-clear, malicious download quarantine, verified LockTier Guard blocks, Anti-Ransomware detections, and Command Guard process terminations — respecting `Notify On/Off` and fullscreen gaming suppression, while keeping routine `FLAGGED` and agent audit entries quiet).
   - Enforced Enterprise MDM `EnforceApprovedMcpOnly` (and local `approved-mcp.json`) at runtime in `McpStdioWrapperGuard.RunStdioProxyAsync` before spawning any wrapped MCP child process (writing a signed `BLOCK` action receipt and returning exit code `2`; MDM policy overrides local allowlist).
   - Upgraded `LocalSemanticPromptGuard` regexes in Enterprise to `RegexOptions.NonBacktracking` (guaranteed linear-time scan on 64 KB adversarial inputs with NFKC/zero-width normalization).
   - Added strict size (`<= 512 KiB`), JSON object, port, and upstream DNS validation in `ServiceInstaller.TryMigrateLegacyPrivacyConfig` before migrating legacy `privacy-shield.json`.
