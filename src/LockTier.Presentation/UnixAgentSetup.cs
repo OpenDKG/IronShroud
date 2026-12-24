@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using LockTier.Contracts.Community;
+using LockTier.Contracts.Neural;
 
 namespace LockTier.Presentation;
 
@@ -42,12 +43,7 @@ public static class UnixAgentSetup
         }
         else if (args is [_, "profile", var rawProfile])
         {
-            var profile = rawProfile.Trim().ToLowerInvariant() switch
-            {
-                "complete" => "complete",
-                "optional" => "optional",
-                _ => "light",
-            };
+            var profile = InstallProfileStore.NormalizeProfileName(rawProfile);
             WriteUnixProfile(localData, profile);
         }
         else
@@ -59,29 +55,96 @@ public static class UnixAgentSetup
         return true;
     }
 
-    private static void WriteUnixProfile(string localData, string profile)
+    internal static void WriteUnixProfile(string localData, string profile)
     {
+        var normalized = InstallProfileStore.NormalizeProfileName(profile);
         var dir = Path.Combine(localData, "LockTier");
         Directory.CreateDirectory(dir);
-        var hasBlackbox = profile == "complete";
+        var hasHooks = normalized is InstallProfileStore.FullProfile or InstallProfileStore.EnterpriseProfile;
+        var isEnterprise = normalized == InstallProfileStore.EnterpriseProfile;
+
         File.WriteAllText(
-            Path.Combine(dir, "install-profile.json"),
+            Path.Combine(dir, InstallProfileStore.FileName),
             JsonSerializer.Serialize(
                 new Dictionary<string, object?>
                 {
-                    ["profile"] = profile,
+                    ["profile"] = normalized,
                     ["platform"] = OperatingSystem.IsMacOS() ? "macos" : OperatingSystem.IsLinux() ? "linux" : "unix",
                     ["appliedUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
-                    ["blackboxInstalled"] = hasBlackbox,
-                    ["dkgInstalled"] = hasBlackbox,
+                    ["threatShieldEnabled"] = true,
+                    ["deviceShieldEnabled"] = true,
+                    ["neuralEnabled"] = true,
+                    ["agentHooksInstalled"] = hasHooks,
+                    ["enterpriseProvisioned"] = isEnterprise,
+                    ["blackboxInstalled"] = false,
+                    ["dkgInstalled"] = false,
                 },
                 ProfileJsonOptions),
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-        if (profile is "complete" or "light")
+        // Guard Block mode, Device Shield & LockTier Neural AI defaults (preserve existing user settings on update)
+        try
         {
-            File.WriteAllText(Path.Combine(dir, "notifications.txt"), "enabled");
-            File.WriteAllText(Path.Combine(dir, "tray-notifications.txt"), "enabled");
+            var guardStore = new LockTierGuardModeStore(Path.Combine(dir, "locktier-guard-mode.json"));
+            if (!File.Exists(guardStore.ConfigPath))
+            {
+                guardStore.SetMode(LockTierGuardModeStore.BlockMode);
+            }
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            var clipPath = Path.Combine(dir, "clipboard-shield-settings.json");
+            if (!File.Exists(clipPath))
+            {
+                new ClipboardShieldSettingsStore(clipPath).Save(ClipboardShieldSettings.Default with { Enabled = true });
+            }
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            var neuralStore = new NeuralGuardSettingsStore(localData);
+            if (!File.Exists(neuralStore.SettingsPath))
+            {
+                neuralStore.Save(new NeuralGuardSettings(
+                    Enabled: true,
+                    StartWithWindows: true,
+                    Mode: NeuralGuardMode.HighConfidenceAlert,
+                    CommunitySharingEnabled: false,
+                    AutoSyncModel: true));
+            }
+        }
+        catch
+        {
+        }
+
+        if (normalized == InstallProfileStore.SlimProfile)
+        {
+            try
+            {
+                var uiModePath = Path.Combine(dir, "ui-mode.txt");
+                if (!File.Exists(uiModePath))
+                {
+                    UiModeSettingsStore.Save(UiMode.Simple, uiModePath);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        if (normalized is InstallProfileStore.FullProfile or InstallProfileStore.PartialProfile or InstallProfileStore.SlimProfile or InstallProfileStore.EnterpriseProfile)
+        {
+            var notifPath = Path.Combine(dir, "notifications.txt");
+            if (!File.Exists(notifPath)) File.WriteAllText(notifPath, "enabled");
+            var trayPath = Path.Combine(dir, "tray-notifications.txt");
+            if (!File.Exists(trayPath)) File.WriteAllText(trayPath, "enabled");
             var feedPath = Path.Combine(dir, "community-feed.json");
             if (!File.Exists(feedPath))
             {
@@ -105,8 +168,8 @@ public static class UnixAgentSetup
             OnboardingStore.Save(new OnboardingSettings(
                 Completed: true,
                 Skipped: true,
-                Dkg: hasBlackbox,
-                Blackbox: hasBlackbox));
+                Dkg: false,
+                Blackbox: false));
         }
     }
 }

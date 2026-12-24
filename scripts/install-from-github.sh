@@ -8,10 +8,12 @@ export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin:${PA
 release_url='https://github.com/OpenDKG/LockTier/releases/latest/download'
 scratch=''
 package=''
-mode='complete'
+mode='full'
 install_blackbox=false
 install_dkg=false
 install_hooks=true
+license_file=''
+policy_file=''
 blackbox_revision='6df9193f8ba1d0a7adb39701d67c59b560408f8d' # blackbox-v1.5.0
 
 fail() {
@@ -21,10 +23,29 @@ fail() {
 
 usage() {
     printf '%s\n' \
-        'Usage: install-from-github.sh [--light|--complete|--optional [--with-blackbox] [--with-dkg] [--with-agent-hooks]]' \
-        '  --complete (default) Install LockTier with Firewall Shield, Privacy Shield, AI agent hooks, and lightweight native relay stack (LockTierGuard + DKG Edge Lite + Blackbox relay; no heavy local nodes).' \
-        '  --light              Install LockTier core firewall & DNS without AI agent hooks.' \
-        '  --optional         Customize which AI agent components are installed alongside LockTier (--with-*/--no-*).'
+        'Usage: install-from-github.sh [--full|--partial|--slim|--custom|--enterprise] [--license-file <path>] [--policy-file <path>]' \
+        '  --full (default)     Install all 13 layers ON: Firewall, Privacy DNS, Guard Block, Device Shield, LockTier Neural AI & AI agent hooks.' \
+        '  --partial (--light)  Install all local shields + LockTier Neural AI without AI coding agent hooks.' \
+        '  --slim               Personal Essentials: Firewall, Privacy DNS, Guard, Device Shield & Neural AI (Simple UI; upgrade to Full in Settings).' \
+        '  --custom (--optional) Customize components (--with-blackbox|--with-dkg|--with-agent-hooks|--no-agent-hooks).' \
+        '  --enterprise         Full suite + deploy /etc/locktier/license.key and/or /etc/locktier/managed-policy.json.'
+}
+
+provision_enterprise_unix_files() {
+    if [[ -z $license_file && -z $policy_file ]]; then
+        return 0
+    fi
+    sudo install -d -m 0755 /etc/locktier
+    if [[ -n $license_file ]]; then
+        [[ -f $license_file && ! -L $license_file ]] || fail "License file not found or is a symlink: $license_file"
+        sudo install -m 0644 "$license_file" /etc/locktier/license.key
+        printf 'Deployed Enterprise license to /etc/locktier/license.key\n'
+    fi
+    if [[ -n $policy_file ]]; then
+        [[ -f $policy_file && ! -L $policy_file ]] || fail "Managed policy file not found or is a symlink: $policy_file"
+        sudo install -m 0644 "$policy_file" /etc/locktier/managed-policy.json
+        printf 'Deployed Enterprise managed policy to /etc/locktier/managed-policy.json\n'
+    fi
 }
 
 ensure_unix_prerequisites() {
@@ -294,6 +315,7 @@ install_linux() {
     chmod a+r "$package"
     sudo apt-get install -y "$package"
     [[ -x /usr/bin/locktier-firewall ]] || fail 'The LockTier desktop launcher is missing.'
+    provision_enterprise_unix_files
     /usr/bin/locktier-firewall --locktier-unix-agent-setup profile "$mode" >/dev/null 2>&1 || true
     if $install_blackbox || $install_dkg || $install_hooks; then
         install_agent_modules /usr/bin/locktier-firewall /usr/lib/locktier-firewall/locktier-unix-agent-setup
@@ -326,13 +348,19 @@ version_lt() {
 }
 
 install_macos() {
-    [[ $(uname -m) == x86_64 ]] || fail 'The published macOS package is for Intel x64.'
+    local arch_name mac_rid
+    arch_name=$(uname -m)
+    case "$arch_name" in
+        arm64) mac_rid='osx-arm64' ;;
+        x86_64) mac_rid='osx-x64' ;;
+        *) fail "Unsupported macOS architecture: $arch_name" ;;
+    esac
     # The system extension only activates from /Applications (see macos/README.md).
     local applications_dir='/Applications'
     local application="$applications_dir/LockTier.app"
     [[ -w $applications_dir ]] ||
         fail 'This account cannot write to /Applications. Run the installer as an administrator account.'
-    download_package '^LockTier-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-osx-x64-adhoc\.zip$' shasum "$applications_dir"
+    download_package "^LockTier-[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+-${mac_rid}-adhoc\\.zip$" shasum "$applications_dir"
     ditto -x -k "$package" "$scratch/unpacked"
     local bundle="$scratch/unpacked/LockTier.app"
     [[ -x $bundle/Contents/MacOS/LockTier ]] || fail 'The downloaded app bundle is incomplete.'
@@ -351,6 +379,7 @@ install_macos() {
         osascript -e 'tell application "LockTier" to quit' >/dev/null 2>&1 || true
         sleep 1
         pkill -x LockTier 2>/dev/null || true
+        pkill -x locktier-neurald 2>/dev/null || true
         pkill -x membridged 2>/dev/null || true
         pkill -x membridge-mcp 2>/dev/null || true
         pkill -x LockTier.McpGuard 2>/dev/null || true
@@ -365,6 +394,7 @@ install_macos() {
         [[ ! -e $bundle ]] || fail 'The destination already exists.'
     fi
 
+    provision_enterprise_unix_files
     "$application/Contents/MacOS/LockTier" --locktier-unix-agent-setup profile "$mode" >/dev/null 2>&1 || true
     if $install_blackbox || $install_dkg || $install_hooks; then
         install_agent_modules "$application/Contents/MacOS/LockTier" "$application/Contents/Resources/locktier-unix-agent-setup"
@@ -375,42 +405,74 @@ install_macos() {
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --complete|--full)
-            mode='complete'
+            mode='full'
             install_blackbox=false
             install_dkg=false
             install_hooks=true
             ;;
         --light|--partial|--no-hooks)
-            mode='light'
+            mode='partial'
             install_blackbox=false
             install_dkg=false
             install_hooks=false
             ;;
+        --slim)
+            mode='slim'
+            install_blackbox=false
+            install_dkg=false
+            install_hooks=false
+            ;;
+        --enterprise)
+            mode='enterprise'
+            install_blackbox=false
+            install_dkg=false
+            install_hooks=true
+            ;;
+        --license-file)
+            [[ $# -ge 2 ]] || fail '--license-file requires a file path.'
+            shift
+            license_file=$1
+            mode='enterprise'
+            ;;
+        --license-file=*)
+            license_file=${1#--license-file=}
+            mode='enterprise'
+            ;;
+        --policy-file)
+            [[ $# -ge 2 ]] || fail '--policy-file requires a file path.'
+            shift
+            policy_file=$1
+            mode='enterprise'
+            ;;
+        --policy-file=*)
+            policy_file=${1#--policy-file=}
+            mode='enterprise'
+            ;;
         --optional|--custom)
-            mode='optional'
+            mode='custom'
             ;;
         --with-blackbox)
-            mode='optional'
+            mode='custom'
             install_blackbox=true
             ;;
         --no-blackbox)
-            mode='optional'
+            mode='custom'
             install_blackbox=false
             ;;
         --with-dkg)
-            mode='optional'
+            mode='custom'
             install_dkg=true
             ;;
         --no-dkg)
-            mode='optional'
+            mode='custom'
             install_dkg=false
             ;;
         --with-agent-hooks)
-            mode='optional'
+            mode='custom'
             install_hooks=true
             ;;
         --no-agent-hooks)
-            mode='optional'
+            mode='custom'
             install_hooks=false
             ;;
         -h|--help)

@@ -131,6 +131,13 @@ mkdir -p "$PAYLOAD" "$STAGE/usr/bin" "$STAGE/usr/share/applications" "$STAGE/usr
   "$STAGE/usr/share/doc/locktier-firewall" "$STAGE/usr/share/icons/hicolor" "$STAGE/usr/share/lintian/overrides" \
   "$STAGE/usr/share/man/man1"
 cp -a "$APP/." "$PAYLOAD/"
+if [[ -x "$ROOT/artifacts/publish/companions/locktier-neurald" ]]; then
+  install -m 0755 "$ROOT/artifacts/publish/companions/locktier-neurald" "$PAYLOAD/locktier-neurald"
+  for ort_so in "$ROOT/artifacts/publish/companions"/libonnxruntime*.so*; do
+    [[ -f "$ort_so" ]] && cp -a "$ort_so" "$PAYLOAD/"
+  done
+  log "bundled locktier-neurald into $PAYLOAD"
+fi
 printf '1\n' > "$PAYLOAD/locktier-unix-agent-setup"
 # Shared by prerm/%preun: verified BPF pin cleanup (see the file's header). Executable because a
 # maintainer script may run it directly; prerm sources it.

@@ -110,6 +110,13 @@ log "assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/service"
 cp -R "$PUBLISH/app/." "$APP/Contents/MacOS/"
+if [[ -x "$ROOT/artifacts/publish/companions/locktier-neurald" ]]; then
+  install -m 0755 "$ROOT/artifacts/publish/companions/locktier-neurald" "$APP/Contents/MacOS/locktier-neurald"
+  for ort_dylib in "$ROOT/artifacts/publish/companions"/libonnxruntime*.dylib; do
+    [[ -f "$ort_dylib" ]] && cp -a "$ort_dylib" "$APP/Contents/MacOS/"
+  done
+  log "bundled locktier-neurald into $APP/Contents/MacOS"
+fi
 cp -R "$PUBLISH/service/." "$APP/Contents/Resources/service/"
 printf '1\n' > "$APP/Contents/Resources/locktier-unix-agent-setup"
 # Debug symbols are not shipped.

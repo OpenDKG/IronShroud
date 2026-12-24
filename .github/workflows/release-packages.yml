@@ -92,6 +92,15 @@ jobs:
           } finally {
             Pop-Location
           }
+      - name: Build bundled locktier-neurald sidecar (win-x64)
+        run: |
+          $companionDir = "$PWD/artifacts/publish/companions"
+          New-Item -ItemType Directory -Force -Path $companionDir | Out-Null
+          cargo build --release --manifest-path tools/locktier-neurald/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to build locktier-neurald' }
+          Copy-Item "tools/locktier-neurald/target/release/locktier-neurald.exe" "$companionDir/locktier-neurald.exe" -Force
+          $ortDll = Get-ChildItem "tools/locktier-neurald/target/release" -Filter "onnxruntime*.dll" -Recurse | Select-Object -First 1
+          if ($ortDll) { Copy-Item $ortDll.FullName "$companionDir/$($ortDll.Name)" -Force }
       - name: Package Windows x64
         run: |
           ./scripts/build-release.ps1 -OutputDir "$PWD/release"
@@ -173,6 +182,12 @@ jobs:
           dotnet test tests/LockTier.Infrastructure.Linux.Tests -c Release
           dotnet test tests/LockTier.Service.Unix.Tests -c Release
           dotnet test tests/LockTier.UI.Avalonia.Tests -c Release --filter 'FullyQualifiedName~AgentsViewLogoTests|FullyQualifiedName~UpdateIndicatorAndContactTests'
+      - name: Build bundled locktier-neurald sidecar (linux-x64)
+        run: |
+          mkdir -p artifacts/publish/companions
+          cargo build --release --manifest-path tools/locktier-neurald/Cargo.toml
+          cp tools/locktier-neurald/target/release/locktier-neurald artifacts/publish/companions/locktier-neurald
+          find tools/locktier-neurald/target/release -maxdepth 4 -name 'libonnxruntime*.so*' -exec cp -a {} artifacts/publish/companions/ \;
       - name: Package and verify Ubuntu amd64
         run: |
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
@@ -258,6 +273,12 @@ jobs:
           export TMPDIR=/private/tmp/locktier-ci
           bash macos/build.sh test
           dotnet test tests/LockTier.UI.Avalonia.Tests -c Release --filter 'FullyQualifiedName~AgentsViewLogoTests|FullyQualifiedName~UpdateIndicatorAndContactTests'
+      - name: Build bundled locktier-neurald sidecar (${{ matrix.rid }})
+        run: |
+          mkdir -p artifacts/publish/companions
+          cargo build --release --manifest-path tools/locktier-neurald/Cargo.toml
+          cp tools/locktier-neurald/target/release/locktier-neurald artifacts/publish/companions/locktier-neurald
+          find tools/locktier-neurald/target/release -maxdepth 4 -name 'libonnxruntime*.dylib' -exec cp -a {} artifacts/publish/companions/ \;
       - name: Package, sign and verify ${{ matrix.rid }}
         run: |
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)

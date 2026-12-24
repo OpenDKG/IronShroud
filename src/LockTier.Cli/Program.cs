@@ -3,6 +3,7 @@ using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using LockTier.Contracts.Neural;
 using LockTier.Contracts.Threat;
 using LockTier.Core;
 using LockTier.Presentation;
@@ -38,6 +39,8 @@ internal static class Program
             "clipboard-check" => RunClipboardCheck(rest),
             "vault" => RunVaultCommand(rest),
             "harden" => RunHardenAudit(rest),
+            "neural" => await RunNeuralCommandAsync(rest),
+            "total-scan" => RunTotalScanCommand(rest),
             "gateway" => await RunGatewayAsync(rest),
             "mcp-wrap" => await RunMcpWrapAsync(rest),
             "license-info" => RunLicenseInfo(rest),
@@ -73,6 +76,9 @@ internal static class Program
               clipboard-check [--text <v>]      Layer 10: Inspect clipboard (or --text) for ClickFix lures, crypto-clippers & exposed secrets
               vault <set|list|delete> [opts]    Layer 11: Manage encrypted Agent Secret Vault placeholders (lt_vault_<alias>) for Zero-Knowledge Gateway
               harden [--apply <id>] [--json]    Layer 12: Cross-platform OS security posture score & safe 1-click hardening with rollback
+              neural <status|verify|sync|enable|disable> [--json]
+                                                Layer 13: Manage local CPU ONNX LockTier Neural AI, verify ECDSA P-256 bundle & sync models
+              total-scan [--json]               Unified local audit: OS hardening, browser/IDE extensions, MCP configs, Neural AI & profile
               gateway --upstream <url> [opts]   Run LockTier AI Security Gateway (HTTP reverse proxy for Azure AI / OpenAI / Anthropic)
               mcp-wrap --server <id> -- <cmd>   Fail-closed stdio MCP wrapper with SHA-256 schema pinning, PreToolUse guard & signed action receipts
               license-info [--license <key>]    Verify an offline ECDSA-signed LockTier Enterprise license key (or LOCKTIER_LICENSE_KEY env)
@@ -1256,6 +1262,240 @@ internal static class Program
         };
 
         return await guard.RunStdioProxyAsync(serverId, childCmd, childArgs, approveSchemaChange, Console.Error, cts.Token);
+    }
+
+    private static async Task<int> RunNeuralCommandAsync(string[] args)
+    {
+        var jsonMode = args.Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
+        var sub = args.FirstOrDefault(a => !a.StartsWith('-'))?.Trim().ToLowerInvariant() ?? "status";
+        var bundleOverride = GetOptionValue(args, "--bundle");
+
+        var store = new NeuralGuardSettingsStore();
+        using var client = new NeuralGuardClient(store);
+        var settings = store.Load();
+        var modelDir = string.IsNullOrWhiteSpace(bundleOverride)
+            ? client.ResolveModelDirectory(settings)
+            : Path.GetFullPath(bundleOverride);
+        var sidecarPath = client.ResolveSidecarBinary(settings);
+
+        switch (sub)
+        {
+            case "verify":
+            {
+                var verified = NeuralModelVerifier.VerifyBundle(modelDir);
+                if (jsonMode)
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(new
+                    {
+                        modelDir,
+                        isValid = verified.IsValid,
+                        modelVersion = verified.ModelVersion,
+                        totalBytes = verified.TotalBytes,
+                        summary = verified.Summary,
+                    }, PrettyJson));
+                }
+                else
+                {
+                    Console.WriteLine(verified.IsValid
+                        ? $"[OK] LockTier Neural bundle verified (ECDSA P-256 + SHA-256): v{verified.ModelVersion} ({verified.TotalBytes / 1_048_576.0:F2} MB) at {modelDir}"
+                        : $"[FAIL] LockTier Neural bundle verification failed at {modelDir}: {verified.Summary}");
+                }
+
+                return verified.IsValid ? 0 : 2;
+            }
+
+            case "sync":
+            {
+                var (ok, message, syncedDir) = await client.DownloadSignedBundleAsync(
+                    destinationDirectory: string.IsNullOrWhiteSpace(bundleOverride) ? null : modelDir);
+                if (jsonMode)
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(new { ok, message, bundleDirectory = syncedDir }, PrettyJson));
+                }
+                else
+                {
+                    Console.WriteLine(ok ? $"[OK] {message}" : $"[FAIL] {message}");
+                }
+
+                return ok ? 0 : 1;
+            }
+
+            case "enable":
+            {
+                store.Save(settings with { Enabled = true });
+                if (jsonMode)
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(new { enabled = true, autoSyncModel = settings.AutoSyncModel }, PrettyJson));
+                }
+                else
+                {
+                    Console.WriteLine("[OK] LockTier Neural AI enabled (persisted across restarts and updates).");
+                }
+
+                return 0;
+            }
+
+            case "disable":
+            {
+                if (NeuralGuardSettingsStore.IsMdmForceOnActive())
+                {
+                    const string lockedMsg = "Cannot disable LockTier Neural AI: Enterprise MDM policy (ForceNeuralGuardOn) locks it ON.";
+                    if (jsonMode)
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(new { enabled = true, mdmLocked = true, error = lockedMsg }, PrettyJson));
+                    }
+                    else
+                    {
+                        Console.Error.WriteLine("[LOCKED] " + lockedMsg);
+                    }
+
+                    return 2;
+                }
+
+                store.Save(settings with { Enabled = false });
+                if (jsonMode)
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(new { enabled = false }, PrettyJson));
+                }
+                else
+                {
+                    Console.WriteLine("[OK] LockTier Neural AI disabled.");
+                }
+
+                return 0;
+            }
+
+            case "status":
+            default:
+            {
+                var verified = NeuralModelVerifier.VerifyBundle(modelDir);
+                var mdmLocked = NeuralGuardSettingsStore.IsMdmForceOnActive();
+                if (jsonMode)
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(new
+                    {
+                        enabled = settings.Enabled,
+                        autoSyncModel = settings.AutoSyncModel,
+                        communitySharingEnabled = settings.CommunitySharingEnabled,
+                        mdmLocked,
+                        sidecarFound = !string.IsNullOrWhiteSpace(sidecarPath),
+                        sidecarPath = sidecarPath ?? string.Empty,
+                        modelDir,
+                        bundleValid = verified.IsValid,
+                        modelVersion = verified.ModelVersion,
+                        summary = verified.Summary,
+                    }, PrettyJson));
+                }
+                else
+                {
+                    Console.WriteLine($"LockTier Neural AI: {(settings.Enabled ? "ON" : "OFF")}{(mdmLocked ? " (MDM LOCKED)" : "")}");
+                    Console.WriteLine($"  Auto-sync signed models: {(settings.AutoSyncModel ? "ON" : "OFF")}");
+                    Console.WriteLine($"  Anonymous sharing:       {(settings.CommunitySharingEnabled ? "ON (opt-in)" : "OFF (default)")}");
+                    Console.WriteLine($"  Sidecar binary:          {(string.IsNullOrWhiteSpace(sidecarPath) ? "not found" : sidecarPath)}");
+                    Console.WriteLine($"  Model bundle:            {(verified.IsValid ? $"v{verified.ModelVersion} verified (ECDSA P-256)" : verified.Summary)}");
+                }
+
+                return 0;
+            }
+        }
+    }
+
+    private static int RunTotalScanCommand(string[] args)
+    {
+        var jsonMode = args.Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
+
+        var profile = InstallProfileStore.Load();
+        var license = LockTierLicenseVerifier.LoadFromMachineOrEnvironment();
+        var osAudit = OsHardeningAuditor.RunAuditWithScore();
+        var shields = new RuntimeShieldsCatalog();
+        var extGuard = new LocalExtensionGuard();
+        var extFindings = extGuard.ScanInstalledExtensions(
+            shields.GetMaliciousBrowserExtensionIds(),
+            shields.GetMaliciousIdeExtensionMarkers(),
+            isFlaggedByBloom: null);
+        var mcpGuard = new LocalMcpAgentGuard();
+        var mcpFindings = mcpGuard.ScanConfigs();
+
+        var neuralStore = new NeuralGuardSettingsStore();
+        using var neuralClient = new NeuralGuardClient(neuralStore);
+        var neuralSettings = neuralStore.Load();
+        var neuralModelDir = neuralClient.ResolveModelDirectory(neuralSettings);
+        var neuralBundle = NeuralModelVerifier.VerifyBundle(neuralModelDir);
+
+        var criticalFindings = new List<object>();
+        var reviewFindings = new List<object>();
+        var hardeningWarnings = new List<object>();
+
+        foreach (var f in extFindings)
+        {
+            var entry = new { module = "Extensions", indicator = f.Indicator, severity = f.Severity, summary = f.Summary, path = f.ExtensionPath };
+            if (string.Equals(f.Severity, "critical", StringComparison.OrdinalIgnoreCase))
+            {
+                criticalFindings.Add(entry);
+            }
+            else
+            {
+                reviewFindings.Add(entry);
+            }
+        }
+
+        foreach (var f in mcpFindings)
+        {
+            var entry = new { module = "MCP Guard", indicator = f.Indicator, severity = f.Severity, summary = f.Summary, path = f.ConfigPath };
+            if (string.Equals(f.Severity, "critical", StringComparison.OrdinalIgnoreCase))
+            {
+                criticalFindings.Add(entry);
+            }
+            else
+            {
+                reviewFindings.Add(entry);
+            }
+        }
+
+        foreach (var check in osAudit.Checks.Where(c => !string.Equals(c.Status, "PASS", StringComparison.OrdinalIgnoreCase)))
+        {
+            hardeningWarnings.Add(new { id = check.Id, title = check.Title, status = check.Status, detail = check.Detail, canApplyFix = check.CanAutoRemediate });
+        }
+
+        if (jsonMode)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                profile = profile.Profile,
+                edition = license.IsValid ? $"Enterprise ({license.Tier})" : "Community (GPL-3.0)",
+                osHardeningScore = osAudit.ScorePercent,
+                neural = new
+                {
+                    enabled = neuralSettings.Enabled,
+                    autoSyncModel = neuralSettings.AutoSyncModel,
+                    bundleValid = neuralBundle.IsValid,
+                    modelVersion = neuralBundle.ModelVersion,
+                },
+                counts = new
+                {
+                    critical = criticalFindings.Count,
+                    hardeningWarnings = hardeningWarnings.Count,
+                    reviewAdvisories = reviewFindings.Count,
+                },
+                threats = criticalFindings,
+                hardening = hardeningWarnings,
+                review = reviewFindings,
+            }, PrettyJson));
+        }
+        else
+        {
+            Console.WriteLine($"LockTier Total Scan · Profile: {profile.DisplayName} · Edition: {(license.IsValid ? $"Enterprise ({license.Organization})" : "Community")}");
+            Console.WriteLine($"  Threats (CRITICAL):     {criticalFindings.Count}");
+            Console.WriteLine($"  OS Hardening Warnings:  {hardeningWarnings.Count} (Posture score: {osAudit.ScorePercent}%)");
+            Console.WriteLine($"  Review Advisories:      {reviewFindings.Count}");
+            Console.WriteLine($"  LockTier Neural AI:     {(neuralSettings.Enabled ? "ON" : "OFF")} · Bundle: {(neuralBundle.IsValid ? $"v{neuralBundle.ModelVersion} verified" : "not downloaded / unverified")}");
+            if (criticalFindings.Count == 0 && hardeningWarnings.Count == 0)
+            {
+                Console.WriteLine("[ALL CLEAR] No critical threats or OS hardening warnings detected.");
+            }
+        }
+
+        return (criticalFindings.Count > 0 || hardeningWarnings.Count > 0) ? 2 : 0;
     }
 
     private static HttpClient CreateHttpClient()
