@@ -187,6 +187,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         DeviceDashboard = new DeviceDashboardPageViewModel(
             DeviceShield,
             openDeviceShield: () => SelectedPage = DeviceShield);
+        LockTierNeural = new LockTierNeuralDashboardPageViewModel(interaction);
         Agents = new AgentsPageViewModel(
             Security,
             agentSessions,
@@ -269,6 +270,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         {
             AgentDashboard,
             ThreatShield,
+            LockTierNeural,
             DeviceDashboard,
             PrivacyOverview,
             Overview,
@@ -288,6 +290,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             EnterpriseGuide,
             EnterpriseHowTo,
         };
+        MiniHome.AttachNeural(LockTierNeural, () => NavigateContextual(LockTierNeural));
+        SimpleHome.AttachNeural(LockTierNeural, () => SelectedPage = LockTierNeural);
         RegisterOverviewExtensionPages(allPages, interaction);
         Pages = new ObservableCollection<PageViewModel>(allPages);
 
@@ -852,6 +856,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             NavigationPages.Add(SimpleHome);
             NavigationPages.Add(AgentDashboard);
             NavigationPages.Add(ThreatShield);
+            NavigationPages.Add(LockTierNeural);
             RegisterSimpleExtensionPages(NavigationPages);
             NavigationPages.Add(DeviceDashboard);
             NavigationPages.Add(PrivacyOverview);
@@ -1011,6 +1016,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public PrivacyShieldPageViewModel PrivacyShield { get; }
 
     public ThreatShieldPageViewModel ThreatShield { get; }
+
+    public LockTierNeuralDashboardPageViewModel LockTierNeural { get; }
 
     public DeviceDashboardPageViewModel DeviceDashboard { get; }
 
@@ -1273,6 +1280,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _trayProtectionTimer.Tick -= OnTrayProtectionTimerTick;
         _updateChecker.Changed -= OnUpdateCheckerChanged;
         _monitor.Updated -= OnMonitorUpdated;
+        LockTierNeural.Dispose();
         DisposeExtensionPages();
         if (_reachability is not null)
         {

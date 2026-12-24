@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -38,6 +39,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        DataTemplates.Add(new FuncDataTemplate<LockTierNeuralDashboardPageViewModel>(
+            (_, _) => new Views.LockTierNeuralDashboardView()));
         OnWindowInitialized();
         if (!OperatingSystem.IsWindows())
         {

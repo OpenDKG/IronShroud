@@ -1,0 +1,25 @@
+[package]
+name = "locktier-neurald"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "100% local CPU ONNX behavioral AI sidecar for LockTier Neural Guard"
+
+[dependencies]
+base64 = "0.22"
+hex = "0.4"
+lru = "0.12"
+ort = { version = "2.0.0-rc.10", default-features = false, features = ["std", "load-dynamic"] }
+p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+subtle = "2.6"
+tiny_http = "0.12"
+tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
