@@ -56,6 +56,10 @@ public sealed class PersistenceAndHostsGuard
     private readonly string _statePath;
     private readonly string _hostsPath;
     private readonly IReadOnlyList<string> _startupDirs;
+    private readonly Dictionary<string, (long Length, long LastWriteUtcTicks, string Hash)> _startupHashCache =
+        new(StringComparer.OrdinalIgnoreCase);
+    private BaselineState? _cachedState;
+    private (long Length, long LastWriteUtcTicks) _cachedStateStamp;
 
     public PersistenceAndHostsGuard(
         string? statePath = null,
@@ -306,7 +310,7 @@ public sealed class PersistenceAndHostsGuard
         return result;
     }
 
-    private static string? ComputeQuickHash(string filePath)
+    private string? ComputeQuickHash(string filePath)
     {
         try
         {
@@ -316,8 +320,24 @@ public sealed class PersistenceAndHostsGuard
                 return null;
             }
 
+            var length = info.Length;
+            var writeTicks = info.LastWriteTimeUtc.Ticks;
+            if (_startupHashCache.TryGetValue(filePath, out var cached) &&
+                cached.Length == length &&
+                cached.LastWriteUtcTicks == writeTicks)
+            {
+                return cached.Hash;
+            }
+
             using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return Convert.ToHexStringLower(SHA256.HashData(stream));
+            var hash = Convert.ToHexStringLower(SHA256.HashData(stream));
+            if (_startupHashCache.Count >= 512)
+            {
+                _startupHashCache.Clear();
+            }
+
+            _startupHashCache[filePath] = (length, writeTicks, hash);
+            return hash;
         }
         catch
         {
@@ -364,14 +384,23 @@ public sealed class PersistenceAndHostsGuard
     {
         try
         {
-            if (File.Exists(_statePath))
+            var info = new FileInfo(_statePath);
+            if (info.Exists)
             {
+                var stamp = (info.Length, info.LastWriteTimeUtc.Ticks);
+                if (_cachedState is not null && _cachedStateStamp == stamp)
+                {
+                    return _cachedState;
+                }
+
                 var parsed = JsonSerializer.Deserialize<BaselineState>(File.ReadAllText(_statePath));
                 if (parsed is not null)
                 {
                     parsed.StartupEntries ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     parsed.KnownHostsDomains ??= new List<string>();
                     parsed.KnownHostsEntries ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    _cachedState = parsed;
+                    _cachedStateStamp = stamp;
                     return parsed;
                 }
             }
@@ -381,6 +410,7 @@ public sealed class PersistenceAndHostsGuard
             // Ignore corrupted state
         }
 
+        _cachedState = null;
         return new BaselineState();
     }
 
@@ -395,6 +425,12 @@ public sealed class PersistenceAndHostsGuard
             }
 
             File.WriteAllText(_statePath, JsonSerializer.Serialize(state));
+            var info = new FileInfo(_statePath);
+            if (info.Exists)
+            {
+                _cachedState = state;
+                _cachedStateStamp = (info.Length, info.LastWriteTimeUtc.Ticks);
+            }
         }
         catch
         {
