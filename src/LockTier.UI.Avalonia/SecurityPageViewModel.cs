@@ -2040,6 +2040,15 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                     break;
                 }
 
+                if (!FileScanner.IsSafeLocalPath(itemPath, out var rejectedReason))
+                {
+                    var rejectedEntry = new FileScanEntry(itemPath, 0, null, "path rejected: " + rejectedReason);
+                    var rejectedRow = new FileScanRow(rejectedEntry);
+                    FileScanResults.Add(rejectedRow);
+                    addedRows.Add(rejectedRow);
+                    continue;
+                }
+
                 if (Directory.Exists(itemPath))
                 {
                     var folderEntries = await FileScanner
@@ -2134,6 +2143,11 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
     private static async Task<FileScanEntry> HashSingleFileSafeAsync(string filePath)
     {
+        if (!FileScanner.IsSafeLocalPath(filePath, out var rejectionReason))
+        {
+            return new FileScanEntry(filePath, 0, null, "path rejected: " + rejectionReason);
+        }
+
         try
         {
             var attrs = File.GetAttributes(filePath);

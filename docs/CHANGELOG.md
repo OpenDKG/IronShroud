@@ -1,5 +1,8 @@
 ## Unreleased (queued for 1.2.4)
 
+- **Security Hardening Round `R108` (1 New Verified Finding — `1M`, Integrations Drag & Drop Path Safety + Clean Enterprise/MDM/Fleet Re-Audit):**
+  - **`R108-01` (Medium):** Added `FileScanner.IsSafeLocalPath` before filesystem/network I/O in `SecurityPageViewModel.ScanDroppedPathsAsync` / `HashSingleFileSafeAsync` and `FileScanner.ScanAsync` to reject UNC/SMB paths (`\\attacker\share` NTLM leak), DOS device paths (`\\.\`, `\\?\`), mapped network drives, NTFS ADS, reserved DOS device names, and reparse-point ancestors, and switched `FileScanner.ScanAsync` to a bounded iterative walk (max 4,096 dirs, 200 files, skipping reparse entries and >64 MB files; locked behind `SecurityDragDropPathR108Tests`).
+  - *Enterprise/MDM/Fleet/SIEM/MCP verification:* Zero new High/Medium findings across MDM (`LockProtectionOn`, `LockPrivacyShieldOn`, `ForceStrictOffline`), Licensing (`modules[]`/expiry/symlink), Fleet (`DELETE`/`compliance-export`/heartbeat), SIEM (`AllowAutoRedirect=false`), and `DkgMemoryClient`.
 - **Security Hardening Round `R107` (1 New Verified Finding — `1M`, Enterprise Fleet Console):**
   - **`R107-01` (Medium, Enterprise Fleet):** Hardened `AuthFailureRateLimiter` in `locktier-fleet` so flooding `> 4,096` unique clients within a 1-minute window no longer clears blocked clients (evicts only least-failed unblocked entries and fails closed via `_overflowBlockedUntilUtcTicks` when all 4,096 slots are blocked; locked behind `FleetAuthRateLimiterR107Tests`).
 - **Security Hardening Round `R106` (1 New Verified Finding — `1H` + Extended Wrapper Coverage):**

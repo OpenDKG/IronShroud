@@ -1,16 +1,16 @@
 # LockTier Security Audit & Assurance Summary
 
-This document provides the public executive summary of LockTier's **107 consecutive red-team hardening, adversarial fuzzing, autonomous adversary (Decepticon & ARTEX/AOF), and Lean 4 formal verification rounds** across LockTier Desktop, LockTier CLI, AI Security Gateway, Enterprise Fleet Console, and LockTier Guard Edge.
+This document provides the public executive summary of LockTier's **108 consecutive red-team hardening, adversarial fuzzing, autonomous adversary (Decepticon & ARTEX/AOF), and Lean 4 formal verification rounds** across LockTier Desktop, LockTier CLI, AI Security Gateway, Enterprise Fleet Console, and LockTier Guard Edge.
 
 > **Responsible Disclosure Policy:** In line with industry security practice, this public summary reports verified scope, security domains, benchmarks, and architectural boundaries without publishing exploit recipes, internal implementation thresholds, or unpatched-version attack blueprints. Full technical remediation dossiers are available to Enterprise security teams under NDA. Report suspected vulnerabilities through [`SECURITY.md`](../SECURITY.md).
 
 ---
 
-## 1. Assurance Snapshot (`v1.2.3` + `R103–R107` on `main`)
+## 1. Assurance Snapshot (`v1.2.3` + `R103–R108` on `main`)
 
 | Metric | Verified Result |
 | --- | --- |
-| **Red-Team, Fuzzing & Formal Verification Rounds** | **107 rounds** (`R1–R107`, incl. Decepticon, ARTEX/AOF & Lean 4) · **211 remediated findings in `v1.2.x`** (`85H / 95M / 31L / 0 Critical`, incl. `R101-03` in `v1.2.3` and `R103–R107` on `main` queued for `v1.2.4`; `R102` had `0` new findings — 7/7 overlap with `R47/R52/R55/R63/R65`) |
+| **Red-Team, Fuzzing & Formal Verification Rounds** | **108 rounds** (`R1–R108`, incl. Decepticon, ARTEX/AOF & Lean 4) · **212 remediated findings in `v1.2.x`** (`85H / 96M / 31L / 0 Critical`, incl. `R101-03` in `v1.2.3` and `R103–R108` on `main` queued for `v1.2.4`; `R102` had `0` new findings — 7/7 overlap with `R47/R52/R55/R63/R65`) |
 | **Lean 4 (`code-proof`) Formal Verification** | **5 / 5** core security modules verified (`R56–R60`; 2 vault counterexamples fixed in `R57`) |
 | **Automated Regression Suite** | **4,500+ tests** passing across Community & Enterprise (`0` build warnings, `0` errors) |
 | **Developer False-Positive Corpus (`R91`)** | **0.00%** false positives across curated developer repos & everyday commands |
