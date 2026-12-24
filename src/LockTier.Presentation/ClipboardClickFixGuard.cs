@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace LockTier.Presentation;
@@ -91,21 +93,213 @@ public static class ClipboardClickFixGuard
         return false;
     }
 
-    private static readonly Regex GreyZoneShellOneLinerRegex = new(
-        @"(?i)(?:\b(?:python3?|py)\s+[^\r\n]{0,40}-c\s+['""]|\bnode\s+[^\r\n]{0,40}-e\s+['""]|\bosascript\s+[^\r\n]{0,40}-e\s+['""]|\b(?:perl|ruby|wsl)\s+[^\r\n]{0,40}-e\s+['""]|\b(?:bash|sh|zsh)\s+-[lc]+\s+['""]|\b(?:curl|wget|irm|iwr)\b[^\r\n]{0,220}\|\s*(?:sh|bash|zsh|iex|python3?|node)\b|\bbase64\s+(?:-d|--decode)\b)",
-        RegexOptions.Compiled,
+    // Narrow grey-zone shape helpers. Shape alone is never enough: the extracted script body
+    // must also carry an execution/obfuscation indicator, and prose is only considered when it
+    // looks like a ClickFix/InstallFix lure (single-line command start or lure-cue wording).
+    private static readonly Regex GreyCommandStartRegex = new(
+        @"^(?:[""']?)(?:(?:[A-Za-z]:\\|/)(?:[^\s""']+[\\/])?)?(?:(?:(?:sudo|env|nohup|time|command|exec)\s+(?:-\S+\s+|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)|(?:timeout\s+(?:-\S+\s+(?:\S+\s+)?)*\S+\s+))*(?:(?:[A-Za-z]:\\|/)(?:[^\s""']+[\\/])?)?(?:\(\s*)?(?:python[23]?|py|node|perl|ruby|php|lua|deno|bun|osascript|bash|sh|zsh|dash|ksh|fish|powershell|pwsh|cmd|wsl|docker|curl|wget|irm|iwr|iex|invoke-webrequest|invoke-restmethod|invoke-expression|mshta|rundll32|certutil|bitsadmin|regsvr32|wmic|schtasks|msiexec|forfiles|installutil|hh|explorer|pcalua|msdt|wscript|cscript|conhost)\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RegexTimeout);
 
-    private static readonly Regex GreyZoneSuspiciousCueRegex = new(
-        @"(?i)(?:https?://|\beval\b|\bexec\b|\bbase64\b|fromCharCode|\burllib\b|\brequests\b|\bfetch\s*\(|\bsocket\b|\bsubprocess\b|child_process|NSURL|do\s+shell\s+script|\b(?:curl|wget|irm|iwr|mshta|powershell|pwsh)\b|chmod\s+\+x|/tmp/|\|\s*(?:sh|bash|zsh|iex|python3?|node)\b)",
-        RegexOptions.Compiled,
+    private static readonly Regex GreyLureCueRegex = new(
+        @"(?i)\b(?:verify\s+(?:you|that\s+you)\s+are\s+human|human\s+verification|security\s+verification|verification\s+(?:required|needed|failed|id)|captcha|recaptcha|turnstile|are\s+you\s+a\s+robot|not\s+a\s+robot|security\s+check|cloudflare|claude|cursor|clickfix|installfix|press\s+(?:win(?:dows)?\+r|win\+r)|windows\+r|run\s+dialog|paste\s+(?:this|the\s+following|the\s+command|the\s+code|the\s+script)|copy\s+and\s+paste|update\s+(?:required|available)|open\s+(?:powershell|terminal)|to\s+continue)\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RegexTimeout);
+
+    private static readonly Regex GreyRemoteChainRegex = new(
+        @"(?i)(?:\b(?:curl|wget)(?:\.exe)?\b[^\r\n]{0,260}?(?:\|\s*(?:(?:sudo|env)\s+)*(?:/[^\s|]*/)?(?:sh|bash|zsh|dash|ksh|fish|iex|invoke-expression|perl|ruby|php|python[23]?|node|base64|lua|deno|bun)\b|&&[^\r\n]{0,100}?(?:sudo\s+)?\b(?:bash|sh|chmod)\b|;\s*(?:sudo\s+)?(?:bash|sh|chmod)\b)|\b(?:irm|iwr)\b[^\r\n]{0,220}?\|\s*(?:iex|invoke-expression|sh|bash|python[23]?|node|perl|ruby|php)\b|\bbase64\s+(?:-d|--decode)\b[^\r\n]{0,120}?\|\s*(?:sh|bash|zsh|python[23]?|node|perl|ruby|php)\b)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        RegexTimeout);
+
+    private static readonly Regex GreyLolbinSuspiciousRegex = new(
+        @"(?i)(?:\bmshta(?:\.exe)?\s+(?:[^\r\n]{0,260}?\.hta\b|\\\\[^\r\n]{1,200}|https?://|javascript:|vbscript:)|\brundll32(?:\.exe)?\s+[^\r\n]{0,120}?(?:javascript:|url\.dll|advpack\.dll|shell32\.dll)|\bcertutil(?:\.exe)?\s+[^\r\n]{0,160}?(?:-urlcache|-decode|-verifyctl|-split|https?://)|\bbitsadmin(?:\.exe)?\s+[^\r\n]{0,160}?(?:/transfer|/addfile|https?://)|\bwmic(?:\.exe)?\s+[^\r\n]{0,80}?process\s+call\s+create\b|\bschtasks(?:\.exe)?\s+[^\r\n]{0,120}?/create\b[^\r\n]{0,200}?(?:powershell|mshta|cmd|wscript|cscript|curl|https?://)|\bmsiexec(?:\.exe)?\s+[^\r\n]{0,80}?(?:https?://|/i\s+https?)|\bregsvr32(?:\.exe)?\s+[^\r\n]{0,160}?(?:scrobj\.dll|/i:https?)|\bforfiles(?:\.exe)?\s+[^\r\n]{0,160}?/c\s+[""']?(?:cmd|powershell)|\binstallutil(?:\.exe)?\s+[^\r\n]{0,160}?(?:https?://|/u\s+https?)|\bhh(?:\.exe)?\s+https?://|\b(?:wscript|cscript)(?:\.exe)?\s+[^\r\n]{0,160}?https?://|\bexplorer(?:\.exe)?\s+ms-msdt:|\bpcalua(?:\.exe)?\s+-a\b|\bmsdt(?:\.exe)?\s+/id\b)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        RegexTimeout);
+
+    private static readonly Regex GreySuspiciousBodyRegex = new(
+        @"(?i)(?:\b(?:iex|invoke-expression|invoke-webrequest|invoke-restmethod|irm|iwr|downloadstring|downloadfile|webclient|frombase64|frombase64string|encodedcommand|scriptblock|exec|eval|execsync|execspawn|spawn|spawnsync|subprocess|popen|shell_exec|passthru|proc_open|pcntl_exec|child_process|activexobject|shellexecute|runhtmlapplication|loadstring|file_get_contents|open-uri|lwp|urlopen|urlretrieve|nsurl|urlwithstring|nstask|objc\.import|socket|tcpsocket|xmlhttprequest|net\.connect|curl|wget|bitsadmin|certutil|mshta|rundll32|regsvr32|urllib|base64)\b|\b(?:os|subprocess)\.(?:system|popen|run|call|check_output|popen)\s*\(|\b(?:requests|axios)\.\w+\s*\(|\bfetch\s*\(|\bhttps?\.(?:get|request)\s*\(|(?:-|–|—|―|‒)\s*(?:w\s+(?:hidden|1)|win(?:dow)?(?:style)?\s+(?:hidden|1)|enc|encoded|encodedcommand|ec|en|enco)\b|\bchmod\s+\+x\b|/dev/tcp/|\bmkfifo\b|\bnet\.webclient\b|\bstart-bitstransfer\b|\[char(?:\[\])?\]|['""]\s*\+\s*['""]|![A-Za-z_][A-Za-z0-9_]*![^\r\n]{0,200}https?://|%[A-Za-z_][A-Za-z0-9_]*%[^\r\n]{0,200}https?://)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        RegexTimeout);
+
+    private static readonly Regex[] GreyInterpreterBodyRegexes =
+    [
+        new(@"(?i)\b(?:python[23]?|py)\s+[^\r\n]{0,40}?-c\s+['""](?<body>[^\r\n]{1,1400})", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"(?i)\bnode(?:\.exe)?\s+[^\r\n]{0,40}?(?:--eval|-e)\s+['""](?<body>[^\r\n]{1,1400})", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"(?i)\b(?:perl|ruby)(?:\.exe)?\s+[^\r\n]{0,60}?-e\s+['""](?<body>[^\r\n]{1,1400})", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"(?i)\bphp\s+[^\r\n]{0,40}?-r\s+['""](?<body>[^\r\n]{1,1400})", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"(?i)\blua\s+[^\r\n]{0,40}?-e\s+['""](?<body>[^\r\n]{1,1400})", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"(?i)\b(?:deno|bun)\s+(?:eval\s+|-e\s+)['""](?<body>[^\r\n]{1,1400})", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"(?i)\bosascript\s+[^\r\n]{0,70}?-e\s+['""](?<body>[^\r\n]{1,1400})", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"(?i)\b(?:bash|sh|zsh|dash|ksh|fish)\s+-[lc]+\s+['""](?<body>[^\r\n]{1,1400})", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"(?i)\b(?:powershell|pwsh)(?:\.exe)?\b(?<body>[^\r\n]{0,1400})", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"(?i)\bcmd(?:\.exe)?(?<body>[^\r\n]{0,1400})", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+        new(@"(?i)\bwsl(?:\.exe)?(?<body>[^\r\n]{0,1400})", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout),
+    ];
+
+    private static bool IsSecretAutoClearResult(ClipboardInspectionResult result) =>
+        string.Equals(result.RuleId, "clipboard.secret-auto-clear", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(result.RuleId, "clipboard.secret-clipboard", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(result.Category, "privacy:clipboard-secret", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(result.Category, "security:secret-clipboard", StringComparison.OrdinalIgnoreCase);
+
+    private static bool SafeIsMatch(Regex regex, string input)
+    {
+        try
+        {
+            return regex.IsMatch(input);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // First-use JIT/CPU starvation under heavy parallel load can consume the 200 ms budget
+            // before the matcher is warm; retry once, then fail closed for this narrow gate.
+            try
+            {
+                return regex.IsMatch(input);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
+        }
+    }
+
+    private static Match? SafeMatch(Regex regex, string input)
+    {
+        try
+        {
+            return regex.Match(input);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            try
+            {
+                return regex.Match(input);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return null;
+            }
+        }
+    }
+
+    private static bool HasSuspiciousShellCandidate(string line)
+    {
+        if (string.IsNullOrWhiteSpace(line))
+        {
+            return false;
+        }
+
+        if (SafeIsMatch(GreyRemoteChainRegex, line) || SafeIsMatch(GreyLolbinSuspiciousRegex, line))
+        {
+            return true;
+        }
+
+        foreach (var regex in GreyInterpreterBodyRegexes)
+        {
+            var match = SafeMatch(regex, line);
+            if (match is { Success: true } && SafeIsMatch(GreySuspiciousBodyRegex, match.Groups["body"].Value))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Builds an inspection-only shell view that removes invisible format/combining characters,
+    /// folds compatibility/fullwidth/confusable lookalikes, and folds typographic dashes so
+    /// zero-width, fullwidth, mathematical, and homoglyph obfuscation cannot hide commands.
+    /// </summary>
+    private static string NormalizeShellInspectionText(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+        {
+            return input;
+        }
+
+        var sb = new StringBuilder(input.Length);
+        foreach (var rune in input.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (category is UnicodeCategory.Format or UnicodeCategory.Control)
+            {
+                if (rune.Value is '\t' or '\n' or '\r')
+                {
+                    sb.Append((char)rune.Value);
+                }
+
+                continue;
+            }
+
+            if (category is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark)
+            {
+                continue;
+            }
+
+            sb.Append(rune.ToString());
+        }
+
+        var normalized = sb.ToString().Normalize(NormalizationForm.FormKC);
+        StringBuilder? folded = null;
+        for (var i = 0; i < normalized.Length; i++)
+        {
+            var ch = normalized[i];
+            var mapped = FoldConfusableChar(ch);
+            if (mapped != ch)
+            {
+                folded ??= new StringBuilder(normalized.Length).Append(normalized, 0, i);
+                folded.Append(mapped);
+            }
+            else
+            {
+                folded?.Append(ch);
+            }
+        }
+
+        return folded?.ToString() ?? normalized;
+    }
+
+    private static char FoldConfusableChar(char ch) => ch switch
+    {
+        'а' => 'a', 'А' => 'A',
+        'е' => 'e', 'Е' => 'E',
+        'о' => 'o', 'О' => 'O',
+        'р' => 'p', 'Р' => 'P',
+        'с' => 'c', 'С' => 'C',
+        'у' => 'y', 'У' => 'Y',
+        'х' => 'x', 'Х' => 'X',
+        'і' => 'i', 'І' => 'I',
+        'ј' => 'j', 'Ј' => 'J',
+        'ѕ' => 's', 'Ѕ' => 'S',
+        'ԁ' => 'd', 'Ԁ' => 'D',
+        'һ' => 'h', 'Һ' => 'H',
+        'м' => 'm', 'М' => 'M',
+        'н' => 'h', 'Н' => 'H',
+        'т' => 't', 'Т' => 'T',
+        'в' => 'b', 'В' => 'B',
+        'к' => 'k', 'К' => 'K',
+        'г' => 'r', 'Г' => 'R',
+        'α' => 'a', 'Α' => 'A',
+        'ε' => 'e', 'Ε' => 'E',
+        'ο' => 'o', 'Ο' => 'O',
+        'ρ' => 'p', 'Ρ' => 'P',
+        'τ' => 't', 'Τ' => 'T',
+        'υ' => 'u', 'Υ' => 'U',
+        'χ' => 'x', 'Χ' => 'X',
+        'ι' => 'i', 'Ι' => 'I',
+        'κ' => 'k', 'Κ' => 'K',
+        'ν' => 'v', 'Ν' => 'V',
+        'ı' => 'i',
+        '\u2010' or '\u2011' or '\u2012' or '\u2013' or '\u2014' or '\u2015' or '\u2212' => '-',
+        _ => ch,
+    };
 
     /// <summary>
     /// Identifies narrow grey-zone clipboard shell/script candidates that were NOT hard-blocked
-    /// deterministically (e.g. novel InstallFix / obfuscated python/node/osascript one-liners or
-    /// flagged remote pipes) so Layer 13 Neural AI can verify them in ~2 ms with zero false positives
-    /// on ordinary prose, URLs, source code, crypto addresses, API secrets, or harmless local one-liners.
+    /// deterministically (e.g. novel InstallFix / obfuscated python/node/perl/ruby one-liners,
+    /// interpreter pipes, or flagged remote pipes) so Layer 13 Neural AI can verify them with zero
+    /// false positives on ordinary prose, URLs, source code, crypto addresses, or API secrets.
     /// </summary>
     public static bool IsGreyZoneShellCandidate(string? clipboardText, ClipboardInspectionResult deterministicResult)
     {
@@ -117,25 +311,109 @@ public static class ClipboardClickFixGuard
         // Never override deterministic Block, crypto-address clean detection, or secret auto-clear.
         if (deterministicResult.Verdict == ClipboardVerdict.Block ||
             deterministicResult.DetectedAddressType is not null ||
-            string.Equals(deterministicResult.Category, "security:secret-clipboard", StringComparison.OrdinalIgnoreCase))
+            IsSecretAutoClearResult(deterministicResult))
         {
             return false;
         }
 
+        var raw = clipboardText.Trim();
+        if (raw.Length == 0)
+        {
+            return false;
+        }
+
+        if (raw.Length > MaxInspectLength)
+        {
+            raw = raw[^MaxInspectLength..];
+        }
+
+        var normalized = NormalizeShellInspectionText(raw).Trim();
+        if (normalized.Length == 0)
+        {
+            return false;
+        }
+
+        var hasNewline = normalized.Contains('\n', StringComparison.Ordinal) || normalized.Contains('\r', StringComparison.Ordinal);
         if (deterministicResult.Verdict == ClipboardVerdict.Warn &&
             string.Equals(deterministicResult.Category, "security:clickfix-pipe", StringComparison.OrdinalIgnoreCase))
         {
-            return true;
+            // Direct, single-line remote-pipe commands and lure text wrapping a remote pipe remain
+            // eligible; ordinary prose that merely quotes an installer command is not escalated.
+            var hasLureCue = SafeIsMatch(GreyLureCueRegex, normalized);
+            if (!hasNewline)
+            {
+                if (normalized.Length is < 14 or > 2048)
+                {
+                    return false;
+                }
+
+                return SafeIsMatch(GreyCommandStartRegex, normalized) ||
+                       (hasLureCue && SafeIsMatch(GreyRemoteChainRegex, normalized));
+            }
+
+            if (!hasLureCue || normalized.Length > 4096)
+            {
+                return false;
+            }
+
+            foreach (var pipeLine in normalized.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var candidate = pipeLine.Trim('`', '"', '\'').Trim();
+                if (candidate.Length is >= 14 and <= 2048 &&
+                    SafeIsMatch(GreyCommandStartRegex, candidate) &&
+                    SafeIsMatch(GreyRemoteChainRegex, candidate))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
-        var trimmed = clipboardText.Trim();
-        // Multi-line prose/code files are not 1-line ClickFix lures.
-        if (trimmed.Length < 14 || trimmed.Length > 2048 || trimmed.Contains('\n', StringComparison.Ordinal))
+        if (!hasNewline)
+        {
+            if (normalized.Length < 14 || normalized.Length > 2048)
+            {
+                return false;
+            }
+
+            if (!SafeIsMatch(GreyCommandStartRegex, normalized) && !SafeIsMatch(GreyLureCueRegex, normalized))
+            {
+                return false;
+            }
+
+            return HasSuspiciousShellCandidate(normalized);
+        }
+
+        // Multi-line content is only considered when it reads like a lure (e.g. fake CAPTCHA /
+        // fake Claude/Cursor/Cloudflare text) followed by a suspicious one-liner command; ordinary
+        // multi-line code, scripts, JSON, YAML, and docs are never escalated.
+        if (normalized.Length > 4096 || !SafeIsMatch(GreyLureCueRegex, normalized))
         {
             return false;
         }
 
-        return GreyZoneShellOneLinerRegex.IsMatch(trimmed) && GreyZoneSuspiciousCueRegex.IsMatch(trimmed);
+        var lines = normalized.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length > 16)
+        {
+            return false;
+        }
+
+        foreach (var line in lines)
+        {
+            var candidate = line.Trim('`', '"', '\'').Trim();
+            if (candidate.Length < 14 || candidate.Length > 2048)
+            {
+                continue;
+            }
+
+            if (HasSuspiciousShellCandidate(candidate))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static ClipboardInspectionResult Inspect(
@@ -206,10 +484,18 @@ public static class ClipboardClickFixGuard
             }
         }
 
-        // 2. ClickFix / Command-Injection detection via CommandDeobfuscator + lure heuristics
-        var normalized = CommandDeobfuscator.NormalizeAndDecode(trimmed);
-        var hasObfuscation = CommandDeobfuscator.HasShellObfuscation(trimmed);
-        var deobfMatch = CommandDeobfuscator.EvaluateNormalized(normalized, rawCommandLine: trimmed);
+        // 2. ClickFix / Command-Injection detection via CommandDeobfuscator + lure heuristics.
+        // Inspect an obfuscation-folded shell view so zero-width/format/combining characters,
+        // fullwidth/mathematical compatibility forms, and Cyrillic/Greek homoglyphs cannot hide
+        // a ClickFix payload from deterministic detection. The original text is still used for
+        // crypto address and secret handling above/below.
+        var shellText = NormalizeShellInspectionText(trimmed);
+        var hasUnicodeObfuscation = !string.Equals(shellText, trimmed, StringComparison.Ordinal);
+        var normalized = CommandDeobfuscator.NormalizeAndDecode(shellText);
+        var hasObfuscation = hasUnicodeObfuscation ||
+                             CommandDeobfuscator.HasShellObfuscation(trimmed) ||
+                             CommandDeobfuscator.HasShellObfuscation(shellText);
+        var deobfMatch = CommandDeobfuscator.EvaluateNormalized(normalized, rawCommandLine: shellText);
         if (deobfMatch is not null)
         {
             // Non-privileged 2-command host diagnostics (e.g. `whoami && ipconfig`) should not wipe clipboard.
@@ -257,7 +543,7 @@ public static class ClipboardClickFixGuard
                 RecommendedClearSeconds: 0);
         }
 
-        if (IsHardClickFixLureCommand(trimmed, normalized))
+        if (IsHardClickFixLureCommand(shellText, normalized))
         {
             return new ClipboardInspectionResult(
                 ClipboardVerdict.Block,
@@ -398,6 +684,8 @@ public static class ClipboardClickFixGuard
     {
         var spaced = Regex.Replace(normalizedLower, @"\s+", " ", RegexOptions.None, RegexTimeout).Trim();
         var hasHttp = spaced.Contains("http://", StringComparison.Ordinal) || spaced.Contains("https://", StringComparison.Ordinal);
+        var hasEncodedCommand = CommandDeobfuscator.HasEncodedCommandOption(spaced);
+        var hasIexToken = Regex.IsMatch(spaced, @"(?:^|[;&|(\s'""])iex(?:\s|\(|\)|['"");|&]|$)", RegexOptions.None, RegexTimeout);
 
         // Classic ClickFix whitespace-padded CAPTCHA comment hiding the payload in Win+R
         if (HiddenWhitespaceLureRegex.IsMatch(raw) &&
@@ -421,11 +709,11 @@ public static class ClipboardClickFixGuard
              spaced.Contains("-window hidden", StringComparison.Ordinal));
         if (isPowerShellHidden &&
             (hasHttp ||
+             hasEncodedCommand ||
+             hasIexToken ||
              spaced.Contains("-enc", StringComparison.Ordinal) ||
              spaced.Contains("-ec ", StringComparison.Ordinal) ||
-             spaced.Contains("-e ", StringComparison.Ordinal) ||
              spaced.Contains("/enc", StringComparison.Ordinal) ||
-             spaced.Contains("iex", StringComparison.Ordinal) ||
              spaced.Contains("invoke-expression", StringComparison.Ordinal) ||
              spaced.Contains("irm ", StringComparison.Ordinal) ||
              spaced.Contains("iwr ", StringComparison.Ordinal) ||
@@ -435,22 +723,67 @@ public static class ClipboardClickFixGuard
             return true;
         }
 
+        // Encoded PowerShell (any supported -e/-ec/-en/-enco/-EncodedCommand abbreviation)
+        // whose decoded payload performs expression execution or downloads remote code.
+        if (hasEncodedCommand &&
+            (spaced.Contains("powershell", StringComparison.Ordinal) || spaced.Contains("pwsh", StringComparison.Ordinal)) &&
+            (hasIexToken ||
+             spaced.Contains("invoke-expression", StringComparison.Ordinal) ||
+             spaced.Contains("downloadstring", StringComparison.Ordinal) ||
+             spaced.Contains("frombase64", StringComparison.Ordinal) ||
+             spaced.Contains("net.webclient", StringComparison.Ordinal) ||
+             spaced.Contains("start-bitstransfer", StringComparison.Ordinal) ||
+             spaced.Contains("invoke-webrequest", StringComparison.Ordinal) ||
+             hasHttp))
+        {
+            return true;
+        }
+
+        // PowerShell -EncodedCommand (any -e/-ec/-en/-enco/-EncodedCommand abbreviation) copied
+        // to the clipboard is a high-risk ClickFix carrier regardless of hidden-window flags.
+        if (hasEncodedCommand &&
+            (spaced.Contains("powershell", StringComparison.Ordinal) || spaced.Contains("pwsh", StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        // PowerShell -FromBase64String payloads that feed Invoke-Expression / scriptblock execution.
+        if ((spaced.Contains("frombase64string", StringComparison.Ordinal) || spaced.Contains("frombase64", StringComparison.Ordinal)) &&
+            (hasIexToken ||
+             spaced.Contains("invoke-expression", StringComparison.Ordinal) ||
+             spaced.Contains("scriptblock", StringComparison.Ordinal) ||
+             spaced.Contains("invokecommand", StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
         // Direct WebClient.DownloadString(...) | iex (rare in legitimate CLI installers, very common in malware)
         if (spaced.Contains("downloadstring(", StringComparison.Ordinal) &&
             (spaced.Contains("| iex", StringComparison.Ordinal) ||
              spaced.Contains("|iex", StringComparison.Ordinal) ||
              spaced.Contains("invoke-expression", StringComparison.Ordinal) ||
-             Regex.IsMatch(spaced, @"(?:^|[;&|(\s])iex(?:\s|\(|$)", RegexOptions.None, RegexTimeout)) &&
+             hasIexToken) &&
             hasHttp)
         {
             return true;
         }
 
-        // Direct mshta remote / script URL execution (very common ClickFix payload)
+        // Direct mshta remote / script URL / local .hta execution (very common ClickFix payload)
         if (spaced.Contains("mshta", StringComparison.Ordinal) &&
             (hasHttp ||
              spaced.Contains("vbscript:", StringComparison.Ordinal) ||
-             spaced.Contains("javascript:", StringComparison.Ordinal)))
+             spaced.Contains("javascript:", StringComparison.Ordinal) ||
+             spaced.Contains(".hta", StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        // rundll32 high-risk script/URL/inf execution forms
+        if (spaced.Contains("rundll32", StringComparison.Ordinal) &&
+            (spaced.Contains("javascript:", StringComparison.Ordinal) ||
+             spaced.Contains("advpack.dll,launchinfsection", StringComparison.Ordinal) ||
+             spaced.Contains("shell32.dll,shellexec_rundll", StringComparison.Ordinal) ||
+             (spaced.Contains("url.dll,fileprotocolhandler", StringComparison.Ordinal) && hasHttp)))
         {
             return true;
         }
@@ -490,7 +823,7 @@ public static class ClipboardClickFixGuard
         var isExpressionExec = spaced.Contains("| iex", StringComparison.Ordinal) ||
                                spaced.Contains("|iex", StringComparison.Ordinal) ||
                                spaced.Contains("invoke-expression", StringComparison.Ordinal) ||
-                               Regex.IsMatch(spaced, @"(?:^|[;&|(\s'""])iex(?:\s|\(|['"");|&]|$)", RegexOptions.None, RegexTimeout);
+                               Regex.IsMatch(spaced, @"(?:^|[;&|(\s'""])iex(?:\s|\(|\)|['"");|&]|$)", RegexOptions.None, RegexTimeout);
         if (isPsDownload && isExpressionExec)
         {
             usesInsecureHttp = hasPlainHttp;
@@ -513,7 +846,11 @@ public static class ClipboardClickFixGuard
         return false;
     }
 
-    private static readonly string[] ShellExecutableNames = ["sh", "bash", "zsh", "dash", "ksh", "fish", "ash"];
+    private static readonly string[] PipeTargetExecutableNames =
+    [
+        "sh", "bash", "zsh", "dash", "ksh", "fish", "ash",
+        "python", "python2", "python3", "py", "perl", "ruby", "php", "node", "lua", "deno", "bun",
+    ];
     private static readonly string[] ShellWrapperNames =
     [
         "sudo", "doas", "pkexec", "runuser", "env", "command", "exec", "nohup",
@@ -658,7 +995,7 @@ public static class ClipboardClickFixGuard
                 continue;
             }
 
-            return Array.Exists(ShellExecutableNames, shell => string.Equals(shell, baseName, StringComparison.OrdinalIgnoreCase));
+            return Array.Exists(PipeTargetExecutableNames, shell => string.Equals(shell, baseName, StringComparison.OrdinalIgnoreCase));
         }
 
         return false;
