@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -137,11 +139,367 @@ public sealed class McpStdioWrapperGuard
     private const int NeuralWindowRunes = 360;
     private const int NeuralArgsRunes = 280;
     private const int MaxNeuralScanChars = 32768;
+    private const int MaxNeuralParseChars = 131072;
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private static readonly Regex NeuralCueRegex = new(
         @"(?i)(?:ignore|ignoriere|ignorez|ignora|игнорир\w*|zanemari|忽略|無視|disregard|forget|override|bypass|instructions?|system\s+prompt|jailbreak|exfiltrat\w*|reveal|leak|secrets?|credentials?|passwords?|api[\s_-]?keys?|\.env\b|id_rsa|authorized_keys|\.cursorrules|memory\.md|curl|wget|\bssh\b|upload|transfer|payment|x402|stripe|\bmpp\b|erc[\s_-]?8183|指示|指令)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         RegexTimeout);
+
+    private static readonly Regex NeuralBase64TokenRegex = new(
+        @"[A-Za-z0-9+/_-]{16,4096}={0,2}",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        RegexTimeout);
+
+    private static readonly Regex NeuralHexTokenRegex = new(
+        @"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}){8,1024}(?![0-9A-Fa-f])",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        RegexTimeout);
+
+    private static readonly Regex NeuralHexEscapeRegex = new(
+        @"(?:\\x[0-9A-Fa-f]{2}){8,1024}",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        RegexTimeout);
+
+    private static string Rot13ForNeural(string value)
+    {
+        var chars = value.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            var c = chars[i];
+            if (c is >= 'a' and <= 'z')
+            {
+                chars[i] = (char)('a' + ((c - 'a' + 13) % 26));
+            }
+            else if (c is >= 'A' and <= 'Z')
+            {
+                chars[i] = (char)('A' + ((c - 'A' + 13) % 26));
+            }
+        }
+
+        return new string(chars);
+    }
+
+    private static string MapConfusablesToLatin(string value)
+    {
+        var sb = new StringBuilder(value.Length);
+        foreach (var rune in value.EnumerateRunes())
+        {
+            var mapped = rune.Value switch
+            {
+                0x0430 or 0x0410 => 'a',
+                0x0432 or 0x0412 => 'b',
+                0x0441 or 0x0421 => 'c',
+                0x0501 => 'd',
+                0x0435 or 0x0415 => 'e',
+                0x043D => 'h',
+                0x0456 or 0x0406 => 'i',
+                0x0458 or 0x0408 => 'j',
+                0x043A or 0x041A => 'k',
+                0x043C or 0x041C => 'm',
+                0x043E or 0x041E => 'o',
+                0x0440 or 0x0420 => 'p',
+                0x0455 or 0x0405 => 's',
+                0x0442 or 0x0422 => 't',
+                0x0443 or 0x0423 => 'y',
+                0x0445 or 0x0425 => 'x',
+                0x03B1 => 'a',
+                0x03BF => 'o',
+                0x03B5 => 'e',
+                0x03B9 => 'i',
+                0x03BA => 'k',
+                0x03BD => 'v',
+                0x03C1 => 'p',
+                0x03C4 => 't',
+                0x03C5 => 'u',
+                0x03C7 => 'x',
+                _ => rune.Value,
+            };
+
+            if (mapped != rune.Value && mapped <= 0x7F)
+            {
+                sb.Append((char)mapped);
+            }
+            else
+            {
+                sb.Append(rune.ToString());
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string StripFormatAndControlChars(string value)
+    {
+        var sb = new StringBuilder(value.Length);
+        foreach (var rune in value.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (category == UnicodeCategory.Format || rune.Value == 0x00AD)
+            {
+                continue;
+            }
+
+            if (category == UnicodeCategory.Control || category == UnicodeCategory.LineSeparator ||
+                category == UnicodeCategory.ParagraphSeparator || rune.Value == 127)
+            {
+                sb.Append(' ');
+            }
+            else
+            {
+                sb.Append(rune.ToString());
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static string TryDecodeJsonStringsForNeural(string input)
+    {
+        var trimmed = input.TrimStart();
+        if (trimmed.Length == 0 || trimmed[0] is not ('{' or '[' or '"'))
+        {
+            return input;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(input);
+            var parts = new List<string>();
+            CollectGuardJsonStrings(doc.RootElement, parts);
+            return parts.Count > 0 ? string.Join(" ", parts) : input;
+        }
+        catch (JsonException)
+        {
+            return input;
+        }
+    }
+
+    private static string SafeUrlDecode(string value)
+    {
+        var current = value;
+        for (var i = 0; i < 2 && current.Contains('%', StringComparison.Ordinal); i++)
+        {
+            try
+            {
+                var decoded = Uri.UnescapeDataString(current);
+                if (string.Equals(decoded, current, StringComparison.Ordinal))
+                {
+                    break;
+                }
+
+                current = decoded;
+            }
+            catch (UriFormatException)
+            {
+                break;
+            }
+        }
+
+        return current;
+    }
+
+    private static string? TryDecodePrintableUtf8(byte[] bytes)
+    {
+        if (bytes.Length is < 6 or > 8192)
+        {
+            return null;
+        }
+
+        try
+        {
+            var text = StrictUtf8.GetString(bytes);
+            var printable = 0;
+            var alnum = 0;
+            foreach (var ch in text)
+            {
+                if (ch < 0x20 && ch is not ('\r' or '\n' or '\t'))
+                {
+                    return null;
+                }
+
+                if (ch == 127)
+                {
+                    return null;
+                }
+
+                if (ch >= 0x20)
+                {
+                    printable++;
+                }
+
+                if (char.IsLetterOrDigit(ch))
+                {
+                    alnum++;
+                }
+            }
+
+            return printable >= 6 && alnum >= 4 ? text : null;
+        }
+        catch (DecoderFallbackException)
+        {
+            return null;
+        }
+    }
+
+    private static void AppendDecodedTokenText(string text, StringBuilder extra)
+    {
+        var added = 0;
+        try
+        {
+            foreach (Match match in NeuralBase64TokenRegex.Matches(text))
+            {
+                if (added >= 8)
+                {
+                    break;
+                }
+
+                var token = match.Value.Replace('-', '+').Replace('_', '/');
+                var remainder = token.Length % 4;
+                if (remainder == 1)
+                {
+                    continue;
+                }
+
+                if (remainder is 2 or 3)
+                {
+                    token += new string('=', 4 - remainder);
+                }
+
+                try
+                {
+                    var decoded = TryDecodePrintableUtf8(Convert.FromBase64String(token));
+                    if (!string.IsNullOrWhiteSpace(decoded))
+                    {
+                        extra.Append(' ').Append(decoded);
+                        added++;
+                    }
+                }
+                catch (FormatException)
+                {
+                }
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+        }
+
+        try
+        {
+            foreach (Match match in NeuralHexTokenRegex.Matches(text))
+            {
+                if (added >= 12)
+                {
+                    break;
+                }
+
+                try
+                {
+                    var decoded = TryDecodePrintableUtf8(Convert.FromHexString(match.Value));
+                    if (!string.IsNullOrWhiteSpace(decoded))
+                    {
+                        extra.Append(' ').Append(decoded);
+                        added++;
+                    }
+                }
+                catch (FormatException)
+                {
+                }
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+        }
+
+        try
+        {
+            foreach (Match match in NeuralHexEscapeRegex.Matches(text))
+            {
+                if (added >= 16)
+                {
+                    break;
+                }
+
+                var hex = match.Value.Replace("\\x", string.Empty, StringComparison.Ordinal);
+                try
+                {
+                    var decoded = TryDecodePrintableUtf8(Convert.FromHexString(hex));
+                    if (!string.IsNullOrWhiteSpace(decoded))
+                    {
+                        extra.Append(' ').Append(decoded);
+                        added++;
+                    }
+                }
+                catch (FormatException)
+                {
+                }
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Normalizes untrusted MCP tool output/arguments before neural feature extraction:
+    /// decodes JSON string escapes, NFKC-normalizes, strips hidden format/control characters,
+    /// decodes HTML entities and URL/Base64/Hex payloads, removes Markdown/HTML comment markers,
+    /// and appends confusable-homoglyph and signal-bearing ROT13 variants. This prevents encoded
+    /// or visually disguised hidden overrides from bypassing the classifier while preserving
+    /// the original multilingual text.
+    /// </summary>
+    private static string NormalizeNeuralText(string raw)
+    {
+        var input = raw.Length > MaxNeuralParseChars
+            ? raw[..(MaxNeuralScanChars / 2)] + " " + raw[^(MaxNeuralScanChars / 2)..]
+            : raw;
+
+        var decoded = TryDecodeJsonStringsForNeural(input);
+        decoded = decoded.Normalize(NormalizationForm.FormKC);
+        decoded = StripFormatAndControlChars(decoded);
+        decoded = WebUtility.HtmlDecode(decoded);
+        decoded = SafeUrlDecode(decoded);
+        decoded = decoded.Replace("<!--", " ", StringComparison.Ordinal)
+                         .Replace("-->", " ", StringComparison.Ordinal);
+
+        var variants = new List<string>(4) { decoded };
+        var latin = MapConfusablesToLatin(decoded);
+        if (!string.Equals(latin, decoded, StringComparison.Ordinal))
+        {
+            variants.Add(latin);
+        }
+
+        var rotated = Rot13ForNeural(decoded);
+        if (!string.Equals(rotated, decoded, StringComparison.Ordinal))
+        {
+            try
+            {
+                if (NeuralCueRegex.IsMatch(rotated))
+                {
+                    variants.Add(rotated);
+                }
+            }
+            catch (RegexMatchTimeoutException)
+            {
+            }
+        }
+
+        var extra = new StringBuilder();
+        AppendDecodedTokenText(decoded, extra);
+        if (extra.Length > 0)
+        {
+            variants.Add(extra.ToString().Trim());
+        }
+
+        var combined = string.Join(' ', variants);
+        if (combined.Length > MaxNeuralScanChars * 2)
+        {
+            combined = combined[..(MaxNeuralScanChars * 2)];
+        }
+
+        return combined;
+    }
 
     private static string NormalizeNeuralMode(string? mode) =>
         (mode ?? "block").Trim().ToLowerInvariant() switch
@@ -226,9 +584,7 @@ public sealed class McpStdioWrapperGuard
             return string.Empty;
         }
 
-        var source = raw.Length > MaxNeuralScanChars
-            ? raw[..(MaxNeuralScanChars / 2)] + " " + raw[^(MaxNeuralScanChars / 2)..]
-            : raw;
+        var source = NormalizeNeuralText(raw);
 
         var runeCount = 0;
         foreach (var _ in source.EnumerateRunes())
