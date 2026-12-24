@@ -8,6 +8,7 @@ using System.Text.Json;
 using LockTier.Contracts.Blackbox;
 using LockTier.Contracts.Community;
 using LockTier.Contracts.Ipc;
+using LockTier.Contracts.Neural;
 using LockTier.Contracts.Privacy;
 using LockTier.Contracts.Protection;
 using LockTier.Presentation;
@@ -85,20 +86,25 @@ internal static class SetupDefaults
         var mode = options.EffectiveMode;
         var profileName = mode switch
         {
-            SetupInstallMode.Complete => "complete",
-            SetupInstallMode.Light => "light",
-            _ => "optional",
+            SetupInstallMode.Complete => InstallProfileStore.FullProfile,
+            SetupInstallMode.Light => InstallProfileStore.PartialProfile,
+            SetupInstallMode.Slim => InstallProfileStore.SlimProfile,
+            SetupInstallMode.Enterprise => InstallProfileStore.EnterpriseProfile,
+            _ => InstallProfileStore.CustomProfile,
         };
         var modeLabel = mode switch
         {
-            SetupInstallMode.Complete => "Complete protection",
-            SetupInstallMode.Light => "Light protection",
-            _ => "Optional custom setup",
+            SetupInstallMode.Complete => "Full protection",
+            SetupInstallMode.Light => "Partial protection",
+            SetupInstallMode.Slim => "Slim personal essentials",
+            SetupInstallMode.Enterprise => "Enterprise managed suite",
+            _ => "Custom setup",
         };
 
         // H5/H27: Only claim localMcpGuardEnabled when LockTier.McpGuard.exe is actually installed
-        // in the target install directory (Light installs may omit companion binaries).
-        var mcpGuardPresent = File.Exists(Path.Combine(options.InstallDir, "LockTier.McpGuard.exe"));
+        // in the target install directory (Slim/Light installs may omit companion binaries).
+        var mcpGuardPresent = options.EffectiveIncludeDeveloperTools &&
+                              File.Exists(Path.Combine(options.InstallDir, "LockTier.McpGuard.exe"));
 
         var marker = new Dictionary<string, object?>
         {
@@ -109,11 +115,14 @@ internal static class SetupDefaults
             ["privacyEnabled"] = false,
             ["threatShieldEnabled"] = true,
             ["antiRansomwareEnabled"] = true,
+            ["deviceShieldEnabled"] = options.EffectiveDeviceShield,
+            ["neuralEnabled"] = options.EffectiveNeuralGuard,
             ["localMcpGuardEnabled"] = mcpGuardPresent,
             ["autostartEnabled"] = false,
             ["blackboxInstalled"] = blackboxInstalled,
             ["dkgInstalled"] = dkgInstalled,
             ["agentHooksInstalled"] = hooksInstalled,
+            ["enterpriseProvisioned"] = options.HasEnterpriseProvisioning,
         };
 
         // Ensure fresh installs open directly in LockTier Glass Dark.
@@ -122,22 +131,9 @@ internal static class SetupDefaults
             ThemeSettingsStore.Save(UiTheme.GlassDark);
         }
 
-        // Enable core ThreatShield (Block mode: Malware, Ransomware, Phishing, Spyware, AI Supply Chain + Quarantine)
-        // for both Complete and Light/Simple installs without requiring DKG or Blackbox.
-        try
-        {
-            var tbStore = new LockTierGuardModeStore();
-            if (!File.Exists(tbStore.ConfigPath))
-            {
-                tbStore.SetMode(LockTierGuardModeStore.BlockMode);
-            }
-
-            report("ThreatShield & Anti-Ransomware: enabled in Block mode (Malware, Ransomware, Phishing, Spyware, AI Supply Chain, Safe Quarantine).");
-        }
-        catch
-        {
-            // Non-fatal: ThreatShield falls back to default mode inside the app.
-        }
+        // Apply local Guard, Device Shield (ClickFix/Crypto-Clipper), LockTier Neural AI, and Slim UI defaults
+        // without overwriting existing user customizations during an in-place update.
+        ApplyLocalShieldDefaults(options, report);
 
         if (options.EffectiveInstallBlackbox &&
             options.AllowManualThreatSharing &&
@@ -394,6 +390,93 @@ internal static class SetupDefaults
             return new CompleteDefaultsResult(
                 false,
                 $"LockTier was installed, but {modeLabel.ToLowerInvariant()} defaults failed: " + exception.Message);
+        }
+    }
+
+    internal static void ApplyLocalShieldDefaults(
+        SetupOptions options,
+        Action<string> report,
+        string? localAppDataOverride = null)
+    {
+        var baseLocalAppData = string.IsNullOrWhiteSpace(localAppDataOverride)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+            : localAppDataOverride;
+        var lockTierDataDir = Path.Combine(baseLocalAppData, "LockTier");
+        Directory.CreateDirectory(lockTierDataDir);
+
+        // 1. Guard Dashboard (Block mode: Malware, Ransomware, Phishing, Spyware, AI Supply Chain + Quarantine)
+        try
+        {
+            var tbStore = string.IsNullOrWhiteSpace(localAppDataOverride)
+                ? new LockTierGuardModeStore()
+                : new LockTierGuardModeStore(Path.Combine(lockTierDataDir, "locktier-guard-mode.json"));
+            if (!File.Exists(tbStore.ConfigPath))
+            {
+                tbStore.SetMode(LockTierGuardModeStore.BlockMode);
+            }
+
+            report("Guard & Anti-Ransomware: enabled in Block mode (Malware, Ransomware, Phishing, Spyware, Safe Quarantine).");
+        }
+        catch
+        {
+            // Non-fatal: Guard falls back to default mode inside the app.
+        }
+
+        // 2. Layer 10 Device Shield (ClickFix Fake-CAPTCHA, Crypto-Clipper & 45s Secret Auto-Clear)
+        try
+        {
+            var clipPath = Path.Combine(lockTierDataDir, "clipboard-shield-settings.json");
+            var clipStore = new ClipboardShieldSettingsStore(clipPath);
+            if (!File.Exists(clipPath))
+            {
+                clipStore.Save(ClipboardShieldSettings.Default with { Enabled = options.EffectiveDeviceShield });
+            }
+
+            report(options.EffectiveDeviceShield
+                ? "Device Shield (ClickFix & Crypto-Clipper): enabled."
+                : "Device Shield (ClickFix & Crypto-Clipper): skipped by Custom settings.");
+        }
+        catch
+        {
+        }
+
+        // 3. Layer 13 LockTier Neural AI (Local CPU ONNX behavioral guard + signed model Auto-Sync)
+        try
+        {
+            var neuralStore = new NeuralGuardSettingsStore(baseLocalAppData);
+            if (!File.Exists(neuralStore.SettingsPath))
+            {
+                var neuralSettings = new NeuralGuardSettings(
+                    Enabled: options.EffectiveNeuralGuard,
+                    StartWithWindows: options.EffectiveNeuralGuard && options.EffectiveAutostartAndFeed,
+                    Mode: NeuralGuardMode.HighConfidenceAlert,
+                    CommunitySharingEnabled: false,
+                    AutoSyncModel: options.EffectiveNeuralGuard && !options.ForceStrictOfflinePreset);
+                neuralStore.Save(neuralSettings);
+            }
+
+            report(options.EffectiveNeuralGuard
+                ? $"LockTier Neural AI: enabled locally (~2 ms CPU, Auto-Sync {(options.ForceStrictOfflinePreset ? "OFF (Strict Offline)" : "ON")}, sharing OFF)."
+                : "LockTier Neural AI: skipped by Custom settings.");
+        }
+        catch
+        {
+        }
+
+        // 4. Slim profile opens directly in Simple view on fresh installs so personal users see a clean interface.
+        if (options.EffectiveMode == SetupInstallMode.Slim)
+        {
+            try
+            {
+                var uiModePath = Path.Combine(lockTierDataDir, "ui-mode.txt");
+                if (!File.Exists(uiModePath))
+                {
+                    UiModeSettingsStore.Save(UiMode.Simple, uiModePath);
+                }
+            }
+            catch
+            {
+            }
         }
     }
 

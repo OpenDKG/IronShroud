@@ -135,6 +135,39 @@
 
       <StackPanel Grid.Column="2" Spacing="14" VerticalAlignment="Top">
         <Border Classes="card" Padding="16">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <controls:LockTierSelectableTextBlock Grid.Column="0" Text="Install profile" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              <Border Grid.Column="1" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="5" Padding="8,2" VerticalAlignment="Center">
+                <TextBlock Text="{Binding InstalledProfileDisplay}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.Accent}" />
+              </Border>
+            </Grid>
+            <controls:LockTierSelectableTextBlock Text="{Binding InstalledProfileSummaryText}" FontSize="11"
+                                               Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <Border IsVisible="{Binding CanUpgradeToFull}"
+                    Background="{DynamicResource LockTier.SurfaceAlt}"
+                    BorderBrush="{DynamicResource LockTier.BorderStrong}"
+                    BorderThickness="1" CornerRadius="8" Padding="12,10">
+              <StackPanel Spacing="6">
+                <TextBlock Text="UNLOCK IN FULL VERSION (100% FREE · HISTORY PRESERVED)" FontSize="9.5" FontWeight="Bold"
+                           Foreground="{DynamicResource LockTier.Accent}" />
+                <TextBlock Text="• AI Agent Guard &amp; hooks for 11 coding agents (Claude, Cursor, Codex, OpenCode, Antigravity…)"
+                           FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                <TextBlock Text="• OWASP MCP &amp; AI Supply-Chain Firewall + Layer 11 Secret Vault Proxy"
+                           FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                <TextBlock Text="• Full technical diagnostics, AI Analyst &amp; Enterprise license readiness"
+                           FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                <Button x:Name="UpgradeToFullButton" Content="Update to Full Version…" Classes="primary"
+                        Command="{Binding UpgradeToFullCommand}"
+                        HorizontalAlignment="Left" Padding="14,6" Margin="0,4,0,0" />
+              </StackPanel>
+            </Border>
+            <controls:LockTierSelectableTextBlock Text="{Binding UpgradeToFullStatusText}" IsVisible="{Binding HasUpgradeToFullStatus}"
+                                               FontSize="10.5" Foreground="{DynamicResource LockTier.Success}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="16">
         <StackPanel Spacing="8">
           <controls:LockTierSelectableTextBlock Text="Build information" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
           <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="7">

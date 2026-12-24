@@ -354,16 +354,40 @@
       <Border Classes="floating-card"
               Classes.sovereign="{Binding IsSovereignPlatinumTheme}"
               Classes.sovereignlight="{Binding IsSovereignLightTheme}"
-              Width="520" MaxHeight="560" Padding="16">
-        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
-          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" Spacing="2">
+              Width="560" MaxHeight="560" Padding="16">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
+          <!-- Header -->
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <StackPanel Grid.Column="0" Spacing="3">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Width="14" Height="14" Foreground="{DynamicResource LockTier.Accent}"
                           Data="{DynamicResource LockTier.Icon.Search}" VerticalAlignment="Center" />
                 <TextBlock Text="LockTier Total Scan" FontSize="14" FontWeight="SemiBold"
                            Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Center" />
-                <Border Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
+                <!-- CRITICAL header pill: RED -->
+                <Border IsVisible="{Binding HasTotalScanCritical}"
+                        Background="#2BE0525E" BorderBrush="{DynamicResource LockTier.Critical}" BorderThickness="1"
+                        CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding TotalScanBadgeText}" FontSize="9.5" FontWeight="Bold"
+                             Foreground="{DynamicResource LockTier.Critical}" />
+                </Border>
+                <!-- WARNING header pill: AMBER -->
+                <Border IsVisible="{Binding HasTotalScanWarningsOnly}"
+                        Background="#26D9A13B" BorderBrush="{DynamicResource LockTier.Warning}" BorderThickness="1"
+                        CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding TotalScanBadgeText}" FontSize="9.5" FontWeight="Bold"
+                             Foreground="{DynamicResource LockTier.Warning}" />
+                </Border>
+                <!-- ALL CLEAR header pill: GREEN -->
+                <Border IsVisible="{Binding IsTotalScanAllClear}"
+                        Background="#2434A876" BorderBrush="{DynamicResource LockTier.Success}" BorderThickness="1"
+                        CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding TotalScanBadgeText}" FontSize="9.5" FontWeight="Bold"
+                             Foreground="{DynamicResource LockTier.Success}" />
+                </Border>
+                <!-- READY / SCANNING header pill: NEUTRAL -->
+                <Border IsVisible="{Binding IsTotalScanReadyOnly}"
+                        Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
                   <TextBlock Text="{Binding TotalScanBadgeText}" FontSize="9.5" FontWeight="Bold"
                              Foreground="{DynamicResource LockTier.Accent}" />
                 </Border>
@@ -376,13 +400,47 @@
             <Button Grid.Column="1" Content="Re-Scan" Classes="primary"
                     Command="{Binding RunTotalScanCommand}"
                     IsEnabled="{Binding !IsTotalScanRunning}"
-                    Padding="11,5" FontSize="10.5" VerticalAlignment="Top" />
+                    Padding="12,5" FontSize="10.5" VerticalAlignment="Top" />
           </Grid>
 
+          <!-- Progress -->
           <ProgressBar Grid.Row="1" Height="4" IsIndeterminate="True"
                        IsVisible="{Binding IsTotalScanRunning}" />
 
-          <Border Grid.Row="2" IsVisible="{Binding HasNoTotalScanFindings}"
+          <!-- 4 Compact Category Tabs (eliminates long vertical scrolling) -->
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Border Grid.Column="0" Classes="segmented-control" HorizontalAlignment="Left">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="TotalScanThreatsTabButton"
+                        Content="{Binding TotalScanThreatsTabLabel}"
+                        Command="{Binding SelectTotalScanTabCommand}" CommandParameter="threats"
+                        Classes="segment" Classes.primary="{Binding IsTotalScanThreatsTab}"
+                        Padding="10,4" FontSize="10" />
+                <Button x:Name="TotalScanProtectionsTabButton"
+                        Content="{Binding TotalScanProtectionsTabLabel}"
+                        Command="{Binding SelectTotalScanTabCommand}" CommandParameter="protections"
+                        Classes="segment" Classes.primary="{Binding IsTotalScanProtectionsTab}"
+                        Padding="10,4" FontSize="10" />
+                <Button x:Name="TotalScanHardeningTabButton"
+                        Content="{Binding TotalScanHardeningTabLabel}"
+                        Command="{Binding SelectTotalScanTabCommand}" CommandParameter="hardening"
+                        Classes="segment" Classes.primary="{Binding IsTotalScanHardeningTab}"
+                        Padding="10,4" FontSize="10" />
+                <Button x:Name="TotalScanReviewTabButton"
+                        Content="{Binding TotalScanReviewTabLabel}"
+                        Command="{Binding SelectTotalScanTabCommand}" CommandParameter="review"
+                        Classes="segment" Classes.primary="{Binding IsTotalScanReviewTab}"
+                        Padding="10,4" FontSize="10" />
+              </StackPanel>
+            </Border>
+            <Button Grid.Column="1" Content="Enable All" Classes="primary"
+                    IsVisible="{Binding CanEnableAllTotalScanShields}"
+                    Command="{Binding EnableAllTotalScanShieldsCommand}"
+                    Padding="10,4" FontSize="10" VerticalAlignment="Center" />
+          </Grid>
+
+          <!-- Active Tab Empty / Clean State -->
+          <Border Grid.Row="3" IsVisible="{Binding HasNoVisibleTotalScanFindings}"
                   Background="{DynamicResource LockTier.SurfaceAlt}"
                   BorderBrush="{DynamicResource LockTier.Success}"
                   BorderThickness="1" CornerRadius="8" Padding="14,12">
@@ -390,17 +448,18 @@
               <PathIcon Width="18" Height="18" Foreground="{DynamicResource LockTier.Success}"
                         Data="{DynamicResource LockTier.Icon.ShieldCheck}" VerticalAlignment="Center" />
               <StackPanel Spacing="2">
-                <TextBlock Text="All 6 protection layers &amp; local audits passed" FontSize="12" FontWeight="SemiBold"
+                <TextBlock Text="{Binding TotalScanEmptyTabTitle}" FontSize="12" FontWeight="SemiBold"
                            Foreground="{DynamicResource LockTier.TextPrimary}" />
-                <TextBlock Text="No active malware, suspicious MCP/extensions, or disabled shields found."
+                <TextBlock Text="{Binding TotalScanEmptyTabDetail}"
                            FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
               </StackPanel>
             </StackPanel>
           </Border>
 
-          <ScrollViewer Grid.Row="2" IsVisible="{Binding HasTotalScanFindings}"
-                        MaxHeight="370" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding TotalScanFindings}">
+          <!-- Active Tab Findings List -->
+          <ScrollViewer Grid.Row="3" IsVisible="{Binding HasVisibleTotalScanFindings}"
+                        MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding VisibleTotalScanFindings}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <Border Background="{DynamicResource LockTier.SurfaceAlt}"
@@ -409,9 +468,26 @@
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                       <StackPanel Grid.Column="0" Spacing="3">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                          <Border Background="{DynamicResource LockTier.Surface}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Severity}" FontSize="9" FontWeight="Bold"
+                          <!-- CRITICAL badge: RED -->
+                          <Border IsVisible="{Binding IsCritical}"
+                                  Background="#28E0525E" BorderBrush="{DynamicResource LockTier.Critical}" BorderThickness="1"
+                                  CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                            <TextBlock Text="CRITICAL" FontSize="8.5" FontWeight="Bold"
+                                       Foreground="{DynamicResource LockTier.Critical}" />
+                          </Border>
+                          <!-- WARNING badge: AMBER -->
+                          <Border IsVisible="{Binding IsWarning}"
+                                  Background="#24D9A13B" BorderBrush="{DynamicResource LockTier.Warning}" BorderThickness="1"
+                                  CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                            <TextBlock Text="WARNING" FontSize="8.5" FontWeight="Bold"
                                        Foreground="{DynamicResource LockTier.Warning}" />
+                          </Border>
+                          <!-- REVIEW badge: NEUTRAL -->
+                          <Border IsVisible="{Binding IsReview}"
+                                  Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1"
+                                  CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                            <TextBlock Text="REVIEW" FontSize="8.5" FontWeight="Bold"
+                                       Foreground="{DynamicResource LockTier.TextSecondary}" />
                           </Border>
                           <TextBlock Text="{Binding Module}" FontSize="9.5" FontWeight="SemiBold"
                                      Foreground="{DynamicResource LockTier.Accent}" VerticalAlignment="Center" />
@@ -425,7 +501,7 @@
                         <TextBlock Text="{Binding ResolutionNote}" IsVisible="{Binding HasResolutionNote}"
                                    FontSize="10" Foreground="{DynamicResource LockTier.Success}" TextWrapping="Wrap" />
                       </StackPanel>
-                      <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                      <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center" MinWidth="92">
                         <Button Content="{Binding ActionLabel}"
                                 IsVisible="{Binding HasAction}"
                                 Classes.primary="{Binding !IsDestructiveAction}"
@@ -433,7 +509,7 @@
                                 Command="{Binding #RootLayout.DataContext.ExecuteTotalScanItemActionCommand}"
                                 CommandParameter="{Binding}"
                                 Padding="10,4" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                        <Button Content="Open"
+                        <Button Content="{Binding InspectLabel}"
                                 IsVisible="{Binding HasInspect}"
                                 Click="OnTotalScanInspectClicked"
                                 Padding="10,3" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
@@ -445,7 +521,8 @@
             </ItemsControl>
           </ScrollViewer>
 
-          <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
+          <!-- Footer -->
+          <Grid Grid.Row="4" ColumnDefinitions="*,Auto">
             <TextBlock Grid.Column="0" Text="Nothing is deleted or quarantined without your explicit confirmation."
                        FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="Close" Click="OnTotalScanCloseClicked" Padding="12,4" FontSize="10.5" />

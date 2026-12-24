@@ -214,6 +214,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             _visualEffects,
             restoreNetwork,
             _updateChecker);
+        Settings.AttachUpgradeToFull(UpgradeInstallProfileToFullAsync);
         AgentStats = new AgentStatsPageViewModel(Agents);
         AgentDashboard = new AgentDashboardPageViewModel(Agents);
         AgentHealth = new AgentHealthPageViewModel(Agents, Security);
@@ -849,35 +850,75 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         else if (mode == UiMode.Simple)
         {
             SimpleHome.GroupLabel = "HOME";
-            AgentDashboard.GroupLabel = "PROTECTION";
             Settings.GroupLabel = "GENERAL";
-            Enterprise.GroupLabel = "ENTERPRISE";
             NavigationPages.Add(SimpleHome);
-            NavigationPages.Add(AgentDashboard);
-            NavigationPages.Add(ThreatShield);
-            NavigationPages.Add(LockTierNeural);
-            RegisterSimpleExtensionPages(NavigationPages);
-            NavigationPages.Add(DeviceDashboard);
-            NavigationPages.Add(PrivacyOverview);
-            NavigationPages.Add(Firewall);
-            NavigationPages.Add(Settings);
-            NavigationPages.Add(Support);
-            NavigationPages.Add(AboutLockTier);
-            NavigationPages.Add(Enterprise);
-            NavigationPages.Add(EnterpriseCompliance);
-            NavigationPages.Add(EnterpriseGuide);
-            NavigationPages.Add(EnterpriseHowTo);
+            if (IsSlimInstallProfile)
+            {
+                ThreatShield.GroupLabel = "PROTECTION";
+                NavigationPages.Add(ThreatShield);
+                NavigationPages.Add(LockTierNeural);
+                NavigationPages.Add(DeviceDashboard);
+                NavigationPages.Add(PrivacyOverview);
+                NavigationPages.Add(Firewall);
+                NavigationPages.Add(Settings);
+                NavigationPages.Add(Support);
+                NavigationPages.Add(AboutLockTier);
+            }
+            else
+            {
+                AgentDashboard.GroupLabel = "PROTECTION";
+                Enterprise.GroupLabel = "ENTERPRISE";
+                NavigationPages.Add(AgentDashboard);
+                NavigationPages.Add(ThreatShield);
+                NavigationPages.Add(LockTierNeural);
+                RegisterSimpleExtensionPages(NavigationPages);
+                NavigationPages.Add(DeviceDashboard);
+                NavigationPages.Add(PrivacyOverview);
+                NavigationPages.Add(Firewall);
+                NavigationPages.Add(Settings);
+                NavigationPages.Add(Support);
+                NavigationPages.Add(AboutLockTier);
+                NavigationPages.Add(Enterprise);
+                NavigationPages.Add(EnterpriseCompliance);
+                NavigationPages.Add(EnterpriseGuide);
+                NavigationPages.Add(EnterpriseHowTo);
+            }
         }
         else
         {
-            AgentDashboard.GroupLabel = "OVERVIEW";
-            Agents.GroupLabel = "AI";
-            Firewall.GroupLabel = "NETWORK & PRIVACY";
-            Settings.GroupLabel = "GENERAL";
-            Enterprise.GroupLabel = "ENTERPRISE";
-            foreach (var page in Pages)
+            if (IsSlimInstallProfile)
             {
-                NavigationPages.Add(page);
+                ThreatShield.GroupLabel = "OVERVIEW";
+                Firewall.GroupLabel = "NETWORK & PRIVACY";
+                Settings.GroupLabel = "GENERAL";
+                foreach (var page in Pages)
+                {
+                    if (ReferenceEquals(page, AgentDashboard) ||
+                        ReferenceEquals(page, Agents) ||
+                        ReferenceEquals(page, AgentHealth) ||
+                        ReferenceEquals(page, AiAnalyst) ||
+                        ReferenceEquals(page, Enterprise) ||
+                        ReferenceEquals(page, EnterpriseCompliance) ||
+                        ReferenceEquals(page, EnterpriseGuide) ||
+                        ReferenceEquals(page, EnterpriseHowTo))
+                    {
+                        continue;
+                    }
+
+                    NavigationPages.Add(page);
+                }
+            }
+            else
+            {
+                AgentDashboard.GroupLabel = "OVERVIEW";
+                Agents.GroupLabel = "AI";
+                Firewall.GroupLabel = "NETWORK & PRIVACY";
+                Settings.GroupLabel = "GENERAL";
+                Enterprise.GroupLabel = "ENTERPRISE";
+                foreach (var page in Pages)
+                {
+                    NavigationPages.Add(page);
+                }
             }
         }
 
@@ -892,11 +933,42 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             page.IsGroupExpanded = true;
             page.IsNavItemVisible = true;
         }
-        if (Enterprise.IsCommunityMode)
+        if (!IsSlimInstallProfile && Enterprise.IsCommunityMode)
         {
             ToggleNavGroup("ENTERPRISE");
         }
         RaiseNavigationStateChanged();
+    }
+
+    private InstallProfileSnapshot _installProfileSnapshot = InstallProfileStore.Load();
+
+    public bool IsSlimInstallProfile => _installProfileSnapshot.IsSlim;
+
+    internal void RefreshInstallProfile(InstallProfileSnapshot? snapshot = null)
+    {
+        _installProfileSnapshot = snapshot ?? InstallProfileStore.Load();
+        OnPropertyChanged(nameof(IsSlimInstallProfile));
+        Settings.RefreshInstallProfile(_installProfileSnapshot);
+        ApplyNavigationMode(_uiMode.Current, initialSetup: false);
+    }
+
+    private async Task<string> UpgradeInstallProfileToFullAsync()
+    {
+        if (!InstallProfileStore.TryUpgradeToFull())
+        {
+            return "Could not update install-profile.json; check permissions on %LocalAppData%\\LockTier.";
+        }
+
+        try
+        {
+            await Agents.Security.SetBlackboxModeCommand.ExecuteAsync("block").ConfigureAwait(true);
+        }
+        catch
+        {
+        }
+
+        RefreshInstallProfile(InstallProfileStore.Load());
+        return "Upgraded to LockTier Full Protection — AI Agent Guard, MCP Firewall & Enterprise tabs are now unlocked (all history preserved).";
     }
 
     [RelayCommand]

@@ -7,10 +7,12 @@ using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
 using LockTier.Contracts.Blackbox;
 using LockTier.Contracts.Enforcement;
+using LockTier.Core;
 using LockTier.Presentation;
 
 namespace LockTier.Setup;
@@ -167,25 +169,38 @@ internal static class SetupInstaller
                 }
 
                 StopInstallDirServiceProcesses(options.InstallDir, Report);
+                StopInstallDirSidecarProcesses(options.InstallDir, Report);
                 Report($"Installing to {options.InstallDir}");
 
+                var installedRelativeFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var desktopTarget = Path.Combine(options.InstallDir, "LockTier.Desktop.exe");
                 var serviceTarget = Path.Combine(options.InstallDir, "LockTier.Service.exe");
                 CopyFile(payload.DesktopPath!, desktopTarget, overwrite: true);
                 CopyFile(payload.ServicePath!, serviceTarget, overwrite: true);
+                installedRelativeFiles.Add("LockTier.Desktop.exe");
+                installedRelativeFiles.Add("LockTier.Service.exe");
 
                 foreach (var nativeDll in Directory.EnumerateFiles(tempDir, "*.dll", SearchOption.TopDirectoryOnly))
                 {
-                    CopyFile(nativeDll, Path.Combine(options.InstallDir, Path.GetFileName(nativeDll)), overwrite: true);
+                    var name = Path.GetFileName(nativeDll);
+                    CopyFile(nativeDll, Path.Combine(options.InstallDir, name), overwrite: true);
+                    installedRelativeFiles.Add(name);
                 }
 
-                foreach (var companionName in new[] { "LockTier.McpGuard.exe", "membridged.exe", "membridge-mcp.exe" })
+                foreach (var companionName in new[] { "locktier-neurald.exe", "LockTier.McpGuard.exe", "membridged.exe", "membridge-mcp.exe" })
                 {
+                    if (!options.EffectiveIncludeDeveloperTools &&
+                        !string.Equals(companionName, "locktier-neurald.exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
                     var companionSource = Path.Combine(tempDir, companionName);
                     if (File.Exists(companionSource))
                     {
                         CopyFile(companionSource, Path.Combine(options.InstallDir, companionName), overwrite: true);
-                        Report($"Installed lightweight companion: {companionName}");
+                        installedRelativeFiles.Add(companionName);
+                        Report($"Installed companion binary: {companionName}");
                     }
                 }
 
@@ -194,6 +209,15 @@ internal static class SetupInstaller
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(communityTarget)!);
                     CopyFile(payload.CommunityPath, communityTarget, overwrite: true);
+                    installedRelativeFiles.Add(@"community\feed.json");
+                }
+
+                // Clean binary refresh: remove obsolete binaries/DLLs left behind by older LockTier versions
+                // inside InstallDir without ever touching user data/history folders (%LocalAppData%/LockTier).
+                var removedStale = CleanStaleInstallDirBinaries(options.InstallDir, installedRelativeFiles, Report);
+                if (removedStale > 0)
+                {
+                    Report($"Clean update: removed {removedStale} obsolete binary file(s) from {options.InstallDir} (user history and settings preserved).");
                 }
 
                 var licenses = BundledLegalFiles.Install(tempDir, options.InstallDir);
@@ -216,8 +240,10 @@ internal static class SetupInstaller
                 {
                     product = "LockTier",
                     version,
+                    profile = options.EffectiveMode.ToString().ToLowerInvariant(),
                     sha256 = HashFile(desktopTarget),
                     serviceSha256 = installedServiceSha256,
+                    managedFiles = installedRelativeFiles.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray(),
                     installedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                     source = "LockTier.Setup",
                 };
@@ -232,18 +258,22 @@ internal static class SetupInstaller
                 var mode = options.EffectiveMode;
                 var modeLabel = mode switch
                 {
-                    SetupInstallMode.Complete => "Complete protection",
-                    SetupInstallMode.Light => "Light protection",
-                    _ => "Optional custom setup",
+                    SetupInstallMode.Complete => "Full protection",
+                    SetupInstallMode.Light => "Partial protection",
+                    SetupInstallMode.Slim => "Slim personal essentials",
+                    SetupInstallMode.Enterprise => "Enterprise managed suite",
+                    _ => "Custom setup",
                 };
 
                 var selectedComponents = new List<string>();
                 if (options.EffectiveFirewallShield) selectedComponents.Add("Firewall Shield");
                 if (options.EffectivePrivacyShield) selectedComponents.Add("Privacy Shield DNS/DoH");
+                if (options.EffectiveDeviceShield) selectedComponents.Add("Device Shield (ClickFix/Clipper)");
+                if (options.EffectiveNeuralGuard) selectedComponents.Add("LockTier Neural AI");
                 if (options.EffectiveAutostartAndFeed) selectedComponents.Add("Autostart & Threat Feed");
                 if (options.EffectiveInstallBlackbox) selectedComponents.Add("Blackbox");
                 if (options.EffectiveInstallDkg) selectedComponents.Add("DKG node");
-                if (options.EffectiveInstallAgentHooks) selectedComponents.Add("Agent hooks");
+                if (options.EffectiveInstallAgentHooks) selectedComponents.Add("Agent hooks (11 harnesses)");
 
                 Report($"{modeLabel} selected: {(selectedComponents.Count > 0 ? string.Join(", ", selectedComponents) : "desktop application only")}.");
 
@@ -628,6 +658,15 @@ internal static class SetupInstaller
                     Report($"{modeLabel}: AI coding agent hooks were skipped.");
                 }
 
+                if (options.HasEnterpriseProvisioning)
+                {
+                    var entError = ProvisionEnterpriseArtifacts(options, Report);
+                    if (!string.IsNullOrWhiteSpace(entError))
+                    {
+                        partialIssues.Add("Enterprise provisioning: " + entError);
+                    }
+                }
+
                 var defaults = await SetupDefaults
                     .ApplyOptionsAsync(
                         options,
@@ -733,6 +772,249 @@ internal static class SetupInstaller
 
     private static bool StopRunningDesktopProcesses(Action<string> report) =>
         SetupProcessCloser.CloseDesktopProcesses(report);
+
+    private static void StopInstallDirSidecarProcesses(string installDir, Action<string> report)
+    {
+        var prefix = Path.GetFullPath(installDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        foreach (var proc in Process.GetProcessesByName("locktier-neurald"))
+        {
+            try
+            {
+                string? exe = null;
+                try { exe = proc.MainModule?.FileName; } catch { }
+                if (!string.IsNullOrWhiteSpace(exe) &&
+                    !Path.GetFullPath(exe).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                proc.Kill(entireProcessTree: false);
+                proc.WaitForExit(2000);
+                report("Stopped LockTier Neural sidecar before updating binaries.");
+            }
+            catch
+            {
+            }
+            finally
+            {
+                proc.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Removes obsolete binary/DLL files inside <paramref name="installDir"/> left behind by older
+    /// LockTier releases while strictly preserving all user history, rules, quarantine, and settings
+    /// (which live under %LocalAppData%\LockTier and %ProgramData%\LockTier).
+    /// </summary>
+    internal static int CleanStaleInstallDirBinaries(
+        string installDir,
+        IReadOnlySet<string> currentManagedFiles,
+        Action<string> report)
+    {
+        if (string.IsNullOrWhiteSpace(installDir) || !Directory.Exists(installDir) || StorageSafety.IsReparsePointInPath(installDir))
+        {
+            return 0;
+        }
+
+        var selfPath = string.IsNullOrWhiteSpace(Environment.ProcessPath)
+            ? string.Empty
+            : Path.GetFullPath(Environment.ProcessPath);
+
+        var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // 1. Any previously tracked managedFiles in install.json that are no longer in the new payload.
+        var manifestPath = Path.Combine(installDir, "install.json");
+        if (File.Exists(manifestPath))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(manifestPath));
+                if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                    doc.RootElement.TryGetProperty("managedFiles", out var arr) &&
+                    arr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var el in arr.EnumerateArray())
+                    {
+                        if (el.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(el.GetString()))
+                        {
+                            candidates.Add(el.GetString()!.Replace('/', Path.DirectorySeparatorChar));
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+            }
+        }
+
+        // 2. Top-level stale binary/assembly artifacts in InstallDir not present in currentManagedFiles.
+        string[] binaryExts = [".dll", ".exe", ".pdb", ".deps.json", ".runtimeconfig.json"];
+        foreach (var file in Directory.EnumerateFiles(installDir, "*", SearchOption.TopDirectoryOnly))
+        {
+            var fileName = Path.GetFileName(file);
+            if (string.Equals(fileName, "install.json", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(fileName, "LockTier-Setup.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (binaryExts.Any(ext => fileName.EndsWith(ext, StringComparison.OrdinalIgnoreCase)))
+            {
+                candidates.Add(fileName);
+            }
+        }
+
+        var fullInstallRoot = Path.GetFullPath(installDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var removed = 0;
+        foreach (var rel in candidates)
+        {
+            if (currentManagedFiles.Contains(rel) || currentManagedFiles.Contains(rel.Replace('\\', '/')))
+            {
+                continue;
+            }
+
+            try
+            {
+                var full = Path.GetFullPath(Path.Combine(installDir, rel));
+                if (!full.StartsWith(fullInstallRoot, StringComparison.OrdinalIgnoreCase) ||
+                    !File.Exists(full) ||
+                    StorageSafety.IsReparsePointInPath(full) ||
+                    string.Equals(full, selfPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                DeleteFileWithRetry(full);
+                removed++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                report($"Skipped locked obsolete file '{rel}': {ex.Message}");
+            }
+        }
+
+        return removed;
+    }
+
+    /// <summary>
+    /// Offline ECDSA P-256 license verification and Enterprise managed-policy provisioning shared by
+    /// both the GUI Enterprise setup tab and headless --silent MDM deployments.
+    /// </summary>
+    internal static string? ProvisionEnterpriseArtifacts(
+        SetupOptions options,
+        Action<string> report,
+        string? programDataRootOverride = null,
+        string? localAppDataRootOverride = null)
+    {
+        try
+        {
+            var programDataBase = string.IsNullOrWhiteSpace(programDataRootOverride)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)
+                : programDataRootOverride;
+            var localAppDataBase = string.IsNullOrWhiteSpace(localAppDataRootOverride)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+                : localAppDataRootOverride;
+
+            var programDataDir = Path.Combine(programDataBase, "LockTier");
+            var localDataDir = Path.Combine(localAppDataBase, "LockTier");
+
+            string? rawKey = null;
+            if (!string.IsNullOrWhiteSpace(options.InlineLicenseKey))
+            {
+                rawKey = options.InlineLicenseKey.Trim();
+            }
+            else if (!string.IsNullOrWhiteSpace(options.LicenseFilePath))
+            {
+                rawKey = File.ReadAllText(options.LicenseFilePath, Encoding.UTF8).Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(rawKey))
+            {
+                var verified = LockTierLicenseVerifier.Verify(rawKey);
+                if (!verified.IsValid)
+                {
+                    return $"Enterprise license failed offline ECDSA P-256 verification: {verified.StatusMessage}";
+                }
+
+                if (TryWriteAtomicText(programDataDir, "license.key", rawKey + Environment.NewLine, out var machinePath))
+                {
+                    report($"Enterprise license verified offline ({verified.Organization} · {verified.Tier} · {verified.Seats} seat(s)) and installed to {machinePath}.");
+                }
+                else if (TryWriteAtomicText(localDataDir, "license.key", rawKey + Environment.NewLine, out var userPath))
+                {
+                    report($"Enterprise license verified offline ({verified.Organization} · {verified.Tier}) and installed to per-user store {userPath}.");
+                }
+                else
+                {
+                    return "Could not write Enterprise license.key to %ProgramData%\\LockTier or %LocalAppData%\\LockTier.";
+                }
+            }
+
+            string? policyJson = null;
+            if (!string.IsNullOrWhiteSpace(options.PolicyFilePath))
+            {
+                var rawPolicy = File.ReadAllText(options.PolicyFilePath, Encoding.UTF8);
+                using (JsonDocument.Parse(rawPolicy)) { }
+                policyJson = rawPolicy;
+            }
+            else if (options.ApplyEnterpriseHardenedPreset)
+            {
+                policyJson = JsonSerializer.Serialize(new
+                {
+                    lockProtectionOn = true,
+                    lockPrivacyShieldOn = true,
+                    forceNeuralGuardOn = true,
+                    forceStrictOffline = options.ForceStrictOfflinePreset,
+                    enforceCircuitBreaker = true,
+                    circuitBreakerMaxDenials = 5,
+                    forceOutboundPiiDlp = true,
+                    forceInboundPiiDlp = true,
+                    requireGatewayAuth = true,
+                }, ManifestJsonOptions);
+            }
+
+            if (!string.IsNullOrWhiteSpace(policyJson))
+            {
+                if (TryWriteAtomicText(programDataDir, "managed-policy.json", policyJson, out var policyDest))
+                {
+                    report($"Enterprise managed policy deployed to {policyDest} (Strict Offline={(options.ForceStrictOfflinePreset ? "ON" : "OFF")}).");
+                }
+                else
+                {
+                    return "Administrator privileges are required to write managed-policy.json to %ProgramData%\\LockTier (re-run Setup elevated or deploy via GPO/Intune).";
+                }
+            }
+
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            return ex.Message;
+        }
+    }
+
+    private static bool TryWriteAtomicText(string directory, string fileName, string content, out string destinationPath)
+    {
+        destinationPath = Path.Combine(directory, fileName);
+        try
+        {
+            Directory.CreateDirectory(directory);
+            if (StorageSafety.IsReparsePointInPath(directory) || StorageSafety.IsReparsePointInPath(destinationPath))
+            {
+                return false;
+            }
+
+            var tmp = destinationPath + ".tmp-" + Guid.NewGuid().ToString("N");
+            File.WriteAllText(tmp, content, Encoding.UTF8);
+            File.Move(tmp, destinationPath, overwrite: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     public static async Task<SetupInstallResult> UninstallAsync(
         SetupOptions options,
@@ -947,10 +1229,13 @@ internal static class SetupInstaller
             if (Directory.Exists(options.InstallDir))
             {
                 StopInstallDirServiceProcesses(options.InstallDir, Report);
+                StopInstallDirSidecarProcesses(options.InstallDir, Report);
                 foreach (var fileName in new[]
                          {
                              "LockTier.Desktop.exe",
                              "LockTier.Service.exe",
+                             "locktier-neurald.exe",
+                             "onnxruntime.dll",
                              "LockTier.McpGuard.exe",
                              "membridged.exe",
                              "membridge-mcp.exe",

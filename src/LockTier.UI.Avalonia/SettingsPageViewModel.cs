@@ -23,6 +23,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
     private readonly AgentPaymentGuardPolicyStore _paymentGuardStore = new();
     private readonly UpdateCheckService _updateChecker;
     private readonly bool _ownsUpdateChecker;
+    private Func<Task<string>>? _upgradeToFullCallback;
+    private InstallProfileSnapshot _installProfile = InstallProfileStore.Load();
     private bool _updatingStartup;
     private bool _updatingFontPreset;
 
@@ -725,6 +727,87 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
             StartMinimized,
             Environment.ProcessPath ?? string.Empty,
             DateTimeOffset.UtcNow));
+
+    public string InstalledProfileDisplay => _installProfile.DisplayName;
+
+    public bool CanUpgradeToFull => _installProfile.CanUpgradeToFull;
+
+    public bool IsFullOrEnterpriseProfile => !_installProfile.CanUpgradeToFull;
+
+    public string InstalledProfileSummaryText => _installProfile.Profile switch
+    {
+        InstallProfileStore.SlimProfile =>
+            "Slim Personal Essentials active: Firewall, Privacy DNS, Guard Block, Device Shield, and zero-config LockTier Neural AI. AI Agent Guard, MCP Firewall, and Enterprise consoles are hidden to keep the app ultra-clean.",
+        InstallProfileStore.PartialProfile =>
+            "Partial mode active: All device, network, Guard, and LockTier Neural AI shields are active without modifying AI coding agent hooks.",
+        InstallProfileStore.CustomProfile =>
+            "Custom component selection active. Upgrade to Full anytime to enable all 13 layers including AI Agent Guard hooks.",
+        InstallProfileStore.EnterpriseProfile =>
+            "Enterprise Managed Suite active: Full 13-layer local protection with offline ECDSA license, MDM policy enforcement, OCSF SIEM, and Fleet readiness.",
+        _ =>
+            "Full Protection active: All 13 local layers (Firewall, Privacy DNS, Guard, LockTier Neural AI, Device Shield, AI Agent Guard & MCP) are ready.",
+    };
+
+    [ObservableProperty]
+    private string _upgradeToFullStatusText = string.Empty;
+
+    public bool HasUpgradeToFullStatus => !string.IsNullOrWhiteSpace(UpgradeToFullStatusText);
+
+    partial void OnUpgradeToFullStatusTextChanged(string value) => OnPropertyChanged(nameof(HasUpgradeToFullStatus));
+
+    public void AttachUpgradeToFull(Func<Task<string>> upgradeCallback)
+    {
+        _upgradeToFullCallback = upgradeCallback;
+        RefreshInstallProfile();
+    }
+
+    public void RefreshInstallProfile(InstallProfileSnapshot? snapshot = null)
+    {
+        _installProfile = snapshot ?? InstallProfileStore.Load();
+        OnPropertyChanged(nameof(InstalledProfileDisplay));
+        OnPropertyChanged(nameof(CanUpgradeToFull));
+        OnPropertyChanged(nameof(IsFullOrEnterpriseProfile));
+        OnPropertyChanged(nameof(InstalledProfileSummaryText));
+    }
+
+    [RelayCommand]
+    private async Task UpgradeToFullAsync()
+    {
+        if (!CanUpgradeToFull)
+        {
+            return;
+        }
+
+        var confirmed = await _ui.ConfirmAsync(
+            "Update to LockTier Full Version",
+            "Unlock every LockTier protection layer immediately — zero reinstall and 100% of your rules, history, and quarantine are preserved:\n\n" +
+            "  • AI Agent Guard (real-time Block protection + hooks for 11 coding agents)\n" +
+            "  • OWASP MCP & AI Supply-Chain Firewall (14 signed Runtime Shields)\n" +
+            "  • Layer 11 Secret Vault Proxy & Anti-Exfiltration Gateway\n" +
+            "  • Full Advanced diagnostics, AI Analyst & Enterprise license readiness\n\n" +
+            "Upgrade this installation to Full Protection now?",
+            "Update to Full",
+            destructive: false,
+            CancellationToken.None).ConfigureAwait(true);
+        if (!confirmed)
+        {
+            return;
+        }
+
+        if (_upgradeToFullCallback is not null)
+        {
+            UpgradeToFullStatusText = await _upgradeToFullCallback().ConfigureAwait(true);
+        }
+        else if (InstallProfileStore.TryUpgradeToFull())
+        {
+            RefreshInstallProfile();
+            UpgradeToFullStatusText = "Upgraded to LockTier Full Protection (all history preserved).";
+        }
+        else
+        {
+            UpgradeToFullStatusText = "Could not update install-profile.json; check permissions on %LocalAppData%\\LockTier.";
+        }
+    }
 
     private void UpdateStartupStatus()
     {

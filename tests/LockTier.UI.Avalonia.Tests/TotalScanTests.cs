@@ -76,8 +76,12 @@ public sealed class TotalScanTests
             {
                 var btn = window.FindControl<Button>("TotalScanButton");
                 var popup = window.FindControl<Popup>("TotalScanPopup");
+                var threatsTab = window.FindControl<Button>("TotalScanThreatsTabButton");
+                var reviewTab = window.FindControl<Button>("TotalScanReviewTabButton");
                 Assert.NotNull(btn);
                 Assert.NotNull(popup);
+                Assert.NotNull(threatsTab);
+                Assert.NotNull(reviewTab);
                 Assert.Equal("TOTAL SCAN", shell.TotalScanButtonText);
             }
             finally
@@ -85,6 +89,103 @@ public sealed class TotalScanTests
                 window.Close();
             }
         });
+    }
+
+    [Fact]
+    public void Total_scan_routes_flagged_hygiene_hits_to_review_tab_without_inflating_critical()
+    {
+        TestAppBuilder.RunOnUiThread(() =>
+        {
+            using var shell = new ShellViewModel(new FakeSource(), new FakeTimerFactory());
+            shell.ThreatShield.LiveHits.Clear();
+
+            // Flagged hygiene advisory (npx @latest) -> Review tab, NOT Critical!
+            shell.ThreatShield.LiveHits.Add(new ThreatShieldHitRecord(
+                DateTimeOffset.UtcNow,
+                "skill:mcp-unpinned-latest:demo-server",
+                "security:ai_supply_chain",
+                "FLAGGED",
+                "MCP Guard",
+                "MCP server runs unpinned floating '@latest' package via npx."));
+
+            // Confirmed BLOCKED ClickFix attack -> Threats tab (CRITICAL)
+            shell.ThreatShield.LiveHits.Add(new ThreatShieldHitRecord(
+                DateTimeOffset.UtcNow,
+                "clipboard.clickfix.deobfuscated",
+                "security:clickfix",
+                "BLOCKED",
+                "Clipboard Guard",
+                "Deobfuscated PowerShell download-and-execute chain detected."));
+
+            shell.RebuildTotalScanFindings();
+
+            Assert.Equal(1, shell.TotalScanCriticalCount);
+            Assert.Equal(1, shell.TotalScanReviewCount);
+
+            shell.SelectTotalScanTabCommand.Execute(ShellViewModel.TotalScanTabThreats);
+            var threat = Assert.Single(shell.VisibleTotalScanFindings);
+            Assert.True(threat.IsCritical);
+            Assert.Equal(TotalScanCategory.Threat, threat.Category);
+
+            shell.SelectTotalScanTabCommand.Execute(ShellViewModel.TotalScanTabReview);
+            var advisory = Assert.Single(shell.VisibleTotalScanFindings);
+            Assert.True(advisory.IsReview);
+            Assert.False(advisory.IsCritical);
+            Assert.Equal(TotalScanCategory.Review, advisory.Category);
+        });
+    }
+
+    [Fact]
+    public void Slim_install_profile_hides_dev_and_enterprise_tabs_and_settings_upgrade_restores_full()
+    {
+        TestAppBuilder.RunOnUiThread(() =>
+        {
+            var modeService = new FixedUiModeService(UiMode.Simple);
+            using var shell = new ShellViewModel(
+                new FakeSource(),
+                new FakeTimerFactory(),
+                uiModeService: modeService);
+
+            shell.RefreshInstallProfile(new InstallProfileSnapshot(
+                InstallProfileStore.SlimProfile,
+                AgentHooksInstalled: false,
+                NeuralEnabled: true,
+                IsEnterprise: false));
+
+            Assert.True(shell.IsSlimInstallProfile);
+            Assert.True(shell.Settings.CanUpgradeToFull);
+            Assert.DoesNotContain(shell.AgentDashboard, shell.NavigationPages);
+            Assert.DoesNotContain(shell.Enterprise, shell.NavigationPages);
+            Assert.Contains(shell.ThreatShield, shell.NavigationPages);
+            Assert.Contains(shell.LockTierNeural, shell.NavigationPages);
+            Assert.Contains(shell.DeviceDashboard, shell.NavigationPages);
+
+            // Switching to Full restores AI Agent & Enterprise navigation cleanly
+            shell.RefreshInstallProfile(new InstallProfileSnapshot(
+                InstallProfileStore.FullProfile,
+                AgentHooksInstalled: true,
+                NeuralEnabled: true,
+                IsEnterprise: false));
+
+            Assert.False(shell.IsSlimInstallProfile);
+            Assert.False(shell.Settings.CanUpgradeToFull);
+            Assert.Contains(shell.AgentDashboard, shell.NavigationPages);
+            Assert.Contains(shell.Enterprise, shell.NavigationPages);
+        });
+    }
+
+    private sealed class FixedUiModeService(UiMode initial) : IUiModeService
+    {
+        public UiMode Current { get; private set; } = initial;
+
+        public event EventHandler? Changed;
+
+        public void Apply(UiMode mode)
+        {
+            if (Current == mode) return;
+            Current = mode;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private sealed class FakeSource : IConnectionSnapshotSource

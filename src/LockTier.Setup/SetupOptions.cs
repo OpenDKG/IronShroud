@@ -8,6 +8,8 @@ public enum SetupInstallMode
     Complete = 0,
     Light = 1,
     Optional = 2,
+    Slim = 3,
+    Enterprise = 4,
 }
 
 public sealed record SetupOptions(
@@ -31,7 +33,12 @@ public sealed record SetupOptions(
     bool AllowDowngrade = false,
     string? ParseError = null,
     string? LicenseFilePath = null,
-    string? PolicyFilePath = null)
+    string? PolicyFilePath = null,
+    bool EnableDeviceShield = true,
+    bool EnableNeuralGuard = true,
+    string? InlineLicenseKey = null,
+    bool ApplyEnterpriseHardenedPreset = false,
+    bool ForceStrictOfflinePreset = false)
 {
     public SetupInstallMode EffectiveMode =>
         Mode == SetupInstallMode.Complete && !CompleteInstallation
@@ -44,6 +51,12 @@ public sealed record SetupOptions(
     public bool EffectivePrivacyShield =>
         EffectiveMode == SetupInstallMode.Optional ? EnablePrivacyShield : true;
 
+    public bool EffectiveDeviceShield =>
+        EffectiveMode == SetupInstallMode.Optional ? EnableDeviceShield : true;
+
+    public bool EffectiveNeuralGuard =>
+        EffectiveMode == SetupInstallMode.Optional ? EnableNeuralGuard : true;
+
     public bool EffectiveAutostartAndFeed =>
         EffectiveMode == SetupInstallMode.Optional ? EnableAutostartAndFeed : true;
 
@@ -54,8 +67,18 @@ public sealed record SetupOptions(
         EffectiveMode == SetupInstallMode.Optional && InstallDkg;
 
     public bool EffectiveInstallAgentHooks =>
-        EffectiveMode == SetupInstallMode.Complete ||
+        EffectiveMode is SetupInstallMode.Complete or SetupInstallMode.Enterprise ||
         (EffectiveMode == SetupInstallMode.Optional && InstallAgentHooks);
+
+    public bool EffectiveIncludeDeveloperTools =>
+        EffectiveMode != SetupInstallMode.Slim;
+
+    public bool HasEnterpriseProvisioning =>
+        EffectiveMode == SetupInstallMode.Enterprise ||
+        !string.IsNullOrWhiteSpace(InlineLicenseKey) ||
+        !string.IsNullOrWhiteSpace(LicenseFilePath) ||
+        !string.IsNullOrWhiteSpace(PolicyFilePath) ||
+        ApplyEnterpriseHardenedPreset;
 
     public bool RequiresWindowsService => EffectiveFirewallShield || EffectivePrivacyShield;
 
@@ -73,6 +96,8 @@ public sealed record SetupOptions(
         var hasComponentOverride = false;
         var enableFirewallShield = true;
         var enablePrivacyShield = true;
+        var enableDeviceShield = true;
+        var enableNeuralGuard = true;
         var enableAutostartAndFeed = true;
         var installBlackbox = false;
         var installDkg = false;
@@ -88,6 +113,9 @@ public sealed record SetupOptions(
         string? parseError = null;
         string? licenseFilePath = null;
         string? policyFilePath = null;
+        string? inlineLicenseKey = null;
+        var applyEnterpriseHardenedPreset = false;
+        var forceStrictOfflinePreset = false;
 
         for (var index = 0; index < args.Length; index++)
         {
@@ -100,6 +128,11 @@ public sealed record SetupOptions(
             if (arg.StartsWith("--license-file=", StringComparison.OrdinalIgnoreCase))
             {
                 TrySetOptionalFilePath(arg["--license-file=".Length..], "--license-file", ref licenseFilePath, ref parseError);
+                continue;
+            }
+            if (arg.StartsWith("--license-key=", StringComparison.OrdinalIgnoreCase))
+            {
+                TrySetInlineLicenseKey(arg["--license-key=".Length..], ref inlineLicenseKey, ref parseError);
                 continue;
             }
             if (arg.StartsWith("--policy-file=", StringComparison.OrdinalIgnoreCase))
@@ -115,6 +148,9 @@ public sealed record SetupOptions(
                     break;
                 case "--license-file" when index + 1 < args.Length:
                     TrySetOptionalFilePath(args[++index], "--license-file", ref licenseFilePath, ref parseError);
+                    break;
+                case "--license-key" when index + 1 < args.Length:
+                    TrySetInlineLicenseKey(args[++index], ref inlineLicenseKey, ref parseError);
                     break;
                 case "--policy-file" when index + 1 < args.Length:
                     TrySetOptionalFilePath(args[++index], "--policy-file", ref policyFilePath, ref parseError);
@@ -141,6 +177,8 @@ public sealed record SetupOptions(
                     mode = SetupInstallMode.Complete;
                     enableFirewallShield = true;
                     enablePrivacyShield = true;
+                    enableDeviceShield = true;
+                    enableNeuralGuard = true;
                     enableAutostartAndFeed = true;
                     installBlackbox = false;
                     installDkg = false;
@@ -163,10 +201,62 @@ public sealed record SetupOptions(
                     mode = SetupInstallMode.Light;
                     enableFirewallShield = true;
                     enablePrivacyShield = true;
+                    enableDeviceShield = true;
+                    enableNeuralGuard = true;
                     enableAutostartAndFeed = true;
                     installBlackbox = false;
                     installDkg = false;
                     installAgentHooks = false;
+                    break;
+                case "--slim":
+                    if (hasExplicitMode && mode != SetupInstallMode.Slim)
+                    {
+                        parseError ??= $"Conflicting install mode flags: cannot combine '{arg}' with '{mode}' mode.";
+                        break;
+                    }
+                    if (hasComponentOverride)
+                    {
+                        parseError ??= $"Conflicting flags: '{arg}' cannot be passed after component-level --with/--no flags.";
+                        break;
+                    }
+                    hasExplicitMode = true;
+                    mode = SetupInstallMode.Slim;
+                    enableFirewallShield = true;
+                    enablePrivacyShield = true;
+                    enableDeviceShield = true;
+                    enableNeuralGuard = true;
+                    enableAutostartAndFeed = true;
+                    installBlackbox = false;
+                    installDkg = false;
+                    installAgentHooks = false;
+                    break;
+                case "--enterprise":
+                    if (hasExplicitMode && mode != SetupInstallMode.Enterprise)
+                    {
+                        parseError ??= $"Conflicting install mode flags: cannot combine '{arg}' with '{mode}' mode.";
+                        break;
+                    }
+                    if (hasComponentOverride)
+                    {
+                        parseError ??= $"Conflicting flags: '{arg}' cannot be passed after component-level --with/--no flags.";
+                        break;
+                    }
+                    hasExplicitMode = true;
+                    mode = SetupInstallMode.Enterprise;
+                    enableFirewallShield = true;
+                    enablePrivacyShield = true;
+                    enableDeviceShield = true;
+                    enableNeuralGuard = true;
+                    enableAutostartAndFeed = true;
+                    installBlackbox = false;
+                    installDkg = false;
+                    installAgentHooks = true;
+                    break;
+                case "--enterprise-hardened":
+                    applyEnterpriseHardenedPreset = true;
+                    break;
+                case "--strict-offline":
+                    forceStrictOfflinePreset = true;
                     break;
                 case "--optional":
                 case "--custom":
@@ -181,6 +271,8 @@ public sealed record SetupOptions(
                     {
                         enableFirewallShield = true;
                         enablePrivacyShield = true;
+                        enableDeviceShield = true;
+                        enableNeuralGuard = true;
                         enableAutostartAndFeed = true;
                         installBlackbox = false;
                         installDkg = false;
@@ -191,6 +283,10 @@ public sealed record SetupOptions(
                 case "--with-firewall":
                 case "--no-privacy-shield":
                 case "--with-privacy-shield":
+                case "--no-device-shield":
+                case "--with-device-shield":
+                case "--no-neural":
+                case "--with-neural":
                 case "--no-autostart":
                 case "--with-autostart":
                 case "--no-blackbox":
@@ -212,6 +308,10 @@ public sealed record SetupOptions(
                         case "--with-firewall": enableFirewallShield = true; break;
                         case "--no-privacy-shield": enablePrivacyShield = false; break;
                         case "--with-privacy-shield": enablePrivacyShield = true; break;
+                        case "--no-device-shield": enableDeviceShield = false; break;
+                        case "--with-device-shield": enableDeviceShield = true; break;
+                        case "--no-neural": enableNeuralGuard = false; break;
+                        case "--with-neural": enableNeuralGuard = true; break;
                         case "--no-autostart": enableAutostartAndFeed = false; break;
                         case "--with-autostart": enableAutostartAndFeed = true; break;
                         case "--no-blackbox": installBlackbox = false; break;
@@ -257,9 +357,8 @@ public sealed record SetupOptions(
             }
         }
 
-        var completeInstallation = mode == SetupInstallMode.Complete;
-        var effectiveInstallBlackbox = mode == SetupInstallMode.Complete ||
-                                     (mode == SetupInstallMode.Optional && installBlackbox);
+        var completeInstallation = mode is SetupInstallMode.Complete or SetupInstallMode.Enterprise;
+        var effectiveInstallBlackbox = mode == SetupInstallMode.Optional && installBlackbox;
 
         return new SetupOptions(
             installDir,
@@ -282,7 +381,24 @@ public sealed record SetupOptions(
             allowDowngrade,
             parseError,
             licenseFilePath,
-            policyFilePath);
+            policyFilePath,
+            enableDeviceShield,
+            enableNeuralGuard,
+            inlineLicenseKey,
+            applyEnterpriseHardenedPreset,
+            forceStrictOfflinePreset);
+    }
+
+    private static void TrySetInlineLicenseKey(string raw, ref string? target, ref string? parseError)
+    {
+        var trimmed = raw.Trim().Trim('"');
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            parseError ??= "--license-key requires a non-empty license key string.";
+            return;
+        }
+
+        target = trimmed;
     }
 
     private static void TrySetOptionalFilePath(string raw, string flagName, ref string? target, ref string? parseError)

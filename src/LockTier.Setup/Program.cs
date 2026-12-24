@@ -135,7 +135,7 @@ internal static class Program
             {
                 Console.Error.WriteLine(
                     "LockTier is a development build. Pass --accept-risk with --silent to confirm that you use it at your own risk. "
-                    + "Modes: --complete (default), --light (core without AI agents), --optional (pick with --with-*/--no-*). "
+                    + "Modes: --full (default), --partial (no hooks), --slim (personal essentials), --custom (--with-*/--no-*), --enterprise (--license-file/--license-key). "
                     + "Blackbox threat sharing is opt-in (--enable-automatic-threat-sharing, --allow-manual-threat-sharing).");
                 Environment.ExitCode = 2;
                 return;
@@ -145,16 +145,6 @@ internal static class Program
                 .InstallAsync(options, progress: null, CancellationToken.None)
                 .GetAwaiter()
                 .GetResult();
-            if (result.Success && (!string.IsNullOrWhiteSpace(options.LicenseFilePath) || !string.IsNullOrWhiteSpace(options.PolicyFilePath)))
-            {
-                var mdmError = ProvisionEnterpriseMdmFiles(options);
-                if (!string.IsNullOrWhiteSpace(mdmError))
-                {
-                    Console.Error.WriteLine("LockTier Enterprise MDM provisioning failed: " + mdmError);
-                    Environment.ExitCode = 1;
-                    return;
-                }
-            }
             if (!result.Success || result.PartialSuccess)
             {
                 // Write the reason / partial-success warnings and the tail of the log so automated callers see what stopped optional steps.
@@ -176,48 +166,5 @@ internal static class Program
 
         using var window = new SetupNativeWindow(options);
         Environment.ExitCode = window.Run();
-    }
-
-    private static string? ProvisionEnterpriseMdmFiles(SetupOptions options)
-    {
-        try
-        {
-            var programDataDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                "LockTier");
-            Directory.CreateDirectory(programDataDir);
-
-            if (!string.IsNullOrWhiteSpace(options.LicenseFilePath))
-            {
-                var rawKey = File.ReadAllText(options.LicenseFilePath, Encoding.UTF8).Trim();
-                var verified = LockTierLicenseVerifier.Verify(rawKey);
-                if (!verified.IsValid)
-                {
-                    return $"Supplied license file failed offline ECDSA verification: {verified.StatusMessage}";
-                }
-
-                var destLicense = Path.Combine(programDataDir, "license.key");
-                var tmpLicense = destLicense + ".tmp-" + Guid.NewGuid().ToString("N");
-                File.WriteAllText(tmpLicense, rawKey + Environment.NewLine, Encoding.UTF8);
-                File.Move(tmpLicense, destLicense, overwrite: true);
-            }
-
-            if (!string.IsNullOrWhiteSpace(options.PolicyFilePath))
-            {
-                var rawPolicy = File.ReadAllText(options.PolicyFilePath, Encoding.UTF8);
-                using (JsonDocument.Parse(rawPolicy)) { }
-
-                var destPolicy = Path.Combine(programDataDir, "managed-policy.json");
-                var tmpPolicy = destPolicy + ".tmp-" + Guid.NewGuid().ToString("N");
-                File.WriteAllText(tmpPolicy, rawPolicy, Encoding.UTF8);
-                File.Move(tmpPolicy, destPolicy, overwrite: true);
-            }
-
-            return null;
-        }
-        catch (Exception ex)
-        {
-            return ex.Message;
-        }
     }
 }

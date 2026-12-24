@@ -5,20 +5,22 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
+using LockTier.Core;
 using LockTier.Presentation;
 
 namespace LockTier.Setup;
 
 /// <summary>
-/// Modern dark-titanium Win32 + GDI+ setup window for LockTier. Zero heavy UI framework bloat
-/// while providing side-by-side build cards, crisp custom controls, live progress, automatic
-/// post-install/update launch and clean self-exit.
+/// Theme-aware Win32 + GDI+ setup window for LockTier. Zero heavy UI framework bloat while
+/// providing auto-sizing layout, 4 clean install profiles (Full / Partial / Slim / Custom),
+/// a dedicated Enterprise provisioning tab with live offline ECDSA P-256 key verification,
+/// in-window "What's included" overlays, live progress, and clean self-exit.
 /// </summary>
 internal sealed class SetupNativeWindow : IDisposable
 {
     private const string WindowClassName = "LockTierSetupModernWindow";
-    private const int LogicalWidth = 880;
-    private const int LogicalHeight = 776;
+    private const int LogicalWidth = 820;
 
     private const uint WmCreate = 0x0001;
     private const uint WmDestroy = 0x0002;
@@ -30,6 +32,7 @@ internal sealed class SetupNativeWindow : IDisposable
     private const uint WmSetCursor = 0x0020;
     private const uint WmSetIcon = 0x0080;
     private const uint WmKeyDown = 0x0100;
+    private const uint WmCommand = 0x0111;
     private const uint WmTimer = 0x0113;
     private const uint WmCtlColorEdit = 0x0133;
     private const uint WmCtlColorStatic = 0x0138;
@@ -45,16 +48,21 @@ internal sealed class SetupNativeWindow : IDisposable
     private const uint WsCaption = 0x00C00000;
     private const uint WsSysMenu = 0x00080000;
     private const uint WsMinimizeBox = 0x00020000;
-    private const uint WsVisible = 0x10000000;
     private const uint WsChild = 0x40000000;
     private const uint WsVScroll = 0x00200000;
+    private const uint WsTabStop = 0x00010000;
     private const uint EsMultiline = 0x0004;
     private const uint EsAutoVScroll = 0x0040;
+    private const uint EsAutoHScroll = 0x0080;
     private const uint EsReadOnly = 0x0800;
 
     private const uint EmSetSel = 0x00B1;
     private const uint EmReplaceSel = 0x00C2;
     private const uint EmScrollCaret = 0x00B7;
+    private const int EnChange = 0x0300;
+
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
 
     private const uint MbOk = 0x00000000;
     private const uint MbYesNo = 0x00000004;
@@ -63,7 +71,6 @@ internal sealed class SetupNativeWindow : IDisposable
     private const uint MbIconQuestion = 0x00000020;
     private const uint MbIconWarning = 0x00000030;
     private const uint MbIconInformation = 0x00000040;
-    private const int IdCancel = 2;
     private const int IdYes = 6;
     private const int IdNo = 7;
 
@@ -76,10 +83,12 @@ internal sealed class SetupNativeWindow : IDisposable
 
     private const int IdScopeEdit = 201;
     private const int IdLogEdit = 202;
+    private const int IdLicenseEdit = 203;
 
     private enum ViewMode
     {
         Configure,
+        ProfileInfo,
         Scope,
         Progress,
     }
@@ -87,21 +96,39 @@ internal sealed class SetupNativeWindow : IDisposable
     private enum HitId
     {
         None = 0,
-        CardComplete,
-        CardLight,
-        CardOptional,
+        TabPersonal,
+        TabEnterprise,
+        CardFull,
+        CardPartial,
+        CardSlim,
+        CardCustom,
+        InfoFull,
+        InfoPartial,
+        InfoSlim,
+        InfoCustom,
+        InfoEnterprise,
         OptFirewallCheck,
         OptPrivacyCheck,
+        OptDeviceShieldCheck,
+        OptNeuralCheck,
         OptAutostartCheck,
+        OptHooksCheck,
         OptBlackboxCheck,
         OptDkgCheck,
-        OptHooksCheck,
         AdvancedLegacyToggle,
+        EntLoadLicenseBtn,
+        EntClearLicenseBtn,
+        EntLoadPolicyBtn,
+        EntClearPolicyBtn,
+        EntHardenedPresetCheck,
+        EntStrictOfflineCheck,
         WriteScopeLink,
         ShortcutCheck,
         LaunchCheck,
         AgreeRow,
         AutoShareRow,
+        BackFromInfoBtn,
+        SelectInfoProfileBtn,
         BackFromScopeBtn,
         OpenLockTierBtn,
         RepairBtn,
@@ -115,7 +142,7 @@ internal sealed class SetupNativeWindow : IDisposable
     private sealed record HitZone(HitId Id, RECT Bounds, bool Enabled = true);
 
     private readonly SetupOptions _initialOptions;
-    private SetupThemePalette _palette;
+    private readonly SetupThemePalette _palette;
     private readonly SetupGdiPlus _gdip = new();
     private readonly ConcurrentQueue<string> _logQueue = new();
     private readonly List<HitZone> _hitZones = [];
@@ -125,6 +152,7 @@ internal sealed class SetupNativeWindow : IDisposable
     private nint _hwnd;
     private nint _hScopeEdit;
     private nint _hLogEdit;
+    private nint _hLicenseEdit;
     private nint _brushEdit;
     private nint _editFont;
     private nint _logoImage;
@@ -153,14 +181,31 @@ internal sealed class SetupNativeWindow : IDisposable
 
     private double _scale = 1.0;
     private ViewMode _mode = ViewMode.Configure;
-    private SetupInstallMode _installMode;
+    private bool _enterpriseTabActive;
+    private SetupInstallMode _personalMode = SetupInstallMode.Complete;
+    private SetupInstallMode _infoProfileMode = SetupInstallMode.Complete;
+
+    // Custom component toggles
     private bool _optFirewallShield;
     private bool _optPrivacyShield;
+    private bool _optDeviceShield;
+    private bool _optNeuralGuard;
     private bool _optAutostartAndFeed;
     private bool _optBlackbox;
     private bool _optDkg;
     private bool _optAgentHooks;
     private bool _showAdvancedLegacy;
+
+    // Enterprise provisioning state
+    private string _enterpriseLicenseKey = string.Empty;
+    private string? _enterpriseLicenseFileName;
+    private LockTierLicenseInfo? _enterpriseLicenseVerification;
+    private string? _enterprisePolicyPath;
+    private bool _entHardenedPreset = true;
+    private bool _entStrictOffline;
+    private bool _suppressLicenseTextEvent;
+
+    // Common install toggles & operation state
     private bool _createShortcut;
     private bool _startAfterInstall;
     private bool _acceptRisk;
@@ -172,7 +217,7 @@ internal sealed class SetupNativeWindow : IDisposable
     private ExistingInstallationInfo _existing = new(false, null, null, null);
     private SetupInstallResult? _installResult;
     private string _currentStepText = "Preparing installation...";
-    private string _appVersionText;
+    private readonly string _appVersionText;
     private HitId _hoverId = HitId.None;
     private HitId _pressedId = HitId.None;
     private bool _trackingMouse;
@@ -184,9 +229,18 @@ internal sealed class SetupNativeWindow : IDisposable
     {
         _initialOptions = options;
         _palette = SetupThemePalette.LoadCurrent();
-        _installMode = options.EffectiveMode;
+
+        var effectiveMode = options.EffectiveMode;
+        _enterpriseTabActive = effectiveMode == SetupInstallMode.Enterprise ||
+                               !string.IsNullOrWhiteSpace(options.InlineLicenseKey) ||
+                               !string.IsNullOrWhiteSpace(options.LicenseFilePath) ||
+                               !string.IsNullOrWhiteSpace(options.PolicyFilePath);
+        _personalMode = effectiveMode == SetupInstallMode.Enterprise ? SetupInstallMode.Complete : effectiveMode;
+
         _optFirewallShield = options.EffectiveFirewallShield;
         _optPrivacyShield = options.EffectivePrivacyShield;
+        _optDeviceShield = options.EffectiveDeviceShield;
+        _optNeuralGuard = options.EffectiveNeuralGuard;
         _optAutostartAndFeed = options.EffectiveAutostartAndFeed;
         _optBlackbox = options.EffectiveInstallBlackbox;
         _optDkg = options.EffectiveInstallDkg;
@@ -196,8 +250,37 @@ internal sealed class SetupNativeWindow : IDisposable
         _acceptRisk = options.AcceptRisk;
         _allowManualThreatSharing = options.AllowManualThreatSharing;
         _enableAutomaticThreatSharing = options.EnableAutomaticThreatSharing;
+        _entHardenedPreset = options.ApplyEnterpriseHardenedPreset || true;
+        _entStrictOffline = options.ForceStrictOfflinePreset;
+        _enterprisePolicyPath = options.PolicyFilePath;
+
+        if (!string.IsNullOrWhiteSpace(options.InlineLicenseKey))
+        {
+            _enterpriseLicenseKey = options.InlineLicenseKey.Trim();
+            _enterpriseLicenseVerification = LockTierLicenseVerifier.Verify(_enterpriseLicenseKey);
+        }
+        else if (!string.IsNullOrWhiteSpace(options.LicenseFilePath) && File.Exists(options.LicenseFilePath))
+        {
+            try
+            {
+                _enterpriseLicenseKey = File.ReadAllText(options.LicenseFilePath, Encoding.UTF8).Trim();
+                _enterpriseLicenseFileName = Path.GetFileName(options.LicenseFilePath);
+                _enterpriseLicenseVerification = LockTierLicenseVerifier.Verify(_enterpriseLicenseKey);
+            }
+            catch
+            {
+            }
+        }
+
         _appVersionText = ReadSetupVersion();
     }
+
+    private SetupInstallMode ActiveInstallMode => _enterpriseTabActive ? SetupInstallMode.Enterprise : _personalMode;
+
+    private bool HasInvalidEnterpriseKey =>
+        _enterpriseTabActive &&
+        !string.IsNullOrWhiteSpace(_enterpriseLicenseKey) &&
+        _enterpriseLicenseVerification is { IsValid: false };
 
     public int Run()
     {
@@ -233,18 +316,12 @@ internal sealed class SetupNativeWindow : IDisposable
 
         uint sysDpi = NativeMethods.GetDpiForSystem();
         _scale = Math.Max(1.0, sysDpi / 96.0);
-        int width = S(LogicalWidth);
-        int height = S(LogicalHeight);
+        RefreshExistingState();
 
+        var (outerW, outerH) = ComputeOuterWindowSize();
         NativeMethods.SystemParametersInfo(SpiGetWorkArea, 0, out RECT workArea, 0);
-        int maxH = Math.Max(560, workArea.Bottom - workArea.Top - 24);
-        if (height > maxH)
-        {
-            height = maxH;
-        }
-
-        int x = workArea.Left + Math.Max(0, (workArea.Right - workArea.Left - width) / 2);
-        int y = workArea.Top + Math.Max(0, (workArea.Bottom - workArea.Top - height) / 2);
+        int x = workArea.Left + Math.Max(0, (workArea.Right - workArea.Left - outerW) / 2);
+        int y = workArea.Top + Math.Max(0, (workArea.Bottom - workArea.Top - outerH) / 2);
 
         _hwnd = NativeMethods.CreateWindowEx(
             0,
@@ -253,8 +330,8 @@ internal sealed class SetupNativeWindow : IDisposable
             WsOverlapped | WsCaption | WsSysMenu | WsMinimizeBox,
             x,
             y,
-            width,
-            height,
+            outerW,
+            outerH,
             nint.Zero,
             nint.Zero,
             hInstance,
@@ -272,6 +349,7 @@ internal sealed class SetupNativeWindow : IDisposable
         }
 
         ApplyDwmStyling();
+        ResizeToFitContent(recenter: true);
         _ = NativeMethods.ShowWindow(_hwnd, 5 /* SW_SHOW */);
         _ = NativeMethods.UpdateWindow(_hwnd);
 
@@ -305,6 +383,83 @@ internal sealed class SetupNativeWindow : IDisposable
         DeleteGdiObject(ref _brushEdit);
         DeleteGdiObject(ref _editFont);
         _gdip.Dispose();
+    }
+
+    private int ComputeDesiredClientLogicalHeight()
+    {
+        if (_mode is ViewMode.Progress or ViewMode.Scope or ViewMode.ProfileInfo)
+        {
+            return 568;
+        }
+
+        int updateBanner = _existing.Exists ? 40 : 0;
+        if (_enterpriseTabActive)
+        {
+            return 572 + updateBanner;
+        }
+
+        // Personal & Dev: 2x2 profile cards + compact path/agree + footer
+        int h = 562 + updateBanner;
+        if (_personalMode == SetupInstallMode.Optional)
+        {
+            bool showLegacy = _showAdvancedLegacy || _optBlackbox || _optDkg;
+            h += 126 + (showLegacy ? 64 : 28);
+            if (_optBlackbox)
+            {
+                h += 22;
+            }
+        }
+
+        return h;
+    }
+
+    private (int OuterW, int OuterH) ComputeOuterWindowSize()
+    {
+        var rect = new RECT
+        {
+            Left = 0,
+            Top = 0,
+            Right = S(LogicalWidth),
+            Bottom = S(ComputeDesiredClientLogicalHeight()),
+        };
+        _ = NativeMethods.AdjustWindowRectEx(ref rect, WsOverlapped | WsCaption | WsSysMenu | WsMinimizeBox, false, 0);
+
+        NativeMethods.SystemParametersInfo(SpiGetWorkArea, 0, out RECT workArea, 0);
+        int maxW = Math.Max(660, workArea.Right - workArea.Left - 24);
+        int maxH = Math.Max(520, workArea.Bottom - workArea.Top - 24);
+
+        int outerW = Math.Min(rect.Right - rect.Left, maxW);
+        int outerH = Math.Min(rect.Bottom - rect.Top, maxH);
+        return (outerW, outerH);
+    }
+
+    private void ResizeToFitContent(bool recenter = false)
+    {
+        if (_hwnd == nint.Zero)
+        {
+            return;
+        }
+
+        var (outerW, outerH) = ComputeOuterWindowSize();
+        NativeMethods.SystemParametersInfo(SpiGetWorkArea, 0, out RECT workArea, 0);
+
+        int x, y;
+        if (recenter || !NativeMethods.GetWindowRect(_hwnd, out RECT cur))
+        {
+            x = workArea.Left + Math.Max(0, (workArea.Right - workArea.Left - outerW) / 2);
+            y = workArea.Top + Math.Max(0, (workArea.Bottom - workArea.Top - outerH) / 2);
+        }
+        else
+        {
+            int centerX = (cur.Left + cur.Right) / 2;
+            x = Math.Clamp(centerX - (outerW / 2), workArea.Left + 8, Math.Max(workArea.Left + 8, workArea.Right - outerW - 8));
+            y = Math.Clamp(cur.Top, workArea.Top + 8, Math.Max(workArea.Top + 8, workArea.Bottom - outerH - 8));
+        }
+
+        _ = NativeMethods.SetWindowPos(_hwnd, nint.Zero, x, y, outerW, outerH, SwpNoZOrder | SwpNoActivate);
+        UpdateClientSize();
+        PositionChildEditors();
+        InvalidateWindow();
     }
 
     private void ApplyDwmStyling()
@@ -350,9 +505,18 @@ internal sealed class SetupNativeWindow : IDisposable
                 RenderToDc(wParam);
                 return nint.Zero;
 
+            case WmCommand:
+                int ctrlId = (int)(wParam & 0xFFFF);
+                int notifyCode = (int)((wParam >> 16) & 0xFFFF);
+                if (ctrlId == IdLicenseEdit && notifyCode == EnChange && !_suppressLicenseTextEvent)
+                {
+                    ReadAndVerifyLicenseEdit();
+                }
+                return nint.Zero;
+
             case WmCtlColorEdit:
             case WmCtlColorStatic:
-                if (lParam == _hLogEdit || lParam == _hScopeEdit)
+                if (lParam == _hLogEdit || lParam == _hScopeEdit || lParam == _hLicenseEdit)
                 {
                     _ = NativeMethods.SetTextColor(wParam, _palette.EditTextGdi);
                     _ = NativeMethods.SetBkColor(wParam, _palette.EditBgGdi);
@@ -434,15 +598,15 @@ internal sealed class SetupNativeWindow : IDisposable
         _editFont = NativeMethods.CreateFont(
             -S(11), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Consolas");
 
-        _gpTitle = SetupGdiPlus.CreateFont("Georgia", S(21), SetupGdiPlus.FontStyleRegular);
-        _gpSubtitle = SetupGdiPlus.CreateFont("Segoe UI", S(12f));
-        _gpSection = SetupGdiPlus.CreateFont("Segoe UI", S(10f), SetupGdiPlus.FontStyleBold);
-        _gpCardTitle = SetupGdiPlus.CreateFont("Georgia", S(15.5f), SetupGdiPlus.FontStyleRegular);
-        _gpBodyBold = SetupGdiPlus.CreateFont("Segoe UI", S(12.5f), SetupGdiPlus.FontStyleBold);
-        _gpBody = SetupGdiPlus.CreateFont("Segoe UI", S(12.5f));
-        _gpSmall = SetupGdiPlus.CreateFont("Segoe UI", S(11));
-        _gpBadge = SetupGdiPlus.CreateFont("Segoe UI", S(9.5f), SetupGdiPlus.FontStyleBold);
-        _gpMono = SetupGdiPlus.CreateFont("Consolas", S(11.5f));
+        _gpTitle = SetupGdiPlus.CreateFont("Segoe UI", S(18.5f), SetupGdiPlus.FontStyleBold);
+        _gpSubtitle = SetupGdiPlus.CreateFont("Segoe UI", S(11f));
+        _gpSection = SetupGdiPlus.CreateFont("Segoe UI", S(9.5f), SetupGdiPlus.FontStyleBold);
+        _gpCardTitle = SetupGdiPlus.CreateFont("Segoe UI", S(14f), SetupGdiPlus.FontStyleBold);
+        _gpBodyBold = SetupGdiPlus.CreateFont("Segoe UI", S(11.5f), SetupGdiPlus.FontStyleBold);
+        _gpBody = SetupGdiPlus.CreateFont("Segoe UI", S(11.5f));
+        _gpSmall = SetupGdiPlus.CreateFont("Segoe UI", S(10.5f));
+        _gpBadge = SetupGdiPlus.CreateFont("Segoe UI", S(9f), SetupGdiPlus.FontStyleBold);
+        _gpMono = SetupGdiPlus.CreateFont("Consolas", S(10.5f));
 
         _fmtNear = SetupGdiPlus.CreateStringFormat(SetupGdiPlus.AlignNear, SetupGdiPlus.AlignNear);
         _fmtNearCenter = SetupGdiPlus.CreateStringFormat(SetupGdiPlus.AlignNear, SetupGdiPlus.AlignCenter, noWrap: true);
@@ -466,6 +630,12 @@ internal sealed class SetupNativeWindow : IDisposable
         _ = NativeMethods.SendMessage(_hLogEdit, WmSetFont, _editFont, 1);
         TryApplyDarkScrollbar(_hLogEdit);
 
+        _hLicenseEdit = NativeMethods.CreateWindowEx(
+            0, "EDIT", _enterpriseLicenseKey,
+            WsChild | WsTabStop | EsAutoHScroll,
+            0, 0, 100, 26, _hwnd, IdLicenseEdit, nint.Zero, nint.Zero);
+        _ = NativeMethods.SendMessage(_hLicenseEdit, WmSetFont, _editFont, 1);
+
         PositionChildEditors();
     }
 
@@ -473,43 +643,99 @@ internal sealed class SetupNativeWindow : IDisposable
     {
         _ = NativeMethods.GetClientRect(_hwnd, out RECT client);
         _clientW = Math.Max(S(640), client.Right - client.Left);
-        _clientH = Math.Max(S(500), client.Bottom - client.Top);
+        _clientH = Math.Max(S(460), client.Bottom - client.Top);
     }
 
     private void PositionChildEditors()
     {
-        int pad = S(28);
+        int pad = S(26);
         int innerW = _clientW - (pad * 2);
-        int footerTop = _clientH - S(72);
+        int footerTop = _clientH - S(66);
 
         if (_hScopeEdit != nint.Zero)
         {
             int sx = pad + S(14);
-            int sy = S(162);
+            int sy = S(148);
             int sw = innerW - S(28);
-            int sh = Math.Max(S(140), footerTop - sy - S(22));
+            int sh = Math.Max(S(140), footerTop - sy - S(20));
             _ = NativeMethods.MoveWindow(_hScopeEdit, sx, sy, sw, sh, true);
         }
 
         if (_hLogEdit != nint.Zero)
         {
             int lx = pad + S(14);
-            int ly = S(254);
+            int ly = S(234);
             int lw = innerW - S(28);
-            int lh = Math.Max(S(140), footerTop - ly - S(22));
+            int lh = Math.Max(S(140), footerTop - ly - S(20));
             _ = NativeMethods.MoveWindow(_hLogEdit, lx, ly, lw, lh, true);
+        }
+
+        if (_hLicenseEdit != nint.Zero)
+        {
+            int bannerOffset = _existing.Exists ? S(40) : 0;
+            int ex = pad + S(16) + S(6);
+            int ey = S(96) + bannerOffset + S(54) + S(5);
+            int ew = innerW - S(32) - S(196) - S(12);
+            int eh = S(22);
+            _ = NativeMethods.MoveWindow(_hLicenseEdit, ex, ey, Math.Max(S(180), ew), eh, true);
         }
     }
 
     private void SyncChildVisibility()
     {
-        _ = NativeMethods.ShowWindow(_hScopeEdit, _mode == ViewMode.Scope ? 5 /* SW_SHOW */ : 0 /* SW_HIDE */);
+        _ = NativeMethods.ShowWindow(_hScopeEdit, _mode == ViewMode.Scope ? 5 : 0);
         _ = NativeMethods.ShowWindow(_hLogEdit, _mode == ViewMode.Progress ? 5 : 0);
+        _ = NativeMethods.ShowWindow(_hLicenseEdit, _mode == ViewMode.Configure && _enterpriseTabActive ? 5 : 0);
     }
 
     private void RefreshExistingState()
     {
         _existing = SetupInstaller.DetectExistingInstallation(_initialOptions.InstallDir);
+    }
+
+    private void ReadAndVerifyLicenseEdit()
+    {
+        if (_hLicenseEdit == nint.Zero) return;
+        int len = NativeMethods.GetWindowTextLength(_hLicenseEdit);
+        if (len <= 0)
+        {
+            _enterpriseLicenseKey = string.Empty;
+            _enterpriseLicenseFileName = null;
+            _enterpriseLicenseVerification = null;
+            InvalidateWindow();
+            return;
+        }
+
+        var buffer = new char[Math.Min(len + 2, 16384)];
+        int copied = NativeMethods.GetWindowText(_hLicenseEdit, buffer, buffer.Length);
+        _enterpriseLicenseKey = copied > 0 ? new string(buffer, 0, copied).Trim() : string.Empty;
+        _enterpriseLicenseVerification = string.IsNullOrWhiteSpace(_enterpriseLicenseKey)
+            ? null
+            : LockTierLicenseVerifier.Verify(_enterpriseLicenseKey);
+        InvalidateWindow();
+    }
+
+    private void SetLicenseEditText(string key, string? fileName)
+    {
+        _enterpriseLicenseKey = key.Trim();
+        _enterpriseLicenseFileName = fileName;
+        _enterpriseLicenseVerification = string.IsNullOrWhiteSpace(_enterpriseLicenseKey)
+            ? null
+            : LockTierLicenseVerifier.Verify(_enterpriseLicenseKey);
+        _suppressLicenseTextEvent = true;
+        try
+        {
+            if (_hLicenseEdit != nint.Zero)
+            {
+                _ = NativeMethods.SetWindowText(_hLicenseEdit, _enterpriseLicenseKey);
+            }
+        }
+        finally
+        {
+            _suppressLicenseTextEvent = false;
+        }
+
+        InvalidateWindow();
     }
 
     private void RenderPaint(nint hwnd)
@@ -592,57 +818,76 @@ internal sealed class SetupNativeWindow : IDisposable
     {
         int w = _clientW;
         int h = _clientH;
-        int pad = S(28);
+        int pad = S(26);
         int innerW = w - (pad * 2);
-        int footerTop = h - S(72);
+        int footerTop = h - S(66);
 
         // Background canvas matching active LockTier theme
         SetupGdiPlus.FillRectGradient(g, 0, 0, w, h, _palette.BgTop, _palette.BgBottom);
 
-        // Hero top header strip
-        int headerH = S(96);
+        // Sleek Hero Header (84 px)
+        int headerH = S(84);
         SetupGdiPlus.FillRectGradient(g, 0, 0, w, headerH, _palette.HeaderTop, _palette.HeaderBottom);
         SetupGdiPlus.DrawLine(g, 0, headerH, w, headerH, _palette.Border, 1f);
 
-        // Logo shield (always backed on dark titanium tile on Light themes like AgentsView LogoBackground)
-        int logoSize = S(50);
+        int logoSize = S(42);
         int logoX = pad;
         int logoY = (headerH - logoSize) / 2;
         uint logoBadgeBg = _palette.IsDark ? _palette.Surface : SetupGdiPlus.Rgb(28, 35, 48);
         uint logoBadgeBorder = _palette.IsDark ? _palette.BorderStrong : SetupGdiPlus.Rgb(58, 70, 89);
-        SetupGdiPlus.FillRoundedRect(
-            g, logoX - S(4), logoY - S(4), logoSize + S(8), logoSize + S(8), S(8), logoBadgeBg);
-        SetupGdiPlus.DrawRoundedRect(
-            g, logoX - S(4), logoY - S(4), logoSize + S(8), logoSize + S(8), S(8), logoBadgeBorder, 1f);
+        SetupGdiPlus.FillRoundedRect(g, logoX - S(4), logoY - S(4), logoSize + S(8), logoSize + S(8), S(8), logoBadgeBg);
+        SetupGdiPlus.DrawRoundedRect(g, logoX - S(4), logoY - S(4), logoSize + S(8), logoSize + S(8), S(8), logoBadgeBorder, 1f);
         SetupGdiPlus.DrawImage(g, _logoImage, logoX, logoY, logoSize, logoSize);
 
-        // Title + Version pill
-        int titleX = logoX + logoSize + S(18);
-        int titleY = S(20);
-        SetupGdiPlus.DrawText(g, "LockTier Setup", _gpTitle, titleX, titleY, S(180), S(28), _palette.TextPrimary, _fmtNearCenter);
+        int titleX = logoX + logoSize + S(16);
+        int titleY = S(17);
+        SetupGdiPlus.DrawText(g, "LockTier Setup", _gpTitle, titleX, titleY, S(165), S(26), _palette.TextPrimary, _fmtNearCenter);
 
-        string pillText = _existing.Exists ? $"UPDATE · v{_appVersionText}" : $"INSTALL · v{_appVersionText}";
-        int pillX = titleX + S(138);
-        int pillW = _existing.Exists ? S(132) : S(126);
-        DrawPillBadge(g, pillX, titleY + S(3), pillW, S(22), pillText, _palette.PillFill, _palette.PillBorder, _palette.PillText);
+        string pillText = _existing.Exists
+            ? $"UPDATE · v{_appVersionText}"
+            : $"INSTALL · v{_appVersionText}";
+        int pillX = titleX + S(148);
+        int pillW = _existing.Exists ? S(118) : S(116);
+        DrawPillBadge(g, pillX, titleY + S(3), pillW, S(20), pillText, _palette.PillFill, _palette.PillBorder, _palette.PillText);
 
-        // Header subtitle
-        string subtitle = _mode == ViewMode.Progress
-            ? (_installing
+        // Header right: Personal & Dev | Enterprise segmented switcher (Configure mode only)
+        int rightReserve = 0;
+        if (_mode == ViewMode.Configure)
+        {
+            int segW = S(224);
+            int segH = S(30);
+            int segX = w - pad - segW;
+            int segY = (headerH - segH) / 2;
+            rightReserve = segW + S(14);
+            DrawTopModeSwitcher(g, segX, segY, segW, segH);
+        }
+
+        string subtitle = _mode switch
+        {
+            ViewMode.Progress => _installing
                 ? "Please wait while LockTier Setup completes the requested steps."
                 : _installResult is { Success: true }
                     ? "Operation completed."
-                    : "Review the status and installation log below.")
-            : _existing.Exists
-                ? $"Existing LockTier v{_existing.Version ?? "installed"} found. Updating in place preserves your settings and data."
-                : "Local-first Windows firewall, Privacy DNS, 267k+ TUF-signed LockTierGuard & AI agent protection.";
-        SetupGdiPlus.DrawText(g, subtitle, _gpSubtitle, titleX, titleY + S(32), w - titleX - pad, S(22), _palette.TextSecondary, _fmtNearCenter);
+                    : "Review the status and installation log below.",
+            ViewMode.ProfileInfo => $"Profile details — {SetupProfileCatalog.Get(_infoProfileMode).Name}",
+            ViewMode.Scope => "Files, services, and registry keys written by LockTier Setup.",
+            _ => _enterpriseTabActive
+                ? "Automated Enterprise provisioning — offline ECDSA P-256 license & MDM policy."
+                : "Local-first firewall, Privacy DNS, Guard, Device Shield & LockTier Neural AI.",
+        };
+        SetupGdiPlus.DrawText(
+            g, subtitle, _gpSubtitle, titleX, titleY + S(29),
+            Math.Max(S(160), w - titleX - pad - rightReserve), S(20),
+            _palette.TextSecondary, _fmtNearCenter);
 
-        // Body content per mode
         switch (_mode)
         {
             case ViewMode.Configure:
                 DrawConfigureBody(g, pad, innerW, footerTop);
+                break;
+
+            case ViewMode.ProfileInfo:
+                DrawProfileInfoBody(g, pad, innerW, footerTop);
                 break;
 
             case ViewMode.Scope:
@@ -654,251 +899,177 @@ internal sealed class SetupNativeWindow : IDisposable
                 break;
         }
 
-        // Footer bar
         DrawFooter(g, pad, innerW, footerTop, h);
+    }
+
+    private void DrawTopModeSwitcher(nint g, int x, int y, int w, int h)
+    {
+        SetupGdiPlus.FillRoundedRect(g, x, y, w, h, S(6), _palette.FooterBg);
+        SetupGdiPlus.DrawRoundedRect(g, x, y, w, h, S(6), _palette.BorderStrong, 1f);
+
+        int inset = S(3);
+        int leftW = (w - (inset * 2)) * 58 / 100;
+        int rightW = (w - (inset * 2)) - leftW;
+
+        var personalRect = new RECT { Left = x + inset, Top = y + inset, Right = x + inset + leftW, Bottom = y + h - inset };
+        var entRect = new RECT { Left = personalRect.Right, Top = y + inset, Right = x + inset + leftW + rightW, Bottom = y + h - inset };
+
+        DrawSegmentTab(g, HitId.TabPersonal, personalRect, "Personal & Dev", !_enterpriseTabActive);
+        DrawSegmentTab(g, HitId.TabEnterprise, entRect, "Enterprise", _enterpriseTabActive);
+    }
+
+    private void DrawSegmentTab(nint g, HitId id, RECT r, string label, bool active)
+    {
+        int w = r.Right - r.Left;
+        int h = r.Bottom - r.Top;
+        bool hover = _hoverId == id;
+        if (active)
+        {
+            SetupGdiPlus.FillRoundedRect(g, r.Left, r.Top, w, h, S(4), _palette.Accent);
+            SetupGdiPlus.DrawText(g, label, _gpBadge, r.Left, r.Top, w, h, _palette.AccentContrast, _fmtCenter);
+        }
+        else
+        {
+            if (hover)
+            {
+                SetupGdiPlus.FillRoundedRect(g, r.Left, r.Top, w, h, S(4), _palette.SurfaceHover);
+            }
+            SetupGdiPlus.DrawText(g, label, _gpBadge, r.Left, r.Top, w, h, hover ? _palette.TextPrimary : _palette.TextSecondary, _fmtCenter);
+        }
+
+        _hitZones.Add(new HitZone(id, r));
     }
 
     private void DrawConfigureBody(nint g, int pad, int innerW, int footerTop)
     {
-        int y = S(106);
-        SetupGdiPlus.DrawText(g, "CHOOSE INSTALLATION MODE", _gpSection, pad, y, innerW, S(16), _palette.TextMuted, _fmtNearCenter);
+        int y = S(96);
+
+        // Clean Update / Clean-Refresh info banner (only when updating existing installation)
+        if (_existing.Exists)
+        {
+            int bannerH = S(32);
+            SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, bannerH, S(6), _palette.Surface);
+            SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, bannerH, S(6), _palette.BorderStrong, 1f);
+            SetupGdiPlus.FillRoundedRect(g, pad + S(4), y + S(6), S(3), bannerH - S(12), S(1.5f), _palette.Accent);
+            string updateMsg = $"Updating LockTier v{_existing.Version ?? "installed"} → v{_appVersionText} · Obsolete binaries are replaced cleanly; history, rules, quarantine & settings are preserved.";
+            SetupGdiPlus.DrawText(g, updateMsg, _gpSmall, pad + S(16), y, innerW - S(28), bannerH, _palette.TextSecondary, _fmtNearCenter);
+            y += bannerH + S(8);
+        }
+
+        if (_enterpriseTabActive)
+        {
+            DrawEnterpriseTabBody(g, pad, innerW, y, footerTop);
+            return;
+        }
+
+        // Personal & Dev: 2x2 profile cards
+        SetupGdiPlus.DrawText(g, "SELECT PROTECTION PROFILE", _gpSection, pad, y, innerW, S(16), _palette.TextMuted, _fmtNearCenter);
         y += S(20);
 
-        // Three side-by-side mode cards (Complete, Light, Optional) + core & collapsible advanced legacy section
-        int gap = S(12);
-        int cardW = (innerW - (gap * 2)) / 3;
-        int compH = S(80);
-        bool showLegacy = _showAdvancedLegacy || _optBlackbox || _optDkg;
-        int legacyH = showLegacy ? S(86) : S(30);
-        int optH = S(62);
-        int riskH = _optBlackbox ? S(110) : S(96);
-        int cardH = Math.Clamp(footerTop - y - compH - legacyH - optH - riskH - S(42), S(156), S(172));
+        int gap = S(10);
+        int cardW = (innerW - gap) / 2;
+        int cardH = S(118);
 
-        var completeBounds = new RECT { Left = pad, Top = y, Right = pad + cardW, Bottom = y + cardH };
-        var lightBounds = new RECT { Left = pad + cardW + gap, Top = y, Right = pad + (cardW * 2) + gap, Bottom = y + cardH };
-        var optionalBounds = new RECT { Left = pad + ((cardW + gap) * 2), Top = y, Right = pad + innerW, Bottom = y + cardH };
+        var fullRect = new RECT { Left = pad, Top = y, Right = pad + cardW, Bottom = y + cardH };
+        var partialRect = new RECT { Left = pad + cardW + gap, Top = y, Right = pad + innerW, Bottom = y + cardH };
+        int row2Y = y + cardH + gap;
+        var slimRect = new RECT { Left = pad, Top = row2Y, Right = pad + cardW, Bottom = row2Y + cardH };
+        var customRect = new RECT { Left = pad + cardW + gap, Top = row2Y, Right = pad + innerW, Bottom = row2Y + cardH };
 
-        DrawModeCard(
-            g, completeBounds, HitId.CardComplete,
-            selected: _installMode == SetupInstallMode.Complete,
-            title: "Complete",
-            subtitle: "All 9 local protection layers + AI hooks",
+        DrawProfileCard(
+            g, fullRect, HitId.CardFull, HitId.InfoFull,
+            selected: _personalMode == SetupInstallMode.Complete,
+            title: "Full",
             badgeText: "RECOMMENDED",
-            badgeWidth: S(88),
-            badgeFill: _palette.PillFill,
-            badgeBorder: _installMode == SetupInstallMode.Complete ? _palette.Accent : _palette.BorderStrong,
-            badgeFg: _palette.PillText,
-            bullets:
-            [
-                "OS Firewall, Privacy DNS & 267k+ ThreatShield",
-                "Local DLP, Anti-Ransomware & Quarantine",
-                "OWASP MCP 10/10, 12-Browser Guard & Hooks",
-            ],
-            footerMeta: "~30–60 sec setup",
-            showWriteScopeLink: true);
+            badgeW: S(92),
+            line1: "All 13 layers ON: Firewall, Privacy DNS, Guard Block, Device & Neural AI",
+            line2: "Includes AI Agent Guard + hooks for 11 coding agents & MCP Guard",
+            meta: "All shields ON · ~45 MB");
 
-        DrawModeCard(
-            g, lightBounds, HitId.CardLight,
-            selected: _installMode == SetupInstallMode.Light,
-            title: "Light",
-            subtitle: "Core PC shield, zero external nodes",
-            badgeText: "SIMPLE CORE",
-            badgeWidth: S(82),
-            badgeFill: _palette.BtnBg,
-            badgeBorder: _installMode == SetupInstallMode.Light ? _palette.Accent : _palette.Border,
-            badgeFg: _palette.TextSecondary,
-            bullets:
-            [
-                "OS Firewall & Privacy DNS + DoH Blocker",
-                "TUF-signed ThreatShield, DLP & Quarantine",
-                "Offline MCP & Browser Guard (zero nodes)",
-            ],
-            footerMeta: "~30–60 sec setup",
-            showWriteScopeLink: false);
+        DrawProfileCard(
+            g, partialRect, HitId.CardPartial, HitId.InfoPartial,
+            selected: _personalMode == SetupInstallMode.Light,
+            title: "Partial",
+            badgeText: "NO HOOKS",
+            badgeW: S(72),
+            line1: "Firewall, Privacy DNS, Guard Block, Device Shield & LockTier Neural AI",
+            line2: "Zero changes to AI coding agent configs — passive MCP/extension audit",
+            meta: "Core + Neural · ~45 MB");
 
-        DrawModeCard(
-            g, optionalBounds, HitId.CardOptional,
-            selected: _installMode == SetupInstallMode.Optional,
-            title: "Optional",
-            subtitle: "Pick individual modules to install",
-            badgeText: "CUSTOM",
-            badgeWidth: S(62),
-            badgeFill: _palette.BtnBg,
-            badgeBorder: _installMode == SetupInstallMode.Optional ? _palette.Accent : _palette.Border,
-            badgeFg: _palette.TextSecondary,
-            bullets:
-            [
-                "Toggle Firewall, DNS & Autostart",
-                "Add optional self-hosted legacy modules",
-                "Only checked items are configured",
-            ],
-            footerMeta: $"{CountSelectedComponents()} of 6 selected",
-            showWriteScopeLink: false);
+        DrawProfileCard(
+            g, slimRect, HitId.CardSlim, HitId.InfoSlim,
+            selected: _personalMode == SetupInstallMode.Slim,
+            title: "Slim",
+            badgeText: "PERSONAL",
+            badgeW: S(72),
+            line1: "Clean everyday PC shield: Firewall, DNS, Guard, Device & Neural AI",
+            line2: "No AI Agent/Enterprise clutter · Update to Full anytime in Settings",
+            meta: "Simple UI · ~42 MB");
 
-        y += cardH + S(8);
+        DrawProfileCard(
+            g, customRect, HitId.CardCustom, HitId.InfoCustom,
+            selected: _personalMode == SetupInstallMode.Optional,
+            title: "Custom",
+            badgeText: "PICK MODULES",
+            badgeW: S(88),
+            line1: "Choose individual shields, Neural AI, hooks & autostart below",
+            line2: "Optional collapsible legacy self-hosted Blackbox / DKG modules",
+            meta: $"{CountSelectedComponents()} of 8 selected");
 
-        // Core protection components card (2 columns x 2 rows)
-        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, compH, S(6), _palette.Surface);
-        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, compH, S(6), _palette.Border, 1f);
+        y = row2Y + cardH + S(10);
 
-        int cx = pad + S(16);
-        string compHeader = _installMode == SetupInstallMode.Optional
-            ? "CORE PROTECTION COMPONENTS (CUSTOM SELECTION ACTIVE)"
-            : "CORE PROTECTION COMPONENTS (CLICK ANY ITEM TO CUSTOMIZE)";
-        SetupGdiPlus.DrawText(g, compHeader, _gpBadge, cx, y + S(6), innerW - S(32), S(16), _palette.TextMuted, _fmtNearCenter);
-        SetupGdiPlus.DrawLine(g, cx, y + S(24), pad + innerW - S(16), y + S(24), _palette.Border, 1f);
-
-        int colW = (innerW - S(40)) / 2;
-        int col2X = cx + colW + S(12);
-        int row1Y = y + S(28);
-        int row2Y = y + S(52);
-        int rowH = S(22);
-
-        DrawCheckRow(g, HitId.OptFirewallCheck, cx, row1Y, colW, rowH, _optFirewallShield, "LockTier Service & Shield Firewall (Ask policy)", _gpSmall);
-        DrawCheckRow(g, HitId.OptPrivacyCheck, cx, row2Y, colW, rowH, _optPrivacyShield, "Privacy Shield DNS & DoH Blocker (port 53)", _gpSmall);
-
-        DrawCheckRow(g, HitId.OptHooksCheck, col2X, row1Y, colW, rowH, _optAgentHooks, "AI Coding Agent Hooks (11 harnesses)", _gpSmall);
-        DrawCheckRow(g, HitId.OptAutostartCheck, col2X, row2Y, colW, rowH, _optAutostartAndFeed, "Autostart, Tray & Collective Defense v2 Feed", _gpSmall);
-
-        y += compH + S(8);
-
-        // Collapsible advanced self-hosted legacy modules (hidden by default for ordinary users)
-        bool legacyHover = _hoverId == HitId.AdvancedLegacyToggle;
-        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, legacyH, S(6), legacyHover && !showLegacy ? _palette.SurfaceHover : _palette.Surface);
-        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, legacyH, S(6), legacyHover ? _palette.BorderStrong : _palette.Border, 1f);
-
-        int toggleH = S(26);
-        var toggleRect = new RECT { Left = pad, Top = y, Right = pad + innerW, Bottom = y + (showLegacy ? toggleH : legacyH) };
-        _hitZones.Add(new HitZone(HitId.AdvancedLegacyToggle, toggleRect));
-
-        if (!showLegacy)
+        // Expandable Custom component panel (ONLY rendered when Custom is active!)
+        if (_personalMode == SetupInstallMode.Optional)
         {
-            SetupGdiPlus.DrawText(
-                g,
-                "▸  Advanced: Self-hosted full Blackbox / DKG node (only for advanced users who know how to fix things when they break)",
-                _gpSmall, cx, y + S(6), innerW - S(32), S(18), legacyHover ? _palette.TextPrimary : _palette.TextMuted, _fmtNearCenter);
-        }
-        else
-        {
-            SetupGdiPlus.DrawText(
-                g,
-                "▾  ADVANCED SELF-HOSTED LEGACY MODULES (NOT REQUIRED)",
-                _gpBadge, cx, y + S(6), innerW - S(32), S(16), legacyHover ? _palette.TextPrimary : _palette.TextMuted, _fmtNearCenter);
-            SetupGdiPlus.DrawText(
-                g,
-                "For advanced users who know how to troubleshoot Node.js / Python runtimes when they break. LockTier already includes lightweight MCP Guard, Agent Hooks & DKG Edge Lite — full local nodes take 5–15 min and use much more disk & RAM.",
-                _gpSmall, cx, y + S(23), innerW - S(32), S(32), _palette.TextSecondary, _fmtNear);
-
-            int legacyRowY = y + S(58);
-            DrawCheckRow(g, HitId.OptBlackboxCheck, cx, legacyRowY, colW, rowH, _optBlackbox, "Full Local Blackbox Server (advanced, heavy)", _gpSmall);
-            DrawCheckRow(g, HitId.OptDkgCheck, col2X, legacyRowY, colW, rowH, _optDkg, "Full Local DKG Node (advanced, heavy)", _gpSmall);
+            y = DrawCustomComponentsPanel(g, pad, innerW, y);
         }
 
-        y += legacyH + S(8);
+        // Compact Install Path & Quick Toggles strip (40 px)
+        y = DrawPathAndOptionsStrip(g, pad, innerW, y);
 
-        // Compact Path & Toggles strip (CornerRadius = 6)
-        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, optH, S(6), _palette.Surface);
-        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, optH, S(6), _palette.Border, 1f);
-
-        int ox = pad + S(16);
-        SetupGdiPlus.DrawText(g, "Install path:", _gpSmall, ox, y + S(6), S(82), S(18), _palette.TextMuted, _fmtNearCenter);
-        SetupGdiPlus.DrawText(g, _initialOptions.InstallDir, _gpMono, ox + S(82), y + S(6), innerW - S(110), S(18), _palette.TextPrimary, _fmtNearCenter);
-
-        SetupGdiPlus.DrawLine(g, ox, y + S(30), pad + innerW - S(16), y + S(30), _palette.Border, 1f);
-
-        int halfW = (innerW - S(32)) / 2;
-        DrawCheckRow(g, HitId.ShortcutCheck, ox, y + S(34), halfW - S(8), S(24), _createShortcut, "Create Start Menu shortcut", _gpSmall);
-        DrawCheckRow(g, HitId.LaunchCheck, ox + halfW, y + S(34), halfW, S(24), _startAfterInstall, "Launch LockTier automatically after finish", _gpSmall);
-
-        y += optH + S(8);
-
-        // Open-source & built-in failsafes confirmation card (CornerRadius = 6)
-        riskH = Math.Max(S(92), footerTop - y - S(8));
-        uint riskBg = _acceptRisk ? _palette.SuccessBg : _palette.Surface;
-        uint riskBorder = _acceptRisk ? _palette.SuccessBorder : _palette.BorderStrong;
-        uint riskBar = _acceptRisk ? _palette.SuccessAccent : _palette.Accent;
-        uint riskTitleColor = _acceptRisk ? _palette.SuccessText : _palette.TextPrimary;
-
-        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, riskH, S(6), riskBg);
-        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, riskH, S(6), riskBorder, 1f);
-        SetupGdiPlus.FillRoundedRect(g, pad + S(4), y + S(8), S(3), riskH - S(16), S(1.5f), riskBar);
-
-        int rx = pad + S(18);
-        int rw = innerW - S(32);
-        SetupGdiPlus.DrawText(
-            g,
-            "Open-source local protection (GPL-3.0) — built-in safety failsafes",
-            _gpBodyBold, rx, y + S(8), rw, S(18), riskTitleColor, _fmtNearCenter);
-
-        SetupGdiPlus.DrawText(
-            g,
-            "Zero telemetry: no personal data, files, IPs, or prompts ever leave your PC. Community Edition shares only anonymized threat indicators (malicious hashes/domains) with LockTierGuard to strengthen defense for all users (1-click toggle; OFF by default in Enterprise). Original DNS is preserved with 1-click restore.",
-            _gpSmall, rx, y + S(26), rw, S(34), _palette.TextSecondary, _fmtNear);
-
-        if (_optBlackbox)
-        {
-            DrawCheckRow(
-                g, HitId.AgreeRow, rx, y + riskH - S(46), rw, S(20),
-                _acceptRisk,
-                "I confirm installing LockTier on this PC (GPL-3.0, provided as-is) and accept Blackbox Reporter Terms.",
-                _gpSmall);
-            DrawCheckRow(
-                g, HitId.AutoShareRow, rx, y + riskH - S(23), rw, S(20),
-                _enableAutomaticThreatSharing,
-                "Optional: also enable automatic community threat sharing via Blackbox (unchecked by default).",
-                _gpSmall);
-        }
-        else
-        {
-            DrawCheckRow(
-                g, HitId.AgreeRow, rx, y + riskH - S(28), rw, S(22),
-                _acceptRisk,
-                "I confirm installing LockTier and its local protection service on this PC (GPL-3.0, provided as-is).");
-        }
+        // Compact Theme-Matched Consent / Agree Bar (NO loud green!)
+        DrawCompactAgreeStrip(g, pad, innerW, y, footerTop);
     }
 
-    private void DrawModeCard(
+    private void DrawProfileCard(
         nint g,
         RECT bounds,
-        HitId hitId,
+        HitId cardHit,
+        HitId infoHit,
         bool selected,
         string title,
-        string subtitle,
         string badgeText,
-        int badgeWidth,
-        uint badgeFill,
-        uint badgeBorder,
-        uint badgeFg,
-        string[] bullets,
-        string footerMeta,
-        bool showWriteScopeLink)
+        int badgeW,
+        string line1,
+        string line2,
+        string meta)
     {
         float x = bounds.Left;
         float y = bounds.Top;
         float w = bounds.Right - bounds.Left;
         float h = bounds.Bottom - bounds.Top;
-        bool hovered = _hoverId == hitId;
+        bool hovered = _hoverId == cardHit;
 
         if (selected)
         {
-            SetupGdiPlus.FillRoundedRectGradient(g, x, y, w, h, S(6), _palette.CardActiveTop, _palette.CardActiveBottom);
-            SetupGdiPlus.DrawRoundedRect(g, x, y, w, h, S(6), _palette.Accent, 1.5f);
+            SetupGdiPlus.FillRoundedRectGradient(g, x, y, w, h, S(7), _palette.CardActiveTop, _palette.CardActiveBottom);
+            SetupGdiPlus.DrawRoundedRect(g, x, y, w, h, S(7), _palette.Accent, 1.5f);
             SetupGdiPlus.DrawLine(g, x + S(10), y + 1, x + w - S(10), y + 1, _palette.CardActiveHighlight, 1f);
         }
         else
         {
-            SetupGdiPlus.FillRoundedRect(g, x, y, w, h, S(6), hovered ? _palette.SurfaceHover : _palette.Surface);
-            SetupGdiPlus.DrawRoundedRect(g, x, y, w, h, S(6), hovered ? _palette.BorderStrong : _palette.Border, 1f);
+            SetupGdiPlus.FillRoundedRect(g, x, y, w, h, S(7), hovered ? _palette.SurfaceHover : _palette.Surface);
+            SetupGdiPlus.DrawRoundedRect(g, x, y, w, h, S(7), hovered ? _palette.BorderStrong : _palette.Border, 1f);
         }
 
-        // Radio indicator ring using LockTier.Accent
+        // Radio ring
         float radioX = x + S(12);
-        float radioY = y + S(14);
-        float radioD = S(16);
+        float radioY = y + S(13);
+        float radioD = S(15);
         if (selected)
         {
             SetupGdiPlus.DrawEllipse(g, radioX, radioY, radioD, radioD, _palette.Accent, 1.8f);
-            float dot = S(7);
+            float dot = S(6.5f);
             SetupGdiPlus.FillEllipse(g, radioX + (radioD - dot) / 2f, radioY + (radioD - dot) / 2f, dot, dot, _palette.Accent);
         }
         else
@@ -906,60 +1077,308 @@ internal sealed class SetupNativeWindow : IDisposable
             SetupGdiPlus.DrawEllipse(g, radioX, radioY, radioD, radioD, _palette.TextMuted, 1.4f);
         }
 
-        // Badge top-right
-        DrawPillBadge(g, (int)(x + w - badgeWidth - S(10)), (int)(y + S(12)), badgeWidth, S(19), badgeText, badgeFill, badgeBorder, badgeFg);
+        // Title + Badge
+        float titleX = radioX + radioD + S(8);
+        DrawPillBadge(
+            g, (int)(x + w - badgeW - S(10)), (int)(y + S(11)), badgeW, S(18),
+            badgeText,
+            selected ? _palette.PillFill : _palette.BtnBg,
+            selected ? _palette.Accent : _palette.Border,
+            selected ? _palette.PillText : _palette.TextSecondary);
+        SetupGdiPlus.DrawText(g, title, _gpCardTitle, titleX, y + S(10), (x + w - badgeW - S(16)) - titleX, S(21), _palette.TextPrimary, _fmtNearCenter);
 
-        // Title & Subtitle
-        float textX = radioX + radioD + S(8);
-        float titleMaxW = (x + w - badgeWidth - S(14)) - textX;
-        SetupGdiPlus.DrawText(g, title, _gpCardTitle, textX, y + S(11), titleMaxW, S(22), _palette.TextPrimary, _fmtNearCenter);
-        SetupGdiPlus.DrawText(g, subtitle, _gpSmall, x + S(12), y + S(37), w - S(24), S(18), _palette.TextSecondary, _fmtNearCenter);
+        // Two crisp lines
+        uint txtColor = selected ? _palette.TextPrimary : _palette.TextSecondary;
+        SetupGdiPlus.DrawText(g, line1, _gpSmall, x + S(12), y + S(38), w - S(24), S(18), txtColor, _fmtNearCenter);
+        SetupGdiPlus.DrawText(g, line2, _gpSmall, x + S(12), y + S(58), w - S(24), S(18), _palette.TextMuted, _fmtNearCenter);
 
-        // Divider
-        SetupGdiPlus.DrawLine(g, x + S(12), y + S(58), x + w - S(12), y + S(58), _palette.Border, 1f);
+        // Divider + Footer meta + "What's included ⓘ"
+        SetupGdiPlus.DrawLine(g, x + S(12), y + h - S(30), x + w - S(12), y + h - S(30), _palette.Border, 1f);
+        SetupGdiPlus.DrawText(g, meta, _gpSmall, x + S(12), y + h - S(25), w - S(136), S(20), _palette.TextMuted, _fmtNearCenter);
 
-        // Bullets
-        float by = y + S(65);
-        uint checkColor = selected ? _palette.Accent : _palette.TextMuted;
-        uint bulletTextColor = selected ? _palette.TextPrimary : _palette.TextSecondary;
-        int bulletStep = h < S(170) ? S(21) : S(23);
-        foreach (string line in bullets)
+        _hitZones.Add(new HitZone(cardHit, bounds));
+
+        int infoW = S(116);
+        var infoRect = new RECT
         {
-            SetupGdiPlus.DrawCheckmark(g, x + S(12), by + S(2), S(12), checkColor, 1.6f);
-            SetupGdiPlus.DrawText(g, line, _gpSmall, x + S(29), by, w - S(39), S(18), bulletTextColor, _fmtNearCenter);
-            by += bulletStep;
+            Left = (int)(x + w - infoW - S(10)),
+            Top = (int)(y + h - S(26)),
+            Right = (int)(x + w - S(10)),
+            Bottom = (int)(y + h - S(4)),
+        };
+        bool infoHover = _hoverId == infoHit;
+        SetupGdiPlus.DrawText(
+            g, "What's included ⓘ", _gpSmall,
+            infoRect.Left, infoRect.Top, infoW, infoRect.Bottom - infoRect.Top,
+            infoHover ? _palette.AccentHover : _palette.Accent, _fmtFarCenter);
+        _hitZones.Add(new HitZone(infoHit, infoRect));
+    }
+
+    private int DrawCustomComponentsPanel(nint g, int pad, int innerW, int y)
+    {
+        int compH = S(114);
+        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, compH, S(6), _palette.Surface);
+        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, compH, S(6), _palette.BorderStrong, 1f);
+
+        int cx = pad + S(14);
+        SetupGdiPlus.DrawText(g, "CUSTOM PROTECTION MODULES", _gpBadge, cx, y + S(7), innerW - S(28), S(15), _palette.TextMuted, _fmtNearCenter);
+        SetupGdiPlus.DrawLine(g, cx, y + S(25), pad + innerW - S(14), y + S(25), _palette.Border, 1f);
+
+        int colW = (innerW - S(36)) / 2;
+        int col2X = cx + colW + S(8);
+        int rowH = S(22);
+
+        DrawCheckRow(g, HitId.OptFirewallCheck, cx, y + S(30), colW, rowH, _optFirewallShield, "Windows Service & Outbound Firewall Shield", _gpSmall);
+        DrawCheckRow(g, HitId.OptPrivacyCheck, cx, y + S(56), colW, rowH, _optPrivacyShield, "Privacy Shield DNS-over-HTTPS Blocker", _gpSmall);
+        DrawCheckRow(g, HitId.OptDeviceShieldCheck, cx, y + S(82), colW, rowH, _optDeviceShield, "Device Shield (ClickFix & Crypto-Clipper)", _gpSmall);
+
+        DrawCheckRow(g, HitId.OptNeuralCheck, col2X, y + S(30), colW, rowH, _optNeuralGuard, "LockTier Neural AI (Local CPU ONNX + Auto-Sync)", _gpSmall);
+        DrawCheckRow(g, HitId.OptHooksCheck, col2X, y + S(56), colW, rowH, _optAgentHooks, "AI Coding Agent Hooks (11 harnesses)", _gpSmall);
+        DrawCheckRow(g, HitId.OptAutostartCheck, col2X, y + S(82), colW, rowH, _optAutostartAndFeed, "Autostart, Tray & LockTierGuard Feed", _gpSmall);
+
+        y += compH + S(8);
+
+        // Collapsible legacy Blackbox/DKG bar
+        bool showLegacy = _showAdvancedLegacy || _optBlackbox || _optDkg;
+        int legacyH = showLegacy ? S(62) : S(28);
+        bool legacyHover = _hoverId == HitId.AdvancedLegacyToggle;
+        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, legacyH, S(6), legacyHover && !showLegacy ? _palette.SurfaceHover : _palette.Surface);
+        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, legacyH, S(6), legacyHover ? _palette.BorderStrong : _palette.Border, 1f);
+
+        var toggleRect = new RECT { Left = pad, Top = y, Right = pad + innerW, Bottom = y + (showLegacy ? S(24) : legacyH) };
+        _hitZones.Add(new HitZone(HitId.AdvancedLegacyToggle, toggleRect));
+
+        if (!showLegacy)
+        {
+            SetupGdiPlus.DrawText(
+                g, "▸  Advanced: Optional self-hosted legacy Blackbox / Node.js DKG nodes (not needed for normal use)",
+                _gpSmall, cx, y + S(5), innerW - S(28), S(18), legacyHover ? _palette.TextPrimary : _palette.TextMuted, _fmtNearCenter);
+        }
+        else
+        {
+            SetupGdiPlus.DrawText(
+                g, "▾  LEGACY SELF-HOSTED NODES (ADVANCED · HEAVY DISK/RAM)",
+                _gpBadge, cx, y + S(5), innerW - S(28), S(16), legacyHover ? _palette.TextPrimary : _palette.TextMuted, _fmtNearCenter);
+            DrawCheckRow(g, HitId.OptBlackboxCheck, cx, y + S(30), colW, rowH, _optBlackbox, "Full Local Blackbox Server (Python/Node)", _gpSmall);
+            DrawCheckRow(g, HitId.OptDkgCheck, col2X, y + S(30), colW, rowH, _optDkg, "Full Local DKG Node (Node.js)", _gpSmall);
         }
 
-        // Card bottom footer meta
-        SetupGdiPlus.DrawLine(g, x + S(12), y + h - S(32), x + w - S(12), y + h - S(32), _palette.Border, 1f);
-        int metaW = showWriteScopeLink ? (int)(w - S(126)) : (int)(w - S(24));
-        SetupGdiPlus.DrawText(g, footerMeta, _gpSmall, x + S(12), y + h - S(26), metaW, S(20), _palette.TextMuted, _fmtNearCenter);
+        return y + legacyH + S(8);
+    }
 
-        _hitZones.Add(new HitZone(hitId, bounds));
+    private void DrawEnterpriseTabBody(nint g, int pad, int innerW, int y, int footerTop)
+    {
+        // Card 1: Offline ECDSA P-256 License Activation
+        int licCardH = S(128);
+        SetupGdiPlus.FillRoundedRectGradient(g, pad, y, innerW, licCardH, S(7), _palette.CardActiveTop, _palette.CardActiveBottom);
+        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, licCardH, S(7), _palette.BorderStrong, 1f);
 
-        if (showWriteScopeLink)
+        int cx = pad + S(16);
+        int cw = innerW - S(32);
+
+        SetupGdiPlus.DrawText(g, "ENTERPRISE LICENSE KEY (100% OFFLINE ECDSA P-256)", _gpSection, cx, y + S(10), cw - S(124), S(16), _palette.TextPrimary, _fmtNearCenter);
+
+        var infoRect = new RECT { Left = pad + innerW - S(132), Top = y + S(8), Right = pad + innerW - S(14), Bottom = y + S(28) };
+        bool infoHover = _hoverId == HitId.InfoEnterprise;
+        SetupGdiPlus.DrawText(g, "What's included ⓘ", _gpSmall, infoRect.Left, infoRect.Top, S(118), S(20), infoHover ? _palette.AccentHover : _palette.Accent, _fmtFarCenter);
+        _hitZones.Add(new HitZone(HitId.InfoEnterprise, infoRect));
+
+        SetupGdiPlus.DrawText(
+            g, "Paste an islic1… license key or load a .lic/.key file. Verified strictly offline — zero phone-home.",
+            _gpSmall, cx, y + S(29), cw, S(18), _palette.TextSecondary, _fmtNearCenter);
+
+        // Input frame around native EDIT control + Load / Clear buttons
+        int inputY = y + S(54);
+        int inputH = S(32);
+        int inputW = cw - S(196);
+        SetupGdiPlus.FillRoundedRect(g, cx, inputY, inputW, inputH, S(5), _palette.FooterBg);
+        SetupGdiPlus.DrawRoundedRect(
+            g, cx, inputY, inputW, inputH, S(5),
+            _enterpriseLicenseVerification is { IsValid: true } ? _palette.SuccessBorder
+                : HasInvalidEnterpriseKey ? _palette.ErrorBorder : _palette.BorderStrong,
+            1f);
+
+        var loadLicRect = new RECT { Left = cx + inputW + S(8), Top = inputY, Right = cx + inputW + S(126), Bottom = inputY + inputH };
+        var clearLicRect = new RECT { Left = loadLicRect.Right + S(6), Top = inputY, Right = cx + cw, Bottom = inputY + inputH };
+        DrawButton(g, HitId.EntLoadLicenseBtn, loadLicRect, "Load .lic / .key", primary: false, danger: false, enabled: true);
+        DrawButton(g, HitId.EntClearLicenseBtn, clearLicRect, "Clear", primary: false, danger: false, enabled: !string.IsNullOrWhiteSpace(_enterpriseLicenseKey));
+
+        // Verification status line
+        int statusY = inputY + inputH + S(8);
+        if (_enterpriseLicenseVerification is { IsValid: true } valid)
         {
-            int linkW = S(104);
-            int linkH = S(20);
-            var linkRect = new RECT
-            {
-                Left = (int)(x + w - linkW - S(10)),
-                Top = (int)(y + h - S(26)),
-                Right = (int)(x + w - S(10)),
-                Bottom = (int)(y + h - S(6)),
-            };
-            bool linkHover = _hoverId == HitId.WriteScopeLink;
+            string fileHint = string.IsNullOrWhiteSpace(_enterpriseLicenseFileName) ? string.Empty : $" ({_enterpriseLicenseFileName})";
+            string exp = valid.ExpiresUtc == DateTimeOffset.MaxValue ? "Perpetual" : valid.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            string okText = $"VALID{fileHint} · {valid.Organization} · {valid.Tier} · {valid.Seats} seat(s) · Exp {exp}";
+            SetupGdiPlus.DrawText(g, okText, _gpSmall, cx, statusY, cw, S(20), _palette.SuccessText, _fmtNearCenter);
+        }
+        else if (HasInvalidEnterpriseKey)
+        {
+            string errText = $"INVALID KEY: {_enterpriseLicenseVerification!.StatusMessage}";
+            SetupGdiPlus.DrawText(g, errText, _gpSmall, cx, statusY, cw, S(20), _palette.ErrorText, _fmtNearCenter);
+        }
+        else
+        {
             SetupGdiPlus.DrawText(
-                g,
-                "View scope ▸",
-                _gpSmall,
-                linkRect.Left,
-                linkRect.Top,
-                linkW,
-                linkH,
-                linkHover ? _palette.AccentHover : _palette.Accent,
-                _fmtFarCenter);
-            _hitZones.Add(new HitZone(HitId.WriteScopeLink, linkRect));
+                g, "No key entered yet — you can paste/load one now for automatic activation or activate later inside LockTier.",
+                _gpSmall, cx, statusY, cw, S(20), _palette.TextMuted, _fmtNearCenter);
+        }
+
+        y += licCardH + S(10);
+
+        // Card 2: Automated Managed Policy & Enterprise Hardening
+        int polCardH = S(132);
+        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, polCardH, S(7), _palette.Surface);
+        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, polCardH, S(7), _palette.Border, 1f);
+
+        SetupGdiPlus.DrawText(g, "AUTOMATED ENTERPRISE POLICY & HARDENING", _gpSection, cx, y + S(10), cw, S(16), _palette.TextMuted, _fmtNearCenter);
+
+        int polRowY = y + S(32);
+        int polRowH = S(30);
+        string policyLabel = string.IsNullOrWhiteSpace(_enterprisePolicyPath)
+            ? "Managed Policy JSON: None (using built-in preset below)"
+            : $"Managed Policy JSON: {Path.GetFileName(_enterprisePolicyPath)}";
+        SetupGdiPlus.DrawText(g, policyLabel, _gpSmall, cx, polRowY, cw - S(196), polRowH, _palette.TextSecondary, _fmtNearCenter);
+
+        var loadPolRect = new RECT { Left = cx + cw - S(188), Top = polRowY, Right = cx + cw - S(68), Bottom = polRowY + polRowH };
+        var clearPolRect = new RECT { Left = loadPolRect.Right + S(6), Top = polRowY, Right = cx + cw, Bottom = polRowY + polRowH };
+        DrawButton(g, HitId.EntLoadPolicyBtn, loadPolRect, "Load policy…", primary: false, danger: false, enabled: true);
+        DrawButton(g, HitId.EntClearPolicyBtn, clearPolRect, "Clear", primary: false, danger: false, enabled: !string.IsNullOrWhiteSpace(_enterprisePolicyPath));
+
+        SetupGdiPlus.DrawLine(g, cx, polRowY + polRowH + S(8), pad + innerW - S(16), polRowY + polRowH + S(8), _palette.Border, 1f);
+
+        int chkY = polRowY + polRowH + S(14);
+        DrawCheckRow(
+            g, HitId.EntHardenedPresetCheck, cx, chkY, cw, S(22), _entHardenedPreset,
+            "Deploy Hardened Enterprise Policy (locks Firewall, Privacy DNS & Neural AI ON; enforces PII DLP & Circuit Breaker)",
+            _gpSmall);
+        DrawCheckRow(
+            g, HitId.EntStrictOfflineCheck, cx, chkY + S(24), cw, S(22), _entStrictOffline,
+            "Force Strict Offline / Air-Gap mode (disables all outbound feeds & model auto-sync; Community sharing always OFF)",
+            _gpSmall);
+
+        y += polCardH + S(10);
+
+        // Compact Install Path & Options Strip + Theme-Matched Agree Strip
+        y = DrawPathAndOptionsStrip(g, pad, innerW, y);
+        DrawCompactAgreeStrip(g, pad, innerW, y, footerTop);
+    }
+
+    private int DrawPathAndOptionsStrip(nint g, int pad, int innerW, int y)
+    {
+        int stripH = S(38);
+        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, stripH, S(6), _palette.Surface);
+        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, stripH, S(6), _palette.Border, 1f);
+
+        int ox = pad + S(14);
+        int pathMaxW = innerW - S(308);
+        SetupGdiPlus.DrawText(g, "Path:", _gpSmall, ox, y, S(38), stripH, _palette.TextMuted, _fmtNearCenter);
+        SetupGdiPlus.DrawText(g, _initialOptions.InstallDir, _gpMono, ox + S(38), y, Math.Max(S(140), pathMaxW), stripH, _palette.TextPrimary, _fmtNearCenter);
+
+        int chk1X = pad + innerW - S(254);
+        int chk2X = pad + innerW - S(130);
+        DrawCheckRow(g, HitId.ShortcutCheck, chk1X, y + S(7), S(118), S(24), _createShortcut, "Start Menu", _gpSmall);
+        DrawCheckRow(g, HitId.LaunchCheck, chk2X, y + S(7), S(122), S(24), _startAfterInstall, "Launch after", _gpSmall);
+
+        return y + stripH + S(8);
+    }
+
+    private void DrawCompactAgreeStrip(nint g, int pad, int innerW, int y, int footerTop)
+    {
+        int agreeH = Math.Max(S(44), Math.Min(footerTop - y - S(10), _optBlackbox ? S(68) : S(46)));
+
+        // Theme-matched styling ONLY (NO loud green box!)
+        uint bg = _acceptRisk ? _palette.CardActiveTop : _palette.Surface;
+        uint border = _acceptRisk ? _palette.Accent : _palette.BorderStrong;
+        uint barColor = _acceptRisk ? _palette.Accent : _palette.BorderStrong;
+
+        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, agreeH, S(6), bg);
+        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, agreeH, S(6), border, 1f);
+        SetupGdiPlus.FillRoundedRect(g, pad + S(4), y + S(7), S(3), agreeH - S(14), S(1.5f), barColor);
+
+        int rx = pad + S(16);
+        int scopeLinkW = S(102);
+        int checkW = innerW - S(32) - scopeLinkW - S(8);
+
+        string agreeLabel = _optBlackbox
+            ? "I confirm installing LockTier (GPL-3.0, zero telemetry) & accept Blackbox Reporter Terms."
+            : "I confirm installing LockTier on this PC (GPL-3.0 · zero telemetry · original DNS preserved).";
+
+        DrawCheckRow(g, HitId.AgreeRow, rx, y + (_optBlackbox ? S(8) : (agreeH - S(22)) / 2), checkW, S(22), _acceptRisk, agreeLabel, _gpSmall);
+
+        if (_optBlackbox)
+        {
+            DrawCheckRow(
+                g, HitId.AutoShareRow, rx, y + S(36), checkW, S(22), _enableAutomaticThreatSharing,
+                "Optional: enable automatic community threat sharing via Blackbox (unchecked by default).",
+                _gpSmall);
+        }
+
+        var scopeRect = new RECT
+        {
+            Left = pad + innerW - scopeLinkW - S(12),
+            Top = y + (_optBlackbox ? S(8) : (agreeH - S(22)) / 2),
+            Right = pad + innerW - S(12),
+            Bottom = y + (_optBlackbox ? S(30) : (agreeH + S(22)) / 2),
+        };
+        bool scopeHover = _hoverId == HitId.WriteScopeLink;
+        SetupGdiPlus.DrawText(
+            g, "System paths ▸", _gpSmall,
+            scopeRect.Left, scopeRect.Top, scopeLinkW, S(22),
+            scopeHover ? _palette.AccentHover : _palette.Accent, _fmtFarCenter);
+        _hitZones.Add(new HitZone(HitId.WriteScopeLink, scopeRect));
+    }
+
+    private void DrawProfileInfoBody(nint g, int pad, int innerW, int footerTop)
+    {
+        var details = SetupProfileCatalog.Get(_infoProfileMode);
+        int y = S(98);
+
+        // Top action strip
+        SetupGdiPlus.DrawText(g, details.Name, _gpCardTitle, pad, y, innerW - S(290), S(26), _palette.TextPrimary, _fmtNearCenter);
+        DrawPillBadge(g, pad + S(215), y + S(3), S(104), S(20), details.Badge, _palette.PillFill, _palette.Accent, _palette.PillText);
+
+        var backRect = new RECT { Left = pad + innerW - S(106), Top = y - S(1), Right = pad + innerW, Bottom = y + S(29) };
+        var selectRect = new RECT { Left = backRect.Left - S(156), Top = y - S(1), Right = backRect.Left - S(8), Bottom = y + S(29) };
+        DrawButton(g, HitId.SelectInfoProfileBtn, selectRect, "Select this profile", primary: true, danger: false, enabled: true);
+        DrawButton(g, HitId.BackFromInfoBtn, backRect, "← Back", primary: false, danger: false, enabled: true);
+
+        y += S(34);
+        SetupGdiPlus.DrawText(g, details.Tagline, _gpBody, pad, y, innerW, S(20), _palette.TextSecondary, _fmtNearCenter);
+        y += S(28);
+
+        // Two clean columns: Installed & Enabled | Protected Against
+        int gap = S(12);
+        int colW = (innerW - gap) / 2;
+        int noteH = S(62);
+        int colH = Math.Max(S(190), footerTop - y - noteH - S(18));
+
+        DrawChecklistCard(g, pad, y, colW, colH, "WHAT GETS INSTALLED & ENABLED", details.InstalledItems);
+        DrawChecklistCard(g, pad + colW + gap, y, colW, colH, "WHAT GETS PROTECTED", details.ProtectedAgainst);
+
+        y += colH + S(10);
+
+        // Bottom footprint + exclusion card
+        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, noteH, S(6), _palette.Surface);
+        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, noteH, S(6), _palette.Border, 1f);
+        SetupGdiPlus.DrawText(g, $"Footprint: {details.Footprint}", _gpSmall, pad + S(14), y + S(8), innerW - S(28), S(18), _palette.Accent, _fmtNearCenter);
+        SetupGdiPlus.DrawText(g, details.NotIncludedNote, _gpSmall, pad + S(14), y + S(28), innerW - S(28), S(30), _palette.TextSecondary, _fmtNear);
+    }
+
+    private void DrawChecklistCard(nint g, int x, int y, int w, int h, string heading, string[] items)
+    {
+        SetupGdiPlus.FillRoundedRect(g, x, y, w, h, S(7), _palette.Surface);
+        SetupGdiPlus.DrawRoundedRect(g, x, y, w, h, S(7), _palette.Border, 1f);
+        SetupGdiPlus.DrawText(g, heading, _gpBadge, x + S(14), y + S(10), w - S(28), S(16), _palette.TextMuted, _fmtNearCenter);
+        SetupGdiPlus.DrawLine(g, x + S(14), y + S(30), x + w - S(14), y + S(30), _palette.Border, 1f);
+
+        int iy = y + S(38);
+        int step = Math.Max(S(26), (h - S(46)) / Math.Max(1, items.Length));
+        foreach (var line in items)
+        {
+            SetupGdiPlus.DrawCheckmark(g, x + S(14), iy + S(3), S(11), _palette.Accent, 1.6f);
+            SetupGdiPlus.DrawText(g, line, _gpSmall, x + S(31), iy, w - S(42), step, _palette.TextPrimary, _fmtNear);
+            iy += step;
         }
     }
 
@@ -967,14 +1386,14 @@ internal sealed class SetupNativeWindow : IDisposable
         nint g, HitId id, int x, int y, int w, int h, bool isChecked, string label, nint fontHandle = 0)
     {
         bool hovered = _hoverId == id;
-        int box = S(15);
+        int box = S(14);
         int boxY = y + ((h - box) / 2);
 
         if (isChecked)
         {
             SetupGdiPlus.FillRoundedRect(g, x, boxY, box, box, S(4), _palette.Accent);
             SetupGdiPlus.DrawRoundedRect(g, x, boxY, box, box, S(4), _palette.AccentHover, 1f);
-            SetupGdiPlus.DrawCheckmark(g, x + S(2), boxY + S(2), box - S(4), _palette.AccentContrast, 1.9f);
+            SetupGdiPlus.DrawCheckmark(g, x + S(2), boxY + S(2), box - S(4), _palette.AccentContrast, 1.8f);
         }
         else
         {
@@ -992,13 +1411,12 @@ internal sealed class SetupNativeWindow : IDisposable
 
     private void DrawScopeBody(nint g, int pad, int innerW, int footerTop)
     {
-        int y = S(114);
+        int y = S(100);
         SetupGdiPlus.DrawText(
-            g,
-            "Write scope — files, services & registry entries touched by LockTier Setup",
-            _gpBodyBold, pad, y, innerW - S(150), S(24), _palette.TextPrimary, _fmtNearCenter);
+            g, "Write scope — files, services & registry entries touched by LockTier Setup",
+            _gpBodyBold, pad, y, innerW - S(146), S(24), _palette.TextPrimary, _fmtNearCenter);
 
-        var backRect = new RECT { Left = pad + innerW - S(136), Top = y - S(2), Right = pad + innerW, Bottom = y + S(28) };
+        var backRect = new RECT { Left = pad + innerW - S(132), Top = y - S(2), Right = pad + innerW, Bottom = y + S(28) };
         DrawButton(g, HitId.BackFromScopeBtn, backRect, "← Back to setup", primary: false, danger: false, enabled: true);
 
         y += S(38);
@@ -1010,15 +1428,15 @@ internal sealed class SetupNativeWindow : IDisposable
 
     private void DrawProgressBody(nint g, int pad, int innerW, int footerTop)
     {
-        int y = S(114);
-        int statusH = S(102);
+        int y = S(100);
+        int statusH = S(98);
 
         bool failed = !_installing && _installResult is { Success: false };
         bool succeeded = !_installing && _installResult is { Success: true };
 
         uint cardBorder = failed ? _palette.ErrorBorder : succeeded ? _palette.SuccessBorder : _palette.Border;
-        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, statusH, S(6), _palette.Surface);
-        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, statusH, S(6), cardBorder, 1f);
+        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, statusH, S(7), _palette.Surface);
+        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, statusH, S(7), cardBorder, 1f);
 
         int cx = pad + S(18);
         int cw = innerW - S(36);
@@ -1032,48 +1450,45 @@ internal sealed class SetupNativeWindow : IDisposable
                     : (_installing ? "Installing LockTier..." : failed ? "Installation failed" : "LockTier installed");
 
         uint titleColor = failed ? _palette.ErrorText : succeeded ? _palette.SuccessText : _palette.TextPrimary;
-        SetupGdiPlus.DrawText(g, opTitle, _gpCardTitle, cx, y + S(14), cw - S(90), S(24), titleColor, _fmtNearCenter);
+        SetupGdiPlus.DrawText(g, opTitle, _gpCardTitle, cx, y + S(13), cw - S(90), S(24), titleColor, _fmtNearCenter);
 
         var elapsed = _opClock.Elapsed;
         string clockText = string.Create(CultureInfo.InvariantCulture, $"{elapsed:mm\\:ss}");
-        SetupGdiPlus.DrawText(g, clockText, _gpMono, pad + innerW - S(86), y + S(16), S(68), S(20), _palette.TextSecondary, _fmtFarCenter);
+        SetupGdiPlus.DrawText(g, clockText, _gpMono, pad + innerW - S(86), y + S(15), S(68), S(20), _palette.TextSecondary, _fmtFarCenter);
 
         string stepDisplay = failed
             ? (_installResult?.Message ?? "Installation failed.")
             : _currentStepText;
         SetupGdiPlus.DrawText(
-            g, stepDisplay, _gpSmall, cx, y + S(42), cw, S(20),
+            g, stepDisplay, _gpSmall, cx, y + S(40), cw, S(20),
             failed ? _palette.ErrorText : _palette.TextSecondary,
             _fmtNearCenter);
 
-        // Progress bar track
-        int barY = y + S(72);
-        int barH = S(10);
-        SetupGdiPlus.FillRoundedRect(g, cx, barY, cw, barH, S(5), _palette.Border);
+        int barY = y + S(70);
+        int barH = S(9);
+        SetupGdiPlus.FillRoundedRect(g, cx, barY, cw, barH, S(4.5f), _palette.Border);
 
         if (failed)
         {
-            SetupGdiPlus.FillRoundedRect(g, cx, barY, cw, barH, S(5), _palette.ErrorAccent);
+            SetupGdiPlus.FillRoundedRect(g, cx, barY, cw, barH, S(4.5f), _palette.ErrorAccent);
         }
         else if (succeeded)
         {
             SetupGdiPlus.FillRoundedRectGradient(
-                g, cx, barY, cw, barH, S(5), _palette.SuccessAccent, _palette.SuccessText, SetupGdiPlus.LinearGradientHorizontal);
+                g, cx, barY, cw, barH, S(4.5f), _palette.SuccessAccent, _palette.SuccessText, SetupGdiPlus.LinearGradientHorizontal);
         }
         else
         {
-            // Smooth indeterminate silver-titanium sweep matching theme accent
             float segW = Math.Max(S(110), cw * 0.34f);
             float travel = cw + segW;
             float t = _animPhase / 1000f;
             float segX = cx - segW + (t * travel);
             SetupGdiPlus.SetClip(g, cx, barY, cw, barH);
             SetupGdiPlus.FillRoundedRectGradient(
-                g, segX, barY, segW, barH, S(5), _palette.AccentPressed, _palette.AccentHover, SetupGdiPlus.LinearGradientHorizontal);
+                g, segX, barY, segW, barH, S(4.5f), _palette.AccentPressed, _palette.AccentHover, SetupGdiPlus.LinearGradientHorizontal);
             SetupGdiPlus.ResetClip(g);
         }
 
-        // Log area frame
         int logTop = y + statusH + S(12);
         int logBoxH = Math.Max(S(160), footerTop - logTop - S(14));
         uint logBg = _palette.IsDark ? _palette.FooterBg : _palette.Surface;
@@ -1087,7 +1502,7 @@ internal sealed class SetupNativeWindow : IDisposable
         SetupGdiPlus.FillRect(g, 0, footerTop, _clientW, h - footerTop, _palette.FooterBg);
         SetupGdiPlus.DrawLine(g, 0, footerTop, _clientW, footerTop, _palette.Border, 1f);
 
-        int btnH = S(36);
+        int btnH = S(34);
         int btnY = footerTop + ((h - footerTop - btnH) / 2);
 
         if (_mode == ViewMode.Progress)
@@ -1098,7 +1513,7 @@ internal sealed class SetupNativeWindow : IDisposable
                     g, "Do not turn off your computer while LockTier files are being written.",
                     _gpSmall, pad, btnY, innerW - S(130), btnH, _palette.TextMuted, _fmtNearCenter);
 
-                var cancelRect = new RECT { Left = pad + innerW - S(110), Top = btnY, Right = pad + innerW, Bottom = btnY + btnH };
+                var cancelRect = new RECT { Left = pad + innerW - S(106), Top = btnY, Right = pad + innerW, Bottom = btnY + btnH };
                 DrawButton(g, HitId.CloseBtn, cancelRect, "Cancel", primary: false, danger: false, enabled: false);
                 return;
             }
@@ -1109,38 +1524,37 @@ internal sealed class SetupNativeWindow : IDisposable
                 DrawButton(g, HitId.BackAfterErrorBtn, backRect, "← Back to setup", primary: false, danger: false, enabled: true);
             }
 
-            var closeRect = new RECT { Left = pad + innerW - S(112), Top = btnY, Right = pad + innerW, Bottom = btnY + btnH };
+            var closeRect = new RECT { Left = pad + innerW - S(106), Top = btnY, Right = pad + innerW, Bottom = btnY + btnH };
             DrawButton(g, HitId.CloseBtn, closeRect, "Close", primary: true, danger: false, enabled: true);
             return;
         }
 
-        // Left footer controls on Configure / Scope modes
         if (_existing.Exists)
         {
             int bx = pad;
             if (_existing.DesktopPath is not null)
             {
-                var openRect = new RECT { Left = bx, Top = btnY, Right = bx + S(104), Bottom = btnY + btnH };
+                var openRect = new RECT { Left = bx, Top = btnY, Right = bx + S(102), Bottom = btnY + btnH };
                 DrawButton(g, HitId.OpenLockTierBtn, openRect, "Open LockTier", primary: false, danger: false, enabled: true);
-                bx += S(112);
+                bx += S(108);
             }
 
-            var repairRect = new RECT { Left = bx, Top = btnY, Right = bx + S(84), Bottom = btnY + btnH };
+            var repairRect = new RECT { Left = bx, Top = btnY, Right = bx + S(78), Bottom = btnY + btnH };
             DrawButton(g, HitId.RepairBtn, repairRect, "Repair", primary: false, danger: false, enabled: true);
-            bx += S(92);
+            bx += S(84);
 
-            var uninstallRect = new RECT { Left = bx, Top = btnY, Right = bx + S(92), Bottom = btnY + btnH };
+            var uninstallRect = new RECT { Left = bx, Top = btnY, Right = bx + S(86), Bottom = btnY + btnH };
             DrawButton(g, HitId.UninstallBtn, uninstallRect, "Uninstall", primary: false, danger: true, enabled: true);
         }
         else if (_mode == ViewMode.Configure)
         {
-            var scopeBtnRect = new RECT { Left = pad, Top = btnY, Right = pad + S(132), Bottom = btnY + btnH };
-            DrawButton(g, HitId.ViewScopeBtn, scopeBtnRect, "System paths", primary: false, danger: false, enabled: true);
+            SetupGdiPlus.DrawText(
+                g, "Open-source (GPL-3.0) · Signed local protection",
+                _gpSmall, pad, btnY, innerW - S(290), btnH, _palette.TextMuted, _fmtNearCenter);
         }
 
-        // Right footer CTAs
-        int cancelW = S(100);
-        int installW = S(156);
+        int cancelW = S(96);
+        int installW = S(162);
         var rightCancelRect = new RECT { Left = pad + innerW - cancelW, Top = btnY, Right = pad + innerW, Bottom = btnY + btnH };
         var rightInstallRect = new RECT
         {
@@ -1152,8 +1566,11 @@ internal sealed class SetupNativeWindow : IDisposable
 
         DrawButton(g, HitId.CloseBtn, rightCancelRect, "Cancel", primary: false, danger: false, enabled: true);
 
-        string installLabel = _existing.Exists ? "Update LockTier" : "Install LockTier";
-        DrawButton(g, HitId.InstallBtn, rightInstallRect, installLabel, primary: true, danger: false, enabled: _acceptRisk);
+        string installLabel = _enterpriseTabActive
+            ? (_existing.Exists ? "Update Enterprise" : "Install Enterprise")
+            : (_existing.Exists ? "Update LockTier" : "Install LockTier");
+        bool canInstall = _acceptRisk && !HasInvalidEnterpriseKey;
+        DrawButton(g, HitId.InstallBtn, rightInstallRect, installLabel, primary: true, danger: false, enabled: canInstall);
     }
 
     private void DrawPillBadge(
@@ -1216,11 +1633,7 @@ internal sealed class SetupNativeWindow : IDisposable
         for (int i = _hitZones.Count - 1; i >= 0; i--)
         {
             var zone = _hitZones[i];
-            if (!zone.Enabled)
-            {
-                continue;
-            }
-
+            if (!zone.Enabled) continue;
             if (x >= zone.Bounds.Left && x < zone.Bounds.Right &&
                 y >= zone.Bounds.Top && y < zone.Bounds.Bottom)
             {
@@ -1238,7 +1651,7 @@ internal sealed class SetupNativeWindow : IDisposable
             var tme = new TRACKMOUSEEVENT
             {
                 cbSize = (uint)Marshal.SizeOf<TRACKMOUSEEVENT>(),
-                dwFlags = 0x00000002, // TME_LEAVE
+                dwFlags = 0x00000002,
                 hwndTrack = _hwnd,
             };
             _ = NativeMethods.TrackMouseEvent(ref tme);
@@ -1292,16 +1705,14 @@ internal sealed class SetupNativeWindow : IDisposable
         const int VkReturn = 0x0D;
         const int VkEscape = 0x1B;
         const int VkSpace = 0x20;
-        const int VkLeft = 0x25;
-        const int VkRight = 0x27;
 
         if (vk == VkEscape && !_installing)
         {
-            if (_mode == ViewMode.Scope || (_mode == ViewMode.Progress && _installResult is { Success: false }))
+            if (_mode is ViewMode.Scope or ViewMode.ProfileInfo || (_mode == ViewMode.Progress && _installResult is { Success: false }))
             {
                 _mode = ViewMode.Configure;
                 SyncChildVisibility();
-                InvalidateWindow();
+                ResizeToFitContent();
                 return;
             }
             _ = NativeMethods.PostMessage(_hwnd, WmClose, 0, 0);
@@ -1313,29 +1724,11 @@ internal sealed class SetupNativeWindow : IDisposable
             return;
         }
 
-        if (vk == VkLeft)
-        {
-            SelectMode(_installMode switch
-            {
-                SetupInstallMode.Optional => SetupInstallMode.Light,
-                SetupInstallMode.Light => SetupInstallMode.Complete,
-                _ => SetupInstallMode.Complete,
-            });
-        }
-        else if (vk == VkRight)
-        {
-            SelectMode(_installMode switch
-            {
-                SetupInstallMode.Complete => SetupInstallMode.Light,
-                SetupInstallMode.Light => SetupInstallMode.Optional,
-                _ => SetupInstallMode.Optional,
-            });
-        }
-        else if (vk == VkSpace)
+        if (vk == VkSpace && !_enterpriseTabActive)
         {
             ToggleInstallationConsent();
         }
-        else if (vk == VkReturn && _acceptRisk)
+        else if (vk == VkReturn && _acceptRisk && !HasInvalidEnterpriseKey)
         {
             StartInstall(isRepair: false);
         }
@@ -1345,16 +1738,81 @@ internal sealed class SetupNativeWindow : IDisposable
     {
         switch (id)
         {
-            case HitId.CardComplete:
-                SelectMode(SetupInstallMode.Complete);
+            case HitId.TabPersonal:
+                if (_enterpriseTabActive)
+                {
+                    _enterpriseTabActive = false;
+                    SyncChildVisibility();
+                    ResizeToFitContent();
+                }
                 break;
 
-            case HitId.CardLight:
-                SelectMode(SetupInstallMode.Light);
+            case HitId.TabEnterprise:
+                if (!_enterpriseTabActive)
+                {
+                    _enterpriseTabActive = true;
+                    SyncChildVisibility();
+                    ResizeToFitContent();
+                }
                 break;
 
-            case HitId.CardOptional:
-                SelectMode(SetupInstallMode.Optional);
+            case HitId.CardFull:
+                SelectPersonalMode(SetupInstallMode.Complete);
+                break;
+
+            case HitId.CardPartial:
+                SelectPersonalMode(SetupInstallMode.Light);
+                break;
+
+            case HitId.CardSlim:
+                SelectPersonalMode(SetupInstallMode.Slim);
+                break;
+
+            case HitId.CardCustom:
+                SelectPersonalMode(SetupInstallMode.Optional);
+                break;
+
+            case HitId.InfoFull:
+                ShowProfileInfo(SetupInstallMode.Complete);
+                break;
+
+            case HitId.InfoPartial:
+                ShowProfileInfo(SetupInstallMode.Light);
+                break;
+
+            case HitId.InfoSlim:
+                ShowProfileInfo(SetupInstallMode.Slim);
+                break;
+
+            case HitId.InfoCustom:
+                ShowProfileInfo(SetupInstallMode.Optional);
+                break;
+
+            case HitId.InfoEnterprise:
+                ShowProfileInfo(SetupInstallMode.Enterprise);
+                break;
+
+            case HitId.BackFromInfoBtn:
+            case HitId.BackFromScopeBtn:
+            case HitId.BackAfterErrorBtn:
+                _mode = ViewMode.Configure;
+                SyncChildVisibility();
+                ResizeToFitContent();
+                break;
+
+            case HitId.SelectInfoProfileBtn:
+                _mode = ViewMode.Configure;
+                if (_infoProfileMode == SetupInstallMode.Enterprise)
+                {
+                    _enterpriseTabActive = true;
+                }
+                else
+                {
+                    _enterpriseTabActive = false;
+                    SelectPersonalMode(_infoProfileMode);
+                }
+                SyncChildVisibility();
+                ResizeToFitContent();
                 break;
 
             case HitId.OptFirewallCheck:
@@ -1365,20 +1823,30 @@ internal sealed class SetupNativeWindow : IDisposable
                 ToggleOptionalComponent(ref _optPrivacyShield);
                 break;
 
+            case HitId.OptDeviceShieldCheck:
+                ToggleOptionalComponent(ref _optDeviceShield);
+                break;
+
+            case HitId.OptNeuralCheck:
+                ToggleOptionalComponent(ref _optNeuralGuard);
+                break;
+
             case HitId.OptAutostartCheck:
                 ToggleOptionalComponent(ref _optAutostartAndFeed);
                 break;
 
+            case HitId.OptHooksCheck:
+                ToggleOptionalComponent(ref _optAgentHooks);
+                break;
+
             case HitId.OptBlackboxCheck:
                 ToggleOptionalComponent(ref _optBlackbox, isBlackboxToggle: true);
+                ResizeToFitContent();
                 break;
 
             case HitId.OptDkgCheck:
                 ToggleOptionalComponent(ref _optDkg);
-                break;
-
-            case HitId.OptHooksCheck:
-                ToggleOptionalComponent(ref _optAgentHooks);
+                ResizeToFitContent();
                 break;
 
             case HitId.AdvancedLegacyToggle:
@@ -1390,6 +1858,33 @@ internal sealed class SetupNativeWindow : IDisposable
                     _allowManualThreatSharing = false;
                     _enableAutomaticThreatSharing = false;
                 }
+                ResizeToFitContent();
+                break;
+
+            case HitId.EntLoadLicenseBtn:
+                BrowseAndLoadLicenseFile();
+                break;
+
+            case HitId.EntClearLicenseBtn:
+                SetLicenseEditText(string.Empty, null);
+                break;
+
+            case HitId.EntLoadPolicyBtn:
+                BrowseAndLoadPolicyFile();
+                break;
+
+            case HitId.EntClearPolicyBtn:
+                _enterprisePolicyPath = null;
+                InvalidateWindow();
+                break;
+
+            case HitId.EntHardenedPresetCheck:
+                _entHardenedPreset = !_entHardenedPreset;
+                InvalidateWindow();
+                break;
+
+            case HitId.EntStrictOfflineCheck:
+                _entStrictOffline = !_entStrictOffline;
                 InvalidateWindow();
                 break;
 
@@ -1397,14 +1892,7 @@ internal sealed class SetupNativeWindow : IDisposable
             case HitId.ViewScopeBtn:
                 _mode = ViewMode.Scope;
                 SyncChildVisibility();
-                InvalidateWindow();
-                break;
-
-            case HitId.BackFromScopeBtn:
-            case HitId.BackAfterErrorBtn:
-                _mode = ViewMode.Configure;
-                SyncChildVisibility();
-                InvalidateWindow();
+                ResizeToFitContent();
                 break;
 
             case HitId.ShortcutCheck:
@@ -1435,15 +1923,10 @@ internal sealed class SetupNativeWindow : IDisposable
                 break;
 
             case HitId.RepairBtn:
-                var repairModeName = _installMode switch
-                {
-                    SetupInstallMode.Complete => "Complete",
-                    SetupInstallMode.Light => "Light",
-                    _ => "Optional (Custom)",
-                };
+                var repairLabel = SetupProfileCatalog.Get(ActiveInstallMode).Name;
                 int repairAns = NativeMethods.MessageBox(
                     _hwnd,
-                    $"Repair LockTier at {_initialOptions.InstallDir} using {repairModeName} mode?",
+                    $"Repair LockTier at {_initialOptions.InstallDir} using {repairLabel}?",
                     "LockTier Setup — Repair",
                     MbYesNo | MbIconQuestion);
                 if (repairAns == IdYes)
@@ -1456,8 +1939,8 @@ internal sealed class SetupNativeWindow : IDisposable
                 int unAns = NativeMethods.MessageBox(
                     _hwnd,
                     $"Uninstall LockTier from {_initialOptions.InstallDir}?\n\n" +
-                    "This closes LockTier, removes the Windows service, LockTier:: firewall rules, agent hooks, installed Blackbox/Hermes/DKG modules, Start Menu shortcut and autostart entry.\n\n" +
-                    "Also delete saved LockTier history, policy and per-user settings?\n" +
+                    "This closes LockTier, removes the Windows service, LockTier:: firewall rules, agent hooks, Neural sidecar, Start Menu shortcut and autostart entry.\n\n" +
+                    "Also delete saved LockTier history, quarantine vault, policy and per-user settings?\n" +
                     "  • Yes = Uninstall AND delete all LockTier data folders\n" +
                     "  • No = Uninstall application but keep saved history/settings\n" +
                     "  • Cancel = Do not uninstall",
@@ -1475,7 +1958,7 @@ internal sealed class SetupNativeWindow : IDisposable
                 break;
 
             case HitId.InstallBtn:
-                if (_acceptRisk)
+                if (_acceptRisk && !HasInvalidEnterpriseKey)
                 {
                     StartInstall(isRepair: false);
                 }
@@ -1490,21 +1973,88 @@ internal sealed class SetupNativeWindow : IDisposable
         }
     }
 
+    private void ShowProfileInfo(SetupInstallMode mode)
+    {
+        _infoProfileMode = mode;
+        _mode = ViewMode.ProfileInfo;
+        SyncChildVisibility();
+        ResizeToFitContent();
+    }
+
+    private void BrowseAndLoadLicenseFile()
+    {
+        var path = ShowOpenFileDialog("Select LockTier Enterprise License", "License Files (*.lic;*.key;*.txt)\0*.lic;*.key;*.txt\0All Files (*.*)\0*.*\0\0");
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return;
+        }
+
+        try
+        {
+            var raw = File.ReadAllText(path, Encoding.UTF8).Trim();
+            SetLicenseEditText(raw, Path.GetFileName(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _ = NativeMethods.MessageBox(_hwnd, "Could not read license file: " + ex.Message, "LockTier Setup", MbOk | MbIconError);
+        }
+    }
+
+    private void BrowseAndLoadPolicyFile()
+    {
+        var path = ShowOpenFileDialog("Select Enterprise Managed Policy JSON", "JSON Policy (*.json)\0*.json\0All Files (*.*)\0*.*\0\0");
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return;
+        }
+
+        try
+        {
+            var raw = File.ReadAllText(path, Encoding.UTF8);
+            using (System.Text.Json.JsonDocument.Parse(raw)) { }
+            _enterprisePolicyPath = path;
+            InvalidateWindow();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            _ = NativeMethods.MessageBox(_hwnd, "Invalid managed-policy.json: " + ex.Message, "LockTier Setup", MbOk | MbIconError);
+        }
+    }
+
+    private string? ShowOpenFileDialog(string title, string filter)
+    {
+        const int maxChars = 1024;
+        var buffer = Marshal.AllocHGlobal(maxChars * 2);
+        try
+        {
+            Marshal.WriteInt16(buffer, 0);
+            var ofn = new OPENFILENAMEW
+            {
+                lStructSize = (uint)Marshal.SizeOf<OPENFILENAMEW>(),
+                hwndOwner = _hwnd,
+                lpstrFilter = filter,
+                lpstrFile = buffer,
+                nMaxFile = maxChars,
+                lpstrTitle = title,
+                Flags = 0x00001000 | 0x00000800 | 0x00000008, // OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+            };
+            return NativeMethods.GetOpenFileName(ref ofn) ? Marshal.PtrToStringUni(buffer) : null;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
     private bool EnsureLockTierClosedForSetup(string actionLabel, bool autoClose = false)
     {
         var running = SetupProcessCloser.DesktopProcessNames
             .SelectMany(Process.GetProcessesByName)
             .ToArray();
         var hasRunning = running.Length > 0;
-        foreach (var proc in running)
-        {
-            proc.Dispose();
-        }
+        foreach (var proc in running) proc.Dispose();
 
-        if (!hasRunning)
-        {
-            return true;
-        }
+        if (!hasRunning) return true;
 
         if (!autoClose)
         {
@@ -1513,18 +2063,14 @@ internal sealed class SetupNativeWindow : IDisposable
                 $"LockTier is currently running.\n\nClose LockTier now so Setup can {actionLabel}?",
                 "LockTier Setup",
                 MbYesNo | MbIconQuestion);
-            if (ans != IdYes)
-            {
-                return false;
-            }
+            if (ans != IdYes) return false;
         }
 
         if (!SetupProcessCloser.CloseDesktopProcesses(report: null))
         {
             _ = NativeMethods.MessageBox(
                 _hwnd,
-                "LockTier is still running and could not be closed automatically.\n\n" +
-                "Right-click the LockTier tray icon, choose Exit, then click the button again.",
+                "LockTier is still running and could not be closed automatically.\n\nRight-click the LockTier tray icon, choose Exit, then try again.",
                 "LockTier Setup",
                 MbOk | MbIconWarning);
             return false;
@@ -1536,29 +2082,36 @@ internal sealed class SetupNativeWindow : IDisposable
     private int CountSelectedComponents() =>
         (_optFirewallShield ? 1 : 0) +
         (_optPrivacyShield ? 1 : 0) +
+        (_optDeviceShield ? 1 : 0) +
+        (_optNeuralGuard ? 1 : 0) +
         (_optAutostartAndFeed ? 1 : 0) +
+        (_optAgentHooks ? 1 : 0) +
         (_optBlackbox ? 1 : 0) +
-        (_optDkg ? 1 : 0) +
-        (_optAgentHooks ? 1 : 0);
+        (_optDkg ? 1 : 0);
 
-    private void SelectMode(SetupInstallMode mode)
+    private void SelectPersonalMode(SetupInstallMode mode)
     {
+        var wasCustom = _personalMode == SetupInstallMode.Optional;
         var hadBlackbox = _optBlackbox;
-        _installMode = mode;
+        _personalMode = mode;
 
         if (mode == SetupInstallMode.Complete)
         {
             _optFirewallShield = true;
             _optPrivacyShield = true;
+            _optDeviceShield = true;
+            _optNeuralGuard = true;
             _optAutostartAndFeed = true;
             _optBlackbox = false;
             _optDkg = false;
             _optAgentHooks = true;
         }
-        else if (mode == SetupInstallMode.Light)
+        else if (mode is SetupInstallMode.Light or SetupInstallMode.Slim)
         {
             _optFirewallShield = true;
             _optPrivacyShield = true;
+            _optDeviceShield = true;
+            _optNeuralGuard = true;
             _optAutostartAndFeed = true;
             _optBlackbox = false;
             _optDkg = false;
@@ -1577,14 +2130,21 @@ internal sealed class SetupNativeWindow : IDisposable
             _enableAutomaticThreatSharing = false;
         }
 
-        InvalidateWindow();
+        if (wasCustom != (mode == SetupInstallMode.Optional))
+        {
+            ResizeToFitContent();
+        }
+        else
+        {
+            InvalidateWindow();
+        }
     }
 
     private void ToggleOptionalComponent(ref bool flag, bool isBlackboxToggle = false)
     {
         var hadBlackbox = _optBlackbox;
         flag = !flag;
-        _installMode = SetupInstallMode.Optional;
+        _personalMode = SetupInstallMode.Optional;
 
         if (isBlackboxToggle && !hadBlackbox && _optBlackbox)
         {
@@ -1609,7 +2169,7 @@ internal sealed class SetupNativeWindow : IDisposable
 
     private void StartInstall(bool isRepair)
     {
-        if (_installing || (!isRepair && !_acceptRisk))
+        if (_installing || (!isRepair && (!_acceptRisk || HasInvalidEnterpriseKey)))
         {
             return;
         }
@@ -1626,26 +2186,35 @@ internal sealed class SetupNativeWindow : IDisposable
         _lastOperationWasRepair = isRepair;
         _installResult = null;
         _currentStepText = _existing.Exists
-            ? "Preparing in-place update..."
+            ? "Preparing clean binary update (preserving user history)..."
             : "Extracting installation payload...";
 
+        var activeMode = ActiveInstallMode;
         BeginProgressMode();
 
         var options = _initialOptions with
         {
             CreateShortcut = _createShortcut,
             StartAfterInstall = _startAfterInstall,
-            CompleteInstallation = _installMode == SetupInstallMode.Complete,
-            Mode = _installMode,
-            EnableFirewallShield = _optFirewallShield,
-            EnablePrivacyShield = _optPrivacyShield,
-            EnableAutostartAndFeed = _optAutostartAndFeed,
-            InstallBlackbox = _optBlackbox,
-            InstallDkg = _optDkg,
-            InstallAgentHooks = _optAgentHooks,
-            AllowManualThreatSharing = _optBlackbox &&
+            CompleteInstallation = activeMode is SetupInstallMode.Complete or SetupInstallMode.Enterprise,
+            Mode = activeMode,
+            EnableFirewallShield = activeMode == SetupInstallMode.Optional ? _optFirewallShield : true,
+            EnablePrivacyShield = activeMode == SetupInstallMode.Optional ? _optPrivacyShield : true,
+            EnableDeviceShield = activeMode == SetupInstallMode.Optional ? _optDeviceShield : true,
+            EnableNeuralGuard = activeMode == SetupInstallMode.Optional ? _optNeuralGuard : true,
+            EnableAutostartAndFeed = activeMode == SetupInstallMode.Optional ? _optAutostartAndFeed : true,
+            InstallBlackbox = activeMode == SetupInstallMode.Optional && _optBlackbox,
+            InstallDkg = activeMode == SetupInstallMode.Optional && _optDkg,
+            InstallAgentHooks = activeMode is SetupInstallMode.Complete or SetupInstallMode.Enterprise ||
+                                (activeMode == SetupInstallMode.Optional && _optAgentHooks),
+            AllowManualThreatSharing = activeMode == SetupInstallMode.Optional && _optBlackbox &&
                 (isRepair ? ThreatSharingConsent.HasConsent() : _allowManualThreatSharing),
-            EnableAutomaticThreatSharing = _optBlackbox && !isRepair && _enableAutomaticThreatSharing,
+            EnableAutomaticThreatSharing = activeMode == SetupInstallMode.Optional && _optBlackbox && !isRepair && _enableAutomaticThreatSharing,
+            InlineLicenseKey = _enterpriseTabActive && !string.IsNullOrWhiteSpace(_enterpriseLicenseKey) ? _enterpriseLicenseKey : null,
+            LicenseFilePath = null,
+            PolicyFilePath = _enterpriseTabActive ? _enterprisePolicyPath : null,
+            ApplyEnterpriseHardenedPreset = _enterpriseTabActive && _entHardenedPreset && string.IsNullOrWhiteSpace(_enterprisePolicyPath),
+            ForceStrictOfflinePreset = _enterpriseTabActive && _entStrictOffline,
         };
 
         var progress = new NativeLogProgress(message =>
@@ -1662,7 +2231,7 @@ internal sealed class SetupNativeWindow : IDisposable
                     .InstallAsync(options, progress, CancellationToken.None)
                     .ConfigureAwait(false);
             }
-#pragma warning disable CA1031 // Background setup exceptions must unlock the progress view instead of hanging it.
+#pragma warning disable CA1031
             catch (Exception exception)
 #pragma warning restore CA1031
             {
@@ -1677,10 +2246,7 @@ internal sealed class SetupNativeWindow : IDisposable
 
     private void StartUninstall(bool removeData = false)
     {
-        if (_installing)
-        {
-            return;
-        }
+        if (_installing) return;
 
         _lastOperationWasUninstall = true;
         _lastOperationWasRepair = false;
@@ -1705,7 +2271,7 @@ internal sealed class SetupNativeWindow : IDisposable
                     .UninstallAsync(uninstallOptions, progress, CancellationToken.None)
                     .ConfigureAwait(false);
             }
-#pragma warning disable CA1031 // Background uninstall exceptions must unlock the progress view instead of hanging it.
+#pragma warning disable CA1031
             catch (Exception exception)
 #pragma warning restore CA1031
             {
@@ -1725,6 +2291,7 @@ internal sealed class SetupNativeWindow : IDisposable
         _pressedId = HitId.None;
         _mode = ViewMode.Progress;
         SyncChildVisibility();
+        ResizeToFitContent();
         _ = NativeMethods.SetWindowText(_hLogEdit, string.Empty);
         _opClock.Restart();
         _ = NativeMethods.SetTimer(_hwnd, AnimTimerId, 33, nint.Zero);
@@ -1733,16 +2300,10 @@ internal sealed class SetupNativeWindow : IDisposable
 
     private void DrainLogQueue()
     {
-        if (!_logQueue.TryDequeue(out var first))
-        {
-            return;
-        }
+        if (!_logQueue.TryDequeue(out var first)) return;
 
         var lines = new List<string> { first };
-        while (_logQueue.TryDequeue(out var next))
-        {
-            lines.Add(next);
-        }
+        while (_logQueue.TryDequeue(out var next)) lines.Add(next);
 
         string latest = lines[^1];
         if (latest.StartsWith('[') && latest.IndexOf(']') is int bracket && bracket > 0 && bracket + 2 < latest.Length)
@@ -1787,13 +2348,9 @@ internal sealed class SetupNativeWindow : IDisposable
 
         if (result is { Success: true })
         {
-            _currentStepText = result.PartialSuccess
-                ? "Completed with warnings."
-                : "Completed.";
+            _currentStepText = result.PartialSuccess ? "Completed with warnings." : "Completed.";
             InvalidateWindow();
 
-            // Fresh Install & Update/Upgrade: SetupInstaller launches LockTier when StartAfterInstall
-            // is enabled and no warnings occurred; close automatically so the user transitions straight into LockTier.
             if (!_lastOperationWasRepair && !result.PartialSuccess && _startAfterInstall)
             {
                 _ = NativeMethods.PostMessage(_hwnd, WmClose, 0, 0);
@@ -1855,16 +2412,12 @@ internal sealed class SetupNativeWindow : IDisposable
             return plus > 0 ? attr[..plus] : attr;
         }
 
-        return typeof(SetupNativeWindow).Assembly.GetName().Version?.ToString(3) ?? "0.59.0";
+        return typeof(SetupNativeWindow).Assembly.GetName().Version?.ToString(3) ?? "1.3.0";
     }
 
     private void TryApplyDarkScrollbar(nint hCtrl)
     {
-        if (hCtrl == nint.Zero)
-        {
-            return;
-        }
-
+        if (hCtrl == nint.Zero) return;
         try
         {
             _ = NativeMethods.SetWindowTheme(hCtrl, _palette.IsDark ? "DarkMode_Explorer" : "Explorer", null);
@@ -1875,8 +2428,6 @@ internal sealed class SetupNativeWindow : IDisposable
     }
 
     private int S(double logicalPx) => (int)Math.Round(logicalPx * _scale);
-
-    private static int GdiRgb(int r, int g, int b) => r | (g << 8) | (b << 16);
 
     private static void DeleteGdiObject(ref nint handle)
     {
@@ -1893,31 +2444,15 @@ internal sealed class SetupNativeWindow : IDisposable
     }
 
     private const string WriteScopeText =
-        "%USERPROFILE%\\.config\\opencode\\plugins\\locktier-blackbox.ts\r\n" +
-        "%LOCALAPPDATA%\\LockTier\\modules\\blackbox\\agent-blackbox\\locktier-guard-bridge.py\r\n" +
-        "%USERPROFILE%\\.codex\\hooks.json (locktier-codex-hook.py entry only)\r\n" +
-        "%LOCALAPPDATA%\\LockTier\\modules\\blackbox\\agent-blackbox\\locktier-codex-hook.py\r\n" +
-        "%USERPROFILE%\\.claude\\settings.json (locktier-claude-hook.py PreToolUse entry only)\r\n" +
-        "%LOCALAPPDATA%\\LockTier\\modules\\blackbox\\agent-blackbox\\locktier-claude-hook.py\r\n" +
-        "%USERPROFILE%\\.cursor\\hooks.json (locktier-cursor-hook.py preToolUse entry only)\r\n" +
-        "%LOCALAPPDATA%\\LockTier\\modules\\blackbox\\agent-blackbox\\locktier-cursor-hook.py\r\n" +
-        "%USERPROFILE%\\.copilot\\hooks\\locktier.json\r\n" +
-        "%LOCALAPPDATA%\\LockTier\\modules\\blackbox\\agent-blackbox\\locktier-copilot-hook.py\r\n" +
-        "%USERPROFILE%\\.gemini\\settings.json (BeforeTool entry only)\r\n" +
-        "%LOCALAPPDATA%\\LockTier\\modules\\blackbox\\agent-blackbox\\locktier-gemini-hook.py\r\n" +
-        "%USERPROFILE%\\.codeium\\windsurf\\hooks.json (three Cascade pre-hooks only)\r\n" +
-        "%LOCALAPPDATA%\\LockTier\\modules\\blackbox\\agent-blackbox\\locktier-windsurf-hook.py\r\n" +
-        "%USERPROFILE%\\Documents\\Cline\\Hooks\\PreToolUse.py\r\n" +
-        "%LOCALAPPDATA%\\LockTier\\modules\\blackbox, dkg and dkg-home\r\n" +
-        "%USERPROFILE%\\.local\\bin\\blackbox.cmd\r\n" +
-        "%USERPROFILE%\\.hermes\\config.yaml, .hermes\\blackbox and .hermes\\plugins\\blackbox\r\n" +
-        "%LOCALAPPDATA%\\hermes\\config.yaml, plugins, blackbox, bin, installs, cache, logs, backups\r\n" +
-        "%LOCALAPPDATA%\\LockTier\\notifications.txt, tray-notifications.txt, hide-background-windows.txt, startup.json and install-profile.json\r\n" +
-        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run: LockTier (start with Windows)\r\n" +
-        "%ProgramData%\\LockTier\\protection.json (LockTier Shield consent/decisions)\r\n" +
-        "%ProgramData%\\LockTier\\privacy-shield.json and privacy-shield-rules.json\r\n" +
+        "%LOCALAPPDATA%\\Programs\\LockTier\\ (application binaries, LockTier.Desktop.exe, LockTier.Service.exe, locktier-neurald.exe, onnxruntime.dll)\r\n" +
+        "%LOCALAPPDATA%\\LockTier\\ (preserved across updates: history, quarantine vault, firewall rules, privacy settings, neural models, install-profile.json)\r\n" +
+        "%ProgramData%\\LockTier\\protection.json, privacy-shield.json, license.key & managed-policy.json\r\n" +
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run: LockTier (optional autostart)\r\n" +
         "Windows service: LockTier Service (LocalSystem)\r\n" +
-        "Scheduled task: Agent Blackbox DKG node";
+        "\r\n[Full / Enterprise only — skipped in Partial & Slim]\r\n" +
+        "%USERPROFILE%\\.config\\opencode\\plugins\\locktier-blackbox.ts\r\n" +
+        "%USERPROFILE%\\.codex\\hooks.json, .claude\\settings.json, .cursor\\hooks.json, .copilot\\hooks\\locktier.json\r\n" +
+        "%USERPROFILE%\\.gemini\\settings.json, .codeium\\windsurf\\hooks.json, Documents\\Cline\\Hooks\\PreToolUse.py";
 
     private delegate nint WndProcDelegate(nint hwnd, uint msg, nint wParam, nint lParam);
 
@@ -1987,12 +2522,45 @@ internal sealed class SetupNativeWindow : IDisposable
         public uint dwHoverTime;
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct OPENFILENAMEW
+    {
+        public uint lStructSize;
+        public nint hwndOwner;
+        public nint hInstance;
+        public string? lpstrFilter;
+        public string? lpstrCustomFilter;
+        public uint nMaxCustFilter;
+        public uint nFilterIndex;
+        public nint lpstrFile;
+        public uint nMaxFile;
+        public string? lpstrFileTitle;
+        public uint nMaxFileTitle;
+        public string? lpstrInitialDir;
+        public string? lpstrTitle;
+        public uint Flags;
+        public ushort nFileOffset;
+        public ushort nFileExtension;
+        public string? lpstrDefExt;
+        public nint lCustData;
+        public nint lpfnHook;
+        public string? lpTemplateName;
+        public nint pvReserved;
+        public uint dwReserved;
+        public uint FlagsEx;
+    }
+
     private static class NativeMethods
     {
         [DllImport("comctl32.dll", SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool InitCommonControlsEx(in INITCOMMONCONTROLSEX iccex);
+
+        [DllImport("comdlg32.dll", EntryPoint = "GetOpenFileNameW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool GetOpenFileName(ref OPENFILENAMEW lpofn);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -2008,6 +2576,21 @@ internal sealed class SetupNativeWindow : IDisposable
             uint dwExStyle, string lpClassName, string lpWindowName, uint dwStyle,
             int x, int y, int nWidth, int nHeight,
             nint hWndParent, nint hMenu, nint hInstance, nint lpParam);
+
+        [DllImport("user32.dll")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool AdjustWindowRectEx(ref RECT lpRect, uint dwStyle, [MarshalAs(UnmanagedType.Bool)] bool bMenu, uint dwExStyle);
+
+        [DllImport("user32.dll")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool GetWindowRect(nint hWnd, out RECT lpRect);
+
+        [DllImport("user32.dll")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetWindowPos(nint hWnd, nint hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
         [DllImport("user32.dll")]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -2068,6 +2651,14 @@ internal sealed class SetupNativeWindow : IDisposable
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool SetWindowText(nint hWnd, string lpString);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowTextLengthW")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        public static extern int GetWindowTextLength(nint hWnd);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        public static extern int GetWindowText(nint hWnd, [Out] char[] lpString, int nMaxCount);
 
         [DllImport("user32.dll")]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
