@@ -9,8 +9,9 @@ using LockTier.Presentation;
 namespace LockTier.UI.Avalonia.Controls;
 
 /// <summary>
-/// Maps a <see cref="PageViewModel"/> to its crisp cross-platform vector <see cref="Geometry"/>
-/// from <c>Themes/LockTierIcons.axaml</c>.
+/// Maps a <see cref="PageViewModel"/> to its crisp cross-platform theme-aware vector
+/// <see cref="Geometry"/> from <c>Themes/LockTierIcons.axaml</c>.
+/// Every navigation page has a distinct icon matching its exact purpose.
 /// </summary>
 public sealed class PageIconConverter : IValueConverter
 {
@@ -38,33 +39,35 @@ public sealed class PageIconConverter : IValueConverter
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 
-    private static string ResolveKey(string? title, string? glyph)
+    public static string ResolveKey(string? title, string? glyph)
     {
         return title switch
         {
             "Home" or "Mini" => "LockTier.Icon.Home",
             "Agent Dashboard" => "LockTier.Icon.AgentDashboard",
-            "Agent Protection" => "LockTier.Icon.Agents",
-            "Agent Health" => "LockTier.Icon.AgentHealth",
-            "Agent Activity" => "LockTier.Icon.AgentStats",
-            "AI Analyst" => "LockTier.Icon.AiAnalyst",
+            "Guard Dashboard" or "ThreatShield Dashboard" => "LockTier.Icon.GuardDashboard",
+            "Neural Dashboard" => "LockTier.Icon.NeuralDashboard",
+            "Device Dashboard" => "LockTier.Icon.DeviceDashboard",
+            "Privacy Dashboard" => "LockTier.Icon.PrivacyDashboard",
             "Network Dashboard" => "LockTier.Icon.Overview",
+            "Agent Protection" => "LockTier.Icon.Agents",
+            "Agent Activity" => "LockTier.Icon.AgentStats",
+            "Agent Health" => "LockTier.Icon.AgentHealth",
+            "AI Analyst" => "LockTier.Icon.AiAnalyst",
             "Network Control" => "LockTier.Icon.Firewall",
             "Live Connections" => "LockTier.Icon.Connections",
             "Applications" => "LockTier.Icon.Apps",
             "Network Events" => "LockTier.Icon.Events",
-            "Privacy Dashboard" or "Privacy Shield" => "LockTier.Icon.Privacy",
-            "Device Dashboard" => "LockTier.Icon.ShieldCheck",
-            "Device Shield" => "LockTier.Icon.ShieldCheck",
+            "Privacy Shield" => "LockTier.Icon.Privacy",
+            "Device Shield" => "LockTier.Icon.DeviceShield",
             "Integrations" => "LockTier.Icon.Integrations",
             "Settings" => "LockTier.Icon.Settings",
-            "Enterprise" or "License & Admin" or "License & Fleet" => "LockTier.Icon.Enterprise",
-            "Policies & Compliance" => "LockTier.Icon.ShieldCheck",
-            "Deployment Guide" or "Deployment Kit" => "LockTier.Icon.Deploy",
-            "Enterprise Guide" => "LockTier.Icon.Guide",
             "Help & Support" or "How to Use" or "Community Guide" => "LockTier.Icon.Guide",
             "About LockTier" => "LockTier.Icon.InfoCircle",
-            "ThreatShield Dashboard" => "LockTier.Icon.ShieldCheck",
+            "Enterprise" or "License & Admin" or "License & Fleet" => "LockTier.Icon.Enterprise",
+            "Policies & Compliance" => "LockTier.Icon.Compliance",
+            "Deployment Guide" or "Deployment Kit" => "LockTier.Icon.Deploy",
+            "Enterprise Guide" => "LockTier.Icon.EnterpriseGuide",
             _ => glyph switch
             {
                 "H" or "M" => "LockTier.Icon.Home",
@@ -75,6 +78,7 @@ public sealed class PageIconConverter : IValueConverter
                 "P" => "LockTier.Icon.Privacy",
                 "G" => "LockTier.Icon.Settings",
                 "I" => "LockTier.Icon.AiAnalyst",
+                "T" => "LockTier.Icon.GuardDashboard",
                 _ => "LockTier.Icon.Overview",
             },
         };

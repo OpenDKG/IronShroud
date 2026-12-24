@@ -23,7 +23,7 @@
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
               <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource LockTier.AccentSoft}">
-                <PathIcon Width="15" Height="15" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.ShieldCheck}" />
+                <PathIcon Width="15" Height="15" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.NeuralDashboard}" />
               </Border>
               <StackPanel Spacing="2" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="8">

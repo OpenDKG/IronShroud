@@ -28,7 +28,7 @@
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
           <PathIcon Grid.Column="0" Width="18" Height="18"
                     Foreground="{DynamicResource LockTier.Warning}"
-                    Data="{DynamicResource LockTier.Icon.ShieldCheck}"
+                    Data="{DynamicResource LockTier.Icon.Compliance}"
                     VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Spacing="3">
             <controls:LockTierSelectableTextBlock Text="Enterprise Policies &amp; Compliance Locked" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />

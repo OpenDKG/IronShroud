@@ -98,7 +98,7 @@
                   DragDrop.AllowDrop="True">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
               <Border Grid.Column="0" Width="34" Height="34" CornerRadius="8" Background="{DynamicResource LockTier.AccentSoft}" VerticalAlignment="Center">
-                <PathIcon Width="16" Height="16" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.ShieldCheck}" />
+                <PathIcon Width="16" Height="16" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.Integrations}" />
               </Border>
               <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                 <controls:LockTierSelectableTextBlock Text="Drop file or folder to inspect (VirusTotal hash-only)"
