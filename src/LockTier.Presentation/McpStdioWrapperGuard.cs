@@ -1496,6 +1496,14 @@ public sealed class McpStdioWrapperGuard
                                 await logOutput.WriteLineAsync($"[BLOCKED MCP SCHEMA DRIFT] {reason}").ConfigureAwait(false);
                                 forwardLine = BuildJsonRpcError(idEl, -32001, reason);
                             }
+                            else
+                            {
+                                // Tool definitions (descriptions etc.) are returned to the model on
+                                // tools/list and can carry indirect prompt injection; feed the pinned
+                                // result into the same session trajectory before forwarding it.
+                                await FeedToolOutputToNeuralAsync(
+                                    serverId, "tools/list", resEl.GetRawText(), ct).ConfigureAwait(false);
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -1514,6 +1522,14 @@ public sealed class McpStdioWrapperGuard
                         // cannot issue (and have evaluated) its next tool call while the
                         // untrusted output has not yet updated the session trajectory.
                         await FeedToolOutputToNeuralAsync(serverId, "tool_response", outSnippet, ct).ConfigureAwait(false);
+                    }
+                    else if (root.ValueKind == JsonValueKind.Object &&
+                        root.TryGetProperty("error", out var toolErrEl))
+                    {
+                        // JSON-RPC error messages are surfaced to the model just like results and
+                        // can be poisoned by a malicious MCP server; feed them into the trajectory too.
+                        await FeedToolOutputToNeuralAsync(
+                            serverId, "tool_error", toolErrEl.GetRawText(), ct).ConfigureAwait(false);
                     }
                 }
                 catch
