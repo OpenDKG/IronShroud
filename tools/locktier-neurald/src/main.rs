@@ -174,6 +174,74 @@ impl EntityStates {
     }
 }
 
+type EmbHistoryStep = (Vec<u8>, f32, f32);
+
+/// Bounded embedding history with a reserved active tier so a flood of passive entity IDs
+/// cannot evict an alerting/escalation candidate's sequence before Stage-2 extraction.
+struct EntityHistory {
+    active: LruCache<String, VecDeque<EmbHistoryStep>>,
+    passive: LruCache<String, VecDeque<EmbHistoryStep>>,
+}
+
+impl EntityHistory {
+    fn new(total_capacity: usize) -> Self {
+        let total = total_capacity.max(2);
+        let active_cap = (total / ACTIVE_STATE_SHARE).max(1);
+        let passive_cap = total - active_cap;
+        Self {
+            active: LruCache::new(NonZeroUsize::new(active_cap).unwrap()),
+            passive: LruCache::new(NonZeroUsize::new(passive_cap).unwrap()),
+        }
+    }
+
+    fn push_step(
+        &mut self,
+        key: String,
+        q_emb: Vec<u8>,
+        scale: f32,
+        dt: f32,
+        active: bool,
+        max_steps: usize,
+    ) {
+        let in_active = self.active.peek(&key).is_some();
+        if active || in_active {
+            let existing = self.active.pop(&key).or_else(|| self.passive.pop(&key));
+            let mut hist = existing.unwrap_or_else(|| VecDeque::with_capacity(max_steps));
+            if hist.len() >= max_steps {
+                hist.pop_front();
+            }
+            hist.push_back((q_emb, scale, dt));
+            self.active.put(key, hist);
+        } else if let Some(hist) = self.passive.get_mut(&key) {
+            if hist.len() >= max_steps {
+                hist.pop_front();
+            }
+            hist.push_back((q_emb, scale, dt));
+        } else {
+            let mut hist = VecDeque::with_capacity(max_steps);
+            hist.push_back((q_emb, scale, dt));
+            self.passive.put(key, hist);
+        }
+    }
+
+    fn get(&mut self, key: &str) -> Option<&VecDeque<EmbHistoryStep>> {
+        if self.active.peek(key).is_some() {
+            return self.active.get(key);
+        }
+        self.passive.get(key)
+    }
+
+    fn remove(&mut self, key: &str) {
+        self.active.pop(key);
+        self.passive.pop(key);
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.active.len() + self.passive.len()
+    }
+}
+
 struct Engine {
     encoder: Session,
     state_step: Session,
@@ -182,7 +250,7 @@ struct Engine {
     families: Vec<String>,
     concepts: Vec<String>,
     states: EntityStates,
-    emb_history: LruCache<String, VecDeque<(Vec<u8>, f32, f32)>>,
+    emb_history: EntityHistory,
     events_scored: u64,
     recent_latencies_ms: VecDeque<f32>,
 }
@@ -450,7 +518,7 @@ impl Engine {
             families: payload.families,
             concepts: payload.concepts,
             states: EntityStates::new(cap),
-            emb_history: LruCache::new(NonZeroUsize::new(cap).unwrap()),
+            emb_history: EntityHistory::new(cap),
             events_scored: 0,
             recent_latencies_ms: VecDeque::with_capacity(256),
         })
@@ -497,23 +565,13 @@ impl Engine {
 
         let entity_key = entity_key(&req.entity_id);
         let clean_dt = req.delta_t.clamp(0.0, 86_400.0);
-        let (q_emb, q_scale) = quantize_embedding_i8(&emb_vec);
-        if let Some(hist) = self.emb_history.get_mut(&entity_key) {
-            if hist.len() >= EDGE_MAX_HISTORY_STEPS {
-                hist.pop_front();
-            }
-            hist.push_back((q_emb, q_scale, clean_dt));
-        } else {
-            let mut hist = VecDeque::with_capacity(EDGE_MAX_HISTORY_STEPS);
-            hist.push_back((q_emb, q_scale, clean_dt));
-            self.emb_history.put(entity_key.clone(), hist);
-        }
         let h_in_vec = self
             .states
             .get(&entity_key)
             .cloned()
             .unwrap_or_else(|| vec![0.0f32; STATE_FLOATS]);
 
+        let (q_emb, q_scale) = quantize_embedding_i8(&emb_vec);
         let emb_tensor = Tensor::from_array(([1usize, emb_vec.len()], emb_vec))
             .map_err(|e| format!("emb tensor: {e}"))?;
         let dt_tensor = Tensor::from_array(([1usize, 1usize], vec![clean_dt]))
@@ -538,6 +596,15 @@ impl Engine {
         let advisory = risk_score >= self.calibration.advisory_threshold;
         let high_confidence = risk_score >= self.calibration.high_confidence_threshold;
         self.states.insert(entity_key.clone(), h_out_vec, advisory || high_confidence);
+        let history_active = advisory || high_confidence || risk_score >= EDGE_ESCALATION_THRESHOLD;
+        self.emb_history.push_step(
+            entity_key.clone(),
+            q_emb,
+            q_scale,
+            clean_dt,
+            history_active,
+            EDGE_MAX_HISTORY_STEPS,
+        );
 
         let mut best_fam_idx = 0usize;
         let mut best_fam_val = f32::NEG_INFINITY;
@@ -882,7 +949,7 @@ fn main() {
                     let mut eng = engine.lock().unwrap();
                     let key = entity_key(&rr.entity_id);
                     eng.states.remove(&key);
-                    eng.emb_history.pop(&key);
+                    eng.emb_history.remove(&key);
                     let _ = req.respond(json_response(200, r#"{"ok":true}"#.into()));
                 } else {
                     let _ = req.respond(json_response(400, r#"{"error":"invalid json"}"#.into()));
@@ -997,6 +1064,142 @@ mod tests {
         // Reset removes the entity regardless of which tier holds it.
         states.remove("victim");
         assert!(states.get("victim").is_none());
+    }
+
+    #[test]
+    fn r111c_active_threat_emb_history_survives_passive_entity_flood() {
+        let mut history = EntityHistory::new(40);
+        for step in 0..3u8 {
+            history.push_step(
+                "victim".to_string(),
+                vec![step + 7; 128],
+                0.25,
+                0.5,
+                true,
+                EDGE_MAX_HISTORY_STEPS,
+            );
+        }
+        for i in 0..10_000 {
+            history.push_step(
+                format!("flood-{i}"),
+                vec![0u8; 128],
+                1.0,
+                1.0,
+                false,
+                EDGE_MAX_HISTORY_STEPS,
+            );
+            assert!(history.len() <= 40, "embedding history exceeded capacity");
+        }
+        let victim = history.get("victim").expect("active threat embedding history was evicted by passive entity flood");
+        assert_eq!(victim.len(), 3);
+        assert_eq!(victim[0].0, vec![7u8; 128]);
+        assert!(history.get("flood-9999").is_some());
+        assert!(history.len() <= 40);
+
+        // Active history stays trimmed to EDGE_MAX_HISTORY_STEPS.
+        for step in 3..15u8 {
+            history.push_step(
+                "victim".to_string(),
+                vec![step + 7; 128],
+                0.25,
+                0.5,
+                true,
+                EDGE_MAX_HISTORY_STEPS,
+            );
+        }
+        let victim = history.get("victim").expect("active threat history missing after append");
+        assert_eq!(victim.len(), EDGE_MAX_HISTORY_STEPS);
+        assert_eq!(victim.front().unwrap().0[0], 10);
+        assert_eq!(victim.back().unwrap().0[0], 21);
+    }
+
+    #[test]
+    fn r111c_emb_history_promotion_reset_and_active_cap_are_bounded() {
+        let mut history = EntityHistory::new(40);
+        history.push_step("promote".to_string(), vec![1u8; 128], 0.2, 0.5, false, EDGE_MAX_HISTORY_STEPS);
+        history.push_step("promote".to_string(), vec![2u8; 128], 0.2, 0.5, false, EDGE_MAX_HISTORY_STEPS);
+        history.push_step("promote".to_string(), vec![3u8; 128], 0.2, 0.5, true, EDGE_MAX_HISTORY_STEPS);
+        let promoted = history.get("promote").expect("promoted history missing");
+        assert_eq!(promoted.len(), 3);
+        assert_eq!(promoted[0].0[0], 1);
+        assert_eq!(promoted[2].0[0], 3);
+        history.remove("promote");
+        assert!(history.get("promote").is_none());
+
+        let mut active_flood = EntityHistory::new(20);
+        for i in 0..100u8 {
+            active_flood.push_step(format!("active-{i}"), vec![i; 128], 0.1, 0.5, true, EDGE_MAX_HISTORY_STEPS);
+            assert!(active_flood.len() <= 20, "active embedding history exceeded total capacity");
+        }
+    }
+
+    #[test]
+    fn r111c_quantize_embedding_i8_bounds_and_wire_parity() {
+        let emb = vec![
+            1.0f32,
+            -1.0,
+            0.5,
+            -0.5,
+            0.0,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        ];
+        let (q, scale) = quantize_embedding_i8(&emb);
+        assert_eq!(q.len(), emb.len());
+        assert!(scale.is_finite() && scale > 0.0);
+        assert!((scale - 1.0 / 127.0).abs() < 1e-8, "unexpected scale {scale}");
+        for (i, &v) in emb.iter().enumerate() {
+            let signed = q[i] as i8;
+            assert!((-127..=127).contains(&(signed as i32)));
+            let dequantized = signed as f32 * scale;
+            let clean = if v.is_finite() { v } else { 0.0 };
+            assert!(
+                (dequantized - clean).abs() <= scale * 0.5 + 1e-6,
+                "step {i} quantization error too large: {dequantized} vs {clean}"
+            );
+        }
+
+        let (q_zero, scale_zero) = quantize_embedding_i8(&[0.0f32; 128]);
+        assert_eq!(scale_zero, 1.0);
+        assert!(q_zero.iter().all(|&b| b == 0));
+        let (q_empty, scale_empty) = quantize_embedding_i8(&[]);
+        assert!(q_empty.is_empty());
+        assert_eq!(scale_empty, 1.0);
+
+        // 12 x 128 wire payload: signed i8 bytes round-trip through base64 and serialized JSON
+        // exposes only the four zero-PII escalation fields.
+        let mut raw = Vec::new();
+        let mut scales = Vec::new();
+        let mut dts = Vec::new();
+        for step in 0..EDGE_MAX_HISTORY_STEPS {
+            let value = (step as f32 - 6.0) / 6.0;
+            let (q_step, scale_step) = quantize_embedding_i8(&vec![value; 128]);
+            raw.extend_from_slice(&q_step);
+            scales.push(scale_step);
+            dts.push(0.5f32);
+        }
+        assert_eq!(raw.len(), EDGE_MAX_HISTORY_STEPS * 128);
+        let payload = EscalationPayload {
+            encoder_version: "1.2.0".to_string(),
+            embeddings_base64: base64::engine::general_purpose::STANDARD.encode(&raw),
+            scales,
+            dts,
+        };
+        let value = serde_json::to_value(&payload).unwrap();
+        let obj = value.as_object().unwrap();
+        assert_eq!(obj.len(), 4);
+        for key in ["encoderVersion", "embeddingsBase64", "scales", "dts"] {
+            assert!(obj.contains_key(key), "missing escalation field {key}");
+        }
+        let encoded = obj.get("embeddingsBase64").unwrap().as_str().unwrap();
+        let decoded = base64::engine::general_purpose::STANDARD.decode(encoded).unwrap();
+        assert_eq!(decoded, raw);
+        let scales_json = obj.get("scales").unwrap().as_array().unwrap();
+        assert_eq!(scales_json.len(), EDGE_MAX_HISTORY_STEPS);
+        assert!(scales_json
+            .iter()
+            .all(|s| s.as_f64().map(|f| f.is_finite() && f > 0.0 && f <= 100.0).unwrap_or(false)));
     }
 
     #[test]

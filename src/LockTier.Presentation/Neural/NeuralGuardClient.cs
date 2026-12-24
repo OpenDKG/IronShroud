@@ -22,6 +22,8 @@ namespace LockTier.Presentation;
 public sealed class NeuralGuardClient : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private const int MaxEdgeResponseBytes = 16384;
+    private static readonly TimeSpan EdgeJudgeTimeout = TimeSpan.FromMilliseconds(2500);
 
     private readonly object _sync = new();
     private readonly NeuralGuardSettingsStore _settingsStore;
@@ -685,9 +687,11 @@ public sealed class NeuralGuardClient : IDisposable
             };
             using var client = new HttpClient(handler, disposeHandler: true)
             {
-                Timeout = TimeSpan.FromMilliseconds(2500),
+                Timeout = EdgeJudgeTimeout,
             };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("LockTier-NeuralGuard/1.3");
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(EdgeJudgeTimeout);
 
             var rawLicense = !string.IsNullOrWhiteSpace(licenseKeyOverride)
                 ? licenseKeyOverride.Trim()
@@ -708,28 +712,58 @@ public sealed class NeuralGuardClient : IDisposable
             }, JsonOptions);
 
             using var content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
-            using var resp = await client.PostAsync(uri, content, ct).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
+            using var resp = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
                 return localScore with { EscalationPayload = null };
             }
 
-            var rawResp = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            if (rawResp.Length > 16384)
+            // Bound response reads to 16 KiB: an oversized or stalled edge response must never
+            // buffer unbounded memory or hold the queue worker past the timeout.
+            if (resp.Content.Headers.ContentLength is > MaxEdgeResponseBytes)
             {
                 return localScore with { EscalationPayload = null };
             }
 
+            var rawBytes = new byte[MaxEdgeResponseBytes + 1];
+            var totalBytes = 0;
+            await using (var responseStream = await resp.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false))
+            {
+                while (totalBytes < rawBytes.Length)
+                {
+                    var read = await responseStream.ReadAsync(
+                        rawBytes.AsMemory(totalBytes, rawBytes.Length - totalBytes),
+                        timeoutCts.Token).ConfigureAwait(false);
+                    if (read == 0)
+                    {
+                        break;
+                    }
+
+                    totalBytes += read;
+                }
+            }
+
+            if (totalBytes > MaxEdgeResponseBytes)
+            {
+                return localScore with { EscalationPayload = null };
+            }
+
+            var rawResp = Encoding.UTF8.GetString(rawBytes, 0, totalBytes);
             using var doc = JsonDocument.Parse(rawResp, new JsonDocumentOptions { MaxDepth = 16 });
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object ||
                 !root.TryGetProperty("riskScore", out var riskEl) ||
-                riskEl.ValueKind != JsonValueKind.Number)
+                riskEl.ValueKind != JsonValueKind.Number ||
+                !riskEl.TryGetDouble(out var riskDouble) ||
+                !double.IsFinite(riskDouble) ||
+                riskDouble < 0.0 ||
+                riskDouble > 1.0)
             {
                 return localScore with { EscalationPayload = null };
             }
 
-            var edgeRisk = Math.Clamp(riskEl.GetSingle(), 0f, 1f);
+            var edgeRisk = (float)riskDouble;
             var edgeAdv = root.TryGetProperty("advisory", out var advEl) && advEl.ValueKind == JsonValueKind.True;
             var edgeHigh = root.TryGetProperty("highConfidence", out var highEl) && highEl.ValueKind == JsonValueKind.True;
             var edgeFamily = root.TryGetProperty("family", out var famEl) && famEl.ValueKind == JsonValueKind.String
