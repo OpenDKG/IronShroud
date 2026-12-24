@@ -81,7 +81,7 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
         EnterprisePageViewModel enterprise,
         DeviceShieldPageViewModel deviceShield,
         Func<(bool FirewallOn, bool PrivacyOn, bool ThreatBlockOn, int Blocks24h)>? getLivePosture = null)
-        : base("Policies & Compliance", "Industry DLP packs, Approved MCP Allowlist & 1-click Compliance Evidence bundles", "C")
+        : base("Policies & Compliance", "Industry DLP packs, Approved MCP Allowlist & EU AI Act / NIS2 / DORA ECDSA-attested Compliance bundles", "C")
     {
         ArgumentNullException.ThrowIfNull(ui);
         ArgumentNullException.ThrowIfNull(enterprise);
@@ -292,6 +292,7 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
         var allowlistState = BuildAllowlistState();
         var assets = DiscoveredMcpAssets.Select(m => m.Asset with { IsApproved = m.IsApproved }).ToArray();
 
+        var neuralGuardOn = new NeuralGuardSettingsStore().Load().Enabled || _enterprise.CurrentManagedPolicy.ForceNeuralGuardOn;
         var input = new ComplianceEvidenceInput(
             License: _enterprise.CurrentLicense,
             ManagedPolicy: _enterprise.CurrentManagedPolicy,
@@ -307,7 +308,8 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
             McpAllowlist: allowlistState,
             DiscoveredMcpAssets: assets,
             OsPosture: osPosture,
-            VaultSecretCount: _deviceShield.VaultEntries.Count);
+            VaultSecretCount: _deviceShield.VaultEntries.Count,
+            NeuralGuardOn: neuralGuardOn);
 
         var result = ComplianceEvidencePackBuilder.ExportZipBundle(input);
         FeedbackText = result.Message;

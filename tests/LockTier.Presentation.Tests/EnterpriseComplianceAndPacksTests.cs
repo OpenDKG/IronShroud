@@ -128,7 +128,7 @@ public sealed class EnterpriseComplianceAndPacksTests : IDisposable
 
         using var zip = ZipFile.OpenRead(result.BundlePath);
         var names = zip.Entries.Select(e => e.FullName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
-        Assert.Equal(["COMPLIANCE_REPORT.md", "SHA256SUMS.txt", "evidence.json", "mcp-receipts-status.json"], names);
+        Assert.Equal(["COMPLIANCE_REPORT.md", "SHA256SUMS.txt", "attestation.sig.json", "evidence.json", "mcp-receipts-status.json"], names);
 
         foreach (var entry in zip.Entries)
         {
@@ -136,6 +136,9 @@ public sealed class EnterpriseComplianceAndPacksTests : IDisposable
             var content = reader.ReadToEnd();
             Assert.DoesNotContain("SUPER_SECRET_BEARER_TOKEN_DO_NOT_LEAK_9999", content, StringComparison.Ordinal);
         }
+        zip.Dispose();
+
+        Assert.True(ComplianceEvidencePackBuilder.VerifyComplianceBundleZip(result.BundlePath, out var verifyDetail), verifyDetail);
     }
 
     [Fact]
@@ -269,6 +272,48 @@ public sealed class EnterpriseComplianceAndPacksTests : IDisposable
         Assert.DoesNotContain('\u202E', evidence);
         Assert.Contains("Acme Corp ## Forged Organization", report, StringComparison.Ordinal);
         Assert.Contains("evil-mcp | OS Outbound Firewall | ACTIVE (forged) | ## Forged Section", evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compliance_bundle_v3_maps_eu_ai_act_nis2_dora_and_detects_tampered_zip()
+    {
+        var input = BuildComplianceInput(blocks: 9) with { NeuralGuardOn = true };
+        var result = ComplianceEvidencePackBuilder.ExportZipBundle(input, _tempDir.FullName, _tempDir.FullName);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.True(ComplianceEvidencePackBuilder.VerifyComplianceBundleZip(result.BundlePath, out var okDetail), okDetail);
+
+        using (var zip = ZipFile.OpenRead(result.BundlePath))
+        {
+            using var evReader = new StreamReader(zip.GetEntry("evidence.json")!.Open());
+            using var evDoc = JsonDocument.Parse(evReader.ReadToEnd());
+            Assert.Equal("locktier.compliance.bundle.v3", evDoc.RootElement.GetProperty("schema").GetString());
+            Assert.True(evDoc.RootElement.GetProperty("controls").GetProperty("neural_behavioral_ai").GetBoolean());
+            var frameworks = evDoc.RootElement.GetProperty("frameworks").EnumerateArray().Select(e => e.GetString()).ToArray();
+            Assert.Contains("EU-AI-ACT-Art.9", frameworks);
+            Assert.Contains("EU-AI-ACT-Art.12", frameworks);
+            Assert.Contains("EU-AI-ACT-Art.15", frameworks);
+            Assert.Contains("NIS2-Art.21", frameworks);
+            Assert.Contains("DORA-Art.6/9/17", frameworks);
+            Assert.True(evDoc.RootElement.GetProperty("eu_sovereign_compliance").GetProperty("eu_ai_act").GetProperty("art_15_accuracy_robustness_cybersecurity").GetBoolean());
+        }
+
+        // Tamper with evidence.json inside a copied ZIP -> offline verifier MUST fail closed.
+        var tamperedZip = Path.Combine(_tempDir.FullName, "tampered.zip");
+        File.Copy(result.BundlePath, tamperedZip, overwrite: true);
+        using (var mod = ZipFile.Open(tamperedZip, ZipArchiveMode.Update))
+        {
+            var ev = mod.GetEntry("evidence.json")!;
+            string text;
+            using (var sr = new StreamReader(ev.Open())) text = sr.ReadToEnd();
+            ev.Delete();
+            var replacement = mod.CreateEntry("evidence.json");
+            using var sw = new StreamWriter(replacement.Open());
+            sw.Write(text.Replace("\"blocks_24h\": 9", "\"blocks_24h\": 0", StringComparison.Ordinal));
+        }
+
+        Assert.False(ComplianceEvidencePackBuilder.VerifyComplianceBundleZip(tamperedZip, out var failDetail));
+        Assert.Contains("mismatch", failDetail, StringComparison.OrdinalIgnoreCase);
     }
 
     private static ComplianceEvidenceInput BuildComplianceInput(
