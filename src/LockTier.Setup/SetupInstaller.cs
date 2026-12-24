@@ -33,13 +33,23 @@ internal sealed record SetupInstallResult(
 
 internal static class SetupInstaller
 {
-    internal static string? NormalizeChosenInstallDir(string? chosenPath, out string? error)
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetLongPathNameW(
+        string lpszShortPath,
+        [Out] char[] lpszLongPath,
+        uint cchBuffer);
+
+    /// <summary>
+    /// Validates an install directory before the installer writes, copies, executes, registers or
+    /// removes anything. User-chosen paths and headless <c>--install-dir</c> values share this gate:
+    /// it rejects UNC/device/extended paths, NTFS alternate data streams, Windows-normalized alias
+    /// segments (trailing dot/space), reserved device names, drive roots and the Windows system tree.
+    /// </summary>
+    internal static string? ValidateInstallDirSafety(string? chosenPath)
     {
-        error = null;
         if (string.IsNullOrWhiteSpace(chosenPath))
         {
-            error = "Install folder cannot be empty.";
-            return null;
+            return "Install folder cannot be empty.";
         }
 
         string full;
@@ -47,17 +57,164 @@ internal static class SetupInstaller
         {
             full = Path.GetFullPath(chosenPath.Trim().Trim('"'));
         }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException or UnauthorizedAccessException)
         {
-            error = $"Invalid install folder path: {ex.Message}";
+            return $"Invalid install folder path: {ex.Message}";
+        }
+
+        if (full.StartsWith(@"\\", StringComparison.Ordinal) ||
+            full.StartsWith("//", StringComparison.Ordinal) ||
+            full.StartsWith(@"\??\", StringComparison.Ordinal))
+        {
+            return "Network / UNC, device, and extended-length paths are not supported for local LockTier installation. Choose a local drive.";
+        }
+
+        var root = Path.GetPathRoot(full) ?? string.Empty;
+        var relative = full[root.Length..];
+        foreach (var segment in relative.Split(
+                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment.Contains(':'))
+            {
+                return "NTFS alternate data streams and drive syntax are not allowed in install folder names.";
+            }
+
+            if (segment.EndsWith('.') || segment.EndsWith(' '))
+            {
+                return "Install folder names cannot end with a dot or a space because Windows silently redirects them.";
+            }
+
+            if (IsReservedDeviceName(segment))
+            {
+                return $"The reserved Windows device name '{segment}' cannot be used in an install folder path.";
+            }
+        }
+
+        var trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var rootTrimmed = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(trimmed, rootTrimmed, StringComparison.OrdinalIgnoreCase))
+        {
+            return "Installing directly into a drive root is not supported. Choose a dedicated folder such as %LocalAppData%\\Programs.";
+        }
+
+        if (IsUnderWindowsDirectory(full))
+        {
+            return "Windows system folders (including C:\\Windows and System32) cannot be used as the LockTier install folder.";
+        }
+
+        return null;
+    }
+
+    private static bool IsReservedDeviceName(string segment)
+    {
+        var stem = segment.Split('.')[0];
+        if (stem.Equals("CON", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("PRN", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("AUX", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("NUL", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return stem.Length == 4 &&
+               (stem.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ||
+                stem.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) &&
+               stem[3] is >= '1' and <= '9';
+    }
+
+    private static bool IsUnderWindowsDirectory(string fullPath)
+    {
+        var candidate = CanonicalizeExistingPrefix(fullPath);
+        foreach (var protectedRoot in new[]
+                 {
+                     Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                     Environment.GetFolderPath(Environment.SpecialFolder.System),
+                 })
+        {
+            if (string.IsNullOrWhiteSpace(protectedRoot))
+            {
+                continue;
+            }
+
+            var canonicalRoot = CanonicalizeExistingPrefix(protectedRoot);
+            var rootPrefix = canonicalRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (string.Equals(candidate.TrimEnd(Path.DirectorySeparatorChar), canonicalRoot.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase) ||
+                candidate.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string CanonicalizeExistingPrefix(string fullPath)
+    {
+        var current = fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.IsNullOrEmpty(current))
+        {
+            return fullPath;
+        }
+
+        var tail = new Stack<string>();
+        while (!string.IsNullOrEmpty(current))
+        {
+            if (Directory.Exists(current) || File.Exists(current))
+            {
+                var resolved = current;
+                if (OperatingSystem.IsWindows())
+                {
+                    var buffer = new char[1024];
+                    var length = GetLongPathNameW(current, buffer, (uint)buffer.Length);
+                    if (length > buffer.Length)
+                    {
+                        buffer = new char[length + 1];
+                        length = GetLongPathNameW(current, buffer, (uint)buffer.Length);
+                    }
+
+                    if (length > 0)
+                    {
+                        resolved = new string(buffer, 0, (int)length);
+                    }
+                }
+
+                foreach (var part in tail)
+                {
+                    resolved = Path.Combine(resolved, part);
+                }
+
+                return Path.GetFullPath(resolved);
+            }
+
+            var name = Path.GetFileName(current);
+            if (string.IsNullOrEmpty(name))
+            {
+                break;
+            }
+
+            tail.Push(name);
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            current = parent;
+        }
+
+        return fullPath;
+    }
+
+    internal static string? NormalizeChosenInstallDir(string? chosenPath, out string? error)
+    {
+        error = ValidateInstallDirSafety(chosenPath);
+        if (error is not null)
+        {
             return null;
         }
 
-        if (full.StartsWith(@"\\", StringComparison.Ordinal))
-        {
-            error = "Network / UNC paths are not supported for local LockTier installation. Choose a local drive.";
-            return null;
-        }
+        var full = Path.GetFullPath(chosenPath!.Trim().Trim('"'));
 
         if (StorageSafety.IsReparsePointInPath(full))
         {
@@ -66,12 +223,10 @@ internal static class SetupInstaller
         }
 
         var trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var root = Path.GetPathRoot(full)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var isDriveRoot = string.Equals(trimmed, root, StringComparison.OrdinalIgnoreCase);
-        var leafName = isDriveRoot ? string.Empty : Path.GetFileName(trimmed);
+        var leafName = Path.GetFileName(trimmed);
 
-        // If the user selects a drive root (e.g. D:\) or a parent apps directory (e.g. C:\Program Files or D:\Apps)
-        // that is NOT already named "LockTier" and doesn't already hold a LockTier install, automatically scope
+        // If the user selects a parent apps directory (e.g. C:\Program Files or D:\Apps) that is
+        // NOT already named "LockTier" and doesn't already hold a LockTier install, automatically scope
         // into a dedicated "LockTier" subfolder so Clean Binary Update never touches unrelated files.
         var existingHere = DetectExistingInstallation(full);
         if (!existingHere.Exists && !string.Equals(leafName, "LockTier", StringComparison.OrdinalIgnoreCase))
@@ -153,6 +308,12 @@ internal static class SetupInstaller
 
         try
         {
+            var installDirError = ValidateInstallDirSafety(options.InstallDir);
+            if (installDirError is not null)
+            {
+                return new SetupInstallResult(false, installDirError, log);
+            }
+
             if (!StopRunningDesktopProcesses(Report))
             {
                 return new SetupInstallResult(false, "LockTier is running and could not be closed automatically.", log);
@@ -296,8 +457,14 @@ internal static class SetupInstaller
                     installedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
                     source = "LockTier.Setup",
                 };
+                var manifestPath = Path.Combine(options.InstallDir, "install.json");
+                if (StorageSafety.IsReparsePointInPath(manifestPath))
+                {
+                    throw new IOException("Refusing to write install.json through a junction or symbolic link: " + manifestPath);
+                }
+
                 await File.WriteAllTextAsync(
-                    Path.Combine(options.InstallDir, "install.json"),
+                    manifestPath,
                     JsonSerializer.Serialize(manifest, ManifestJsonOptions),
                     cancellationToken).ConfigureAwait(false);
                 Report($"Installed LockTier {version}");
@@ -1081,6 +1248,12 @@ internal static class SetupInstaller
 
         try
         {
+            var installDirError = ValidateInstallDirSafety(options.InstallDir);
+            if (installDirError is not null)
+            {
+                return new SetupInstallResult(false, installDirError, log);
+            }
+
             if (!StopRunningDesktopProcesses(Report))
             {
                 return new SetupInstallResult(false, "LockTier is running and could not be closed automatically.", log);
@@ -1326,7 +1499,7 @@ internal static class SetupInstaller
                 }
 
                 var communityDir = Path.Combine(options.InstallDir, "community");
-                if (Directory.Exists(communityDir))
+                if (Directory.Exists(communityDir) && !StorageSafety.IsReparsePointInPath(communityDir))
                 {
                     Directory.Delete(communityDir, recursive: true);
                     Report("Removed community feed folder.");
@@ -1360,12 +1533,15 @@ internal static class SetupInstaller
             }
             else
             {
-                foreach (var marker in new[] { SetupDefaults.ProfileFileName, "startup.json" })
+                if (!StorageSafety.IsReparsePointInPath(userLockTierDir))
                 {
-                    var path = Path.Combine(userLockTierDir, marker);
-                    if (File.Exists(path))
+                    foreach (var marker in new[] { SetupDefaults.ProfileFileName, "startup.json" })
                     {
-                        File.Delete(path);
+                        var path = Path.Combine(userLockTierDir, marker);
+                        if (File.Exists(path) && !StorageSafety.IsReparsePointInPath(path))
+                        {
+                            File.Delete(path);
+                        }
                     }
                 }
 
@@ -1787,6 +1963,11 @@ internal static class SetupInstaller
 
     private static void CopyFile(string source, string destination, bool overwrite)
     {
+        if (StorageSafety.IsReparsePointInPath(destination))
+        {
+            throw new IOException("Refusing to write a payload file through a junction or symbolic link: " + destination);
+        }
+
         // The service may still be releasing its image after a stop request; retry briefly instead
         // of failing the whole upgrade on a sharing violation.
         for (var attempt = 0; ; attempt++)
@@ -1946,19 +2127,19 @@ internal static class SetupInstaller
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Programs",
                 "Netpetra");
-            if (Directory.Exists(legacyDir))
+            if (Directory.Exists(legacyDir) && !StorageSafety.IsReparsePointInPath(legacyDir))
             {
                 foreach (var file in new[] { "Netpetra.Desktop.exe", "Netpetra.Service.exe", "install.json", "LockTier.Desktop.exe", "LockTier.Service.exe" })
                 {
                     var path = Path.Combine(legacyDir, file);
-                    if (File.Exists(path))
+                    if (File.Exists(path) && !StorageSafety.IsReparsePointInPath(path))
                     {
                         File.Delete(path);
                     }
                 }
 
                 var community = Path.Combine(legacyDir, "community");
-                if (Directory.Exists(community))
+                if (Directory.Exists(community) && !StorageSafety.IsReparsePointInPath(community))
                 {
                     var entries = Directory.EnumerateFileSystemEntries(community).ToArray();
                     if (entries.Length == 0 ||
@@ -2074,6 +2255,11 @@ internal static class SetupInstaller
                 "LockTier",
                 "logs");
             var path = Path.Combine(logDir, "setup-last-warning.txt");
+            if (StorageSafety.IsReparsePointInPath(logDir) || StorageSafety.IsReparsePointInPath(path))
+            {
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(warning))
             {
                 if (File.Exists(path))
@@ -2201,6 +2387,11 @@ internal static class SetupInstaller
 
     private static void WriteUninstallScript(string scriptPath, string installDir)
     {
+        if (StorageSafety.IsReparsePointInPath(scriptPath))
+        {
+            throw new IOException("Refusing to write the uninstall script through a junction or symbolic link.");
+        }
+
         var escapedDir = installDir.Replace("'", "''", StringComparison.Ordinal);
         var script = $$"""
             param([switch]$Silent)

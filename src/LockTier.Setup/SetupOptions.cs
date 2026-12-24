@@ -122,7 +122,7 @@ public sealed record SetupOptions(
             var arg = args[index];
             if (arg.StartsWith("--install-dir=", StringComparison.OrdinalIgnoreCase))
             {
-                TrySetInstallDir(arg["--install-dir=".Length..], ref installDir);
+                TrySetInstallDir(arg["--install-dir=".Length..], ref installDir, ref parseError);
                 continue;
             }
             if (arg.StartsWith("--license-file=", StringComparison.OrdinalIgnoreCase))
@@ -144,7 +144,7 @@ public sealed record SetupOptions(
             switch (arg.ToLowerInvariant())
             {
                 case "--install-dir" when index + 1 < args.Length:
-                    TrySetInstallDir(args[++index], ref installDir);
+                    TrySetInstallDir(args[++index], ref installDir, ref parseError);
                     break;
                 case "--license-file" when index + 1 < args.Length:
                     TrySetOptionalFilePath(args[++index], "--license-file", ref licenseFilePath, ref parseError);
@@ -427,20 +427,33 @@ public sealed record SetupOptions(
         }
     }
 
-    private static void TrySetInstallDir(string raw, ref string installDir)
+    private static void TrySetInstallDir(string raw, ref string installDir, ref string? parseError)
     {
         var trimmed = raw.Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(trimmed))
         {
+            parseError ??= "--install-dir requires a non-empty local folder path.";
             return;
         }
 
+        string full;
         try
         {
-            installDir = Path.GetFullPath(trimmed);
+            full = Path.GetFullPath(trimmed);
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
+            parseError ??= $"--install-dir path is invalid: '{trimmed}'.";
+            return;
         }
+
+        var pathError = SetupInstaller.ValidateInstallDirSafety(full);
+        if (!string.IsNullOrWhiteSpace(pathError))
+        {
+            parseError ??= pathError;
+            return;
+        }
+
+        installDir = full;
     }
 }

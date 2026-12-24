@@ -68,7 +68,7 @@ public static class InstallProfileStore
         var path = string.IsNullOrWhiteSpace(explicitPath) ? DefaultPath : explicitPath;
         try
         {
-            if (!File.Exists(path))
+            if (StorageSafety.IsReparsePointInPath(path) || !File.Exists(path))
             {
                 return new InstallProfileSnapshot(FullProfile, AgentHooksInstalled: true, NeuralEnabled: true, IsEnterprise: false);
             }
@@ -103,6 +103,12 @@ public static class InstallProfileStore
         try
         {
             var dir = Path.GetDirectoryName(path);
+            if (StorageSafety.IsReparsePointInPath(path) ||
+                (!string.IsNullOrWhiteSpace(dir) && StorageSafety.IsReparsePointInPath(dir)))
+            {
+                return false;
+            }
+
             if (!string.IsNullOrWhiteSpace(dir))
             {
                 Directory.CreateDirectory(dir);
@@ -143,6 +149,19 @@ public static class InstallProfileStore
 
             var tmp = path + ".tmp-" + Guid.NewGuid().ToString("N");
             File.WriteAllText(tmp, JsonSerializer.Serialize(dict, JsonOptions));
+            if (StorageSafety.IsReparsePointInPath(path))
+            {
+                try
+                {
+                    File.Delete(tmp);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+
+                return false;
+            }
+
             File.Move(tmp, path, overwrite: true);
             return true;
         }

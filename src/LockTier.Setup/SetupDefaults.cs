@@ -402,6 +402,12 @@ internal static class SetupDefaults
             ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
             : localAppDataOverride;
         var lockTierDataDir = Path.Combine(baseLocalAppData, "LockTier");
+        if (StorageSafety.IsReparsePointInPath(lockTierDataDir))
+        {
+            report("Skipped per-user LockTier defaults: the LockTier data folder is a junction or symbolic link.");
+            return;
+        }
+
         Directory.CreateDirectory(lockTierDataDir);
 
         // 1. Guard Dashboard (Block mode: Malware, Ransomware, Phishing, Spyware, AI Supply Chain + Quarantine)
@@ -410,7 +416,7 @@ internal static class SetupDefaults
             var tbStore = string.IsNullOrWhiteSpace(localAppDataOverride)
                 ? new LockTierGuardModeStore()
                 : new LockTierGuardModeStore(Path.Combine(lockTierDataDir, "locktier-guard-mode.json"));
-            if (!File.Exists(tbStore.ConfigPath))
+            if (!File.Exists(tbStore.ConfigPath) && !StorageSafety.IsReparsePointInPath(tbStore.ConfigPath))
             {
                 tbStore.SetMode(LockTierGuardModeStore.BlockMode);
             }
@@ -427,7 +433,7 @@ internal static class SetupDefaults
         {
             var clipPath = Path.Combine(lockTierDataDir, "clipboard-shield-settings.json");
             var clipStore = new ClipboardShieldSettingsStore(clipPath);
-            if (!File.Exists(clipPath))
+            if (!File.Exists(clipPath) && !StorageSafety.IsReparsePointInPath(clipPath))
             {
                 clipStore.Save(ClipboardShieldSettings.Default with { Enabled = options.EffectiveDeviceShield });
             }
@@ -444,7 +450,7 @@ internal static class SetupDefaults
         try
         {
             var neuralStore = new NeuralGuardSettingsStore(baseLocalAppData);
-            if (!File.Exists(neuralStore.SettingsPath))
+            if (!File.Exists(neuralStore.SettingsPath) && !StorageSafety.IsReparsePointInPath(neuralStore.SettingsPath))
             {
                 var neuralSettings = new NeuralGuardSettings(
                     Enabled: options.EffectiveNeuralGuard,
@@ -469,7 +475,7 @@ internal static class SetupDefaults
             try
             {
                 var uiModePath = Path.Combine(lockTierDataDir, "ui-mode.txt");
-                if (!File.Exists(uiModePath))
+                if (!File.Exists(uiModePath) && !StorageSafety.IsReparsePointInPath(uiModePath))
                 {
                     UiModeSettingsStore.Save(UiMode.Simple, uiModePath);
                 }
@@ -705,13 +711,19 @@ internal static class SetupDefaults
             var directory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "LockTier");
+            if (StorageSafety.IsReparsePointInPath(directory))
+            {
+                report("Per-user preferences were not written: the LockTier data folder is a junction or symbolic link.");
+                return;
+            }
+
             Directory.CreateDirectory(directory);
 
             var enabledParts = new List<string>();
             if (privacySettings is not null)
             {
                 var privacyPath = Path.Combine(directory, "privacy-shield.json");
-                if (!File.Exists(privacyPath))
+                if (!File.Exists(privacyPath) && !StorageSafety.IsReparsePointInPath(privacyPath))
                 {
                     File.WriteAllText(
                         privacyPath,
@@ -727,16 +739,16 @@ internal static class SetupDefaults
             if (enableAutostartAndFeed)
             {
                 var notifPath = Path.Combine(directory, "notifications.txt");
-                if (!File.Exists(notifPath)) File.WriteAllText(notifPath, "enabled");
+                if (!File.Exists(notifPath) && !StorageSafety.IsReparsePointInPath(notifPath)) File.WriteAllText(notifPath, "enabled");
 
                 var trayNotifPath = Path.Combine(directory, "tray-notifications.txt");
-                if (!File.Exists(trayNotifPath)) File.WriteAllText(trayNotifPath, "enabled");
+                if (!File.Exists(trayNotifPath) && !StorageSafety.IsReparsePointInPath(trayNotifPath)) File.WriteAllText(trayNotifPath, "enabled");
 
                 var hideBgPath = Path.Combine(directory, "hide-background-windows.txt");
-                if (!File.Exists(hideBgPath)) File.WriteAllText(hideBgPath, "enabled");
+                if (!File.Exists(hideBgPath) && !StorageSafety.IsReparsePointInPath(hideBgPath)) File.WriteAllText(hideBgPath, "enabled");
 
                 var feedPath = Path.Combine(directory, "community-feed.json");
-                if (!File.Exists(feedPath))
+                if (!File.Exists(feedPath) && !StorageSafety.IsReparsePointInPath(feedPath))
                 {
                     File.WriteAllText(
                         feedPath,
@@ -753,7 +765,7 @@ internal static class SetupDefaults
 
                 var desktop = Path.Combine(installDir, "LockTier.Desktop.exe");
                 var startupPath = Path.Combine(directory, "startup.json");
-                if (!File.Exists(startupPath))
+                if (!File.Exists(startupPath) && !StorageSafety.IsReparsePointInPath(startupPath))
                 {
                     File.WriteAllText(
                         startupPath,
@@ -785,16 +797,23 @@ internal static class SetupDefaults
         }
     }
 
-    private static void WriteProfile(Dictionary<string, object?> marker)
+    internal static void WriteProfile(Dictionary<string, object?> marker, string? localAppDataOverride = null)
     {
         try
         {
-            var directory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LockTier");
+            var baseLocalAppData = string.IsNullOrWhiteSpace(localAppDataOverride)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+                : localAppDataOverride;
+            var directory = Path.Combine(baseLocalAppData, "LockTier");
+            var profilePath = Path.Combine(directory, ProfileFileName);
+            if (StorageSafety.IsReparsePointInPath(directory) || StorageSafety.IsReparsePointInPath(profilePath))
+            {
+                return;
+            }
+
             Directory.CreateDirectory(directory);
             File.WriteAllText(
-                Path.Combine(directory, ProfileFileName),
+                profilePath,
                 JsonSerializer.Serialize(marker, ProfileJsonOptions));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
