@@ -44,7 +44,7 @@ irm https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-from
 
 **Linux (amd64) & macOS (Apple Silicon `arm64` / Intel `x64` · Bash):**
 ```bash
-# Default Full Desktop install (supports --profile full|partial|slim|custom|enterprise, --install-dir, --license-file, --policy-file)
+# Default Full Desktop install (supports --profile full|partial|slim|custom|enterprise, --license-file, --policy-file)
 curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-from-github.sh | bash
 
 # Example: Lightweight Slim profile
