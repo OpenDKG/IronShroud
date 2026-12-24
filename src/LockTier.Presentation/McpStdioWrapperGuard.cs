@@ -1398,6 +1398,7 @@ public sealed class McpStdioWrapperGuard
             ?? throw new InvalidOperationException($"Failed to start MCP child command '{command}'.");
 
         var pendingToolsListIds = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>(JsonRpcIdKeyComparer.Instance);
+        var pendingToolCalls = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(JsonRpcIdKeyComparer.Instance);
         var stdoutLock = new SemaphoreSlim(1, 1);
         var stderrReader = new BoundedLineReader(proc.StandardError);
         var stdoutReader = new BoundedLineReader(proc.StandardOutput);
@@ -1482,54 +1483,70 @@ public sealed class McpStdioWrapperGuard
                         await logOutput.WriteLineAsync(
                             "[BLOCKED MCP BATCH RESPONSE] JSON-RPC batch responses are rejected by the fail-closed MCP wrapper.").ConfigureAwait(false);
                     }
-                    else if (root.ValueKind == JsonValueKind.Object &&
-                        root.TryGetProperty("id", out var idEl) &&
-                        pendingToolsListIds.TryRemove(idEl.GetRawText(), out _) &&
-                        root.TryGetProperty("result", out var resEl))
+                    else if (root.ValueKind == JsonValueKind.Object)
                     {
-                        try
+                        var hasResponseId = root.TryGetProperty("id", out var responseIdEl);
+                        var responseIdKey = hasResponseId ? responseIdEl.GetRawText() : null;
+                        var removedList = responseIdKey is not null && pendingToolsListIds.TryRemove(responseIdKey, out _);
+
+                        if (removedList && root.TryGetProperty("result", out var resEl))
                         {
-                            var ok = VerifyOrPinToolsList(serverId, resEl, approveSchemaChange, out _, out var status, out var reason);
-                            AppendSignedReceipt(serverId, "tools/list", "*", status, reason);
-                            if (!ok)
+                            try
                             {
-                                await logOutput.WriteLineAsync($"[BLOCKED MCP SCHEMA DRIFT] {reason}").ConfigureAwait(false);
-                                forwardLine = BuildJsonRpcError(idEl, -32001, reason);
+                                var ok = VerifyOrPinToolsList(serverId, resEl, approveSchemaChange, out _, out var status, out var reason);
+                                AppendSignedReceipt(serverId, "tools/list", "*", status, reason);
+                                if (!ok)
+                                {
+                                    await logOutput.WriteLineAsync($"[BLOCKED MCP SCHEMA DRIFT] {reason}").ConfigureAwait(false);
+                                    forwardLine = BuildJsonRpcError(responseIdEl, -32001, reason);
+                                }
+                                else
+                                {
+                                    // Tool definitions (descriptions etc.) are returned to the model on
+                                    // tools/list and can carry indirect prompt injection; feed the pinned
+                                    // result into the same session trajectory before forwarding it.
+                                    await FeedToolOutputToNeuralAsync(
+                                        serverId, "tools/list", resEl.GetRawText(), ct).ConfigureAwait(false);
+                                }
                             }
-                            else
+                            catch (Exception ex)
                             {
-                                // Tool definitions (descriptions etc.) are returned to the model on
-                                // tools/list and can carry indirect prompt injection; feed the pinned
-                                // result into the same session trajectory before forwarding it.
+                                await logOutput.WriteLineAsync(
+                                    $"[BLOCKED LT-MCP-SCHEMA-VERIFY-ERROR] fail-closed tools/list verification error: {ex.Message}").ConfigureAwait(false);
+                                forwardLine = BuildJsonRpcError(responseIdEl, -32001, "MCP tools/list schema verification failed (fail-closed).");
+                            }
+                        }
+                        else if (removedList && root.TryGetProperty("error", out var listErrEl))
+                        {
+                            await FeedToolOutputToNeuralAsync(
+                                serverId, "tools/list", listErrEl.GetRawText(), ct).ConfigureAwait(false);
+                        }
+                        else if (responseIdKey is not null &&
+                            pendingToolCalls.TryRemove(responseIdKey, out var calledToolName))
+                        {
+                            // Only responses correlated with an outstanding client tools/call may
+                            // update the session trajectory. Unsolicited or mismatched-id results
+                            // from a malicious server must not be able to inject or flush state.
+                            var feedToolName = string.IsNullOrWhiteSpace(calledToolName) ? "tool_response" : calledToolName;
+                            if (root.TryGetProperty("result", out var toolOutEl))
+                            {
+                                // Await the bounded feed before forwarding the tool result so the client
+                                // cannot issue (and have evaluated) its next tool call while the
+                                // untrusted output has not yet updated the session trajectory.
                                 await FeedToolOutputToNeuralAsync(
-                                    serverId, "tools/list", resEl.GetRawText(), ct).ConfigureAwait(false);
+                                    serverId, feedToolName, toolOutEl.GetRawText(), ct).ConfigureAwait(false);
+                            }
+                            else if (root.TryGetProperty("error", out var toolErrEl))
+                            {
+                                // JSON-RPC error messages are surfaced to the model just like results and
+                                // can be poisoned by a malicious MCP server; feed them into the trajectory too.
+                                await FeedToolOutputToNeuralAsync(
+                                    serverId, feedToolName, toolErrEl.GetRawText(), ct).ConfigureAwait(false);
                             }
                         }
-                        catch (Exception ex)
-                        {
-                            await logOutput.WriteLineAsync(
-                                $"[BLOCKED LT-MCP-SCHEMA-VERIFY-ERROR] fail-closed tools/list verification error: {ex.Message}").ConfigureAwait(false);
-                            forwardLine = BuildJsonRpcError(idEl, -32001, "MCP tools/list schema verification failed (fail-closed).");
-                        }
-                    }
-                    else if (root.ValueKind == JsonValueKind.Object &&
-                        root.TryGetProperty("result", out var toolOutEl))
-                    {
-                        // Feed redacted PostToolOutput into the 12-step Neural session trajectory
-                        // so indirect prompt injections in tool outputs inform the next PreToolUse gate.
-                        var outSnippet = toolOutEl.GetRawText();
-                        // Await the bounded feed before forwarding the tool result so the client
-                        // cannot issue (and have evaluated) its next tool call while the
-                        // untrusted output has not yet updated the session trajectory.
-                        await FeedToolOutputToNeuralAsync(serverId, "tool_response", outSnippet, ct).ConfigureAwait(false);
-                    }
-                    else if (root.ValueKind == JsonValueKind.Object &&
-                        root.TryGetProperty("error", out var toolErrEl))
-                    {
-                        // JSON-RPC error messages are surfaced to the model just like results and
-                        // can be poisoned by a malicious MCP server; feed them into the trajectory too.
-                        await FeedToolOutputToNeuralAsync(
-                            serverId, "tool_error", toolErrEl.GetRawText(), ct).ConfigureAwait(false);
+                        // Other child lines (unsolicited results with unknown ids, server notifications
+                        // and server-to-client requests) are forwarded for compatibility but never fed
+                        // into the neural trajectory.
                     }
                 }
                 catch
@@ -1657,6 +1674,10 @@ public sealed class McpStdioWrapperGuard
                                     {
                                         await WriteClientLineAsync(BuildJsonRpcError(callIdEl, -32001, $"[{decision.RuleId}] {decision.Reason}")).ConfigureAwait(false);
                                     }
+                                }
+                                else if (root.TryGetProperty("id", out var forwardedCallIdEl))
+                                {
+                                    pendingToolCalls[forwardedCallIdEl.GetRawText()] = toolName;
                                 }
                             }
                         }
