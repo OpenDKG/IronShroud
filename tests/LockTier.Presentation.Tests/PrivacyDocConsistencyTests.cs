@@ -50,7 +50,7 @@ public sealed class PrivacyDocConsistencyTests
         // The claim must be where it belongs, and in no item that is headed "Off by Default".
         Assert.Contains(
             "**Community Feed:** Setup saves the feed as enabled",
-            Section(Privacy, "On by Default After a Complete or Light Install**"),
+            Section(Privacy, "On by Default After a Full, Partial, or Slim Install**"),
             StringComparison.Ordinal);
         var offByDefault = Items(Privacy).Where(item => FirstLine(item).EndsWith("Off by Default)**", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, offByDefault.Count);
@@ -73,7 +73,7 @@ public sealed class PrivacyDocConsistencyTests
                 StringComparison.Ordinal);
         }
 
-        var onByDefault = Section(Privacy, "On by Default After a Complete or Light Install**");
+        var onByDefault = Section(Privacy, "On by Default After a Full, Partial, or Slim Install**");
         Assert.Contains("**Optional DKG node and Blackbox (NOT installed by default):**", onByDefault, StringComparison.Ordinal);
         Assert.Contains("strictly opt-in", onByDefault, StringComparison.OrdinalIgnoreCase);
 
@@ -113,7 +113,7 @@ public sealed class PrivacyDocConsistencyTests
 
         Assert.Contains(
             $"updated automatically every {hours} hours",
-            Section(Privacy, "On by Default After a Complete or Light Install**"),
+            Section(Privacy, "On by Default After a Full, Partial, or Slim Install**"),
             StringComparison.Ordinal);
         Assert.Contains($"automatically every {hours} h", Row(SecurityModel, "| Blocklist update |"), StringComparison.Ordinal);
     }
@@ -123,7 +123,7 @@ public sealed class PrivacyDocConsistencyTests
     {
         Assert.True(PrivacyShieldProvisioner.CompleteProfileSettings().AutoPointAdapterDns);
 
-        var onByDefault = Section(Privacy, "On by Default After a Complete or Light Install**");
+        var onByDefault = Section(Privacy, "On by Default After a Full, Partial, or Slim Install**");
         Assert.Contains("127.0.0.1", onByDefault, StringComparison.Ordinal);
         Assert.Contains("1.1.1.1", onByDefault, StringComparison.Ordinal);
         Assert.Contains("9.9.9.9", onByDefault, StringComparison.Ordinal);
