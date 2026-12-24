@@ -1,6 +1,6 @@
 # LockTier Security Audit & Assurance Summary
 
-This document provides the public executive summary of LockTier's **100+ consecutive red-team hardening, adversarial fuzzing, autonomous adversary (Decepticon & ARTEX/AOF), and Lean 4 formal verification rounds** across LockTier Desktop, LockTier CLI, AI Security Gateway, Enterprise Fleet Console, and LockTier Guard Edge.
+This document provides the public executive summary of LockTier's **107 consecutive red-team hardening, adversarial fuzzing, autonomous adversary (Decepticon & ARTEX/AOF), and Lean 4 formal verification rounds** across LockTier Desktop, LockTier CLI, AI Security Gateway, Enterprise Fleet Console, and LockTier Guard Edge.
 
 > **Responsible Disclosure Policy:** In line with industry security practice, this public summary reports verified scope, security domains, benchmarks, and architectural boundaries without publishing exploit recipes, internal implementation thresholds, or unpatched-version attack blueprints. Full technical remediation dossiers are available to Enterprise security teams under NDA. Report suspected vulnerabilities through [`SECURITY.md`](../SECURITY.md).
 
