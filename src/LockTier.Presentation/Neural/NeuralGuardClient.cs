@@ -413,14 +413,7 @@ public sealed class NeuralGuardClient : IDisposable
         if (!IsRunning) return null;
         if (IsAllowlisted(ev.AppFamily)) return null;
 
-        var (canonical, features, deltaTNorm) = NeuralBehaviorFeatureExtractor.Extract(ev);
-        var payload = JsonSerializer.Serialize(new
-        {
-            entityId = ev.EntityId,
-            canonicalText = canonical,
-            features,
-            deltaT = deltaTNorm,
-        }, JsonOptions);
+        var payload = BuildScorePayloadJson(ev);
 
         try
         {
@@ -526,14 +519,7 @@ public sealed class NeuralGuardClient : IDisposable
             return null;
         }
 
-        var (canonical, features, deltaTNorm) = NeuralBehaviorFeatureExtractor.Extract(ev);
-        var payload = JsonSerializer.Serialize(new
-        {
-            entityId = ev.EntityId,
-            canonicalText = canonical,
-            features,
-            deltaT = deltaTNorm,
-        }, JsonOptions);
+        var payload = BuildScorePayloadJson(ev);
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         linked.CancelAfter(Math.Clamp(timeoutMs, 10, 2000));
@@ -574,6 +560,9 @@ public sealed class NeuralGuardClient : IDisposable
         }
     }
 
+    private const int MaxEntityIdRunes = 96;
+    private const int MaxSurfaceRunes = 32;
+
     internal const int EndpointMinimumPort = 1024;
     internal const int EndpointMaximumPort = 65535;
     internal const int EndpointTokenHexLength = 64;
@@ -589,6 +578,37 @@ public sealed class NeuralGuardClient : IDisposable
     private static readonly TimeSpan EndpointFutureSkewTolerance = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan EndpointProcessStartTolerance = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan EndpointProcessStartMaxLag = TimeSpan.FromSeconds(30);
+
+    internal static string BuildOpaqueEntityId(string? entityId)
+    {
+        var raw = (entityId ?? string.Empty).Trim();
+        if (raw.Length == 0)
+        {
+            raw = "anonymous";
+        }
+
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
+        return "e:" + Convert.ToHexStringLower(digest.AsSpan(0, 16));
+    }
+
+    private static string BuildScorePayloadJson(NormalizedBehaviorEvent ev)
+    {
+        // Sidecar entity IDs are opaque state-table keys: send a stable keyed digest instead of
+        // raw caller/session identifiers, and bound the surface tag before feature extraction.
+        var safeEvent = ev with
+        {
+            EntityId = BuildOpaqueEntityId(ev.EntityId),
+            Surface = NeuralBehaviorFeatureExtractor.RedactText(ev.Surface, MaxSurfaceRunes),
+        };
+        var (canonical, features, deltaTNorm) = NeuralBehaviorFeatureExtractor.Extract(safeEvent);
+        return JsonSerializer.Serialize(new
+        {
+            entityId = safeEvent.EntityId,
+            canonicalText = canonical,
+            features,
+            deltaT = deltaTNorm,
+        }, JsonOptions);
+    }
 
     private static bool TryReadBoundedUtf8File(string path, int maxBytes, out string text)
     {
