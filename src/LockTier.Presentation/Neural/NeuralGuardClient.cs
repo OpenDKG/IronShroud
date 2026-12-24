@@ -494,34 +494,26 @@ public sealed class NeuralGuardClient : IDisposable
         CancellationToken ct = default)
     {
         if (ev is null) return null;
-        var path = string.IsNullOrWhiteSpace(descriptorPath)
-            ? DefaultEndpointDescriptorPath()
-            : Path.GetFullPath(descriptorPath);
+        string path;
+        try
+        {
+            path = string.IsNullOrWhiteSpace(descriptorPath)
+                ? DefaultEndpointDescriptorPath()
+                : Path.GetFullPath(descriptorPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
 
         if (!File.Exists(path) || StorageSafety.IsReparsePointInPath(path))
         {
             return null;
         }
 
-        NeuralEndpointDescriptor? desc;
-        try
-        {
-            var fi = new FileInfo(path);
-            if (!fi.Exists || fi.Length <= 0 || fi.Length > MaxEndpointDescriptorBytes)
-            {
-                return null;
-            }
-
-            desc = JsonSerializer.Deserialize<NeuralEndpointDescriptor>(File.ReadAllText(path, Encoding.UTF8), JsonOptions);
-        }
-        catch
-        {
-            return null;
-        }
-
-        if (desc is null ||
-            desc.Port is < EndpointMinimumPort or > EndpointMaximumPort ||
-            !IsValidEndpointToken(desc.Token))
+        if (!TryReadBoundedUtf8File(path, EndpointDescriptorMaxBytes, out var rawDescriptor) ||
+            !TryParseEndpointDescriptor(rawDescriptor, out var desc) ||
+            desc is null)
         {
             return null;
         }
@@ -549,33 +541,13 @@ public sealed class NeuralGuardClient : IDisposable
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json"),
             };
-            req.Headers.TryAddWithoutValidation("X-LockTier-Neural-Token", desc.Token);
-            using var resp = await WarmSidecarHttpClient
-                .SendAsync(req, HttpCompletionOption.ResponseHeadersRead, linked.Token)
-                .ConfigureAwait(false);
+            req.Headers.Add("X-LockTier-Neural-Token", desc.Token);
+            using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode) return null;
+            if (resp.Content.Headers.ContentLength is > EndpointScoreResponseMaxBytes) return null;
 
-            if (resp.Content.Headers.ContentLength is > MaxSidecarResponseBytes)
-            {
-                return null;
-            }
-
-            await using var stream = await resp.Content.ReadAsStreamAsync(linked.Token).ConfigureAwait(false);
-            var rawBytes = new byte[MaxSidecarResponseBytes + 1];
-            var totalBytes = 0;
-            while (totalBytes < rawBytes.Length)
-            {
-                var read = await stream.ReadAsync(rawBytes.AsMemory(totalBytes, rawBytes.Length - totalBytes), linked.Token).ConfigureAwait(false);
-                if (read == 0) break;
-                totalBytes += read;
-            }
-
-            if (totalBytes == 0 || totalBytes > MaxSidecarResponseBytes)
-            {
-                return null;
-            }
-
-            var body = Encoding.UTF8.GetString(rawBytes, 0, totalBytes);
+            var body = await ReadBoundedResponseTextAsync(resp.Content, EndpointScoreResponseMaxBytes, linked.Token).ConfigureAwait(false);
+            if (body is null) return null;
             var localScore = JsonSerializer.Deserialize<NeuralScoreResult>(body, JsonOptions);
             if (localScore is null ||
                 !float.IsFinite(localScore.RiskScore) ||
@@ -602,6 +574,8 @@ public sealed class NeuralGuardClient : IDisposable
     internal const int EndpointMinimumPort = 1024;
     internal const int EndpointMaximumPort = 65535;
     internal const int EndpointTokenHexLength = 64;
+    internal const int EndpointDescriptorMaxBytes = 2048;
+    internal const int EndpointScoreResponseMaxBytes = 16384;
     internal static readonly TimeSpan EndpointDescriptorMaxAge = TimeSpan.FromHours(24);
     private static readonly Regex EndpointTokenRegex = new(
         "^[0-9a-fA-F]{64}$",
@@ -612,6 +586,170 @@ public sealed class NeuralGuardClient : IDisposable
     private static readonly TimeSpan EndpointFutureSkewTolerance = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan EndpointProcessStartTolerance = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan EndpointProcessStartMaxLag = TimeSpan.FromSeconds(30);
+
+    private static bool TryReadBoundedUtf8File(string path, int maxBytes, out string text)
+    {
+        text = string.Empty;
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length <= 0 || info.Length > maxBytes)
+            {
+                return false;
+            }
+
+            if (StorageSafety.IsReparsePointInPath(path))
+            {
+                return false;
+            }
+
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan);
+            if (stream.Length <= 0 || stream.Length > maxBytes)
+            {
+                return false;
+            }
+
+            if (StorageSafety.IsReparsePointInPath(path))
+            {
+                return false;
+            }
+
+            var length = (int)stream.Length;
+            var buffer = new byte[length];
+            stream.ReadExactly(buffer, 0, length);
+            text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(buffer);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or DecoderFallbackException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryParseEndpointDescriptor(string raw, out NeuralEndpointDescriptor? descriptor)
+    {
+        descriptor = null;
+        if (string.IsNullOrEmpty(raw) || raw.Length > EndpointDescriptorMaxBytes)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(raw, new JsonDocumentOptions
+            {
+                MaxDepth = 8,
+                AllowTrailingCommas = false,
+                CommentHandling = JsonCommentHandling.Disallow,
+            });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int? port = null;
+            string? token = null;
+            int? processId = null;
+            string? startedUtc = null;
+            foreach (var property in root.EnumerateObject())
+            {
+                if (!seen.Add(property.Name))
+                {
+                    return false;
+                }
+
+                var value = property.Value;
+                if (string.Equals(property.Name, "port", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var parsedPort))
+                    {
+                        return false;
+                    }
+
+                    port = parsedPort;
+                }
+                else if (string.Equals(property.Name, "token", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (value.ValueKind != JsonValueKind.String)
+                    {
+                        return false;
+                    }
+
+                    token = value.GetString();
+                }
+                else if (string.Equals(property.Name, "processId", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var parsedPid))
+                    {
+                        return false;
+                    }
+
+                    processId = parsedPid;
+                }
+                else if (string.Equals(property.Name, "startedUtc", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (value.ValueKind != JsonValueKind.String)
+                    {
+                        return false;
+                    }
+
+                    startedUtc = value.GetString();
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            if (port is null || port < EndpointMinimumPort || port > EndpointMaximumPort ||
+                !IsValidEndpointToken(token) ||
+                processId is null || processId <= 0 ||
+                string.IsNullOrWhiteSpace(startedUtc))
+            {
+                return false;
+            }
+
+            descriptor = new NeuralEndpointDescriptor(port.Value, token!, processId.Value, startedUtc!);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<string?> ReadBoundedResponseTextAsync(HttpContent content, int maxBytes, CancellationToken ct)
+    {
+        try
+        {
+            await using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            var buffer = new byte[Math.Min(maxBytes + 1, 8192)];
+            using var ms = new MemoryStream();
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false);
+                if (read <= 0)
+                {
+                    break;
+                }
+
+                if (ms.Length + read > maxBytes)
+                {
+                    return null;
+                }
+
+                ms.Write(buffer, 0, read);
+            }
+
+            return Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException or ObjectDisposedException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// Test-only seam for resolving the executable image name of a process ID without spawning
