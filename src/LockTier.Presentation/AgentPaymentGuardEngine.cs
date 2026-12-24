@@ -110,8 +110,26 @@ public sealed class AgentPaymentGuardEngine
         "sign_transaction", "sign_tx", "approve", "increase_allowance", "set_approval_for_all", "permit",
         "x402", "l402", "pay_invoice", "pay_lightning", "broadcast_tx", "execute_tx", "swap_tokens",
         "mpp", "payment_session", "tempo_session", "create_payment_session", "fund_session",
-        "erc8183", "create_job", "fund_job", "set_budget", "submit_job", "complete_job", "escrow_job",
+        "erc8183", "erc_8183", "fund_job", "set_budget", "complete_job", "escrow_job",
     ];
+
+    // Security-sensitive aliases and nested fields across the MPP and ERC-8183 rails.
+    private static readonly string[] MethodFieldNames = ["method", "rpc_method", "action"];
+    private static readonly string[] EscrowEvaluatorNames = ["evaluator", "evaluator_address"];
+    private static readonly string[] EscrowProviderAddressNames = ["provider", "provider_address"];
+    private static readonly string[] EscrowHookNames = ["hook", "hook_address", "hooks"];
+    private static readonly string[] EscrowUsdBudgetNames = ["budget_usd", "amount_usd", "usd_amount", "budgetUsd"];
+    private static readonly string[] EscrowRawBudgetSignalNames = ["budget", "escrow_amount"];
+    private static readonly string[] EscrowAnyBudgetNames = ["budget_usd", "amount_usd", "usd_amount", "budgetUsd", "budget", "escrow_amount", "amount", "value"];
+    private static readonly string[] EscrowExpiryNames = ["expiredAt", "expired_at", "expiry", "deadline", "expires_at"];
+    private static readonly string[] EscrowExpiryAliasNames = ["expiredAt", "expired_at", "expiry", "deadline", "expires_at", "expiresAt", "ttl_seconds", "ttl"];
+    private static readonly string[] MppSignalCapNames = ["session_cap_usd", "mpp_session_cap", "session_budget_usd", "max_spend_usd"];
+    private static readonly string[] MppCapFieldNames = ["session_cap_usd", "mpp_session_cap", "session_budget_usd", "max_spend_usd", "budget_usd", "amount_usd", "max_amount"];
+    private static readonly string[] MppHeaderCapFieldNames = ["session_cap_usd", "mpp_session_cap", "session_budget_usd", "max_spend_usd", "maxSpendUsd", "budget_usd", "amount_usd", "max_amount", "amount", "limit"];
+    private static readonly string[] MppAbsoluteExpiryFieldNames = ["expires_at", "expiresAt", "expiry"];
+    private static readonly string[] MppTtlFieldNames = ["ttl_seconds", "ttl"];
+    private static readonly string[] MppExpiryFieldNames = ["expires_at", "expiresAt", "expiry", "ttl_seconds", "ttl"];
+    private static readonly string[] EscrowBudgetAliasNames = ["budget_usd", "amount_usd", "usd_amount", "budgetUsd", "budget", "escrow_amount", "amount"];
 
     private static bool ContainsPaymentToolToken(string value)
     {
@@ -243,7 +261,27 @@ public sealed class AgentPaymentGuardEngine
             var name = tool.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String
                 ? nEl.GetString() ?? string.Empty
                 : string.Empty;
-            if (IsPaymentOrSigningToolName(name))
+            if (IsPaymentOrSigningToolName(name) || ToolSchemaDeclaresPaymentFields(tool))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ToolSchemaDeclaresPaymentFields(JsonElement tool)
+    {
+        if (!tool.TryGetProperty("inputSchema", out var schema) || schema.ValueKind != JsonValueKind.Object ||
+            !schema.TryGetProperty("properties", out var props) || props.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        foreach (var prop in props.EnumerateObject())
+        {
+            if (prop.Name is "evaluator" or "evaluator_address" or "budget_usd" or "expiredAt" or "expired_at"
+                or "hook_address" or "session_cap_usd" or "mpp_session_cap" or "session_budget_usd" or "max_spend_usd")
             {
                 return true;
             }
@@ -263,8 +301,10 @@ public sealed class AgentPaymentGuardEngine
             return true;
         }
 
+        var separated = canonical.Replace('-', '_').Replace('.', '_').Replace(':', '_');
         return ContainsPaymentToolToken(canonical) ||
-               ContainsPaymentToolToken(InsertCamelCaseBoundaries(canonical));
+               ContainsPaymentToolToken(InsertCamelCaseBoundaries(canonical)) ||
+               ContainsPaymentToolToken(separated);
     }
 
     /// <summary>
@@ -362,8 +402,11 @@ public sealed class AgentPaymentGuardEngine
             string? rpcMethod = null;
             var hasCalldata = doc is not null && TryExtractFirstStringProperty(doc.RootElement, out calldata, "data", "calldata", "input") && !string.IsNullOrEmpty(calldata) && HexDataRegex.IsMatch(StripInvisibleChars(calldata).Trim());
             var hasRpcMethod = doc is not null && TryExtractFirstStringProperty(doc.RootElement, out rpcMethod, "method", "rpc_method", "action") && !string.IsNullOrEmpty(rpcMethod);
-            var effectiveMethod = hasRpcMethod ? StripInvisibleChars(rpcMethod!).Trim() : cleanTool;
             var normalizedTool = NormalizeToolNameForLookup(cleanTool);
+            var hasMethodOverrideSignal = TryAnalyzeSensitiveMethodOverride(doc, rpcMethod, out var sensitiveMethodOverride, out var ambiguousMethodOverride);
+            var effectiveMethod = sensitiveMethodOverride is not null
+                ? sensitiveMethodOverride
+                : (hasRpcMethod ? StripInvisibleChars(rpcMethod!).Trim() : cleanTool);
             var normalizedMethod = NormalizeToolNameForLookup(effectiveMethod);
             var isBlindSign = BlindSignToolNames.Contains(cleanTool) || BlindSignToolNames.Contains(effectiveMethod) ||
                               BlindSignNormalizedToolNames.Contains(normalizedTool) ||
@@ -373,12 +416,18 @@ public sealed class AgentPaymentGuardEngine
             var isRawTransaction = RawTransactionNormalizedToolNames.Contains(normalizedTool) ||
                                    RawTransactionNormalizedToolNames.Contains(normalizedMethod) ||
                                    (doc is not null && HasRawTransactionArgument(doc.RootElement, 0));
+            var isErcEscrowContext = IsErc8183ToolOrPayload(normalizedTool, normalizedMethod, doc);
+            var isMppSessionContext = IsMppSessionTool(normalizedTool, normalizedMethod, doc);
+            var paymentAmbiguityReason = string.Empty;
+            var hasAmbiguousPaymentFields = doc is not null &&
+                                            TryFindPaymentFieldAmbiguity(doc.RootElement, out paymentAmbiguityReason);
 
             // A read-only tool/method name is only trusted when the arguments do not carry
             // state-changing calldata or a conflicting non-read-only RPC method.
             var readOnlyInvocation = ReadOnlyToolNames.Contains(effectiveMethod) || (isReadOnlyTool && !hasRpcMethod);
             var readOnlyCalldata = !hasCalldata || IsReadOnlyViewCalldata(StripInvisibleChars(calldata!).Trim());
-            if (readOnlyInvocation && !isBlindSign && readOnlyCalldata)
+            if (readOnlyInvocation && !isBlindSign && readOnlyCalldata && !hasAmbiguousPaymentFields &&
+                !isErcEscrowContext && !isMppSessionContext && !ambiguousMethodOverride)
             {
                 return new PaymentGuardDecision(
                     true,
@@ -387,7 +436,8 @@ public sealed class AgentPaymentGuardEngine
                     IsPaymentContext: false);
             }
             var isPaymentContext = isNamedPaymentTool || isBlindSign || isAuthorityChange || isRawTransaction ||
-                                   hasCalldata || IsPaymentOrSigningToolName(effectiveMethod);
+                                   hasCalldata || IsPaymentOrSigningToolName(effectiveMethod) ||
+                                   hasMethodOverrideSignal || isErcEscrowContext || isMppSessionContext;
 
             if (!isPaymentContext)
             {
@@ -404,9 +454,17 @@ public sealed class AgentPaymentGuardEngine
                 return new PaymentGuardDecision(true, "ALLOW", "Payment guard disabled by user policy.");
             }
 
-            if (doc is not null && TryFindPaymentFieldAmbiguity(doc.RootElement, out var ambiguityReason))
+            if (ambiguousMethodOverride)
             {
-                return ApplyMode(new PaymentGuardDecision(false, "LT-PAY-AMBIGUOUS-FIELDS", ambiguityReason));
+                return ApplyMode(new PaymentGuardDecision(
+                    false,
+                    "LT-PAY-AMBIGUOUS-FIELDS",
+                    $"Blocked ambiguous or conflicting method fields for '{cleanTool}' (fail-closed)."));
+            }
+
+            if (hasAmbiguousPaymentFields)
+            {
+                return ApplyMode(new PaymentGuardDecision(false, "LT-PAY-AMBIGUOUS-FIELDS", paymentAmbiguityReason));
             }
 
             // 1. Blind signing block (eth_sign / personal_sign / raw hash signing / EIP-712 typed data / Solana signing)
@@ -435,13 +493,13 @@ public sealed class AgentPaymentGuardEngine
             }
 
             // 1b. ERC-8183 Agentic Commerce Escrow inspection (Job / Evaluator / Hook / Expiry / Budget)
-            if (IsErc8183ToolOrPayload(normalizedTool, normalizedMethod, doc))
+            if (isErcEscrowContext)
             {
                 return ApplyMode(EvaluateErc8183EscrowTool(serverId, effectiveMethod, doc));
             }
 
             // 1c. Stripe MPP / Tempo Machine Payments Protocol session cap inspection
-            if (IsMppSessionTool(normalizedTool, normalizedMethod, doc))
+            if (isMppSessionContext)
             {
                 return ApplyMode(EvaluateMppSessionTool(serverId, effectiveMethod, doc));
             }
@@ -660,6 +718,16 @@ public sealed class AgentPaymentGuardEngine
             return new PaymentGuardDecision(true, "ALLOW", "Payment guard disabled by user policy.");
         }
 
+        // Anti-header-smuggling: reject mixed payment rails (x402/L402/MPP) in the same request.
+        var paymentRailCount = (x402Values.Count > 0 ? 1 : 0) + (l402Values.Count > 0 ? 1 : 0) + (mppValues.Count > 0 ? 1 : 0);
+        if (paymentRailCount > 1)
+        {
+            return ApplyMode(new PaymentGuardDecision(
+                false,
+                "LT-PAY-HEADER-SMUGGLE",
+                $"Blocked mixed x402/L402/Stripe MPP payment headers to '{targetUri.Host}' (ambiguous payment rail)."));
+        }
+
         // Anti-header-smuggling: reject duplicate X-PAYMENT / PAYMENT-SIGNATURE or MPP session headers.
         if (x402Values.Count > 1)
         {
@@ -778,24 +846,178 @@ public sealed class AgentPaymentGuardEngine
 
     private static bool IsErc8183ToolOrPayload(string normalizedTool, string normalizedMethod, JsonDocument? doc)
     {
-        if (normalizedTool.Contains("erc8183", StringComparison.OrdinalIgnoreCase) ||
-            normalizedMethod.Contains("erc8183", StringComparison.OrdinalIgnoreCase) ||
-            normalizedTool is "create_job" or "fund_job" or "set_budget" or "submit_job" or "complete_job" or "escrow_job" ||
-            normalizedMethod is "create_job" or "fund_job" or "set_budget" or "submit_job" or "complete_job" or "escrow_job")
+        var compactTool = normalizedTool.Replace("_", string.Empty, StringComparison.Ordinal)
+            .Replace("-", string.Empty, StringComparison.Ordinal).Replace(".", string.Empty, StringComparison.Ordinal);
+        var compactMethod = normalizedMethod.Replace("_", string.Empty, StringComparison.Ordinal)
+            .Replace("-", string.Empty, StringComparison.Ordinal).Replace(".", string.Empty, StringComparison.Ordinal);
+
+        if (compactTool.Contains("erc8183", StringComparison.OrdinalIgnoreCase) ||
+            compactMethod.Contains("erc8183", StringComparison.OrdinalIgnoreCase) ||
+            normalizedTool is "fund_job" or "set_budget" or "complete_job" or "escrow_job" ||
+            normalizedMethod is "fund_job" or "set_budget" or "complete_job" or "escrow_job")
         {
             return true;
         }
 
-        if (doc is not null &&
-            TryExtractFirstStringProperty(doc.RootElement, out var ev, "evaluator", "evaluator_address") &&
-            !string.IsNullOrWhiteSpace(ev) &&
-            (TryExtractFirstScalarProperty(doc.RootElement, out _, "budget", "budget_usd", "escrow_amount", "amount") ||
-             TryExtractFirstStringProperty(doc.RootElement, out _, "provider", "provider_address", "hook")))
+        if (doc is null) return false;
+        var root = doc.RootElement;
+        var jobShaped = IsJobShapedEscrowName(normalizedTool) || IsJobShapedEscrowName(normalizedMethod);
+        if (!jobShaped && IsMppSessionTool(normalizedTool, normalizedMethod, doc))
         {
-            return true;
+            return false;
+        }
+
+        return HasErc8183PayloadSignal(root, jobShaped);
+    }
+
+    private static bool IsJobShapedEscrowName(string normalizedName) =>
+        normalizedName is "create_job" or "submit_job";
+
+    private static bool HasErc8183PayloadSignal(JsonElement root, bool forJobShapedName)
+    {
+        var hasEvaluator = HasNamedProperty(root, EscrowEvaluatorNames, 0);
+        var hasHook = HasNamedProperty(root, EscrowHookNames, 0);
+        var hasUsdBudget = HasNamedProperty(root, EscrowUsdBudgetNames, 0);
+        var hasRawBudgetField = HasNamedProperty(root, EscrowRawBudgetSignalNames, 0);
+        var hasAnyBudget = HasNamedProperty(root, EscrowAnyBudgetNames, 0);
+        var hasExpiry = HasNamedProperty(root, EscrowExpiryNames, 0);
+        var hasProviderAddress = HasValidProviderAddress(root);
+
+        if (forJobShapedName)
+        {
+            return hasEvaluator || hasHook || hasUsdBudget || hasRawBudgetField || hasExpiry || hasProviderAddress;
+        }
+
+        return hasHook ||
+               (hasEvaluator && (hasAnyBudget || hasExpiry || hasProviderAddress)) ||
+               (hasProviderAddress && (hasAnyBudget || hasExpiry)) ||
+               (hasRawBudgetField && hasExpiry);
+    }
+
+    private static bool HasValidProviderAddress(JsonElement root) =>
+        TryExtractFirstStringProperty(root, out var providerRaw, EscrowProviderAddressNames) &&
+        IsValidCryptoAddress(NormalizeAddress(providerRaw ?? string.Empty));
+
+    private static bool HasNamedProperty(JsonElement element, string[] names, int depth)
+    {
+        if (depth > 32) return false;
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (MatchesAnyName(prop.Name, names)) return true;
+                if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array &&
+                    HasNamedProperty(prop.Value, names, depth + 1))
+                {
+                    return true;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (HasNamedProperty(item, names, depth + 1)) return true;
+            }
         }
 
         return false;
+    }
+
+    private static bool MatchesAnyName(string name, string[] candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (string.Equals(name, candidate, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryAnalyzeSensitiveMethodOverride(
+        JsonDocument? doc,
+        string? baselineMethod,
+        out string? sensitiveMethod,
+        out bool ambiguous)
+    {
+        sensitiveMethod = null;
+        ambiguous = false;
+        if (doc is null) return false;
+
+        var values = new List<string>();
+        CollectNamedStringValues(doc.RootElement, MethodFieldNames, values, 0);
+        if (values.Count == 0) return false;
+
+        var sensitiveNorms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in values)
+        {
+            var clean = StripInvisibleChars(raw).Trim();
+            if (clean.Length == 0 || !IsSensitiveMethodName(clean)) continue;
+            var norm = NormalizeToolNameForLookup(clean);
+            if (sensitiveNorms.Add(norm))
+            {
+                sensitiveMethod ??= clean;
+            }
+        }
+
+        if (sensitiveMethod is null) return false;
+        if (sensitiveNorms.Count > 1)
+        {
+            ambiguous = true;
+            return true;
+        }
+
+        var baselineNorm = string.IsNullOrWhiteSpace(baselineMethod) ? string.Empty : NormalizeToolNameForLookup(baselineMethod!);
+        var sensitiveNorm = NormalizeToolNameForLookup(sensitiveMethod);
+        if (baselineNorm.Length > 0 && !string.Equals(baselineNorm, sensitiveNorm, StringComparison.OrdinalIgnoreCase))
+        {
+            ambiguous = true;
+        }
+
+        return true;
+    }
+
+    private static bool IsSensitiveMethodName(string cleanMethod)
+    {
+        if (string.IsNullOrWhiteSpace(cleanMethod) || ReadOnlyToolNames.Contains(cleanMethod)) return false;
+        var norm = NormalizeToolNameForLookup(cleanMethod);
+        if (BlindSignNormalizedToolNames.Contains(norm) ||
+            AuthorityChangeNormalizedToolNames.Contains(norm) ||
+            RawTransactionNormalizedToolNames.Contains(norm))
+        {
+            return true;
+        }
+
+        if (IsPaymentOrSigningToolName(cleanMethod)) return true;
+        var compact = norm.Replace("_", string.Empty, StringComparison.Ordinal);
+        return compact.Contains("erc8183", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void CollectNamedStringValues(JsonElement element, string[] names, List<string> values, int depth)
+    {
+        if (depth > 32) return;
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String && MatchesAnyName(prop.Name, names))
+                {
+                    values.Add(prop.Value.GetString() ?? string.Empty);
+                }
+
+                if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+                {
+                    CollectNamedStringValues(prop.Value, names, values, depth + 1);
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                CollectNamedStringValues(item, names, values, depth + 1);
+            }
+        }
     }
 
     private static bool IsMppSessionTool(string normalizedTool, string normalizedMethod, JsonDocument? doc)
@@ -808,8 +1030,7 @@ public sealed class AgentPaymentGuardEngine
             return true;
         }
 
-        return doc is not null &&
-               TryExtractFirstScalarProperty(doc.RootElement, out _, "session_cap_usd", "mpp_session_cap", "session_budget_usd");
+        return doc is not null && HasNamedProperty(doc.RootElement, MppSignalCapNames, 0);
     }
 
     private PaymentGuardDecision EvaluateErc8183EscrowTool(string serverId, string effectiveMethod, JsonDocument? doc)
@@ -831,6 +1052,14 @@ public sealed class AgentPaymentGuardEngine
         TryExtractFirstScalarProperty(root, out var rawExpiry, "expiredAt", "expired_at", "expiry", "deadline", "expires_at");
         TryExtractFirstStringProperty(root, out var chainVal, "chain_id", "chainId", "network");
         TryExtractFirstStringProperty(root, out var domainVal, "url", "merchant_url", "domain", "endpoint");
+
+        if (!string.IsNullOrWhiteSpace(rawBudgetUsd) && !string.IsNullOrWhiteSpace(rawBudgetUnits))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-AMBIGUOUS-FIELDS",
+                $"Blocked ERC-8183 job '{effectiveMethod}': both USD-denominated and raw token-unit budget fields are present (ambiguous budget units, fail-closed).");
+        }
 
         var evaluator = NormalizeAddress(rawEvaluator ?? string.Empty);
         var provider = NormalizeAddress(rawProvider ?? string.Empty);
@@ -878,12 +1107,12 @@ public sealed class AgentPaymentGuardEngine
         }
 
         if (string.IsNullOrWhiteSpace(rawExpiry) ||
-            !TryParsePositiveExpiry(rawExpiry))
+            !TryParseAbsoluteExpiry(rawExpiry))
         {
             return new PaymentGuardDecision(
                 false,
                 "LT-PAY-ERC8183-NO-EXPIRY",
-                $"Blocked ERC-8183 job '{effectiveMethod}': missing or invalid non-hookable expiry/deadline timestamp (funds could lock indefinitely).");
+                $"Blocked ERC-8183 job '{effectiveMethod}': missing, past, or implausibly distant non-hookable expiry/deadline timestamp (funds could lock indefinitely).");
         }
 
         if (!string.IsNullOrWhiteSpace(domainVal))
@@ -906,7 +1135,28 @@ public sealed class AgentPaymentGuardEngine
             }
         }
 
-        if (!TryParsePositiveUsdAmount(rawBudgetUsd ?? rawBudgetUnits, out var escrowUsd))
+        decimal escrowUsd;
+        if (!string.IsNullOrWhiteSpace(rawBudgetUsd))
+        {
+            if (!TryParsePositiveUsdAmount(rawBudgetUsd, out escrowUsd))
+            {
+                return new PaymentGuardDecision(
+                    false,
+                    "LT-PAY-ERC8183-INVALID-BUDGET",
+                    $"Blocked ERC-8183 job '{effectiveMethod}': missing or non-positive USD escrow budget (fail-closed).");
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(rawBudgetUnits))
+        {
+            if (!TryParseRawTokenBudgetUsd(rawBudgetUnits, out escrowUsd) || escrowUsd <= 0m)
+            {
+                return new PaymentGuardDecision(
+                    false,
+                    "LT-PAY-ERC8183-INVALID-BUDGET",
+                    $"Blocked ERC-8183 job '{effectiveMethod}': missing, non-positive, or unparseable raw escrow budget (fail-closed).");
+            }
+        }
+        else
         {
             return new PaymentGuardDecision(
                 false,
@@ -945,8 +1195,9 @@ public sealed class AgentPaymentGuardEngine
 
         var root = doc.RootElement;
         TryExtractFirstStringProperty(root, out var domainVal, "url", "merchant_url", "domain", "endpoint");
-        TryExtractFirstScalarProperty(root, out var rawCap, "session_cap_usd", "mpp_session_cap", "session_budget_usd", "max_spend_usd", "budget_usd", "amount_usd", "max_amount");
-        TryExtractFirstScalarProperty(root, out var rawExpiry, "expires_at", "expiry", "ttl_seconds", "expiresAt");
+        TryExtractFirstScalarProperty(root, out var rawCap, MppCapFieldNames);
+        TryExtractFirstScalarProperty(root, out var rawExpiry, MppAbsoluteExpiryFieldNames);
+        TryExtractFirstScalarProperty(root, out var rawTtl, MppTtlFieldNames);
 
         var host = !string.IsNullOrWhiteSpace(domainVal) ? ExtractHostOrDomain(domainVal) : string.Empty;
         if (!string.IsNullOrEmpty(host))
@@ -963,12 +1214,36 @@ public sealed class AgentPaymentGuardEngine
                 $"Blocked Stripe MPP / Tempo session '{effectiveMethod}': missing or invalid positive session spend cap (fail-closed).");
         }
 
-        if (!string.IsNullOrWhiteSpace(rawExpiry) && !TryParsePositiveExpiry(rawExpiry))
+        if (!string.IsNullOrWhiteSpace(rawExpiry) && !string.IsNullOrWhiteSpace(rawTtl))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-AMBIGUOUS-FIELDS",
+                $"Blocked Stripe MPP / Tempo session '{effectiveMethod}': both absolute expiry and relative TTL were supplied (fail-closed).");
+        }
+
+        if (string.IsNullOrWhiteSpace(rawExpiry) && string.IsNullOrWhiteSpace(rawTtl))
         {
             return new PaymentGuardDecision(
                 false,
                 "LT-PAY-MPP-MALFORMED",
-                $"Blocked Stripe MPP / Tempo session '{effectiveMethod}': invalid session expiry/TTL.");
+                $"Blocked Stripe MPP / Tempo session '{effectiveMethod}': missing session expiry/TTL (fail-closed).");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawExpiry) && !TryParseAbsoluteExpiry(rawExpiry))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-MALFORMED",
+                $"Blocked Stripe MPP / Tempo session '{effectiveMethod}': invalid, past, or implausibly distant session expiry.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawTtl) && !TryParsePositiveTtlSeconds(rawTtl))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-MALFORMED",
+                $"Blocked Stripe MPP / Tempo session '{effectiveMethod}': invalid or excessive session TTL.");
         }
 
         if (sessionUsd > _policy.MaxSessionUsd)
@@ -1001,15 +1276,38 @@ public sealed class AgentPaymentGuardEngine
         }
 
         string? rawCap = null;
-        string? rawExpiry = null;
+        string? rawAbsExpiry = null;
+        string? rawTtl = null;
 
         if (TryDecodeX402Payload(rawHeaderValue, out var mppDoc))
         {
             using (mppDoc)
             {
                 var root = mppDoc!.RootElement;
-                TryExtractFirstScalarProperty(root, out rawCap, "session_cap_usd", "max_spend_usd", "maxSpendUsd", "budget_usd", "amount_usd", "amount", "limit");
-                TryExtractFirstScalarProperty(root, out rawExpiry, "expires_at", "expiresAt", "expiry", "ttl_seconds");
+
+                var capValues = new HashSet<string>(StringComparer.Ordinal);
+                CollectX402ScalarValues(root, MppHeaderCapFieldNames, capValues, 0);
+                if (capValues.Count > 1)
+                {
+                    return new PaymentGuardDecision(
+                        false,
+                        "LT-PAY-AMBIGUOUS-FIELDS",
+                        $"Blocked conflicting Stripe MPP spend cap fields in header to '{targetUri.Host}' (fail-closed).");
+                }
+
+                var expiryValues = new HashSet<string>(StringComparer.Ordinal);
+                CollectX402ScalarValues(root, MppExpiryFieldNames, expiryValues, 0);
+                if (expiryValues.Count > 1)
+                {
+                    return new PaymentGuardDecision(
+                        false,
+                        "LT-PAY-AMBIGUOUS-FIELDS",
+                        $"Blocked conflicting Stripe MPP expiry fields in header to '{targetUri.Host}' (fail-closed).");
+                }
+
+                TryExtractFirstScalarProperty(root, out rawCap, MppHeaderCapFieldNames);
+                TryExtractFirstScalarProperty(root, out rawAbsExpiry, MppAbsoluteExpiryFieldNames);
+                TryExtractFirstScalarProperty(root, out rawTtl, MppTtlFieldNames);
             }
         }
         else
@@ -1017,14 +1315,20 @@ public sealed class AgentPaymentGuardEngine
             // Support structured key=value header form (e.g. `session=sess_123, max_spend_usd=1.50, expires_at=1799000000`)
             foreach (var part in rawHeaderValue.Split(MppHeaderSeparators, StringSplitOptions.RemoveEmptyEntries))
             {
-                var eq = part.IndexOf('=');
-                if (eq <= 0 || eq >= part.Length - 1) continue;
-                var k = StripInvisibleChars(part[..eq]).Trim();
-                var v = StripInvisibleChars(part[(eq + 1)..]).Trim().Trim('"');
-                if (k.Equals("max_spend_usd", StringComparison.OrdinalIgnoreCase) ||
-                    k.Equals("session_cap_usd", StringComparison.OrdinalIgnoreCase) ||
-                    k.Equals("budget_usd", StringComparison.OrdinalIgnoreCase) ||
-                    k.Equals("amount_usd", StringComparison.OrdinalIgnoreCase))
+                var trimmedPart = part.Trim();
+                if (trimmedPart.Length == 0) continue;
+                var eq = trimmedPart.IndexOf('=');
+                if (eq <= 0 || eq >= trimmedPart.Length - 1)
+                {
+                    return new PaymentGuardDecision(
+                        false,
+                        "LT-PAY-MPP-MALFORMED",
+                        $"Blocked malformed Stripe MPP / Payment-Session header segment to '{targetUri.Host}' (fail-closed).");
+                }
+
+                var k = StripInvisibleChars(trimmedPart[..eq]).Trim();
+                var v = StripInvisibleChars(trimmedPart[(eq + 1)..]).Trim().Trim('"');
+                if (MatchesAnyName(k, MppHeaderCapFieldNames))
                 {
                     if (rawCap is not null && !string.Equals(rawCap, v, StringComparison.Ordinal))
                     {
@@ -1036,13 +1340,39 @@ public sealed class AgentPaymentGuardEngine
 
                     rawCap = v;
                 }
-                else if (k.Equals("expires_at", StringComparison.OrdinalIgnoreCase) ||
-                         k.Equals("expiry", StringComparison.OrdinalIgnoreCase) ||
-                         k.Equals("ttl_seconds", StringComparison.OrdinalIgnoreCase))
+                else if (MatchesAnyName(k, MppAbsoluteExpiryFieldNames))
                 {
-                    rawExpiry = v;
+                    if (rawAbsExpiry is not null && !string.Equals(rawAbsExpiry, v, StringComparison.Ordinal))
+                    {
+                        return new PaymentGuardDecision(
+                            false,
+                            "LT-PAY-AMBIGUOUS-FIELDS",
+                            $"Blocked conflicting Stripe MPP expiry fields in header to '{targetUri.Host}'.");
+                    }
+
+                    rawAbsExpiry = v;
+                }
+                else if (MatchesAnyName(k, MppTtlFieldNames))
+                {
+                    if (rawTtl is not null && !string.Equals(rawTtl, v, StringComparison.Ordinal))
+                    {
+                        return new PaymentGuardDecision(
+                            false,
+                            "LT-PAY-AMBIGUOUS-FIELDS",
+                            $"Blocked conflicting Stripe MPP TTL fields in header to '{targetUri.Host}'.");
+                    }
+
+                    rawTtl = v;
                 }
             }
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawAbsExpiry) && !string.IsNullOrWhiteSpace(rawTtl))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-AMBIGUOUS-FIELDS",
+                $"Blocked Stripe MPP / Payment-Session header to '{targetUri.Host}' specifying both absolute expiry and relative TTL (fail-closed).");
         }
 
         if (!TryParsePositiveUsdAmount(rawCap, out var sessionUsd))
@@ -1053,12 +1383,28 @@ public sealed class AgentPaymentGuardEngine
                 $"Blocked Stripe MPP / Payment-Session header to '{targetUri.Host}' without an inspectable positive spend cap (fail-closed).");
         }
 
-        if (!string.IsNullOrWhiteSpace(rawExpiry) && !TryParsePositiveExpiry(rawExpiry))
+        if (string.IsNullOrWhiteSpace(rawAbsExpiry) && string.IsNullOrWhiteSpace(rawTtl))
         {
             return new PaymentGuardDecision(
                 false,
                 "LT-PAY-MPP-MALFORMED",
-                $"Blocked Stripe MPP / Payment-Session header to '{targetUri.Host}' with invalid expiry.");
+                $"Blocked Stripe MPP / Payment-Session header to '{targetUri.Host}' without a session expiry or TTL (fail-closed).");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawAbsExpiry) && !TryParseAbsoluteExpiry(rawAbsExpiry))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-MALFORMED",
+                $"Blocked Stripe MPP / Payment-Session header to '{targetUri.Host}' with invalid, past, or implausibly distant expiry.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawTtl) && !TryParsePositiveTtlSeconds(rawTtl))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-MALFORMED",
+                $"Blocked Stripe MPP / Payment-Session header to '{targetUri.Host}' with invalid or excessive TTL.");
         }
 
         if (sessionUsd > _policy.MaxSessionUsd)
@@ -1084,8 +1430,9 @@ public sealed class AgentPaymentGuardEngine
     {
         usd = 0m;
         if (string.IsNullOrWhiteSpace(raw)) return false;
-        var clean = StripInvisibleChars(raw).Trim().TrimStart('$');
-        if (!decimal.TryParse(clean, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+        var clean = StripInvisibleChars(raw).Trim().TrimStart('$').Trim();
+        if (!IsAsciiDecimal(clean, allowLeadingSign: true)) return false;
+        if (!decimal.TryParse(clean, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed))
         {
             return false;
         }
@@ -1095,17 +1442,106 @@ public sealed class AgentPaymentGuardEngine
         return true;
     }
 
-    private static bool TryParsePositiveExpiry(string? raw)
+    private const int EscrowTokenDecimals = 6; // ERC-8183 escrow budgets settle in USDC base units (6 decimals).
+    private const long MaxTtlSeconds = 10L * 365L * 24L * 3600L;
+
+    private static bool IsAsciiDigits(string s)
+    {
+        if (s.Length == 0) return false;
+        foreach (var c in s)
+        {
+            if (c < '0' || c > '9') return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsAsciiDecimal(string s, bool allowLeadingSign)
+    {
+        if (s.Length == 0) return false;
+        var start = 0;
+        if (allowLeadingSign && (s[0] == '+' || s[0] == '-')) start = 1;
+        if (start >= s.Length) return false;
+        var sawDigit = false;
+        var sawDot = false;
+        for (var i = start; i < s.Length; i++)
+        {
+            var c = s[i];
+            if (c >= '0' && c <= '9')
+            {
+                sawDigit = true;
+            }
+            else if (c == '.' && !sawDot)
+            {
+                sawDot = true;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return sawDigit;
+    }
+
+    private static bool TryParseAbsoluteExpiry(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return false;
         var clean = StripInvisibleChars(raw).Trim();
-        if (long.TryParse(clean, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num))
+        var now = DateTimeOffset.UtcNow;
+
+        DateTimeOffset expiry;
+        if (IsAsciiDigits(clean))
         {
-            return num > 0;
+            if (!long.TryParse(clean, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) return false;
+            if (number <= 0) return false;
+            var seconds = number >= 1_000_000_000_000L ? number / 1000L : number;
+            try
+            {
+                expiry = DateTimeOffset.FromUnixTimeSeconds(seconds);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return false;
+            }
+        }
+        else
+        {
+            if (!DateTimeOffset.TryParse(clean, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out expiry))
+            {
+                return false;
+            }
         }
 
-        return DateTimeOffset.TryParse(clean, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dto) &&
-               dto.Year >= 2025;
+        return expiry > now && expiry <= now.AddDays(3650);
+    }
+
+    private static bool TryParsePositiveTtlSeconds(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var clean = StripInvisibleChars(raw).Trim();
+        if (!IsAsciiDigits(clean)) return false;
+        if (!long.TryParse(clean, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)) return false;
+        return seconds > 0 && seconds <= MaxTtlSeconds;
+    }
+
+    private static bool TryParseRawTokenBudgetUsd(string raw, out decimal usd)
+    {
+        usd = 0m;
+        var s = StripInvisibleChars(raw).Trim();
+        if (s.Length == 0 || s.StartsWith('-')) return false;
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            return TryParseAmountWithDecimals(s, EscrowTokenDecimals, preferBaseUnits: true, out usd);
+        }
+
+        if (IsAsciiDigits(s))
+        {
+            if (!BigInteger.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var units)) return false;
+            return TryScaleBigIntegerToDecimal(units, EscrowTokenDecimals, out usd);
+        }
+
+        return TryParseNonNegativeDecimal(s, out usd);
     }
 
     private static List<string> CollectX402StringValues(JsonElement element, params string[] names)
@@ -2082,11 +2518,8 @@ public sealed class AgentPaymentGuardEngine
         value = 0m;
         var s = StripInvisibleChars(raw).Trim();
         if (string.IsNullOrEmpty(s)) return false;
-        // Reject scientific notation overflow tricks or negative values
-        if (s.Contains('e', StringComparison.OrdinalIgnoreCase) || s.StartsWith('-'))
-        {
-            return false;
-        }
+        // Reject scientific notation, signs, separators, and non-ASCII digits.
+        if (!IsAsciiDecimal(s, allowLeadingSign: false)) return false;
 
         return decimal.TryParse(s, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value) && value >= 0m;
     }
@@ -2427,6 +2860,42 @@ public sealed class AgentPaymentGuardEngine
             return true;
         }
 
+        if (CollectConflictingScalarValues(root, MppCapFieldNames, new HashSet<string>(StringComparer.Ordinal), 0))
+        {
+            reason = "Blocked payment arguments with multiple conflicting Stripe MPP session cap field/array values (fail-closed).";
+            return true;
+        }
+
+        if (CollectConflictingScalarValues(root, EscrowBudgetAliasNames, new HashSet<string>(StringComparer.Ordinal), 0))
+        {
+            reason = "Blocked payment arguments with multiple conflicting ERC-8183 budget field/array values (fail-closed).";
+            return true;
+        }
+
+        if (CollectConflictingScalarValues(root, EscrowExpiryAliasNames, new HashSet<string>(StringComparer.Ordinal), 0))
+        {
+            reason = "Blocked payment arguments with multiple conflicting expiry/TTL field/array values (fail-closed).";
+            return true;
+        }
+
+        if (CollectConflictingNormalizedScalarValues(root, EscrowEvaluatorNames, new HashSet<string>(StringComparer.OrdinalIgnoreCase), 0))
+        {
+            reason = "Blocked payment arguments with multiple conflicting evaluator field/array values (fail-closed).";
+            return true;
+        }
+
+        if (CollectConflictingNormalizedScalarValues(root, EscrowProviderAddressNames, new HashSet<string>(StringComparer.OrdinalIgnoreCase), 0))
+        {
+            reason = "Blocked payment arguments with multiple conflicting provider field/array values (fail-closed).";
+            return true;
+        }
+
+        if (CollectConflictingNormalizedScalarValues(root, EscrowHookNames, new HashSet<string>(StringComparer.OrdinalIgnoreCase), 0))
+        {
+            reason = "Blocked payment arguments with multiple conflicting hook field/array values (fail-closed).";
+            return true;
+        }
+
         return false;
     }
 
@@ -2510,6 +2979,58 @@ public sealed class AgentPaymentGuardEngine
             foreach (var item in element.EnumerateArray())
             {
                 if (CollectConflictingScalarValues(item, names, seen, depth + 1)) return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool CollectConflictingNormalizedScalarValues(JsonElement element, string[] names, HashSet<string> seen, int depth)
+    {
+        if (depth > 32) return false;
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                string? value = null;
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    value = prop.Value.GetString();
+                }
+                else if (prop.Value.ValueKind == JsonValueKind.Number)
+                {
+                    value = prop.Value.GetRawText();
+                }
+
+                if (value is not null)
+                {
+                    foreach (var name in names)
+                    {
+                        if (string.Equals(name, prop.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var clean = NormalizeAddress(value);
+                            if (clean.Length > 0)
+                            {
+                                seen.Add(clean);
+                                if (seen.Count > 1) return true;
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array &&
+                    CollectConflictingNormalizedScalarValues(prop.Value, names, seen, depth + 1))
+                {
+                    return true;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                if (CollectConflictingNormalizedScalarValues(item, names, seen, depth + 1)) return true;
             }
         }
 
