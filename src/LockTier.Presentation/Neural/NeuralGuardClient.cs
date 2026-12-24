@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -517,25 +519,13 @@ public sealed class NeuralGuardClient : IDisposable
         }
 
         if (desc is null ||
-            desc.Port is < 1024 or > 65535 ||
-            string.IsNullOrWhiteSpace(desc.Token) ||
-            desc.Token.Length is < 16 or > 256 ||
-            desc.Token.Any(char.IsControl))
+            desc.Port is < EndpointMinimumPort or > EndpointMaximumPort ||
+            string.IsNullOrWhiteSpace(desc.Token))
         {
             return null;
         }
 
-        try
-        {
-            using var p = Process.GetProcessById(desc.ProcessId);
-            if (p.HasExited) return null;
-            if (string.IsNullOrWhiteSpace(descriptorPath) &&
-                !p.ProcessName.Contains("neurald", StringComparison.OrdinalIgnoreCase))
-            {
-                return null;
-            }
-        }
-        catch
+        if (!TryValidateEndpointProcess(desc.ProcessId, desc.StartedUtc, DateTimeOffset.UtcNow))
         {
             return null;
         }
@@ -606,6 +596,131 @@ public sealed class NeuralGuardClient : IDisposable
         {
             return null;
         }
+    }
+
+    internal const int EndpointMinimumPort = 1024;
+    internal const int EndpointMaximumPort = 65535;
+    internal static readonly TimeSpan EndpointDescriptorMaxAge = TimeSpan.FromHours(24);
+    private static readonly TimeSpan EndpointFutureSkewTolerance = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan EndpointProcessStartTolerance = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan EndpointProcessStartMaxLag = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Test-only seam for resolving the executable image name of a process ID without spawning
+    /// the real sidecar binary. Production always reads the live OS process image.
+    /// </summary>
+    internal static Func<int, string?>? EndpointProcessImageResolverForTests { get; set; }
+
+    private static bool TryValidateEndpointProcess(int processId, string? startedUtcRaw, DateTimeOffset nowUtc)
+    {
+        if (processId <= 0)
+        {
+            return false;
+        }
+
+        if (!DateTimeOffset.TryParse(
+                startedUtcRaw,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var startedUtc))
+        {
+            return false;
+        }
+
+        var age = nowUtc - startedUtc;
+        if (age < -EndpointFutureSkewTolerance || age > EndpointDescriptorMaxAge)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            if (process.HasExited)
+            {
+                return false;
+            }
+
+            DateTime processStartUtc;
+            try
+            {
+                processStartUtc = process.StartTime.ToUniversalTime();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+            {
+                return false;
+            }
+
+            // Bind the descriptor timestamp to this exact process instance so a stale PID reused
+            // by an unrelated process cannot be adopted as the warm sidecar.
+            var startedInstanceUtc = startedUtc.UtcDateTime;
+            if (startedInstanceUtc < processStartUtc - EndpointProcessStartTolerance ||
+                startedInstanceUtc > processStartUtc + EndpointProcessStartMaxLag)
+            {
+                return false;
+            }
+
+            var imageName = ResolveEndpointProcessImage(processId, process);
+            return IsNeuraldProcessImageName(imageName);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static string? ResolveEndpointProcessImage(int processId, Process process)
+    {
+        var resolver = EndpointProcessImageResolverForTests;
+        if (resolver is not null)
+        {
+            return resolver(processId);
+        }
+
+        try
+        {
+            var mainModule = process.MainModule?.FileName;
+            if (!string.IsNullOrWhiteSpace(mainModule))
+            {
+                return mainModule;
+            }
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+        }
+
+        try
+        {
+            return process.ProcessName;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    internal static bool IsNeuraldProcessImageName(string? imageNameOrPath)
+    {
+        if (string.IsNullOrWhiteSpace(imageNameOrPath))
+        {
+            return false;
+        }
+
+        var name = imageNameOrPath.Trim();
+        var separator = name.LastIndexOfAny(['\\', '/']);
+        if (separator >= 0)
+        {
+            name = name[(separator + 1)..];
+        }
+
+        if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name[..^4];
+        }
+
+        // Linux /proc/<pid>/stat comm and .NET ProcessName truncate to 15 characters.
+        return string.Equals(name, "locktier-neurald", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(name, "locktier-neura", StringComparison.OrdinalIgnoreCase);
     }
 
     private void TryWriteEndpointDescriptor(int port, string token, int pid)
