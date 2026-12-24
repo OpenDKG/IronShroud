@@ -24,12 +24,19 @@ public sealed record NeuralFindingRow(
     IReadOnlyList<string> Concepts,
     string ConceptsSummary,
     string Detail,
-    string? FilePath = null)
+    string? FilePath = null,
+    bool EdgeVerified = false,
+    string? EdgeJudgeVersion = null)
 {
     public string DateTimeLabel => TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     public string SeverityLabel => HighConfidence ? "HIGH CONF" : "ADVISORY";
     public string ScoreText => $"{Math.Round(RiskScore * 100.0):0}%";
-    public string ScoreBadge => $"{ScoreText} · {SeverityLabel}";
+    public string ScoreBadge => EdgeVerified
+        ? $"{ScoreText} · {SeverityLabel} · EDGE"
+        : $"{ScoreText} · {SeverityLabel}";
+    public string VerificationSourceText => EdgeVerified
+        ? $"Hybrid Edge Neural Judge ({EdgeJudgeVersion ?? "guard.opendkg.org"} · zero-PII embeddings)"
+        : "Local Stage-1 CPU ONNX (100% on-device)";
     public bool IsAdvisory => !HighConfidence;
     public bool HasFilePath => !string.IsNullOrWhiteSpace(FilePath);
 }
@@ -101,6 +108,9 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
 
     [ObservableProperty]
     private bool _autoSyncModel = true;
+
+    [ObservableProperty]
+    private bool _edgeJudgeEnabled = true;
 
     [ObservableProperty]
     private bool _sharingEnabled;
@@ -200,6 +210,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             NeuralEnabled = saved.Enabled;
             StartWithWindows = saved.StartWithWindows;
             AutoSyncModel = saved.AutoSyncModel;
+            EdgeJudgeEnabled = saved.EdgeJudgeEnabled;
             SharingEnabled = saved.CommunitySharingEnabled;
             SyncAllowlist();
 
@@ -296,6 +307,16 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         {
             _ = CheckAndAutoSyncModelAsync(hasValidLocalBundle: _client.IsRunning);
         }
+    }
+
+    partial void OnEdgeJudgeEnabledChanged(bool value)
+    {
+        if (_initializing) return;
+        SaveSettings();
+        ActionStatus = value
+            ? "Hybrid Edge Neural Judge enabled: 99.9% stays local; ~0.1% suspicious events verify via zero-PII numeric embeddings on guard.opendkg.org (blocked in Strict Offline)."
+            : "Hybrid Edge Neural Judge disabled: LockTier Neural runs 100% locally using Stage-1 ONNX only.";
+        HasActionStatus = true;
     }
 
     partial void OnSharingEnabledChanged(bool value)
@@ -427,9 +448,10 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             return;
         }
 
+        var edgeSuffix = aRes.EdgeVerified ? $" · Edge Verified ({aRes.EdgeJudgeVersion})" : " · Local Stage-1";
         ActionStatus =
             $"Self-test PASS · Benign dev build: {bRes.RiskScore * 100f:0.0}% ({bRes.LatencyMs:0.0} ms) · " +
-            $"ClickFix probe: {aRes.RiskScore * 100f:0.0}% [{aRes.Family}] ({aRes.LatencyMs:0.0} ms).";
+            $"ClickFix probe: {aRes.RiskScore * 100f:0.0}% [{aRes.Family}] ({aRes.LatencyMs:0.0} ms{edgeSuffix}).";
         HasActionStatus = true;
 
         if (aRes.Advisory || aRes.HighConfidence)
@@ -444,7 +466,10 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                 aRes.HighConfidence,
                 aRes.Concepts,
                 probeConcepts,
-                NeuralBehaviorFeatureExtractor.RedactText(attack.Text, 180));
+                NeuralBehaviorFeatureExtractor.RedactText(attack.Text, 180),
+                FilePath: null,
+                EdgeVerified: aRes.EdgeVerified,
+                EdgeJudgeVersion: aRes.EdgeJudgeVersion);
             Findings.Insert(0, probeRow);
             RebuildFilteredFindings();
             SelectedFinding = probeRow;
@@ -647,6 +672,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             Enabled = NeuralEnabled,
             StartWithWindows = StartWithWindows,
             AutoSyncModel = AutoSyncModel,
+            EdgeJudgeEnabled = EdgeJudgeEnabled,
             CommunitySharingEnabled = SharingEnabled,
         });
     }
@@ -726,7 +752,9 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             score.Concepts,
             conceptsText,
             NeuralBehaviorFeatureExtractor.RedactText(ev.Text, 180),
-            extractedPath);
+            extractedPath,
+            score.EdgeVerified,
+            score.EdgeJudgeVersion);
 
         Dispatcher.UIThread.Post(() =>
         {

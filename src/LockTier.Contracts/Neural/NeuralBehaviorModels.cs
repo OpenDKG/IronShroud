@@ -41,13 +41,28 @@ public sealed record NormalizedBehaviorEvent(
     bool ClipboardClearedRecently = false,
     bool UserTrustedApp = false);
 
+/// <summary>
+/// Strictly numeric, zero-PII quantized behavioral embedding sequence (1..12 steps x 128 int8)
+/// produced by local Stage-1 EventEncoder ONLY for suspicious events (~0.1%) to verify
+/// against the private Cloudflare Edge Neural Judge without ever sending text, paths, or user data.
+/// </summary>
+public sealed record NeuralEscalationPayload(
+    string EncoderVersion,
+    string EmbeddingsBase64,
+    IReadOnlyList<float> Scales,
+    IReadOnlyList<float> Dts);
+
 public sealed record NeuralScoreResult(
     float RiskScore,
     bool Advisory,
     bool HighConfidence,
     string Family,
     IReadOnlyList<string> Concepts,
-    float LatencyMs);
+    float LatencyMs,
+    NeuralEscalationPayload? EscalationPayload = null,
+    bool EdgeVerified = false,
+    string? EdgeJudgeVersion = null,
+    string? EdgeTier = null);
 
 public sealed record NeuralGuardHealth(
     bool Running,
@@ -65,7 +80,8 @@ public sealed record NeuralGuardSettings(
     string? SidecarPath = null,
     IReadOnlyList<string>? AllowlistedAppFamilies = null,
     bool CommunitySharingEnabled = false,
-    bool AutoSyncModel = true);
+    bool AutoSyncModel = true,
+    bool EdgeJudgeEnabled = true);
 
 /// <summary>
 /// Strict enum-only anonymous behavioral telemetry payload sent ONLY when the user

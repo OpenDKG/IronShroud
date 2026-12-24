@@ -36,6 +36,8 @@ const MAX_BODY_BYTES: usize = 64 * 1024;
 const GRU_LAYERS: usize = 2;
 const GRU_HIDDEN: usize = 256;
 const STATE_FLOATS: usize = GRU_LAYERS * GRU_HIDDEN; // 512 f32 = 2,048 bytes per entity
+const EDGE_MAX_HISTORY_STEPS: usize = 12;
+const EDGE_ESCALATION_THRESHOLD: f32 = 0.35;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +91,15 @@ struct ScoreRequest {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct EscalationPayload {
+    encoder_version: String,
+    embeddings_base64: String,
+    scales: Vec<f32>,
+    dts: Vec<f32>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ScoreResponse {
     risk_score: f32,
     advisory: bool,
@@ -96,6 +107,8 @@ struct ScoreResponse {
     family: String,
     concepts: Vec<String>,
     latency_ms: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    escalation_payload: Option<EscalationPayload>,
 }
 
 #[derive(Deserialize)]
@@ -121,8 +134,27 @@ struct Engine {
     families: Vec<String>,
     concepts: Vec<String>,
     states: LruCache<String, Vec<f32>>,
+    emb_history: LruCache<String, VecDeque<(Vec<u8>, f32, f32)>>,
     events_scored: u64,
     recent_latencies_ms: VecDeque<f32>,
+}
+
+fn quantize_embedding_i8(emb: &[f32]) -> (Vec<u8>, f32) {
+    let mut max_abs: f32 = 0.0;
+    for &v in emb {
+        let a = if v.is_finite() { v.abs() } else { 0.0 };
+        if a > max_abs {
+            max_abs = a;
+        }
+    }
+    let scale = if max_abs > 1e-8 { max_abs / 127.0 } else { 1.0 };
+    let mut out = Vec::with_capacity(emb.len());
+    for &v in emb {
+        let clean = if v.is_finite() { v } else { 0.0 };
+        let q = (clean / scale).round().clamp(-127.0, 127.0) as i8;
+        out.push(q as u8);
+    }
+    (out, scale)
 }
 
 fn canonicalize_json_value(v: &serde_json::Value) -> String {
@@ -273,6 +305,7 @@ impl Engine {
             families: payload.families,
             concepts: payload.concepts,
             states: LruCache::new(cap),
+            emb_history: LruCache::new(cap),
             events_scored: 0,
             recent_latencies_ms: VecDeque::with_capacity(256),
         })
@@ -321,6 +354,23 @@ impl Engine {
         };
 
         let entity_key = req.entity_id.chars().take(128).collect::<String>();
+        let clean_dt = if req.delta_t.is_finite() {
+            req.delta_t.clamp(0.0, 86_400.0)
+        } else {
+            0.0
+        };
+        let (q_emb, q_scale) = quantize_embedding_i8(&emb_vec);
+        if let Some(hist) = self.emb_history.get_mut(&entity_key) {
+            if hist.len() >= EDGE_MAX_HISTORY_STEPS {
+                hist.pop_front();
+            }
+            hist.push_back((q_emb, q_scale, clean_dt));
+        } else {
+            let mut hist = VecDeque::with_capacity(EDGE_MAX_HISTORY_STEPS);
+            hist.push_back((q_emb, q_scale, clean_dt));
+            self.emb_history.put(entity_key.clone(), hist);
+        }
+
         let h_in_vec = self
             .states
             .get(&entity_key)
@@ -329,7 +379,7 @@ impl Engine {
 
         let emb_tensor = Tensor::from_array(([1usize, emb_vec.len()], emb_vec))
             .map_err(|e| format!("emb tensor: {e}"))?;
-        let dt_tensor = Tensor::from_array(([1usize, 1usize], vec![req.delta_t]))
+        let dt_tensor = Tensor::from_array(([1usize, 1usize], vec![clean_dt]))
             .map_err(|e| format!("dt tensor: {e}"))?;
         let h_tensor = Tensor::from_array(([GRU_LAYERS, 1usize, GRU_HIDDEN], h_in_vec))
             .map_err(|e| format!("h_in tensor: {e}"))?;
@@ -346,7 +396,7 @@ impl Engine {
             (r[0], f.to_vec(), c.to_vec(), ho.to_vec())
         };
 
-        self.states.put(entity_key, h_out_vec);
+        self.states.put(entity_key.clone(), h_out_vec);
 
         let temp = self.calibration.temperature.max(0.05);
         let risk_score = sigmoid(risk_logit / temp);
@@ -381,6 +431,27 @@ impl Engine {
         }
         self.recent_latencies_ms.push_back(latency_ms);
 
+        let escalation_payload = if risk_score >= EDGE_ESCALATION_THRESHOLD {
+            self.emb_history.get(&entity_key).map(|hist| {
+                let mut raw_bytes = Vec::with_capacity(hist.len() * 128);
+                let mut scales = Vec::with_capacity(hist.len());
+                let mut dts = Vec::with_capacity(hist.len());
+                for (q, sc, dt) in hist.iter() {
+                    raw_bytes.extend_from_slice(q);
+                    scales.push(*sc);
+                    dts.push(*dt);
+                }
+                EscalationPayload {
+                    encoder_version: self.calibration.model_version.clone(),
+                    embeddings_base64: base64::engine::general_purpose::STANDARD.encode(&raw_bytes),
+                    scales,
+                    dts,
+                }
+            })
+        } else {
+            None
+        };
+
         Ok(ScoreResponse {
             risk_score,
             advisory: risk_score >= self.calibration.advisory_threshold,
@@ -388,6 +459,7 @@ impl Engine {
             family,
             concepts: active_concepts,
             latency_ms,
+            escalation_payload,
         })
     }
 
@@ -650,6 +722,7 @@ fn main() {
                 if let Ok(rr) = serde_json::from_slice::<ResetRequest>(&buf) {
                     let mut eng = engine.lock().unwrap();
                     eng.states.pop(&rr.entity_id);
+                    eng.emb_history.pop(&rr.entity_id);
                     let _ = req.respond(json_response(200, r#"{"ok":true}"#.into()));
                 } else {
                     let _ = req.respond(json_response(400, r#"{"error":"invalid json"}"#.into()));

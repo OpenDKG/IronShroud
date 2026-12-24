@@ -407,7 +407,18 @@ public sealed class NeuralGuardClient : IDisposable
             if (!resp.IsSuccessStatusCode) return null;
 
             var body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            return JsonSerializer.Deserialize<NeuralScoreResult>(body, JsonOptions);
+            var localScore = JsonSerializer.Deserialize<NeuralScoreResult>(body, JsonOptions);
+            if (localScore is null) return null;
+
+            // Stage-2 Hybrid Bridge: only ~0.1% suspicious events include a numeric EscalationPayload.
+            // Escalates strictly anonymized 128-dim int8 embeddings (0 text, 0 paths, 0 PII) to
+            // guard.opendkg.org/v1/neural/judge when enabled and not in Strict Offline Mode.
+            if (localScore.EscalationPayload is not null)
+            {
+                return await TryEscalateToEdgeJudgeAsync(localScore, ct: ct).ConfigureAwait(false);
+            }
+
+            return localScore;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
@@ -418,7 +429,203 @@ public sealed class NeuralGuardClient : IDisposable
     public const string DefaultSignedBundleBaseUrl = "https://guard.opendkg.org/v1/neural/v1.1.0";
     public const string DefaultLatestCatalogUrl = "https://guard.opendkg.org/v1/neural/latest.json";
     public const string DefaultTelemetryEndpointUrl = "https://guard.opendkg.org/v1/neural/telemetry";
+    public const string DefaultEdgeJudgeEndpointUrl = "https://guard.opendkg.org/v1/neural/judge";
     public const string DefaultObservatoryNeuralUrl = "https://guard.opendkg.org/?focus=neural";
+
+    internal Func<HttpMessageHandler>? EdgeJudgeHandlerFactoryForTests { get; set; }
+
+    public static bool CanUseEdgeJudge(NeuralGuardSettings? settings, out string reason)
+    {
+        if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
+        {
+            reason = "Strict Offline Mode is active; Edge Neural Judge escalation is blocked (local Stage-1 only).";
+            return false;
+        }
+
+        if (settings is not null && !settings.EdgeJudgeEnabled)
+        {
+            reason = "Edge Neural Judge is turned OFF; scoring remains 100% local Stage-1.";
+            return false;
+        }
+
+        reason = "Hybrid 2-Stage Bridge active: 99.9% stays local; ~0.1% suspicious sequences verify via zero-PII embeddings on guard.opendkg.org.";
+        return true;
+    }
+
+    /// <summary>
+    /// Stage-2 Hybrid Bridge escalation: sends ONLY quantized 128-dim behavioral embeddings + delta_t
+    /// (zero file paths, zero commands, zero user data) to the private Cloudflare Edge Neural Judge.
+    /// Fails safe to the local Stage-1 verdict on offline mode, rate-limit (429), timeout, or error.
+    /// </summary>
+    public async Task<NeuralScoreResult> TryEscalateToEdgeJudgeAsync(
+        NeuralScoreResult localScore,
+        string? endpointOverride = null,
+        string? licenseKeyOverride = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(localScore);
+        var esc = localScore.EscalationPayload;
+        if (esc is null ||
+            string.IsNullOrWhiteSpace(esc.EmbeddingsBase64) ||
+            esc.Scales is null || esc.Scales.Count == 0 ||
+            esc.Dts is null || esc.Dts.Count != esc.Scales.Count)
+        {
+            return localScore with { EscalationPayload = null };
+        }
+
+        var settings = _settingsStore.Load();
+        if (!CanUseEdgeJudge(settings, out _))
+        {
+            return localScore with { EscalationPayload = null };
+        }
+
+        var targetUrl = string.IsNullOrWhiteSpace(endpointOverride)
+            ? (Environment.GetEnvironmentVariable("LOCKTIER_NEURAL_EDGE_URL") ?? DefaultEdgeJudgeEndpointUrl)
+            : endpointOverride.Trim();
+        if (!Uri.TryCreate(targetUrl, UriKind.Absolute, out var uri) ||
+            !(string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+              (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && uri.IsLoopback)))
+        {
+            return localScore with { EscalationPayload = null };
+        }
+
+        try
+        {
+            using var handler = EdgeJudgeHandlerFactoryForTests?.Invoke() ?? new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                ConnectTimeout = TimeSpan.FromMilliseconds(1500),
+            };
+            using var client = new HttpClient(handler, disposeHandler: true)
+            {
+                Timeout = TimeSpan.FromMilliseconds(2500),
+            };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("LockTier-NeuralGuard/1.3");
+
+            var rawLicense = !string.IsNullOrWhiteSpace(licenseKeyOverride)
+                ? licenseKeyOverride.Trim()
+                : TryLoadRawEnterpriseLicenseKey();
+            if (!string.IsNullOrWhiteSpace(rawLicense) &&
+                rawLicense.StartsWith("islic1.", StringComparison.Ordinal) &&
+                rawLicense.Length <= 8192)
+            {
+                client.DefaultRequestHeaders.TryAddWithoutValidation("X-LockTier-License", rawLicense);
+            }
+
+            var payloadJson = JsonSerializer.Serialize(new
+            {
+                encoderVersion = string.IsNullOrWhiteSpace(esc.EncoderVersion) ? "1.1.0" : esc.EncoderVersion.Trim(),
+                embeddingsBase64 = esc.EmbeddingsBase64,
+                scales = esc.Scales,
+                dts = esc.Dts,
+            }, JsonOptions);
+
+            using var content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+            using var resp = await client.PostAsync(uri, content, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return localScore with { EscalationPayload = null };
+            }
+
+            var rawResp = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (rawResp.Length > 16384)
+            {
+                return localScore with { EscalationPayload = null };
+            }
+
+            using var doc = JsonDocument.Parse(rawResp, new JsonDocumentOptions { MaxDepth = 16 });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("riskScore", out var riskEl) ||
+                riskEl.ValueKind != JsonValueKind.Number)
+            {
+                return localScore with { EscalationPayload = null };
+            }
+
+            var edgeRisk = Math.Clamp(riskEl.GetSingle(), 0f, 1f);
+            var edgeAdv = root.TryGetProperty("advisory", out var advEl) && advEl.ValueKind == JsonValueKind.True;
+            var edgeHigh = root.TryGetProperty("highConfidence", out var highEl) && highEl.ValueKind == JsonValueKind.True;
+            var edgeFamily = root.TryGetProperty("family", out var famEl) && famEl.ValueKind == JsonValueKind.String
+                ? (famEl.GetString() ?? localScore.Family)
+                : localScore.Family;
+            var edgeVer = root.TryGetProperty("judgeVersion", out var verEl) && verEl.ValueKind == JsonValueKind.String
+                ? verEl.GetString()
+                : "edge";
+            var edgeTier = root.TryGetProperty("tier", out var tierEl) && tierEl.ValueKind == JsonValueKind.String
+                ? tierEl.GetString()
+                : "community";
+
+            var edgeConcepts = new List<string>();
+            if (root.TryGetProperty("concepts", out var concEl) && concEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in concEl.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String)
+                    {
+                        var val = item.GetString();
+                        if (!string.IsNullOrWhiteSpace(val))
+                        {
+                            edgeConcepts.Add(val);
+                            if (edgeConcepts.Count >= 12) break;
+                        }
+                    }
+                }
+            }
+
+            return new NeuralScoreResult(
+                RiskScore: edgeRisk,
+                Advisory: edgeAdv,
+                HighConfidence: edgeHigh,
+                Family: edgeFamily,
+                Concepts: edgeConcepts.Count > 0 ? edgeConcepts : localScore.Concepts,
+                LatencyMs: localScore.LatencyMs,
+                EscalationPayload: null,
+                EdgeVerified: true,
+                EdgeJudgeVersion: edgeVer,
+                EdgeTier: edgeTier);
+        }
+        catch
+        {
+            return localScore with { EscalationPayload = null };
+        }
+    }
+
+    private static string? TryLoadRawEnterpriseLicenseKey()
+    {
+        try
+        {
+            var machinePath = OperatingSystem.IsWindows()
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "LockTier", "license.key")
+                : "/etc/locktier/license.key";
+            if (File.Exists(machinePath) && !StorageSafety.IsReparsePointInPath(machinePath))
+            {
+                var txt = File.ReadAllText(machinePath, Encoding.UTF8).Trim();
+                if (txt.StartsWith("islic1.", StringComparison.Ordinal)) return txt;
+            }
+
+            var envKey = Environment.GetEnvironmentVariable("LOCKTIER_LICENSE_KEY")?.Trim();
+            if (!string.IsNullOrWhiteSpace(envKey) && envKey.StartsWith("islic1.", StringComparison.Ordinal))
+            {
+                return envKey;
+            }
+
+            var localDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(localDir))
+            {
+                var userPath = Path.Combine(localDir, "LockTier", "license.key");
+                if (File.Exists(userPath) && !StorageSafety.IsReparsePointInPath(userPath))
+                {
+                    var txt = File.ReadAllText(userPath, Encoding.UTF8).Trim();
+                    if (txt.StartsWith("islic1.", StringComparison.Ordinal)) return txt;
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Checks <c>guard.opendkg.org/v1/neural/latest.json</c> (300 B) for a newer ECDSA P-256

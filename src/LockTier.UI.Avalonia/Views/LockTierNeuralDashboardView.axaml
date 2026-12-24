@@ -269,6 +269,12 @@
                     </StackPanel>
 
                     <StackPanel Spacing="2">
+                      <controls:LockTierSelectableTextBlock Text="VERIFICATION ENGINE" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.VerificationSourceText}" FontSize="10.5"
+                                                              Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
                       <controls:LockTierSelectableTextBlock Text="BEHAVIORAL SIGNALS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
                       <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.ConceptsSummary}" Classes="mono" FontSize="10.5"
                                                               Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
@@ -333,6 +339,10 @@
                       IsChecked="{Binding AutoSyncModel, Mode=TwoWay}"
                       Foreground="{DynamicResource LockTier.TextPrimary}"
                       ToolTip.Tip="Automatically checks guard.opendkg.org/v1/neural/latest.json and downloads newer ECDSA P-256 signed model bundles (skipped in Strict Offline Mode)" />
+            <CheckBox Content="Hybrid Edge Neural Judge (zero-PII verification for ~0.1% suspicious events)"
+                      IsChecked="{Binding EdgeJudgeEnabled, Mode=TwoWay}"
+                      Foreground="{DynamicResource LockTier.TextPrimary}"
+                      ToolTip.Tip="99.9% of events stay 100% local on your CPU. Only suspicious sequences escalate strictly anonymized 128-dim numeric embeddings (0 text, 0 paths, 0 PII) to guard.opendkg.org/v1/neural/judge (automatically disabled in Strict Offline Mode)." />
             <WrapPanel Orientation="Horizontal">
               <Button Content="Sync / Update Model" Classes="primary"
                       Command="{Binding DownloadSignedModelCommand}" Padding="11,5" Margin="0,0,0,6" FontSize="11" />
