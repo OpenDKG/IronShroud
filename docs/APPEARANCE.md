@@ -26,27 +26,23 @@ All font weights are embedded directly inside `LockTier.UI.Avalonia` (`Assets/Fo
 - `JetBrains Mono`
 - `System Classic` (`Segoe UI Variable Text` / `Segoe UI`)
 
-## Navigation names and groups
+## Navigation, 32-Icon Vector Pack & 3-Mode Auto Window Sizing
 
-Presentation labels only; class names, serialization, IPC contracts and persisted settings are
-unchanged.
+LockTier v1.3.0 ships a **unified 32-icon theme-aware 24×24 vector icon pack** (`LockTierIcons.axaml` / `PageIconConverter.cs`) across the sidebar, top bar, dashboards, Mini Mode, About, and Guides — automatically adapting stroke/accent contrast across all 10 light and dark themes with zero mojibake.
 
-| Previously | Now |
-|---|---|
-| Overview | Dashboard |
-| Connections | Live Connections |
-| Applications | Applications |
-| Events | Network Events |
-| Firewall | Network Control |
-| Privacy Shield | Privacy Shield (subtitle: DNS Protection) |
-| Agents | Agent Protection |
-| Agent Stats | Agent Activity |
-| AI Analyst | AI Analyst |
-| Security | Integrations |
-| Settings | Settings |
-| Support | Help & Support |
+The sidebar groups pages in security-priority order:
+- **OVERVIEW:** `Neural Dashboard`, `Guard Dashboard`, `Device Dashboard`, `Agent Dashboard`, `Privacy Dashboard`, `Network Dashboard` *(redundant `Agent Activity` removed — unified into `Agent Dashboard`; `Slim` install profile hides AI/Enterprise items until upgraded via `Settings → Install Profile → Update to Full Version…`)*
+- **AI:** `Agent Protection`, `Agent Health`, `AI Analyst`
+- **NETWORK & PRIVACY:** `Device Shield`, `Network Control`, `Privacy Shield`, `Integrations`
+- **ENTERPRISE:** `Enterprise` (License & Fleet, Policies & Compliance incl. Enterprise Neural Governance, Deployment Kit, Enterprise Guide)
+- **GENERAL:** `Settings`, `Community Guide`, `About LockTier`
 
-The sidebar groups pages as **OVERVIEW** (Agent Dashboard, LockTier Guard Dashboard, Privacy Dashboard, Network Dashboard), **AI** (Agent Protection, Agent Activity, Agent Health, AI Analyst), **NETWORK & PRIVACY** (Network Control, Privacy Shield, Integrations), **GENERAL** (Settings, How to Use, About LockTier), and **ENTERPRISE** (License & Admin, Deployment Guide). Groups open expanded by default and collapse/expand on click (`▾ / ▸`). Blocked agent activity and security findings are highlighted with a high-contrast red border (`Border.blocked-row`), and informative text across all views is selectable for copy/paste. The top title bar includes a **1-click `DEFENSE ACTIVE / DEFENSE OFF` master switch** synchronized with edge-to-edge **Emerald Green / Venetian Ruby** taskbar and system-tray icons (plus right-click tray quick actions for toggling defenses and switching Mini/Simple/Advanced views).
+Groups open expanded by default and collapse/expand on click (`▾ / ▸`). Blocked agent activity and security findings are highlighted with a high-contrast red border (`Border.blocked-row`), and informative text across all views is selectable for copy/paste.
+
+### Top Bar, `Total Scan` & Window Modes
+- **1-Click `DEFENSE ACTIVE / DEFENSE OFF` master switch** synchronized with edge-to-edge **Emerald Green / Venetian Ruby** taskbar and system-tray icons.
+- **`Total Scan` button** in the top header launches a compact 4-tab report popup (`Threats`, `Protections` + `Enable All`, `OS Hardening`, `Review` with red `CRITICAL` badges and calibrated `Flagged` heuristic triage) where clicking `Open` closes the popup and jumps straight to the target module.
+- **3-Mode Auto Window Sizing (`Mini | Simple | Advanced`):** switching modes automatically resizes the desktop window to fit content cleanly without manual dragging — including the **3×2 6-card Mini Mode** (`Firewall`, `Privacy`, `Guard`, `Device`, `AI Agents`, `Neural Dashboard`).
 
 ## Native backdrop: what is actually used
 

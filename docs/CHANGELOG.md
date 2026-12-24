@@ -1,3 +1,20 @@
+## What's in 1.3.0
+
+- **Layer 13 — LockTier Neural Behavioral AI (`locktier-neurald` Local ONNX Sidecar):**
+  - Shipped the open-source Rust ONNX Runtime sidecar (`tools/locktier-neurald`) bundled cleanly with `onnxruntime` across Windows (`x64`), Linux (`amd64`), and macOS (`arm64` & `x64`), scoring live behavioral sequences across 7 attack families completely on-device on `127.0.0.1` with zero cloud uploads.
+  - Added fail-closed ECDSA P-256 + SHA-256 bundle verification (`NeuralModelVerifier`), signed model updates via `https://guard.opendkg.org/v1/neural/*` with toggleable **`AutoSyncModel`**, dedicated **Neural Dashboard** with right-hand Inspector explanations and user-confirmed **Safe Quarantine** (`.quar`), transparent Open-Core licensing ([docs/NEURAL_MODEL_LICENSE.md](NEURAL_MODEL_LICENSE.md)), and **strictly opt-in zero-PII Neural Pattern Sharing** (OFF by default) feeding the **8th LockTier Guard Observatory cluster** (`https://guard.opendkg.org/?focus=neural`).
+  - Added Enterprise Neural governance: MDM **`ForceNeuralGuardOn`** lock, secret-free **OCSF v1.1 (`class_uid 2004`)** SIEM export, and Enterprise Neural cards in *Enterprise → Policies & Compliance*.
+- **Redesigned 5-Profile Installer (`LockTier-Setup.exe` & Unix `install-from-github.sh`):**
+  - Introduced **4 personal/dev profiles (`Full`, `Partial`, `Slim`, `Custom`)** plus a dedicated **`Enterprise`** top switcher tab (`Personal & Dev | Enterprise`) with live offline ECDSA P-256 verification for `.lic`/`.key` files, `managed-policy.json` file picker, and 1-click Hardened / Air-Gap presets.
+  - Added a modern native folder picker (**`Change…`**) rejecting UNC/symlink targets and auto-appending `\LockTier` on shared roots, in-window **`What's included ⓘ`** overlays, auto-sizing compact theme-matched `Agree` UI, **Clean Binary Refresh (`CleanStaleInstallDirBinaries`)** preserving 100% of `%LocalAppData%\LockTier` and `%ProgramData%\LockTier`, and **1-click free `Update to Full Version…`** in *Settings → Install Profile* for `Slim` installs.
+- **Top-Bar `Total Scan`, Direct Click-to-Finding Critical Alerts & Unified Desktop UX:**
+  - Added top-bar **`Total Scan`** popup with 4 compact tabs (`Threats`, `Protections` + `Enable All`, `OS Hardening`, `Review`), red `CRITICAL` badges, calibrated `Flagged → Review` heuristic triage, and direct jump-to-module `Open` actions.
+  - Upgraded `LockTierAlertService` + `AlertCenter` so critical computer-threatening alerts (Malware, Ransomware, ClickFix, Crypto-Clipper, High-Confidence Neural) show clickable 18-second red-bordered toasts that jump straight to the exact finding in its Inspector while keeping routine `FLAGGED` and agent audit items quiet.
+  - Unified the desktop UI with a **32-icon theme-aware 24×24 vector icon pack**, **3×2 6-card Mini Mode** (including `Neural Dashboard`), **3-mode auto window sizing** (`Mini | Simple | Advanced`), security-priority dashboard ordering (`Network Dashboard` moved to bottom), removed redundant `Agent Activity`, updated `About` / `Community Guide` / `Enterprise Guide`, and fixed `CollectionSync.SyncInPlace` startup race.
+- **Cross-Platform & Headless CLI Parity (`Windows`, `Linux`, `macOS`, `CLI`):**
+  - Added `locktier neural <status|verify|sync|enable|disable> [--json]` and `locktier total-scan [--json]` to `LockTier.Cli`.
+  - Synchronized all 5 install profiles, custom install dir, Enterprise provisioning, and Apple Silicon (`osx-arm64`) support across `scripts/install-from-github.sh`, `UnixAgentSetup.cs`, `scripts/publish-setup.ps1`, `scripts/linux/package.sh`, `scripts/macos/package-app.sh`, and `.github/workflows/release-packages.yml`.
+
 ## What's in 1.2.4
 
 - **Enterprise MDM Runtime Enforcement & ReDoS/Migration Hardening:**

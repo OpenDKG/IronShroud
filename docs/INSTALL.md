@@ -1,88 +1,72 @@
-# Installing LockTier — core, Complete and optional modules
+# Installing LockTier — Profiles, Enterprise Setup & Cross-Platform Installers
 
-> **Development build - use at your own risk.** LockTier is under active development and may contain
-> defects, incomplete features or regressions. Firewall changes can interrupt connectivity, DNS
-> changes can break name resolution, and agent hooks can block tools or files. Do not rely on it as
-> your only security control. Keep a backup of your existing network settings and a way to
-> restore connectivity if a rule or DNS change causes problems. The setup keeps
-> **Install LockTier** disabled until you acknowledge these risks.
+> **Security notice:** LockTier is a local-first endpoint and AI-agent security suite. Firewall changes can interrupt connectivity, DNS changes can affect name resolution, and agent hooks can block tools or files. Keep a recovery path for firewall/DNS changes. Graphical setup keeps **Install LockTier** / **Update LockTier** disabled until you explicitly confirm the compact risk acknowledgement bar.
 
-The **core portable installer** can install the desktop application for the current Windows user
-without administrator rights, Windows service registration, a driver or firewall changes.
-**Complete installation** installs LockTier's full **lightweight native 12-layer stack** (Desktop UI,
-local service, OS Firewall Shield, Privacy Shield DNS/DoH, read-only LockTier Guard Bloom sync, native
-`McpGuard` / `membridged` companions, and local AI coding-agent hooks) with **zero heavy third-party
-servers** — **neither OriginTrail DKG nor Umanitek Blackbox is installed by default**. Enabling
-**LockTier Shield** requires an explicit administrator approval to install the privileged Windows service.
+The recommended Windows release asset is **`LockTier-Setup.exe`**: a single self-contained, theme-aware, auto-sizing installer with the Desktop app, Service, and **LockTier Neural AI (`locktier-neurald` + `onnxruntime`)** payload embedded and SHA-256 verified against its embedded manifest.
 
-The recommended GitHub release asset is `LockTier-Setup.exe`: a single self-contained setup
-executable with the desktop and service payload embedded and a theme-aware interface matching the
-selected LockTier theme. Double-click it, choose **Complete** or **Partial**, and click
-**Install LockTier** (or **Update LockTier**). It installs for the current user, creates a Start Menu
-shortcut, automatically launches LockTier upon completion, and exits the installer cleanly. No .NET
-runtime, administrator rights, service registration or firewall change is required for core setup.
+## Install Profiles (`Personal & Dev` | `Enterprise`)
 
-Where a Microsoft Store edition is available, it contains the core features but excludes optional
-DKG/Blackbox installers and AI-agent hooks.
+`LockTier-Setup.exe` (Windows) and `scripts/install-from-github.sh` (Linux & macOS) share the exact same **5-profile model** so personal users, developers, and IT/MDM administrators get predictable, zero-bloat defaults — **neither OriginTrail DKG nor Umanitek Blackbox is ever installed automatically** in any profile:
 
-The setup's **Complete installation** option installs the full native LockTier protection stack
-(Desktop UI, local service, Firewall Shield, Privacy Shield DNS/DoH, native `McpGuard` / `membridged`,
-and managed AI-agent hooks) cleanly in seconds without downloading Python, Node.js, DKG, or Blackbox.
-Uncheck it for **Light / Partial installation** if you only want core LockTier monitoring/firewall/DNS
-without modifying any local AI coding-agent hook files (Claude Code, Cursor, Codex, OpenCode, Windsurf,
-DeepSeek). Optional third-party integrations (**OriginTrail DKG v10** and **Umanitek Blackbox**) are
-never installed automatically — they are strictly opt-in from the UI later if you explicitly choose to
-add them. Codex still requires its own one-time `/hooks` trust review. VirusTotal is optional and its
-API key is configured later on the Security page.
+| Profile | Best for | What is enabled out of the box | UI default |
+|---|---|---|---|
+| **`Full`** *(recommended)* | Developers, power users & AI coding workstations | All **6 protection layers** enabled immediately: OS Firewall Shield, Privacy Shield DNS/DoH, LockTier Guard Bloom + Runtime Shields, Device Shield (Layers 10–12), **LockTier Neural AI (Layer 13)**, plus native `McpGuard` / `membridged` and managed AI-agent hooks. | Advanced / Simple switchable |
+| **`Partial`** | Users who want full OS/network/device protection without touching IDE/agent hook files | Core Firewall Shield, Privacy Shield DNS/DoH, LockTier Guard, Device Shield, and **LockTier Neural AI**, without modifying local AI coding-agent configs (Claude Code, Cursor, Codex, OpenCode, Windsurf, DeepSeek). | Simple / Advanced |
+| **`Slim`** | Everyday PC users who want lightweight, zero-clutter personal protection | Firewall Shield, Privacy DNS, LockTier Guard Block, Device Shield, and zero-config **LockTier Neural AI** — hides AI Agent/MCP/Enterprise views. Includes a **1-click free `Update to Full Version…`** button in *Settings → Install Profile* that preserves 100% of history and rules. | Simple |
+| **`Custom`** | Operators choosing exact components | Pick individual components (Firewall Shield, Privacy Shield, LockTier Guard, Neural AI, AI Agent Hooks, Autostart) before installing. | User choice |
+| **`Enterprise` tab** | IT / Security teams & managed fleets | Dedicated top switcher (`Personal & Dev` \| `Enterprise`) with live **offline ECDSA P-256** verification for `.lic`/`.key` files, `managed-policy.json` picker, and 1-click **Hardened** / **Air-Gap** presets written atomically to `%ProgramData%\LockTier\` (Windows) or `/etc/locktier/` (Linux/macOS). | Policy-locked |
 
-The portable installer copies two
-self-contained executables (desktop and optional service), verifies their SHA-256 and creates a
-Start Menu shortcut.
+Every profile in `LockTier-Setup.exe` includes an in-window **`What's included ⓘ`** breakdown and a native folder picker (**`Change…`**) so personal users and enterprises can choose any safe local installation folder (UNC network paths and symlink targets are rejected; choosing a shared root automatically appends `\LockTier`).
+
+Where a Microsoft Store edition is available, it contains the core features but excludes optional DKG/Blackbox installers and AI-agent hooks. Codex still requires its own one-time `/hooks` trust review. VirusTotal is optional and configured later under *Integrations*.
 
 ## Requirements
 
-- Windows 11 x64 (Windows 10 x64 is best-effort).
-- No .NET runtime: the published build is self-contained.
-- No administrator rights for **core portable copying/launching**; LockTier Shield and some optional
-  actions can require elevation.
-- A local core archive can be installed without internet. The online bootstrap, Complete
-  installation, source-list updates and third-party integrations require connectivity.
+- **Windows:** Windows 11 x64 (Windows 10 x64 supported).
+- **Linux:** Ubuntu 24.04 amd64 (`.deb` package or `install-from-github.sh` + standalone CLI).
+- **macOS:** Apple Silicon (`arm64`) and Intel (`x64`) app archives + standalone CLI.
+- No .NET, Python, or Node.js runtime required: published Desktop, CLI, and `locktier-neurald` builds are self-contained.
+- No administrator rights for **core portable copying/launching**; OS Firewall Shield, Privacy Shield DNS, and Enterprise machine-wide MDM provisioning request explicit elevation.
+- A local archive can be installed without internet. Online bootstrap, blocklist updates, Neural model sync, and optional third-party integrations require connectivity.
 
-## Install
+## Install (Windows, Linux & macOS)
 
-The shortest scripted path from a GitHub release is the bootstrap installer. **Review the remote
-script before executing it**; alternatively download the LockTier-Setup.exe binary from an authorized
-release and inspect its published SHA-256. The bootstrap downloads the latest
-`LockTier-<version>-win-x64.zip`, verifies `SHA256SUMS.txt`, installs for the current user and starts
-the app:
+### Graphical Installer (Recommended on Windows)
+Download `LockTier-Setup.exe` from [GitHub Releases](https://github.com/OpenDKG/LockTier/releases/latest), verify its SHA-256 against `SHA256SUMS.txt`, choose your profile (`Full`, `Partial`, `Slim`, `Custom`, or switch to the `Enterprise` tab), optionally pick a custom install folder via **`Change…`**, and click **Install LockTier** (or **Update LockTier**).
 
+### Scripted Bootstrap Installers (SHA-256 Verified)
+Review remote scripts before running; both verify `SHA256SUMS.txt`:
+
+**Windows x64 (PowerShell):**
 ```powershell
 irm https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-from-github.ps1 | iex
 ```
 
-The bootstrap installs from the public `OpenDKG/LockTier` releases by default; `-PublicRelease` is
-still accepted for backwards compatibility and forces that public source.
+**Linux (amd64) & macOS (Apple Silicon `arm64` / Intel `x64` · Bash):**
+```bash
+# Default Full Desktop install (supports --profile full|partial|slim|custom|enterprise, --install-dir, --license-file, --policy-file)
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-from-github.sh | bash
 
-This command executes a downloaded script immediately. Use it only if you trust the repository and
-have reviewed the script. You can instead download the graphical installer or release ZIP and run
-it locally. The core install does not modify Windows Firewall; enabling LockTier Shield is a separate
-action with additional consent.
+# Example: Lightweight Slim profile
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-from-github.sh | bash -s -- --profile slim
+```
 
-To install from a downloaded release ZIP without the online bootstrap, extract the archive and
-run `install-portable.ps1` from the extracted folder. The ordinary graphical installer is
-recommended for most users.
+The bootstrap installs from the public `OpenDKG/LockTier` releases by default; `-PublicRelease` is still accepted on Windows for backwards compatibility.
 
-Defaults:
+To install from a downloaded release ZIP on Windows without the online bootstrap, extract the archive and run `install-portable.ps1` from the extracted folder.
+
+Defaults (Windows):
 
 | Item | Location |
 |---|---|
-| Executable | `%LOCALAPPDATA%\Programs\LockTier\LockTier.Desktop.exe` |
-| Service (optional, run manually) | `%LOCALAPPDATA%\Programs\LockTier\LockTier.Service.exe` |
-| Manifest (version, SHA-256, time) | `%LOCALAPPDATA%\Programs\LockTier\install.json` |
+| Executable | `%LOCALAPPDATA%\Programs\LockTier\LockTier.Desktop.exe` (or chosen custom folder) |
+| Service | `%LOCALAPPDATA%\Programs\LockTier\LockTier.Service.exe` (or `C:\Program Files\LockTier\Service\` when Shield service is installed) |
+| Neural AI sidecar | `%LOCALAPPDATA%\Programs\LockTier\locktier-neurald.exe` + `onnxruntime.dll` |
+| Manifest (version, SHA-256, time) | `<InstallDir>\install.json` |
 | Start Menu shortcut | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\LockTier.lnk` |
-| Local data (created by the service) | `%LOCALAPPDATA%\LockTier` |
+| Local data (history, rules, quarantine, models) | `%LOCALAPPDATA%\LockTier` and `%ProgramData%\LockTier` |
 
-Use `-NoShortcut` to skip the shortcut and `-InstallDir` to choose another directory.
+Use `-NoShortcut` to skip the shortcut and `-InstallDir` (or `--install-dir=<path>` in `LockTier-Setup.exe`) to choose another directory.
 
 ## First run
 
@@ -116,13 +100,14 @@ default; add `-RemoveData` to delete the LockTier database (`locktier.db` and WA
 files in the installation directory are never deleted. Junction and symbolic-link paths are skipped
 so cleanup cannot recurse into user data outside the installation.
 
-## Upgrading from an earlier build
+## Upgrading from an earlier build (Clean Binary Refresh)
 
-When upgrading with `LockTier-Setup.exe` (via UI or `--silent`), Setup automatically closes running
-`LockTier.Desktop` processes cleanly without blocking prompts, preserves existing configuration and
-local state while updating binaries in place, automatically launches the updated LockTier build, and
-closes the installer. (If overwriting manually via the portable ZIP scripts instead of Setup, stop
-any running LockTier instance first.)
+When upgrading with `LockTier-Setup.exe` (via UI or `--silent`), Setup automatically:
+1. Closes running `LockTier.Desktop`, `locktier-neurald`, and companion processes cleanly without blocking prompts.
+2. Runs **Clean Binary Refresh (`CleanStaleInstallDirBinaries`)** inside the installation directory to remove obsolete DLL/EXE files left over from older versions — while **strictly preserving** `%LOCALAPPDATA%\LockTier` and `%ProgramData%\LockTier` (your SQLite history, firewall rules, quarantine vault, signed neural models, license, and settings).
+3. Verifies the new embedded payload SHA-256 manifest, launches the updated LockTier build automatically, and exits cleanly.
+
+*(If you installed the `Slim` profile and later want all AI Agent/MCP/Enterprise features, click **Settings → Install Profile → Update to Full Version…** — zero re-download required, 100% history preserved.)*
 
 The public product name changed to LockTier. On first start from pre-LockTier builds, LockTier runs a
 one-time local migration: it moves legacy data into `%LOCALAPPDATA%\LockTier`, renames the database

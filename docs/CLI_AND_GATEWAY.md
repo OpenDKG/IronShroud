@@ -1,10 +1,10 @@
-# LockTier CLI & AI Security Gateway (`v1.2.2`)
+# LockTier CLI & AI Security Gateway (`v1.3.0`)
 
 > For a transparent breakdown of what LockTier deterministically blocks vs. warns on vs. requires an OS/kernel sandbox, see [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md).
 
 **Cross-platform headless security CLI and server-to-cloud AI Security Gateway reverse proxy for Windows, Linux, and macOS.**
 
-LockTier CLI ships all **12 Core Protection Layers** in a single self-contained native binary with zero GUI or Python dependencies — including **Local & Enterprise 2-Way DLP**, **17 ECDSA P-256 Runtime Shields**, the **307,800+ indicator local LockTier Guard Bloom filter**, **Non-Custodial Agent Payment & `x402` Guard** (`--payment-policy`, `--no-payment-guard`), **Layer 10 Clipboard & ClickFix Shield**, **Layer 11 Agent Secret Vault (Zero-Knowledge Proxy)**, and **Layer 12 OS Security Posture & 1-Click Hardening**.
+LockTier CLI ships all **13 Core Protection Layers** in a single self-contained native binary with zero GUI or Python dependencies — including **Local & Enterprise 2-Way DLP**, **17 ECDSA P-256 Runtime Shields**, the **307,800+ indicator local LockTier Guard Bloom filter**, **Non-Custodial Agent Payment & `x402` Guard** (`--payment-policy`, `--no-payment-guard`), **Layer 10 Clipboard & ClickFix Shield**, **Layer 11 Agent Secret Vault (Zero-Knowledge Proxy)**, **Layer 12 OS Security Posture & 1-Click Hardening**, and **Layer 13 LockTier Neural Behavioral AI (`locktier neural`)** plus unified **`locktier total-scan`**.
 
 ---
 
@@ -158,6 +158,8 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 | `locktier scan-extensions [--json]` | Audits installed browser extensions (**12 browsers**) and IDE extensions (**VS Code, VS Code Insiders, Cursor, Windsurf**) for Bloom IOCs (307,800+), malicious `package.json` lifecycle scripts, and AI/Web3 publisher impersonation. |
 | `locktier scan-org <dir> [--json \| --format md] [--local-audit] [--verify-registries]` | Walks local workspaces/repositories to detect Shadow AI agents, malicious hooks & `.claude/settings.local.json` inline secrets (`LT-AI-001`), Unicode/ToxicSkills/MemoryTrap (`LT-AI-002`), skill rotsquatting (`LT-AI-003`), drive-by configs + Chrome CDP `9222` + `0.0.0.0` Vite/Ollama/MCP ports & env flags (`LT-AI-004`), Git config RCE & nested bare repos (`LT-AI-005`), `.devcontainer/devcontainer.json` host execution (`LT-AI-006`), `.github/workflows/*.yml` GhostAction secret exfil (`LT-AI-007`), and IDE extensions (`LT-AI-008` via `--local-audit`). Outputs terminal table, `--json`, or CTO-ready `--format md` (`0 bytes uploaded`). |
 | `locktier mcp-wrap --server <id> [opts] -- <cmd> [args...]` | Fail-closed user-space stdio MCP wrapper for `--profile ai-only` (**Zero EDR Conflict**): enforces **SHA-256 Schema Pinning** on `tools/list` (blocks MCP rug pulls unless `--approve-schema-change`), deterministic **`PreToolUse` guard** (blocks untrusted `git remote`/`git push`, `.env`/`~/.ssh`/`lt_vault_*` exfil, and OAuth `token_endpoint` issuer hijacks), and writes **ECDSA P-256 hash-chained Signed Action Receipts** (verify via `locktier mcp-wrap --verify-receipts`). |
+| `locktier neural <status\|verify\|sync\|enable\|disable> [--json]` | Inspects Layer 13 LockTier Neural AI status, verifies ECDSA P-256 + SHA-256 signatures of local ONNX model bundles fail-closed, syncs signed bundles from `guard.opendkg.org/v1/neural/*` (respects Strict Offline), or enables/disables the local neural guard. |
+| `locktier total-scan [--json]` | Runs a unified cross-layer audit (OS hardening posture, installed browser/IDE extensions, local MCP configs, Neural bundle integrity, and protection readiness) with CI-friendly exit codes and JSON output. |
 | `locktier license-info [--license <key>]` | Offline ECDSA P-256 verification of `islic1.` Enterprise keys (0 phone-home). |
 | `locktier gateway --upstream <url> [opts]` | Runs the headless AI Security Gateway reverse proxy (`--listen`, `--mode block\|audit`, `--redact`, `--pii-dlp`, `--dlp-rules`, `--siem-webhook`, `--relay`). |
 | `locktier version` | Prints the installed LockTier CLI version. |
@@ -197,7 +199,7 @@ Community (`GPL-3.0`) is free forever. Commercial teams can unlock modular offli
 
 - **AI DevSecOps (`ai-devsecops`):** Zero-EDR-conflict local AI Gateway (`--redact`, `--pii-dlp`, `--dlp-rules`), Agent Secret Vault, multi-agent `scan-org` CI enforcement, and SIEM webhook export.
 - **Web3 Shield (`web3-shield`):** ClickFix & Crypto-Clipper guard, 12-browser wallet extension auditing, Agent Secret Vault, and LockTier Guard IOC feed for crypto teams & trading desks.
-- **Enterprise (`enterprise`):** All 12 layers + self-hosted Fleet Console, MDM `--silent` deployment, custom org policies, and SLA.
+- **Enterprise (`enterprise`):** All 13 layers (incl. MDM `ForceNeuralGuardOn` lock + secret-free OCSF v1.1 `class_uid 2004` Neural SIEM events) + self-hosted Fleet Console, MDM `--silent` deployment, custom org policies, and SLA.
 
 ```bash
 # Verify your offline Enterprise license key
@@ -216,7 +218,7 @@ locktier gateway \
 
 ---
 
-## Layers 10–12 CLI Commands (`v1.0.7+`)
+## Layers 10–13 CLI Commands (`v1.0.7–v1.3.0`)
 
 ### Layer 10: Clipboard & ClickFix Shield (`locktier clipboard-check`)
 
@@ -259,6 +261,27 @@ locktier harden --json
 locktier harden --apply win.defender.cfa
 ```
 
+### Layer 13: LockTier Neural Behavioral AI (`locktier neural`) & Unified `locktier total-scan`
+
+Verifies and manages the local ONNX behavioral model bundle (`locktier-neurald` on `127.0.0.1`) or runs a complete cross-layer workstation scan in one command:
+
+```bash
+# Check Neural AI status, active model version & sidecar health
+locktier neural status --json
+
+# Fail-closed ECDSA P-256 + SHA-256 verification of the local ONNX bundle
+locktier neural verify
+
+# Sync latest ECDSA-signed model bundle from guard.opendkg.org/v1/neural/* (blocked in Strict Offline)
+locktier neural sync
+
+# Enable or disable Layer 13 locally (respects Enterprise MDM forceNeuralGuardOn)
+locktier neural enable
+
+# Run unified cross-layer Total Scan (OS hardening, extensions, MCP, Neural integrity)
+locktier total-scan --json
+```
+
 ---
 
-Learn more: [AI DevSecOps & Enterprise](https://opendkg.org/locktier/enterprise) · [Web3 & Crypto Teams](https://opendkg.org/locktier/web3) · [Cursor & Claude Code Local DLP Guide](https://opendkg.org/locktier/guides/cursor-claude-code-local-dlp).
+Learn more: [AI DevSecOps & Enterprise](https://opendkg.org/locktier/enterprise) · [Web3 & Crypto Teams](https://opendkg.org/locktier/web3) · [LockTier Neural Behavioral AI Guide](https://opendkg.org/locktier/guides/neural-behavioral-ai-onnx) · [Cursor & Claude Code Local DLP Guide](https://opendkg.org/locktier/guides/cursor-claude-code-local-dlp).

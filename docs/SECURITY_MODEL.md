@@ -1,19 +1,19 @@
 # LockTier security and privacy model
 
-**Applies to:** LockTier 0.32.0+ for Windows. LockTier is a security tool under active development and cannot guarantee prevention of every threat.
+**Applies to:** LockTier `v1.3.0` (Windows, Linux, macOS & Headless CLI). LockTier is a user-space local-first security suite with OS firewall/DNS adapters and cannot guarantee prevention of every threat. For the detailed three-tier boundary table, see [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md).
 
 ## Trust boundaries and responsibilities
 
 | Component | Runs where | Main authority | Important boundary |
 |---|---|---|---|
-| Avalonia desktop | Signed-in Windows user | UI, local display, explicit user actions | No silent elevation; no generic remote control |
-| LockTier service | Local Windows host (installed Shield service: LocalSystem; portable monitoring: per-user service/process) | Observations, bounded stores and privileged LockTier rule coordinator | Service validates typed IPC; Windows Firewall does actual enforcement |
-| Windows Firewall | Windows OS | Applies persistent rules | LockTier manages only its own named rules |
-| Privacy Shield | Local LockTier service | Loopback DNS resolution and blocklists | DNS filtering only; it is not an inline network firewall |
-| Blackbox guard/dashboard | Optional local third-party module; installed by default in Windows Setup (Complete) | Agent hook decisions, audit, graph cache, reporter integration | Mode and functioning hook/guard determine protection |
-| DKG node | Optional separate process; installed and started by default in Windows Setup (Complete) | Network sync and external knowledge | May contact peers; local status does not prove sync |
-| AI provider / VirusTotal | Opt-in third-party endpoints | External inference or reputation evidence | May transmit bounded data upon user's explicit configuration/action |
-| Community feed hosts | Third-party endpoints; the feed is enabled by a Complete or Light install | Reputation lists | Downloads when the desktop app starts with the feed enabled |
+| Avalonia desktop | Signed-in OS user | UI, local display, Total Scan, explicit user actions | No silent elevation; no generic remote control |
+| LockTier service (`LockTier.Service` / `locktierd`) | Local host (Shield service: LocalSystem/root; portable: per-user) | Observations, bounded stores, and privileged LockTier rule coordinator | Service validates typed IPC; OS firewall (`WFP`/`nftables`/`pf`) enforces packets |
+| LockTier Neural sidecar (`locktier-neurald`) | Local loopback (`127.0.0.1`) per-user Rust ONNX process | Local behavioral sequence scoring across 7 attack families (Layer 13) | Verifies ECDSA P-256 + SHA-256 model manifests fail-closed; never uploads files/prompts; user confirms Safe Quarantine |
+| OS Firewall (`WFP` / `nftables` / `pf`) | Operating System | Applies persistent rules | LockTier manages only its own named rules |
+| Privacy Shield | Local LockTier service | Loopback DNS resolution (`127.0.0.1:53`) and blocklists + DoH | DNS filtering only; automatically defers to active VPN tunnels |
+| LockTier Guard Thin Relay (`guard.opendkg.org`) | Public read-only edge relay (or private VPC relay) | Publishes ECDSA-signed Bloom filter (`~368 KB`), 17 Runtime Shields, and signed Neural ONNX bundles | Read-only sync by default; zero device IDs; disabled in Strict Offline Mode; opt-in sharing is OFF by default |
+| Blackbox guard / OriginTrail DKG | **Strictly optional** third-party modules (**never** installed by default in any profile) | Optional external agent audit/graph sync | Installed and started only if explicitly triggered by the user under *Integrations* |
+| AI provider / VirusTotal | Opt-in third-party endpoints | External inference or hash-only reputation evidence | May transmit bounded data only upon explicit user configuration/action; VirusTotal sends SHA-256 hashes only |
 | Read-only MCP adapter | Local stdio process | Read-only queries through LockTier pipe | No arbitrary file, shell, process kill, OS-rule write or generic execution tool |
 
 ## Local IPC and privileged firewall writes
@@ -52,7 +52,9 @@ LockTier's own database is not generally encrypted at rest. File ACLs, restricte
 | AI Analyst | Explicitly configured and invoked; automatic analysis optional and off by default; no provider endpoint or model configured by default | Evidence about current connections, including process command lines, local IP addresses and subnets, gateway addresses and the DNS suffix (full list in [PRIVACY.md](../PRIVACY.md)) | Remote provider sees the evidence. Path redaction covers the program path field only; command-line sanitising is pattern-based |
 | VirusTotal hash lookup | Opt-in API key and user checks hash | File SHA-256, not the file bytes | Provider can correlate lookups |
 | Community feed | **Enabled by a Complete or Light install** with the recommended bundle; fetched when the desktop app starts, and on *Refresh feed* | HTTPS fetch from each list host; optional bearer token for a configured feed | The bundle holds an offline starter list plus remote lists (`botvrij.eu` and a personal GitHub repository) |
-| DKG/Blackbox installation and sync | Installed and started by a Complete install, the default in Windows Setup; otherwise the user elects to install/start/enable the integration | Network package downloads, DKG peer traffic and sync metadata | Localhost API reads are local, but the underlying node is networked |
+| LockTier Guard Bloom, Runtime Shields & Neural ONNX model sync | Read-only HTTPS sync from `guard.opendkg.org` when Strict Offline is inactive (`AutoSyncModel` toggleable for Layer 13) | Read-only HTTPS GET for ECDSA P-256 signed bundles (`bloom.bin`, `runtime-shields.json`, `/v1/neural/*`); zero device IDs | Tampered/unsigned bundles rejected fail-closed; blocked completely in Strict Offline Mode (`LOCKTIER_OFFLINE=1` or MDM `ForceStrictOffline`). See [NEURAL_MODEL_LICENSE.md](NEURAL_MODEL_LICENSE.md) |
+| Neural Pattern Sharing (Layer 13) | **Strict opt-in (`off` by default)** | Fixed schema-validated enums only (attack family, confidence bucket, OS class, model version) to `guard.opendkg.org/v1/neural/observations` | Strictly zero file names, paths, command lines, process names, usernames, or IP addresses |
+| DKG/Blackbox installation and sync | **Strict opt-in (`off` by default — never installed automatically in `Full`, `Partial`, `Slim`, or `Enterprise`)** | Network package downloads, DKG peer traffic and sync metadata only if explicitly installed | Localhost API reads are local, but the underlying third-party node is networked when enabled |
 | Community IOC report | Explicit **opt-in** consent (`off` by default) and manual or approved sharing | Signed, normalized threat indicator and reporter identity | Automatic sharing starts unchecked in Setup and First-Run setup |
 | VM publication | Not implemented directly in LockTier | None by LockTier | Any TRAC/gas-funded publishing belongs to an external, explicitly approved integration |
 
@@ -82,9 +84,9 @@ The normalized IOC sharing path excludes loopback, private/local/special-use des
 
 ## Supported packaging modes
 
-- Portable/desktop setup: may run local monitoring without a registered service; Shield setup and optional integrations involve further steps and permissions.
-- Complete installation: explicitly selected Blackbox/DKG/hook installers; installation and cloud/peer communication may require network access and additional consent.
-- Microsoft Store MSIX: core-only; Blackbox/DKG installers and agent hooks excluded. See [Store](STORE.md).
+- **Windows `LockTier-Setup.exe` & Unix `install-from-github.sh`:** 4 personal/dev profiles (`Full`, `Partial`, `Slim`, `Custom`) plus a dedicated `Enterprise` provisioning mode (offline ECDSA `.lic`/`.key` + `managed-policy.json`). None of these profiles automatically install third-party Blackbox or DKG nodes.
+- **Standalone Headless CLI (`locktier`):** Single-file cross-platform binary (`Windows`, `Linux`, `macOS`) including `--profile ai-only` for zero-EDR-conflict AI DevSecOps deployments.
+- **Microsoft Store MSIX:** Core-only; optional Blackbox/DKG installers and third-party agent hooks excluded. See [Store](STORE.md).
 
 ## Vulnerability reporting
 

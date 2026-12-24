@@ -1,16 +1,16 @@
 # LockTier Privacy Policy
 
-**Effective date:** 2026-12-21
+**Effective date:** 2026-12-24
 **Website policy:** https://opendkg.org/privacy/
 **Contact:** contact@opendkg.org
 
 ## 1. Summary
 
-LockTier is a local-first network monitor, firewall policy manager, and AI coding agent protection console affiliated with the OpenDKG open-source initiative.
+LockTier is a local-first network monitor, firewall policy manager, behavioral AI shield, and AI coding agent protection console affiliated with the OpenDKG open-source initiative.
 
 - **No telemetry or user accounts:** OpenDKG and LockTier do not collect usage analytics, crash telemetry, advertising identifiers, or account profiles.
-- **Local storage by default:** Network history (`locktier.db`), local settings, firewall baselines, and non-sensitive hook metadata (`agent-evidence.jsonl`) remain on your device and can be deleted at any time.
-- **Network features:** Some features that connect to the network are **on by default**, including after a Complete or Light install. Section 2 lists them.
+- **Local storage by default:** Network history (`locktier.db`), local settings, firewall baselines, signed ONNX neural model bundles, and non-sensitive hook metadata (`agent-evidence.jsonl`) remain on your device and can be deleted at any time.
+- **Network features:** Some features that connect to the network are **on by default**, including after a Full, Partial, or Slim install. Section 2 lists them.
 
 ## 2. Network Features and Local Data
 
@@ -20,7 +20,8 @@ Core local monitoring operates without sending telemetry. Outbound network conne
    - Automatic community threat sharing is **unchecked (off) by default** in both Setup and First-Run setup. You must explicitly opt in before LockTier submits any sanitized indicator to LockTier Guard or optional DKG/Blackbox integrations.
    - Shared sightings contain sanitized indicators and structured threat metadata; local custom rules, prompt text, and local credentials are strictly excluded.
    - Public CC0 OriginTrail DKG replicas (when explicitly installed and enabled) may keep published sightings even after retraction.
-   - Turning automatic sharing off keeps all 12 local protection layers active without publishing sightings.
+   - Turning automatic sharing off keeps all 13 local protection layers active without publishing sightings.
+   - **LockTier Neural Pattern Sharing (Strict Opt-In / Off by Default):** Enabling *Neural Pattern Sharing* on the Neural Dashboard submits only fixed, schema-validated enums (attack family, confidence bucket, platform category, and model version) to `https://guard.opendkg.org/v1/neural/observations` — strictly **zero** file names, file paths, command lines, process names, usernames, hostnames, or IP addresses.
 
 2. **Release Update Checks (On by Default, Toggleable)**
    - LockTier queries GitHub Releases (`https://api.github.com/repos/OpenDKG/LockTier/releases/latest`) on startup, every 6 hours while the app runs, and when you click *Check for updates now*. Turn the automatic check off under *Settings -> Updates -> Check for updates*.
@@ -30,12 +31,12 @@ Core local monitoring operates without sending telemetry. Outbound network conne
    - When Threat Intelligence peer relay initialization runs, LockTier can fetch a signed curator-verified snapshot from `https://github.com/a-51-50/locktier-verified-graph/releases/download/verified-graph-latest/verified-graph-snapshot.json` (ECDSA P-256 signature verified).
    - No local telemetry or query payload is uploaded; disable anytime via `LOCKTIER_GRAPH_SNAPSHOT_DISABLE=1` or `LOCKTIER_GRAPH_SNAPSHOT_URL=off`.
 
-4. **On by Default After a Complete or Light Install**
-   - In a Windows Optional install you choose these yourself.
+4. **On by Default After a Full, Partial, or Slim Install**
+   - In a **Custom** installation you choose these yourself; in an **Enterprise** installation they are controlled by your organization's `managed-policy.json`.
    - **Privacy Shield DNS:** turned on with the Strict profile and all catalogued blocklist sources. LockTier **points your network adapters' DNS at its own local resolver (`127.0.0.1`)**. Allowed DNS queries are forwarded over DNS-over-HTTPS to **both default upstreams, Cloudflare (`1.1.1.1`) and Quad9 (`9.9.9.9`)**, unless you change them. Blocklists are downloaded from their publishers and updated automatically every 24 hours.
    - **Community Feed:** Setup saves the feed as enabled (`community-feed.json`) so read-only threat intelligence stays current; disable it anytime in *Settings* or via Strict Offline Mode.
-   - **LockTier Guard Read-Only Bloom & Runtime Shields (`https://guard.opendkg.org`):** When Strict Offline Mode is not enabled, LockTier downloads the TUF ECDSA P-256 signed Bloom filter (`~368 KB`, `307,800+` open-license indicators) and **17 signed Runtime Shields** over HTTPS. 99.9% of clean checks resolve locally in RAM (`~0.01 ms`) with zero network calls; only Bloom candidates verify via `/v1/check`. Strict Offline Mode (`LOCKTIER_OFFLINE=1` or `"offlineMode": true`) disables all outbound relay requests.
-   - **Optional DKG node and Blackbox (NOT installed by default):** Neither OriginTrail DKG nor Umanitek Blackbox is installed automatically — even in a **Complete** installation. They are strictly opt-in integrations downloaded and started only if you explicitly choose to install them later from the optional integrations panel. Installing them does not turn on automatic threat sharing (item 1).
+   - **LockTier Guard Read-Only Bloom, Runtime Shields & Neural Model Sync (`https://guard.opendkg.org`):** When Strict Offline Mode is not enabled, LockTier downloads the TUF ECDSA P-256 signed Bloom filter (`~368 KB`, `307,800+` open-license indicators), **17 signed Runtime Shields**, and (when `AutoSyncModel` is enabled for Layer 13 LockTier Neural AI) ECDSA P-256 signed ONNX behavioral model bundles from `https://guard.opendkg.org/v1/neural/*` (see [docs/NEURAL_MODEL_LICENSE.md](docs/NEURAL_MODEL_LICENSE.md)). All neural scoring runs **100% locally** inside the loopback `locktier-neurald` sidecar (`127.0.0.1`) — process telemetry, files, and prompts never leave your device. 99.9% of clean Bloom checks resolve locally in RAM (`~0.01 ms`) with zero network calls; only Bloom candidates verify via `/v1/check`. Strict Offline Mode (`LOCKTIER_OFFLINE=1`, `"offlineMode": true`, or Enterprise MDM `ForceStrictOffline`) disables all outbound relay and model-sync requests.
+   - **Optional DKG node and Blackbox (NOT installed by default):** Neither OriginTrail DKG nor Umanitek Blackbox is installed automatically — even in a **Full** installation. They are strictly opt-in integrations downloaded and started only if you explicitly choose to install them later from the optional integrations panel. Installing them does not turn on automatic threat sharing (item 1).
 
 5. **Opt-in External Integrations (Off by Default)**
    - **VirusTotal (`VT Check`):** Submits only the SHA-256 hash of a file you explicitly select using your own API key; files are never uploaded.

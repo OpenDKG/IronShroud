@@ -9,19 +9,23 @@ them is on the per-connection firewall enforcement path.
 > **Independent project notice:** LockTier is an independent open-source project by OpenDKG contributors
 > and is not affiliated with, endorsed by, or sponsored by Umanitek or OriginTrail.
 
-### LockTier Guard Thin Relay & Observatory (Open-License Threat Intel)
+### LockTier Guard Thin Relay, Observatory & Signed Neural Model Sync (Open-License Threat Intel)
 
-LockTier's LockTier Guard Dashboard and `locktier check` / `locktier gateway` CLI can optionally sync a compact
-`~368 KB` SHA-256 & ECDSA P-256 verified local Bloom filter (`307,800+` open-license indicators) plus **17 ECDSA
-P-256 signed Runtime Shields** (~0.01 ms local negative checks, 3-node quorum for community flags):
+LockTier's Guard Dashboard, Neural Dashboard, and `locktier check` / `locktier neural` / `locktier gateway` CLI can optionally sync:
+- the compact `~368 KB` SHA-256 & ECDSA P-256 verified local Bloom filter (`307,800+` open-license indicators) plus **17 ECDSA P-256 signed Runtime Shields** (`~0.01 ms` local negative checks, 3-node quorum for community flags),
+- **ECDSA P-256 signed LockTier Neural AI ONNX bundles** (`https://guard.opendkg.org/v1/neural/*`, controlled by `AutoSyncModel`, governed by [NEURAL_MODEL_LICENSE.md](NEURAL_MODEL_LICENSE.md)), and
+- **strictly opt-in zero-PII Neural Pattern Sharing** (OFF by default; emits fixed attack-family enums only) feeding the **8th Observatory cluster**.
 
-- **Live LockTier Guard Observatory:** <https://guard.opendkg.org/graph>
+- **Live LockTier Guard Observatory (8 Clusters):** <https://guard.opendkg.org/graph>
+- **LockTier Neural AI Cluster Focus:** <https://guard.opendkg.org/?focus=neural>
 - **Open Blackbox/DKG Ruleset Feed:** <https://guard.opendkg.org/v1/blackbox/ruleset>
+
+### Hash-Only VirusTotal Lookup (`Integrations → Local file scan`)
+Users with their own free or commercial VirusTotal API key can drop local files/folders into the **Drag & Drop** zone or use **`Choose file…`** / **`Choose folder…`**. LockTier validates every path fail-closed via `FileScanner.IsSafeLocalPath` (rejecting UNC/SMB shares, DOS device paths, mapped network drives, NTFS ADS, and reparse-point ancestors — `R108`), computes SHA-256 strictly locally, and never uploads file bytes. Strict Offline Mode and Enterprise MDM `ForceStrictOffline` block all VirusTotal requests (`R104`/`R105`).
 
 Clicking **Open Dashboard** on the Agent Protection page opens the local Blackbox dashboard (`http://127.0.0.1:9700`) if a self-hosted Blackbox node is running; otherwise it opens LockTier's built-in offline **LockTier Agent & Threat Graph** window (zero Node.js required).
 
-For Unix Complete setup (installing Umanitek Blackbox + bundled OriginTrail DKG v10 Oxigraph node
-without Docker), pass `--complete` to `scripts/install-from-github.sh`.
+For Unix installs with explicit profile control (`--profile full|partial|slim|custom|enterprise`, `--install-dir`, `--license-file`, `--policy-file`), use `scripts/install-from-github.sh`.
 
 Both **status probes** accept only loopback URLs; a non-loopback module endpoint is rejected.
 This does not mean the third-party node, its package installer, sync or approved report submission

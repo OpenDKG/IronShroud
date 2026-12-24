@@ -4,11 +4,17 @@ LockTier supports fully unattended, zero-telemetry deployment across Windows, ma
 
 ---
 
-## 1. Windows Silent Deployment (Microsoft Intune / SCCM / GPO)
+## 1. Windows Deployment (Interactive `Enterprise` Tab & Silent MDM / Intune / SCCM)
 
-### Silent Install (Complete + Enterprise MDM Provisioning)
+### Interactive Enterprise Setup (`LockTier-Setup.exe` → `Enterprise` Tab)
+IT administrators onboarding individual workstations can switch to the top **`Enterprise`** tab inside `LockTier-Setup.exe` (`Personal & Dev | Enterprise`):
+- Select a `.lic` / `.key` file with **live offline ECDSA P-256 verification** (zero phone-home),
+- Optionally attach a custom `managed-policy.json` or apply 1-click **Hardened** / **Air-Gap** presets,
+- Choose a custom installation folder via **`Change…`**, and provision everything atomically to `%ProgramData%\LockTier\`.
+
+### Silent Install (Unattended MDM / Intune / SCCM / GPO)
 ```powershell
-LockTier-Setup.exe --silent --accept-risk --complete --no-launch `
+LockTier-Setup.exe --silent --accept-risk --profile enterprise --no-launch `
   --license-file "\\fileserver\deploy\locktier\license.key" `
   --policy-file "\\fileserver\deploy\locktier\managed-policy.json"
 ```
@@ -20,10 +26,10 @@ Supported silent aliases: `--silent`, `/silent`, `/S`, `/qn`, `/quiet`.
 |---|---|
 | `--silent` / `/S` / `/qn` | Unattended installation with zero modal UI prompts. |
 | `--accept-risk` | Required with `--silent` to confirm unattended deployment. |
-| `--complete` (default) / `--light` | Complete (Firewall + Privacy Shield + AI Agent Hooks) or Light (core only, no hooks). |
+| `--profile <full\|partial\|slim\|custom\|enterprise>` | Selects the deployment profile (`--complete` / `--light` aliases remain supported). |
 | `--no-launch` | Do not launch the desktop UI during SYSTEM/Intune deployment. |
 | `--no-shortcut` | Skip desktop shortcut creation. |
-| `--install-dir=<path>` | Custom installation directory. |
+| `--install-dir=<path>` | Custom local installation directory (rejects UNC/symlink targets). |
 | `--license-file=<path>` | Verifies the signed `islic1.` key offline and installs it atomically to `%ProgramData%\LockTier\license.key`. Fails closed if invalid. |
 | `--policy-file=<path>` | Validates JSON and installs it atomically to `%ProgramData%\LockTier\managed-policy.json`. |
 | `--uninstall --silent` | Unattended removal (add `--remove-data` to purge local data). |
@@ -73,19 +79,22 @@ sudo systemctl restart locktierd
   "lockProtectionOn": true,
   "lockPrivacyShieldOn": true,
   "forceStrictOffline": true,
+  "forceNeuralGuardOn": true,
   "enforceCircuitBreaker": true,
   "circuitBreakerMaxDenials": 5,
   "forceOutboundPiiDlp": true,
   "forceInboundPiiDlp": true,
   "requireGatewayAuth": true,
+  "enforceApprovedMcpOnly": true,
+  "approvedMcpServers": ["github-mcp", "filesystem-readonly"],
   "allowedRelayHost": ""
 }
 ```
-> **Fail-Closed Guarantee:** `managed-policy.json` activates **only** when a cryptographically verified Enterprise `islic1.` license with the `managed-policy` feature is present. Standard users cannot disable locked protections from the UI or IPC.
+> **Fail-Closed Guarantee:** `managed-policy.json` activates **only** when a cryptographically verified Enterprise `islic1.` license with the `managed-policy` feature is present. Standard users cannot disable locked protections (`lockProtectionOn`, `lockPrivacyShieldOn`, `forceNeuralGuardOn`) or bypass `forceStrictOffline` / `enforceApprovedMcpOnly` from the UI, CLI, or IPC.
 
 ---
 
-## 5. Enterprise SIEM Integration (Zero-Cloud Telemetry)
+## 5. Enterprise SIEM Integration (Gateway DLP + OCSF v1.1 Neural Behavioral Events)
 
 Start the AI Security Gateway with an HTTPS SIEM webhook (Microsoft Sentinel, Splunk HEC, Datadog):
 ```bash
@@ -98,7 +107,9 @@ locktier gateway \
   --siem-webhook https://siem.internal.corp/ingest/locktier \
   --auth-token "$GATEWAY_TOKEN"
 ```
-All SIEM events are secret-free structured JSON — raw prompts, API keys, and PII values are **never** emitted, webhook URLs strip query strings (`?sig=`/`?token=`) on log/diagnostic serialization, dispatch uses a bounded 16-slot async queue, and custom `--dlp-rules` patterns compile fail-closed with `RegexOptions.NonBacktracking` (preventing ReDoS).
+All SIEM events are secret-free structured JSON — raw prompts, API keys, file paths, and PII values are **never** emitted, webhook URLs reject private/metadata/IPv6-ULA/loopback-alias targets and strip query strings (`?sig=`/`?token=`) on log serialization, dispatch uses a bounded 16-slot async queue, and custom `--dlp-rules` patterns compile fail-closed with `RegexOptions.NonBacktracking` (preventing ReDoS).
+
+**Layer 13 Neural Behavioral SIEM (OCSF v1.1 · `class_uid: 2004`):** When a verified Enterprise license is active, high-confidence detections from `locktier-neurald` can be exported as secret-free **OCSF v1.1 Detection Finding (`class_uid 2004`)** JSON records (configured under **Enterprise → Policies & Compliance**) containing attack family, confidence tier, model version, and remediation status without leaking raw paths or user data.
 
 ---
 
@@ -111,9 +122,11 @@ docker build -f Dockerfile.fleet -t locktier-fleet:latest .
 docker run -d --name locktier-fleet \
   -p 8443:8443 \
   -v locktier_fleet_data:/data \
-  -e LOCKTIER_FLEET_TOKEN="$(openssl rand -hex 24)" \
+  -e LOCKTIER_FLEET_ADMIN_TOKEN="$(openssl rand -hex 24)" \
+  -e LOCKTIER_FLEET_INGEST_TOKEN="$(openssl rand -hex 24)" \
   locktier-fleet:latest
 ```
+*(Split least-privilege Admin vs. Ingest tokens — also supported via `*_TOKEN_FILE` — isolate endpoint heartbeat ingestion from Admin dashboard/export/delete routes, backed by flood-resistant scoped rate limiting and strict `script-src 'self'` CSP.)*
 
 Place behind your internal TLS reverse proxy (Nginx, Caddy, Envoy, Azure App Gateway) and point `managed-policy.json` to your internal HTTPS endpoint:
 ```json

@@ -33,6 +33,7 @@
 - **Repositories, Configs & Extensions (`scan-org`, `scan-mcp`, `scan-extensions`, `scan-secrets`)** — zero-privilege audits for leaked secrets, AI-config attacks (`LT-AI-001..008`), Shadow MCP, 12 browsers, and VS Code / Cursor / Windsurf extensions.
 - **Clipboard, ClickFix & Crypto-Clippers (Layer 10)** — detects fake-CAPTCHA shell lures, silent wallet-address swaps, and accidentally copied tokens.
 - **OS Security Posture & Persistence (Layer 12 + Self-Defense)** — interactive OS hardening checks with safe 1-click fixes/rollback, startup & `hosts` tamper monitoring, and service auto-recovery.
+- **LockTier Neural Behavioral AI (Layer 13)** — 100% local Rust ONNX Runtime sidecar (`locktier-neurald`) scoring live behavioral event sequences across 7 attack families (~1.7 ms latency, ~59 MB RAM, zero cloud uploads), with ECDSA P-256 signed model updates (`guard.opendkg.org/v1/neural/*`), user-confirmed Safe Quarantine, opt-in zero-PII Pattern Sharing (8th Observatory cluster), and Enterprise MDM + OCSF v1.1 SIEM support. See [docs/NEURAL_MODEL_LICENSE.md](docs/NEURAL_MODEL_LICENSE.md).
 
 ---
 
@@ -71,17 +72,24 @@ locktier vault set openai --host api.openai.com
 # Layer 12: Cross-platform OS security posture score & safe 1-click hardening (with rollback)
 locktier harden
 
+# Layer 13: LockTier Neural Behavioral AI (local ONNX sidecar status, ECDSA bundle verification & sync)
+locktier neural status --json
+locktier neural verify
+
+# Unified 1-shot workstation health, threat, MCP, extension & OS posture scan
+locktier total-scan --json
+
 # Run LockTier as a local AI Security Gateway reverse proxy in front of Azure OpenAI / OpenAI / Anthropic
 locktier gateway --upstream https://<your-resource>.openai.azure.com --listen http://127.0.0.1:8787/ --mode block --redact
 ```
 
 ### 2. Cross-Platform Desktop App (`Windows`, `Linux`, `macOS`)
 
-Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/OpenDKG/LockTier/releases/latest)** and verify with `SHA256SUMS.txt`. All desktop builds include the Avalonia UI, local DNS/DoH Privacy Shield, **307,800+** TUF ECDSA-signed LockTier Guard (`guard.opendkg.org`) Bloom & **17** signed Runtime Shields, OWASP MCP 10/10 + Shadow MCP guard, 12-browser & IDE extension guard, Local 2-Way DLP, offline `GEO` country-flag attribution, and 4-shield Mini Mode — with **zero heavy local servers** (neither DKG nor Blackbox is installed by default):
+Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/OpenDKG/LockTier/releases/latest)** and verify with `SHA256SUMS.txt`. All desktop builds include the Avalonia UI with **32 theme-aware vector icons**, top-bar **`Total Scan`** (4 tabs, red `CRITICAL` triage), **direct click-to-finding critical alerts**, local DNS/DoH Privacy Shield, **307,800+** TUF ECDSA-signed LockTier Guard (`guard.opendkg.org`) Bloom & **17** signed Runtime Shields, **Layer 13 LockTier Neural AI (`locktier-neurald` + ONNX Runtime)**, OWASP MCP 10/10 + Shadow MCP guard, 12-browser & IDE extension guard, Local 2-Way DLP, offline `GEO` country-flag attribution, and **3×2 6-card Mini Mode** — with **zero heavy local servers** (neither DKG nor Blackbox is installed by default):
 
-- **Windows x64:** `LockTier-Setup.exe` (silent-capable MDM & custom-styled installer) or portable `.zip` — native Windows Filtering Platform (WFP) firewall + background service.
-- **Linux (Ubuntu 24.04 amd64):** `locktier-firewall_<version>_amd64.deb` — native `nftables`/eBPF firewall + desktop UI.
-- **macOS (Apple Silicon & Intel):** `LockTier-macOS-*.zip` — native `pf` / Network Extension firewall + desktop UI (ad hoc-signed app archive; Network Extension has separate activation requirements).
+- **Windows x64:** `LockTier-Setup.exe` (auto-sizing theme-aware installer with **4 profiles: `Full`, `Partial`, `Slim`, `Custom`** + dedicated **`Enterprise`** tab, custom install folder picker, and silent MDM mode) or portable `.zip` — native Windows Filtering Platform (WFP) firewall + background service + `locktier-neurald`.
+- **Linux (Ubuntu 24.04 amd64):** `locktier-firewall_<version>_amd64.deb` — native `nftables`/eBPF firewall + desktop UI + `locktier-neurald`.
+- **macOS (Apple Silicon `arm64` & Intel `x64`):** `LockTier-macOS-*.zip` — native `pf` / Network Extension firewall + desktop UI + `locktier-neurald` (ad hoc-signed app archive; Network Extension has separate activation requirements).
 
 <details>
 <summary>Optional SHA-256 verified install scripts (PowerShell / Bash)</summary>
@@ -168,7 +176,7 @@ advertising or analytics telemetry. **OriginTrail DKG v10 and Umanitek Agent Bla
 and are NOT installed by default** — even in a **Complete** installation. They are only downloaded and
 started if you explicitly choose to install them later from the optional integrations panel.
 
-LockTier brings together **12 integrated protection layers** across **Windows, macOS (Apple Silicon & Intel), and Linux** (Desktop App + Headless CLI & AI Security Gateway) — working cleanly alongside built-in OS security (such as Windows Defender or existing EDR/VPNs via `--profile ai-only`) with zero telemetry and zero heavy local servers required in **Simple / Light Mode**:
+LockTier brings together **13 integrated protection layers** across **Windows, macOS (Apple Silicon & Intel), and Linux** (Desktop App + Headless CLI & AI Security Gateway) — working cleanly alongside built-in OS security (such as Windows Defender or existing EDR/VPNs via `--profile ai-only`) with zero telemetry and zero heavy local servers required in **Slim / Simple Mode**:
 
 - **OS-Level Outbound Firewall Shield** — real-time visibility for TCP/UDP IPv4/IPv6 sockets and applications, enforcing LockTier-owned firewall rules (`WFP`, `nftables`/`eBPF`, `pf`) with automatic outbound blocking for verified critical threats in **Block** mode.
 - **Privacy Shield (Local DNS Blocker + DoH)** — blocks ads, trackers, telemetry, and malicious domains locally before connections open, encrypts DNS via DNS-over-HTTPS (`1.1.1.1` / `9.9.9.9` or system DNS), and **automatically defers to active VPN tunnels** (Proton VPN, Mullvad, WireGuard, OpenVPN, Tailscale) so your VPN's DNS routing is never hijacked.
@@ -182,6 +190,7 @@ LockTier brings together **12 integrated protection layers** across **Windows, m
 - **Layer 10: Clipboard & ClickFix / Crypto-Clipper Shield (`locktier clipboard-check`)** — catches fake-CAPTCHA ClickFix shell injections (`powershell -w hidden`, `mshta`, `certutil`), silent EVM/BTC/SOL/TRON wallet address swaps, and accidentally copied API tokens.
 - **Layer 11: Agent Secret Vault (`locktier vault`)** — AES-256-GCM local secret vault where AI coding agents hold only opaque placeholders (`lt_vault_<alias>`) swapped strictly at the outbound HTTPS gateway boundary and scrubbed on echo.
 - **Layer 12: OS Security Posture & 1-Click Hardening (`locktier harden` + `Device Shield` tab)** — cross-platform posture scoring (Windows Defender/CFA/LSA, Linux UFW/nftables/SSH, macOS Gatekeeper/SIP/FileVault) with plain-English explanations, UAC Admin `Apply Fix` & `Undo`, and a dedicated **`Device Shield`** tab uniting Layers 10, 11, and 12 (live Clipboard Shield detections, inline `+ Add Secret` Vault UI, and OS Hardening).
+- **Layer 13: LockTier Neural Behavioral AI (`locktier neural` + `Neural Dashboard`)** — 100% local Rust ONNX Runtime sidecar (`locktier-neurald` on `127.0.0.1`) that scores live behavioral event sequences across 7 attack families with ECDSA P-256 signed model bundles (`guard.opendkg.org/v1/neural/*`), optional `AutoSyncModel`, Inspector explanations + user-confirmed Safe Quarantine (`.quar`), opt-in zero-PII Pattern Sharing feeding the **8th Observatory cluster** (`guard.opendkg.org/?focus=neural`), and Enterprise MDM (`ForceNeuralGuardOn`) + secret-free OCSF v1.1 (`class_uid 2004`) SIEM export. Open-Core client code is GPL-3.0; signed model weights are governed by [docs/NEURAL_MODEL_LICENSE.md](docs/NEURAL_MODEL_LICENSE.md).
 
 Blackbox and OriginTrail DKG are optional. LockTier works without either; when present, they add
 agent-level guardrails and signed threat-intelligence context respectively.
@@ -214,7 +223,7 @@ signing or network extension activation details.
 
 ## Security audit results
 
-Across **100+ consecutive red-team hardening, adversarial fuzzing, autonomous adversary (Decepticon & ARTEX/AOF), and Lean 4 formal verification rounds** completed through December 2026 (**199 remediated findings in the `v1.2.0–v1.2.2` cycle alone**: 78 High, 92 Medium, 29 Low, **0 Critical**, on top of earlier `v1.0–v1.1` hardening; **4,500+ automated regression tests** passing across Community & Enterprise; `0` build warnings/errors), every confirmed finding across OS firewall enforcement, DoH DNS, Strict Offline zero-egress, Windows/Linux/macOS service & IPC isolation, installer SHA-256 payload manifest integrity, absolute-path OS remediation, mandatory TUF Bloom verification, AI agent hook self-defense & cross-harness parity (ANSI-C/brace/8.3/ADS/multilingual/homoglyph), ARTEX/AOF webshell defense, Non-Custodial Agent Payment & `x402` Guard, AI Gateway 2-way DLP & SSE split-secret inspection, Agent Secret Vault boundary, fail-closed `mcp-wrap` schema pinning, crash-resilient SQLite/policy persistence, and Enterprise fail-closed `managed-policy.json` has been remediated and verified.
+Across **108+ consecutive red-team hardening, adversarial fuzzing, autonomous adversary (Decepticon & ARTEX/AOF), and Lean 4 formal verification rounds** completed through December 2026 (**212 remediated findings in the `v1.2.x` cycle alone**: 85 High, 96 Medium, 31 Low, **0 Critical**, on top of earlier `v1.0–v1.1` hardening; **4,500+ automated regression tests** passing across Community & Enterprise; `0` build warnings/errors), every confirmed finding across OS firewall enforcement, DoH DNS, Strict Offline zero-egress (including universal Core `[ModuleInitializer]` MDM `ForceStrictOffline` bridging), Integrations drag-and-drop safe local path checks, Windows/Linux/macOS service & IPC isolation, installer SHA-256 payload manifest integrity, absolute-path OS remediation, mandatory TUF Bloom verification, AI agent hook self-defense & cross-harness parity (ANSI-C/brace/8.3/ADS/multilingual/homoglyph), ARTEX/AOF webshell defense, Non-Custodial Agent Payment & `x402` Guard, AI Gateway 2-way DLP & SSE split-secret inspection, Agent Secret Vault boundary, fail-closed `mcp-wrap` schema pinning, crash-resilient SQLite/policy persistence, Enterprise Fleet flood-resistant rate limiting, and Enterprise fail-closed `managed-policy.json` has been remediated and verified.
 
 Key quantitative verification milestones in `v1.2.2`:
 - **5 Lean 4 (`code-proof`) Formal Proofs (`R56–R60`):** Formalized invariants for `AgentPaymentGuardEngine`, `AgentSecretVault` (2 counterexamples found and fixed in `R57`), `mcp-wrap` schema pinning, DLP normalizer + `StrictOfflineGate`, and `WindowsPipeCaller`/`OsHardeningAuditor` ([docs/verification/](docs/verification/)).
@@ -229,19 +238,10 @@ See **[docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md)** for our honest th
 
 ### Mini, Simple & Advanced interface modes
 
-- **1-Click Master Defense Toggle & Tray Quick Actions** — top-bar `DEFENSE ACTIVE` / `DEFENSE OFF` pill flips the window header, Windows taskbar icon, and crisp system-tray shield icon between **Emerald Green** (all active protections ON) and **Ruby Red** (any layer OFF), with full theme-matched colors in light themes (`Sovereign Light`, `Glass Light`) and quick right-click actions from the system tray.
-- **Mini Mode** shrinks the window into a compact `460×700` monitor (`Min 420×520`) without the sidebar, showing quick Shield / Privacy toggles, pending outbound approvals, and blocked items across **Network**, **AI Agents**, and **Privacy**, plus **Support**, **GitHub**, **Settings**, and **Expand**.
-- **Simple Mode** (default for everyday users) presents a single streamlined Home dashboard with
-  four status cards (**Firewall Shield**, **Ad & Tracker Blocker**, **Internet Activity**, and
-  **AI Agent Guard**), one-click outbound Allow/Block approvals, currently online apps, and live
-  AI agent activity without technical jargon.
-- **Advanced Mode** exposes collapsible sidebar sections (**Overview**, **AI & Agents**,
-  **Network & Privacy**, **Enterprise**, **System**) — all expanded by default and persisting user
-  customization across updates — covering **Traffic**, **Connections** (with 100% offline **GEO**
-  country-flag lookup), **Apps**, **Events**, **Firewall**, **Privacy Shield**, **Agents**,
-  **Agents Live**, **Threat Graph**, **Guard Health**, **AI Analyst**, **License & Admin**,
-  **Deployment Guide**, **Fleet Console**, and **Settings** (10 themes + 7 offline OFL font presets + `Compact / Comfortable / Large` UI scale — also switchable live from the top header bar).
-  Switch instantly from the `Simple | Advanced` pill in the top bar.
+- **1-Click Master Defense Toggle, Top-Bar `Total Scan` & Direct Critical Alerts** — top-bar `DEFENSE ACTIVE` / `DEFENSE OFF` pill flips the window header, Windows taskbar icon, and crisp system-tray shield icon between **Emerald Green** (all active protections ON) and **Ruby Red** (any layer OFF). Next to it, **`Total Scan`** opens a compact 4-tab audit popup (`Threats`, `Protections` + `Enable All`, `OS Hardening`, `Review` with red `CRITICAL` badge and calibrated `Flagged` heuristic triage). Critical threats (Malware, Ransomware, ClickFix, Crypto-Clipper, High-Confidence Neural) trigger clickable 18-second desktop alerts that jump directly to the exact finding in its Inspector.
+- **Mini Mode (3×2 Grid)** auto-sizes into a compact monitor without the sidebar, showing all 6 core modules (**Firewall**, **Privacy**, **Guard**, **Device**, **AI Agents**, and **Neural Dashboard**) with quick toggles, pending approvals, and one-click expand.
+- **Simple Mode** (default for everyday users and `Slim` installs) auto-sizes cleanly and presents plain-language cards for every active shield without technical jargon.
+- **Advanced Mode** auto-sizes cleanly and exposes collapsible sidebar sections with a **unified 32-icon theme-aware vector pack**: **Overview** (6 dashboards ordered by security priority: `Neural Dashboard`, `Guard Dashboard`, `Device Dashboard`, `Agent Dashboard`, `Privacy Dashboard`, `Network Dashboard` — redundant `Agent Activity` removed), **AI & Agents**, **Network & Privacy**, **Enterprise** (incl. Enterprise Neural Governance & Fleet Console), and **System** (Settings with 10 themes + 7 offline OFL font presets + `Compact / Comfortable / Large` UI scale + `Slim → Full` upgrade). Switch instantly from the `Mini | Simple | Advanced` control in the top bar.
 
 ### Per-application network visibility
 
@@ -489,18 +489,18 @@ Windows Service
 
 ### Installation (core per-user setup; optional modules require additional consent)
 
-The recommended release asset is **`LockTier-Setup.exe`** (published alongside **`LockTier-<version>-win-x64.zip`**, **`Dockerfile.fleet`**, and **`SHA256SUMS.txt`**). Double-click it, choose the profile (**Complete** or **Light / Partial**) in the installer UI, and click **Install LockTier** (or **Update LockTier**). Enterprise administrators can also run unattended MDM/Intune/SCCM silent deployment (`LockTier-Setup.exe --silent /S /qn --accept-risk --license-file <path> --policy-file <path>`); see [Enterprise Deployment](docs/ENTERPRISE_DEPLOYMENT.md). The setup executable embeds the desktop and local service payload; it installs per-user desktop binaries under `%LOCALAPPDATA%\Programs\LockTier`, creates a Start Menu shortcut, registers Add/Remove Programs uninstall support, preserves user theme/font/sidebar preferences across updates, and blocks accidental downgrades unless `--allow-downgrade` is specified. Core monitoring needs no external runtime; enabling machine-wide Windows Firewall enforcement or Privacy Shield adapter DNS triggers Windows administrator elevation for the local service.
+The recommended release asset is **`LockTier-Setup.exe`** (published alongside **`LockTier-<version>-win-x64.zip`**, **`Dockerfile.fleet`**, and **`SHA256SUMS.txt`**). Double-click it, choose from **4 profiles (`Full`, `Partial`, `Slim`, `Custom`)** — or switch to the dedicated **`Enterprise`** tab for offline ECDSA `.lic`/`.key` verification, `managed-policy.json` provisioning, and 1-click Hardened/Air-Gap presets — optionally pick a custom installation folder via **`Change…`**, inspect **`What's included ⓘ`**, and click **Install LockTier** (or **Update LockTier**). Enterprise administrators can also run unattended MDM/Intune/SCCM silent deployment (`LockTier-Setup.exe --silent /S /qn --accept-risk --profile enterprise --license-file <path> --policy-file <path>`); see [Enterprise Deployment](docs/ENTERPRISE_DEPLOYMENT.md). On upgrade, Setup performs a **Clean Binary Refresh** in the install directory while preserving 100% of `%LOCALAPPDATA%\LockTier` and `%ProgramData%\LockTier` (history, rules, quarantine, models, and settings).
 
-The desktop connects to the bundled local service, which provisions the machine-scope default enforcement policy (`%ProgramData%\LockTier\enforcement-policy.json`) if no operator policy exists yet. VirusTotal remains optional; its API key is configured later on the Security page.
+The desktop connects to the bundled local service and `locktier-neurald` sidecar, which provisions the machine-scope default enforcement policy (`%ProgramData%\LockTier\enforcement-policy.json`) if no operator policy exists yet. VirusTotal remains optional (now with safe local-path Drag & Drop + single-file hash lookup under *Integrations*).
 
 **Linux package:** a `.deb` built by `scripts/linux/package.sh` installs
-the desktop app under `/usr/lib/locktier-firewall` (launched through `/usr/bin/locktier-firewall`),
+the desktop app and `locktier-neurald` + `libonnxruntime` under `/usr/lib/locktier-firewall` (launched through `/usr/bin/locktier-firewall`),
 the app-grid entry and icon, the polkit action and registers
 the `locktierd` systemd service (nftables + optional eBPF enforcement) in its postinst; no terminal
 or password prompt at first launch. `.rpm` is built with nfpm but untested. Details:
 [docs/LINUX_PACKAGING.md](docs/LINUX_PACKAGING.md).
 
-**Complete installation** installs LockTier's full **lightweight native 12-layer stack** (Desktop UI, local service, OS Firewall Shield, Privacy Shield DNS/DoH, read-only LockTier Guard Bloom + 17 signed Runtime Shields, native `McpGuard` / `membridged` companions, and AI coding-agent hooks — with **zero Python/Node runtime required** and **NO heavy Blackbox or DKG node downloaded**; community threat sharing remains **opt-in / off by default**). **Light / Partial installation** installs core LockTier monitoring and firewall/DNS protection while leaving local AI coding-agent config files (OpenCode, Cursor, Claude Code, Codex, Windsurf, DeepSeek) untouched unless you enable them later. Optional third-party integrations (**OriginTrail DKG v10** and **Umanitek Agent Blackbox**) are strictly opt-in and can be installed separately from the UI only if you explicitly choose to use them. Codex still requires its own one-time `/hooks` trust review when agent protection is enabled.
+**Full installation** enables LockTier's complete **lightweight native 13-layer stack** (Desktop UI, local service, OS Firewall Shield, Privacy Shield DNS/DoH, read-only LockTier Guard Bloom + 17 signed Runtime Shields, **Layer 13 LockTier Neural Behavioral AI (`locktier-neurald`)**, native `McpGuard` / `membridged` companions, and AI coding-agent hooks — with **zero Python/Node runtime required** and **NO heavy Blackbox or DKG node downloaded**; community threat sharing and Neural Pattern Sharing remain **opt-in / off by default**). **Partial installation** enables all OS/network/device/neural layers while leaving local AI coding-agent config files untouched. **Slim installation** delivers clean, lightweight personal PC protection (Firewall, Privacy DNS, Guard Block, Device Shield, and zero-config Neural AI in Simple mode) with a **1-click free `Update to Full Version…`** option in Settings. Optional third-party integrations (**OriginTrail DKG v10** and **Umanitek Agent Blackbox**) are strictly opt-in and can be installed separately from the UI only if you explicitly choose to use them. Codex still requires its own one-time `/hooks` trust review when agent protection is enabled.
 
 For installation and recovery details, see [Installing LockTier](docs/INSTALL.md). A core-only Microsoft Store package, where offered, excludes Blackbox/DKG installation and third-party agent hooks.
 
@@ -516,6 +516,7 @@ For installation and recovery details, see [Installing LockTier](docs/INSTALL.md
 - [AI Analyst](docs/AI_ANALYST.md)
 - [Release readiness & security validation](docs/validation/RELEASE_READINESS_MATRIX.md)
 - [Security audit and guard evidence](docs/AUDIT.md)
+- [LockTier Neural Model License](docs/NEURAL_MODEL_LICENSE.md)
 - [Historical changelog](docs/CHANGELOG.md)
 - [Licensing](docs/LICENSING.md)
 

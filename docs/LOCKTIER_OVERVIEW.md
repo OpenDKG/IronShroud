@@ -22,15 +22,17 @@ Both directions share one decision path: an observed action, a local rule or mod
 decision, and a UI that says honestly whether the action was blocked by the agent hook, blocked at
 the OS boundary, or only flagged.
 
-## The layers
+## The 13 Protection Layers (`v1.3.0`)
 
-| Layer | What it does | Where it runs |
-| --- | --- | --- |
-| **Agent guard (Blackbox hooks)** | Decides every tool call: protected paths, secrets, seed phrases, known threats, injection, dependency and skill findings. Block mode is the default on a complete install. | Inside the agent process (11 agent families) |
-| **LockTier policy and receipts (E1/E2)** | Deterministic policy evaluation, a community-only advisory gate, a hash-chained `EnforcementReceiptV1` journal, and a UI that distinguishes cooperative signals from verified host decisions. | LockTier service, named pipe |
-| **OS network boundary (E4)** | Per-agent Windows Firewall rules with a dual-destination canary and automatic rollback; `OS_DENY_VERIFIED` only when the OS read-back and the canary both prove it. | Windows Firewall |
-| **Privacy Shield** | Local DNS filtering from eight threat/ad/tracking lists, with allowed upstream queries upgraded to encrypted RFC 8484 DoH. | Local resolver on `127.0.0.1:53` |
-| **Evidence and UI** | Agent Dashboard, findings, activity, enforcement receipts, offline continuity state and DKG context annotations. | LockTier desktop |
+| Layers | What they do | Where they run |
+|---|---|---|
+| **01–02: OS Outbound Firewall & Privacy Shield DNS** | Native per-app outbound rules (`WFP`, `nftables`/eBPF, `pf`) with offline GEO flags, plus local DNS-over-HTTPS ad/tracker/malware filtering that automatically defers to active VPNs. | OS Firewall & local `127.0.0.1:53` resolver |
+| **03: LockTier Guard Cloud Intelligence** | Compact `~368 KB` ECDSA P-256 signed Bloom filter (`307,800+` IOCs) + 17 signed Runtime Shields synced from `guard.opendkg.org` (`~0.01 ms` RAM lookup, full Strict Offline support). | Local RAM + optional edge relay sync |
+| **04–05: 2-Way DLP, `scan-org` & AI Gateway (`x402` Guard)** | Local secret/PII redaction across requests/SSE streams, `LT-AI-001..008` repo/workstation scanning, loopback AI reverse proxy, and Non-Custodial Agent Payment / `x402` caps. | Local CLI (`locktier gateway`) & Desktop |
+| **06–07: Anti-Ransomware, ARTEX/AOF & Safe Quarantine** | Mass-rename & canary detection, shell deobfuscation, web-server child-shell blocking, and SHA-256 Downloads watcher with reversible `.quar` quarantine. | Local LockTier service & Desktop |
+| **08–09: AI Agent Hooks, `mcp-wrap`, Extensions & Persistence** | Hooks across 11 AI coding harnesses, fail-closed stdio `locktier mcp-wrap` with SHA-256 Schema Pinning & ECDSA receipts, 12-browser + IDE extension audits, and startup/`hosts` tamper defense. | Agent harnesses, CLI & LockTier service |
+| **10–12: Device Shield (ClickFix, Secret Vault, OS Hardening)** | Fake-CAPTCHA ClickFix & Crypto-Clipper guard, AES-256-GCM host-pinned Agent Secret Vault (`lt_vault_*`), and cross-platform OS Security Posture with 1-click fixes & rollback. | Local Desktop (`Device Shield`) & CLI |
+| **13: LockTier Neural Behavioral AI (`locktier-neurald`)** | 100% local Rust ONNX Runtime sidecar scoring behavioral event sequences across 7 attack families with ECDSA-signed model bundles, user-confirmed Safe Quarantine, opt-in zero-PII Pattern Sharing (8th Observatory cluster), and Enterprise MDM + OCSF v1.1 SIEM. | Local loopback `127.0.0.1` sidecar |
 
 LockTier deliberately does **not** install a kernel driver and does **not** rewrite the user's ACLs.
 File protection for an agent that runs as the signed-in user is enforced at the hook layer
@@ -49,36 +51,14 @@ only a program to run, and their values are not checked this way.
 Some less common ways of editing files in place, and of stopping or reconfiguring LockTier's processes
 and services, are not detected.
 
-## Why Blackbox and DKG are part of LockTier
+## Optional Blackbox and OriginTrail DKG integrations
 
-**Agent Blackbox** is the decision engine: a portable, local guard with a ruleset, hooks for many
-agent frameworks, trade and secret shields, and a reporter. LockTier does not reimplement it; LockTier
-makes it installable, observable and trustworthy:
+LockTier works **100% standalone** with its native 13-layer stack — neither **Agent Blackbox** nor **OriginTrail DKG v10** is installed by default in any profile (`Full`, `Partial`, `Slim`, `Custom`, or `Enterprise`). When explicitly installed later under *Integrations*:
 
-- a complete install provisions block mode, all hooks, the Trader Shield, a longer plugin load
-  deadline and a self-test that proves a protected read and write are blocked;
-- the reporter runs through the interpreter that actually matches its dependency environment, with
-  graceful fallbacks, so a share never fails because of packaging drift;
-- a local preflight refuses synthetic canaries, EICAR, tracking and shared-hosting hosts, and
-  indicators already in the ruleset, so the community graph stays worth reading;
-- an offline continuity model distinguishes "guard available, rules cached" from "DKG offline" and
-  from "unprotected", so an air-gapped machine is not reported as if its guard had failed;
-- upgrade protection copies findings, history, the reporter key and the DKG identity before the
-  vendor installer runs and restores anything that disappears.
+- **Agent Blackbox** adds optional external audit/dashboard visibility (`127.0.0.1:9700`) and community reporting;
+- **OriginTrail DKG v10** adds optional decentralized Working Memory (WM) / Shared Working Memory (SWM) knowledge graph provenance.
 
-**OriginTrail DKG** is the shared memory: a node holds the verified graph, a reporter identity signs
-what this machine observed, and the community graph returns corroborated threats as rules to every
-node. LockTier strengthens that loop in both directions:
-
-- it provisions the DKG home and binary the guard actually reads, keeps the node reachable for the
-  dashboard, and annotates local indicators with verified, community or unknown provenance;
-- it treats the reporter key and consent as first-class local state, never signs in the service
-  account, and never sends a synthetic value;
-- the graph in turn gives LockTier's ruleset, the dashboard and the AI Analyst their evidence, so a
-  decision can cite a verified threat instead of a guess.
-
-This is the mutual reinforcement the project is built on: **LockTier makes Blackbox and DKG usable and
-honest; Blackbox and DKG make LockTier's decisions verifiable and shared.**
+Both remain strictly opt-in, off the per-connection firewall path, and cleanly isolated from Strict Offline Mode.
 
 ## Computer protection, not only agent protection
 
@@ -99,13 +79,9 @@ An update must never cost the user their history:
   silent run fails;
 - the BIP-39 wordlist is normalized to LF, restoring seed-phrase detection on Windows.
 
-## Roadmap
+## Milestones & Current Status
 
-- **0.23.0 – 0.32.0** — Complete-install provisioning, hardened agent bridge, reputation-safe sharing, update data guard, BIP-39 fix, E1–E5 enforcement architecture, Avalonia UI migration, and `VT Check` / community feed separation ([0.32.0](RELEASES/0.32.0.md)).
-- **1.0 validation** — Agent bypass audit, threat-sharing & release-trust hardening, CI reproducibility, and isolated Windows VM runtime proofs tracked in [Release Readiness Matrix](validation/RELEASE_READINESS_MATRIX.md).
-- **Linux and macOS ports** — Separate platform validation gates (see PR #274 / PR #276).
-- **1.0.0** — Production sign-off after live isolated-VM and code-signing gates are met.
+- **`v1.0.0 – v1.2.4`** — Cross-platform Desktop + Headless CLI (`Windows`, `Linux`, `macOS`), 12 core protection layers, AI Security Gateway, Non-Custodial `x402` Payment Guard, Agent Secret Vault, ClickFix/Crypto-Clipper Shield, OS Hardening, Enterprise Fleet Console, and **108 consecutive red-team, fuzzing & Lean 4 formal verification rounds** (212 remediated findings in `v1.2.x`).
+- **`v1.3.0`** — **Layer 13 LockTier Neural Behavioral AI (`locktier-neurald` local ONNX sidecar)**, ECDSA-signed neural model updates & 8th Guard Observatory cluster, redesigned 5-profile (`Full`, `Partial`, `Slim`, `Custom`, `Enterprise`) installer with custom folder picker & Clean Binary Refresh, top-bar 4-tab `Total Scan`, direct click-to-finding critical alerts, 32-icon vector pack & 3×2 Mini Mode, and full CLI/Linux/macOS/Apple Silicon parity.
 
-See [SECURITY_MODEL.md](SECURITY_MODEL.md), [ARCHITECTURE.md](ARCHITECTURE.md),
-[THREAT_INTELLIGENCE.md](THREAT_INTELLIGENCE.md) and [OFFLINE_CONTINUITY_AUDIT.md](OFFLINE_CONTINUITY_AUDIT.md)
-for the detailed contracts.
+See [SECURITY_MODEL.md](SECURITY_MODEL.md), [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md), [NEURAL_MODEL_LICENSE.md](NEURAL_MODEL_LICENSE.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [THREAT_INTELLIGENCE.md](THREAT_INTELLIGENCE.md) for detailed contracts.
