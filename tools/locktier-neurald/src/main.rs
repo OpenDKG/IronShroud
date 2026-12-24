@@ -12,7 +12,7 @@ use std::io::Read;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use lru::LruCache;
@@ -33,6 +33,10 @@ MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIT0SW1rPB7+/ywMWpbjoP0NfCu/m\n\
 -----END PUBLIC KEY-----";
 
 const MAX_BODY_BYTES: usize = 64 * 1024;
+const MAX_MANIFEST_BYTES: u64 = 256 * 1024;
+const MIN_MODEL_VERSION: (u32, u32, u32) = (1, 1, 0);
+// Reserve 25% of the bounded state table for entities that crossed an alert threshold.
+const ACTIVE_STATE_SHARE: usize = 4;
 const GRU_LAYERS: usize = 2;
 const GRU_HIDDEN: usize = 256;
 const STATE_FLOATS: usize = GRU_LAYERS * GRU_HIDDEN; // 512 f32 = 2,048 bytes per entity
@@ -126,6 +130,50 @@ struct GoldenVector {
     first_step_prob: f32,
 }
 
+struct EntityStates {
+    active: LruCache<String, Vec<f32>>,
+    passive: LruCache<String, Vec<f32>>,
+}
+
+impl EntityStates {
+    fn new(total_capacity: usize) -> Self {
+        let total = total_capacity.max(2);
+        let active_cap = (total / ACTIVE_STATE_SHARE).max(1);
+        let passive_cap = total - active_cap;
+        Self {
+            active: LruCache::new(NonZeroUsize::new(active_cap).unwrap()),
+            passive: LruCache::new(NonZeroUsize::new(passive_cap).unwrap()),
+        }
+    }
+
+    fn get(&mut self, key: &str) -> Option<&Vec<f32>> {
+        if self.active.peek(key).is_some() {
+            return self.active.get(key);
+        }
+        self.passive.get(key)
+    }
+
+    fn insert(&mut self, key: String, value: Vec<f32>, active: bool) {
+        if active {
+            self.passive.pop(&key);
+            self.active.put(key, value);
+        } else if self.active.peek(&key).is_some() {
+            self.active.put(key, value);
+        } else {
+            self.passive.put(key, value);
+        }
+    }
+
+    fn remove(&mut self, key: &str) {
+        self.active.pop(key);
+        self.passive.pop(key);
+    }
+
+    fn len(&self) -> usize {
+        self.active.len() + self.passive.len()
+    }
+}
+
 struct Engine {
     encoder: Session,
     state_step: Session,
@@ -133,7 +181,7 @@ struct Engine {
     calibration: CalibrationConfig,
     families: Vec<String>,
     concepts: Vec<String>,
-    states: LruCache<String, Vec<f32>>,
+    states: EntityStates,
     emb_history: LruCache<String, VecDeque<(Vec<u8>, f32, f32)>>,
     events_scored: u64,
     recent_latencies_ms: VecDeque<f32>,
@@ -178,20 +226,6 @@ fn canonicalize_json_value(v: &serde_json::Value) -> String {
     }
 }
 
-fn sha256_file_hex(path: &Path) -> Result<String, String> {
-    let mut f = fs::File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
-    let mut hasher = Sha256::new();
-    let mut buf = [0u8; 65536];
-    loop {
-        let n = f.read(&mut buf).map_err(|e| format!("read {}: {e}", path.display()))?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    Ok(hex::encode(hasher.finalize()))
-}
-
 fn check_no_symlink(path: &Path) -> Result<(), String> {
     let meta = fs::symlink_metadata(path).map_err(|e| format!("stat {}: {e}", path.display()))?;
     if meta.file_type().is_symlink() {
@@ -200,10 +234,124 @@ fn check_no_symlink(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn verify_bundle(bundle_dir: &Path) -> Result<(ManifestPayload, CalibrationConfig), String> {
+fn parse_model_version(version: &str) -> Option<(u32, u32, u32)> {
+    if version.is_empty() || version.len() > 16 {
+        return None;
+    }
+    let parts: Vec<&str> = version.split('.').collect();
+    if parts.len() != 3 {
+        return None;
+    }
+    let mut nums = [0u32; 3];
+    for (i, part) in parts.iter().enumerate() {
+        if part.is_empty() || part.len() > 5 || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        nums[i] = part.parse::<u32>().ok()?;
+    }
+    Some((nums[0], nums[1], nums[2]))
+}
+
+fn is_supported_model_version(version: &str) -> bool {
+    parse_model_version(version).map(|v| v >= MIN_MODEL_VERSION).unwrap_or(false)
+}
+
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (month as i64 + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+fn parse_rfc3339_unix(value: &str) -> Option<i64> {
+    let s = value.trim();
+    if s.len() < 20 || !s.is_ascii() {
+        return None;
+    }
+    let b = s.as_bytes();
+    if b[4] != b'-' || b[7] != b'-' || (b[10] != b'T' && b[10] != b't') || b[13] != b':' || b[16] != b':' {
+        return None;
+    }
+    let year: i64 = s[0..4].parse().ok()?;
+    let month: u32 = s[5..7].parse().ok()?;
+    let day: u32 = s[8..10].parse().ok()?;
+    let hour: u32 = s[11..13].parse().ok()?;
+    let minute: u32 = s[14..16].parse().ok()?;
+    let second: u32 = s[17..19].parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    let mut rest = &s[19..];
+    if let Some(stripped) = rest.strip_prefix('.') {
+        let digits = stripped.bytes().take_while(|c| c.is_ascii_digit()).count();
+        if digits == 0 {
+            return None;
+        }
+        rest = &stripped[digits..];
+    }
+    let offset_secs: i64 = if rest.eq_ignore_ascii_case("Z") {
+        0
+    } else if rest.len() == 6 && (rest.starts_with('+') || rest.starts_with('-')) && rest.as_bytes()[3] == b':' {
+        let sign = if rest.starts_with('-') { -1 } else { 1 };
+        let oh: i64 = rest[1..3].parse().ok()?;
+        let om: i64 = rest[4..6].parse().ok()?;
+        if oh > 23 || om > 59 {
+            return None;
+        }
+        sign * (oh * 3600 + om * 60)
+    } else {
+        return None;
+    };
+    Some(days_from_civil(year, month, day) * 86_400 + hour as i64 * 3_600 + minute as i64 * 60 + second as i64 - offset_secs)
+}
+
+fn now_unix_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn required_file<'a>(payload: &'a ManifestPayload, name: &str) -> Result<&'a ManifestFileEntry, String> {
+    payload
+        .files
+        .get(name)
+        .ok_or_else(|| format!("manifest missing required file {name}"))
+}
+
+fn read_verified_file(bundle_dir: &Path, name: &str, entry: &ManifestFileEntry) -> Result<Vec<u8>, String> {
+    let file_path = bundle_dir.join(name);
+    check_no_symlink(&file_path)?;
+    let bytes = fs::read(&file_path).map_err(|e| format!("read {name}: {e}"))?;
+    if bytes.len() as u64 != entry.bytes {
+        return Err(format!("size mismatch for {name}: expected {}, got {}", entry.bytes, bytes.len()));
+    }
+    let actual_hash = hex::encode(Sha256::digest(&bytes));
+    if !actual_hash.eq_ignore_ascii_case(entry.sha256.trim()) {
+        return Err(format!("SHA-256 mismatch for {name}"));
+    }
+    Ok(bytes)
+}
+
+struct VerifiedBundle {
+    payload: ManifestPayload,
+    calibration: CalibrationConfig,
+    tokenizer_bytes: Vec<u8>,
+    encoder_onnx: Vec<u8>,
+    state_onnx: Vec<u8>,
+}
+
+fn verify_bundle(bundle_dir: &Path) -> Result<VerifiedBundle, String> {
     check_no_symlink(bundle_dir)?;
     let manifest_path = bundle_dir.join("manifest.json");
     check_no_symlink(&manifest_path)?;
+    let manifest_meta = fs::metadata(&manifest_path).map_err(|e| format!("stat manifest.json: {e}"))?;
+    if manifest_meta.len() > MAX_MANIFEST_BYTES {
+        return Err("manifest.json exceeds maximum supported size".to_string());
+    }
     let raw = fs::read_to_string(&manifest_path).map_err(|e| format!("read manifest.json: {e}"))?;
     let signed: SignedManifest = serde_json::from_str(&raw).map_err(|e| format!("parse manifest.json: {e}"))?;
     if signed.signature_alg != "ECDSA-P256-SHA256" {
@@ -226,39 +374,30 @@ fn verify_bundle(bundle_dir: &Path) -> Result<(ManifestPayload, CalibrationConfi
     if payload.schema_version != "1" {
         return Err(format!("unsupported schemaVersion: {}", payload.schema_version));
     }
-    if payload.expires_utc.trim().len() < 10 {
-        return Err("manifest missing valid expiresUtc".to_string());
+    if !is_supported_model_version(&payload.model_version) {
+        return Err(format!("unsupported or downgraded modelVersion: {}", payload.model_version));
+    }
+    let expires_unix = parse_rfc3339_unix(&payload.expires_utc)
+        .ok_or_else(|| "manifest missing valid expiresUtc".to_string())?;
+    if now_unix_secs() > expires_unix {
+        return Err(format!("manifest expired at {}", payload.expires_utc.trim()));
     }
 
-    for required in [
-        "event_encoder_int8.onnx",
-        "entity_state_int8.onnx",
-        "tokenizer.json",
-        "calibration.json",
-    ] {
-        let entry = payload
-            .files
-            .get(required)
-            .ok_or_else(|| format!("manifest missing required file {required}"))?;
-        let file_path = bundle_dir.join(required);
-        check_no_symlink(&file_path)?;
-        let actual_len = fs::metadata(&file_path)
-            .map_err(|e| format!("stat {required}: {e}"))?
-            .len();
-        if actual_len != entry.bytes {
-            return Err(format!("size mismatch for {required}: expected {}, got {actual_len}", entry.bytes));
-        }
-        let actual_hash = sha256_file_hex(&file_path)?;
-        if !actual_hash.eq_ignore_ascii_case(&entry.sha256) {
-            return Err(format!("SHA-256 mismatch for {required}"));
-        }
-    }
-
-    let cal_raw = fs::read_to_string(bundle_dir.join("calibration.json"))
-        .map_err(|e| format!("read calibration.json: {e}"))?;
+    // Read, hash, and parse the exact same in-memory bytes that are later loaded, so a
+    // path swap between verification and model load cannot substitute unverified artifacts.
+    let encoder_onnx = read_verified_file(bundle_dir, "event_encoder_int8.onnx", required_file(&payload, "event_encoder_int8.onnx")?)?;
+    let state_onnx = read_verified_file(bundle_dir, "entity_state_int8.onnx", required_file(&payload, "entity_state_int8.onnx")?)?;
+    let tokenizer_bytes = read_verified_file(bundle_dir, "tokenizer.json", required_file(&payload, "tokenizer.json")?)?;
+    let calibration_bytes = read_verified_file(bundle_dir, "calibration.json", required_file(&payload, "calibration.json")?)?;
     let cal: CalibrationConfig =
-        serde_json::from_str(&cal_raw).map_err(|e| format!("parse calibration.json: {e}"))?;
-    Ok((payload, cal))
+        serde_json::from_slice(&calibration_bytes).map_err(|e| format!("parse calibration.json: {e}"))?;
+    Ok(VerifiedBundle {
+        payload,
+        calibration: cal,
+        tokenizer_bytes,
+        encoder_onnx,
+        state_onnx,
+    })
 }
 
 fn sigmoid(x: f32) -> f32 {
@@ -267,9 +406,15 @@ fn sigmoid(x: f32) -> f32 {
 
 impl Engine {
     fn load(ort_env: &Environment, bundle_dir: &Path, threads: usize) -> Result<Self, String> {
-        let (payload, cal) = verify_bundle(bundle_dir)?;
+        let VerifiedBundle {
+            payload,
+            calibration: cal,
+            tokenizer_bytes,
+            encoder_onnx,
+            state_onnx,
+        } = verify_bundle(bundle_dir)?;
 
-        let mut tokenizer = Tokenizer::from_file(bundle_dir.join("tokenizer.json"))
+        let mut tokenizer = Tokenizer::from_bytes(&tokenizer_bytes)
             .map_err(|e| format!("load tokenizer.json: {e}"))?;
         // Disable fixed padding so single-event inference uses real trimmed token length (~2 ms!).
         tokenizer.with_padding(None);
@@ -282,7 +427,7 @@ impl Engine {
             .map_err(|e| format!("ort threads: {e}"))?
             .with_inter_threads(1)
             .map_err(|e| format!("ort inter threads: {e}"))?
-            .commit_from_file(bundle_dir.join("event_encoder_int8.onnx"))
+            .commit_from_memory(&encoder_onnx)
             .map_err(|e| format!("load event_encoder_int8.onnx: {e}"))?;
 
         let state_step = Session::builder(ort_env)
@@ -293,10 +438,10 @@ impl Engine {
             .map_err(|e| format!("ort threads: {e}"))?
             .with_inter_threads(1)
             .map_err(|e| format!("ort inter threads: {e}"))?
-            .commit_from_file(bundle_dir.join("entity_state_int8.onnx"))
+            .commit_from_memory(&state_onnx)
             .map_err(|e| format!("load entity_state_int8.onnx: {e}"))?;
 
-        let cap = NonZeroUsize::new(cal.max_entities.clamp(64, 4096)).unwrap();
+        let cap = cal.max_entities.clamp(64, 4096);
         Ok(Self {
             encoder,
             state_step,
@@ -304,7 +449,7 @@ impl Engine {
             calibration: cal,
             families: payload.families,
             concepts: payload.concepts,
-            states: LruCache::new(cap),
+            states: EntityStates::new(cap),
             emb_history: LruCache::new(cap),
             events_scored: 0,
             recent_latencies_ms: VecDeque::with_capacity(256),
@@ -312,13 +457,7 @@ impl Engine {
     }
 
     fn score(&mut self, req: ScoreRequest) -> Result<ScoreResponse, String> {
-        if req.features.len() != self.calibration.num_features {
-            return Err(format!(
-                "features must have length {}, got {}",
-                self.calibration.num_features,
-                req.features.len()
-            ));
-        }
+        validate_score_request(&req, self.calibration.num_features)?;
 
         let t0 = Instant::now();
         let mut ids: Vec<i64> = if let Some(explicit) = req.input_ids {
@@ -330,6 +469,9 @@ impl Engine {
                 .map_err(|e| format!("tokenize: {e}"))?;
             enc.get_ids().iter().map(|&x| x as i64).collect()
         };
+        if ids.iter().any(|&id| id < 0) {
+            return Err("input_ids must be non-negative token ids".to_string());
+        }
         if ids.len() > self.calibration.max_text_tokens {
             ids.truncate(self.calibration.max_text_tokens);
         }
@@ -353,12 +495,8 @@ impl Engine {
             emb_slice.to_vec()
         };
 
-        let entity_key = req.entity_id.chars().take(128).collect::<String>();
-        let clean_dt = if req.delta_t.is_finite() {
-            req.delta_t.clamp(0.0, 86_400.0)
-        } else {
-            0.0
-        };
+        let entity_key = entity_key(&req.entity_id);
+        let clean_dt = req.delta_t.clamp(0.0, 86_400.0);
         let (q_emb, q_scale) = quantize_embedding_i8(&emb_vec);
         if let Some(hist) = self.emb_history.get_mut(&entity_key) {
             if hist.len() >= EDGE_MAX_HISTORY_STEPS {
@@ -370,7 +508,6 @@ impl Engine {
             hist.push_back((q_emb, q_scale, clean_dt));
             self.emb_history.put(entity_key.clone(), hist);
         }
-
         let h_in_vec = self
             .states
             .get(&entity_key)
@@ -396,10 +533,11 @@ impl Engine {
             (r[0], f.to_vec(), c.to_vec(), ho.to_vec())
         };
 
-        self.states.put(entity_key.clone(), h_out_vec);
-
         let temp = self.calibration.temperature.max(0.05);
         let risk_score = sigmoid(risk_logit / temp);
+        let advisory = risk_score >= self.calibration.advisory_threshold;
+        let high_confidence = risk_score >= self.calibration.high_confidence_threshold;
+        self.states.insert(entity_key.clone(), h_out_vec, advisory || high_confidence);
 
         let mut best_fam_idx = 0usize;
         let mut best_fam_val = f32::NEG_INFINITY;
@@ -454,8 +592,8 @@ impl Engine {
 
         Ok(ScoreResponse {
             risk_score,
-            advisory: risk_score >= self.calibration.advisory_threshold,
-            high_confidence: risk_score >= self.calibration.high_confidence_threshold,
+            advisory,
+            high_confidence,
             family,
             concepts: active_concepts,
             latency_ms,
@@ -471,6 +609,27 @@ impl Engine {
         vals.sort_by(|a, b| a.total_cmp(b));
         vals[vals.len() / 2]
     }
+}
+
+fn entity_key(raw: &str) -> String {
+    raw.chars().take(128).collect()
+}
+
+fn validate_score_request(req: &ScoreRequest, expected_features: usize) -> Result<(), String> {
+    if req.features.len() != expected_features {
+        return Err(format!(
+            "features must have length {}, got {}",
+            expected_features,
+            req.features.len()
+        ));
+    }
+    if req.features.iter().any(|v| !v.is_finite() || !(0.0..=1.0).contains(v)) {
+        return Err("features must be finite values within [0, 1]".to_string());
+    }
+    if !req.delta_t.is_finite() || !(0.0..=1.0).contains(&req.delta_t) {
+        return Err("deltaT must be a finite value within [0, 1]".to_string());
+    }
+    Ok(())
 }
 
 fn json_response(status: u16, body: String) -> Response<std::io::Cursor<Vec<u8>>> {
@@ -721,8 +880,9 @@ fn main() {
                 let _ = req.as_reader().take(4096).read_to_end(&mut buf);
                 if let Ok(rr) = serde_json::from_slice::<ResetRequest>(&buf) {
                     let mut eng = engine.lock().unwrap();
-                    eng.states.pop(&rr.entity_id);
-                    eng.emb_history.pop(&rr.entity_id);
+                    let key = entity_key(&rr.entity_id);
+                    eng.states.remove(&key);
+                    eng.emb_history.pop(&key);
                     let _ = req.respond(json_response(200, r#"{"ok":true}"#.into()));
                 } else {
                     let _ = req.respond(json_response(400, r#"{"error":"invalid json"}"#.into()));
@@ -732,5 +892,127 @@ fn main() {
                 let _ = req.respond(json_response(404, r#"{"error":"not found"}"#.into()));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn score_request(features: Vec<f32>, delta_t: f32) -> ScoreRequest {
+        ScoreRequest {
+            entity_id: "e".to_string(),
+            canonical_text: String::new(),
+            features,
+            delta_t,
+            input_ids: None,
+        }
+    }
+
+    #[test]
+    fn loopback_host_accepts_only_loopback_names() {
+        for ok in ["127.0.0.1", "127.0.0.1:18897", "localhost", "LOCALHOST:18897", "[::1]", "[::1]:18897"] {
+            assert!(is_loopback_host(ok), "expected accepted host: {ok}");
+        }
+        for bad in [
+            "",
+            "evil.example",
+            "evil.example:18897",
+            "127.0.0.1.evil.example",
+            "localhost.evil.example",
+            "127.0.0.1:0",
+            "127.0.0.1:99999",
+            "127.0.0.1:abc",
+            "127.0.0.2:18897",
+            "user@127.0.0.1",
+            "127.0.0.1, evil.example",
+        ] {
+            assert!(!is_loopback_host(bad), "expected rejected host: {bad}");
+        }
+    }
+
+    #[test]
+    fn model_version_rejects_invalid_and_downgraded_values() {
+        for ok in ["1.1.0", "1.1.1", "1.2.0", "2.0.0"] {
+            assert!(is_supported_model_version(ok), "expected supported: {ok}");
+        }
+        for bad in ["", "0.0.1", "1.0.0", "1.0.9", "1.1", "1.1.0.0", "v1.1.0", "../model.onnx", "1.1.0-rc1", "99999999999999999999.1.0"] {
+            assert!(!is_supported_model_version(bad), "expected rejected: {bad}");
+        }
+    }
+
+    #[test]
+    fn rfc3339_expiry_parser_handles_manifest_and_offsets() {
+        assert_eq!(parse_rfc3339_unix("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(parse_rfc3339_unix("2027-12-24T12:52:38.988942Z"), Some(1_829_652_758));
+        assert_eq!(parse_rfc3339_unix("2027-12-24T14:52:38+02:00"), Some(1_829_652_758));
+        assert_eq!(parse_rfc3339_unix("2027-12-24T12:52:38.1Z"), Some(1_829_652_758));
+        for bad in ["", "1234567890", "2027-12-24", "not-a-timestamp", "2027-13-24T12:52:38Z", "2027-12-24T12:52:38"] {
+            assert!(parse_rfc3339_unix(bad).is_none(), "expected invalid timestamp: {bad}");
+        }
+    }
+
+    #[test]
+    fn score_request_validation_rejects_out_of_range_and_non_finite_inputs() {
+        let valid = vec![0.5f32; 32];
+        assert!(validate_score_request(&score_request(valid.clone(), 0.25), 32).is_ok());
+        assert!(validate_score_request(&score_request(vec![0.0; 31], 0.25), 32).is_err());
+
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.01, 1.01] {
+            let mut features = valid.clone();
+            features[0] = bad;
+            assert!(validate_score_request(&score_request(features, 0.25), 32).is_err(), "feature {bad} must be rejected");
+        }
+        for bad_dt in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.1, 1.5] {
+            assert!(validate_score_request(&score_request(valid.clone(), bad_dt), 32).is_err(), "deltaT {bad_dt} must be rejected");
+        }
+    }
+
+    #[test]
+    fn entity_key_truncation_matches_between_score_and_reset() {
+        let raw = "x".repeat(300);
+        let key = entity_key(&raw);
+        assert_eq!(key.chars().count(), 128);
+        assert_eq!(key, entity_key(&raw));
+        assert_eq!(entity_key("short"), "short");
+    }
+
+    #[test]
+    fn passive_entity_flood_cannot_evict_active_alert_state() {
+        let mut states = EntityStates::new(40);
+        let victim_state = vec![0.75f32; STATE_FLOATS];
+        states.insert("victim".to_string(), victim_state.clone(), true);
+        for i in 0..5000 {
+            states.insert(format!("flood-{i}"), vec![0.0f32; 8], false);
+            assert!(states.len() <= 40, "state table exceeded capacity");
+        }
+        assert_eq!(states.get("victim"), Some(&victim_state));
+        assert!(states.len() <= 40);
+        assert!(states.get("flood-4999").is_some());
+        for i in 0..100 {
+            states.insert(format!("active-{i}"), vec![0.5f32; 8], true);
+            assert!(states.len() <= 40, "active overflow exceeded total capacity");
+        }
+
+        // Reset removes the entity regardless of which tier holds it.
+        states.remove("victim");
+        assert!(states.get("victim").is_none());
+    }
+
+    #[test]
+    fn verified_file_bytes_are_hashed_from_the_same_buffer() {
+        let dir = std::env::temp_dir().join(format!("locktier-neural-r110b-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("artifact.bin");
+        fs::write(&path, b"verified-bytes").unwrap();
+        let entry = ManifestFileEntry {
+            sha256: hex::encode(Sha256::digest(b"verified-bytes")),
+            bytes: 14,
+        };
+        assert_eq!(read_verified_file(&dir, "artifact.bin", &entry).unwrap(), b"verified-bytes");
+        fs::write(&path, b"tampered-bytes").unwrap();
+        assert!(read_verified_file(&dir, "artifact.bin", &entry).is_err());
+        let _ = fs::remove_dir_all(&dir);
     }
 }
