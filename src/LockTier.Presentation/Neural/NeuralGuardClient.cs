@@ -23,7 +23,19 @@ public sealed class NeuralGuardClient : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const int MaxEdgeResponseBytes = 16384;
+    private const int MaxSidecarResponseBytes = 32768;
+    private const int MaxEndpointDescriptorBytes = 4096;
     private static readonly TimeSpan EdgeJudgeTimeout = TimeSpan.FromMilliseconds(2500);
+    private static readonly HttpClient WarmSidecarHttpClient = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        ConnectTimeout = TimeSpan.FromMilliseconds(500),
+    })
+    {
+        Timeout = Timeout.InfiniteTimeSpan,
+    };
 
     private readonly object _sync = new();
     private readonly NeuralGuardSettingsStore _settingsStore;
@@ -491,6 +503,12 @@ public sealed class NeuralGuardClient : IDisposable
         NeuralEndpointDescriptor? desc;
         try
         {
+            var fi = new FileInfo(path);
+            if (!fi.Exists || fi.Length <= 0 || fi.Length > MaxEndpointDescriptorBytes)
+            {
+                return null;
+            }
+
             desc = JsonSerializer.Deserialize<NeuralEndpointDescriptor>(File.ReadAllText(path, Encoding.UTF8), JsonOptions);
         }
         catch
@@ -498,7 +516,11 @@ public sealed class NeuralGuardClient : IDisposable
             return null;
         }
 
-        if (desc is null || desc.Port is < 1024 or > 65535 || string.IsNullOrWhiteSpace(desc.Token))
+        if (desc is null ||
+            desc.Port is < 1024 or > 65535 ||
+            string.IsNullOrWhiteSpace(desc.Token) ||
+            desc.Token.Length is < 16 or > 256 ||
+            desc.Token.Any(char.IsControl))
         {
             return null;
         }
@@ -507,6 +529,11 @@ public sealed class NeuralGuardClient : IDisposable
         {
             using var p = Process.GetProcessById(desc.ProcessId);
             if (p.HasExited) return null;
+            if (string.IsNullOrWhiteSpace(descriptorPath) &&
+                !p.ProcessName.Contains("neurald", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
         }
         catch
         {
@@ -524,13 +551,6 @@ public sealed class NeuralGuardClient : IDisposable
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         linked.CancelAfter(Math.Clamp(timeoutMs, 10, 2000));
-        using var handler = new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            UseProxy = false,
-            ConnectTimeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 10, 1000)),
-        };
-        using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 10, 2000)) };
 
         try
         {
@@ -538,13 +558,41 @@ public sealed class NeuralGuardClient : IDisposable
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json"),
             };
-            req.Headers.Add("X-LockTier-Neural-Token", desc.Token);
-            using var resp = await http.SendAsync(req, linked.Token).ConfigureAwait(false);
+            req.Headers.TryAddWithoutValidation("X-LockTier-Neural-Token", desc.Token);
+            using var resp = await WarmSidecarHttpClient
+                .SendAsync(req, HttpCompletionOption.ResponseHeadersRead, linked.Token)
+                .ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode) return null;
 
-            var body = await resp.Content.ReadAsStringAsync(linked.Token).ConfigureAwait(false);
+            if (resp.Content.Headers.ContentLength is > MaxSidecarResponseBytes)
+            {
+                return null;
+            }
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(linked.Token).ConfigureAwait(false);
+            var rawBytes = new byte[MaxSidecarResponseBytes + 1];
+            var totalBytes = 0;
+            while (totalBytes < rawBytes.Length)
+            {
+                var read = await stream.ReadAsync(rawBytes.AsMemory(totalBytes, rawBytes.Length - totalBytes), linked.Token).ConfigureAwait(false);
+                if (read == 0) break;
+                totalBytes += read;
+            }
+
+            if (totalBytes == 0 || totalBytes > MaxSidecarResponseBytes)
+            {
+                return null;
+            }
+
+            var body = Encoding.UTF8.GetString(rawBytes, 0, totalBytes);
             var localScore = JsonSerializer.Deserialize<NeuralScoreResult>(body, JsonOptions);
-            if (localScore is null) return null;
+            if (localScore is null ||
+                !float.IsFinite(localScore.RiskScore) ||
+                localScore.RiskScore < 0f ||
+                localScore.RiskScore > 1f)
+            {
+                return null;
+            }
 
             if (localScore.EscalationPayload is not null)
             {
@@ -554,7 +602,7 @@ public sealed class NeuralGuardClient : IDisposable
 
             return localScore;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or IOException)
         {
             return null;
         }
