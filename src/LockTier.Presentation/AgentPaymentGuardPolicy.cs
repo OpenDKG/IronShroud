@@ -29,6 +29,12 @@ public sealed record AgentPaymentGuardPolicy
 
     public decimal MaxPerDayUsd { get; init; } = 10.00m;
 
+    /// <summary>Maximum spend cap permitted for a single Stripe MPP / Tempo payment session.</summary>
+    public decimal MaxSessionUsd { get; init; } = 2.00m;
+
+    /// <summary>Maximum escrow budget permitted for a single ERC-8183 agentic commerce Job.</summary>
+    public decimal MaxEscrowJobUsd { get; init; } = 5.00m;
+
     public int MaxTxPerMinute { get; init; } = 15;
 
     public int Max402ChallengesPerMinute { get; init; } = 20;
@@ -39,6 +45,12 @@ public sealed record AgentPaymentGuardPolicy
 
     public bool BlockMulticallWrapping { get; init; } = true;
 
+    /// <summary>
+    /// Rejects ERC-8183 escrow jobs whose evaluator is missing/zero-address/self-evaluating
+    /// or whose custom hook contract is not explicitly allowlisted.
+    /// </summary>
+    public bool BlockUntrustedEscrowEvaluators { get; init; } = true;
+
     public bool UseLockTierGuardBloom { get; init; } = true;
 
     /// <summary>
@@ -46,6 +58,12 @@ public sealed record AgentPaymentGuardPolicy
     /// When empty, any non-blocklisted address within spend caps is permitted.
     /// </summary>
     public IReadOnlyList<string> AllowlistAddresses { get; init; } = [];
+
+    /// <summary>
+    /// Optional explicit ERC-8183 trusted evaluator address allowlist.
+    /// When non-empty, ERC-8183 escrow jobs must use an evaluator from this list.
+    /// </summary>
+    public IReadOnlyList<string> AllowlistEvaluators { get; init; } = [];
 
     /// <summary>
     /// Optional explicit x402/L402 merchant domain allowlist.
@@ -143,6 +161,7 @@ public sealed class AgentPaymentGuardPolicyStore
                 }
 
                 if (parsed.MaxPerTxUsd < 0m || parsed.MaxPerHourUsd < 0m || parsed.MaxPerDayUsd < 0m ||
+                    parsed.MaxSessionUsd < 0m || parsed.MaxEscrowJobUsd < 0m ||
                     parsed.MaxTxPerMinute < 0 || parsed.Max402ChallengesPerMinute < 0)
                 {
                     policy = new AgentPaymentGuardPolicy();
@@ -154,6 +173,7 @@ public sealed class AgentPaymentGuardPolicyStore
                 {
                     Mode = string.Equals(parsed.Mode, "audit", StringComparison.OrdinalIgnoreCase) ? "audit" : "enforce",
                     AllowlistAddresses = parsed.AllowlistAddresses ?? [],
+                    AllowlistEvaluators = parsed.AllowlistEvaluators ?? [],
                     AllowlistDomains = parsed.AllowlistDomains ?? [],
                     VolatileAssetPerTxCaps = parsed.VolatileAssetPerTxCaps ?? new AgentPaymentGuardPolicy().VolatileAssetPerTxCaps,
                 };

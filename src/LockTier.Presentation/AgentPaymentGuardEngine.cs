@@ -53,6 +53,8 @@ public sealed class AgentPaymentGuardEngine
         "get_transaction", "gettransaction", "list_payments", "listpayments", "get_allowance",
         "getallowance", "get_token_balance", "gettokenbalance", "check_balance", "wallet_balance",
         "solana_getbalance", "get_account_info", "getaccountinfo",
+        "get_job", "getjob", "list_jobs", "listjobs", "get_escrow_status",
+        "get_session", "getsession", "list_sessions", "listsessions",
     };
 
     // Blind signing tool names (blocked when BlockBlindSigning=true unless structured EIP-712 preview is used).
@@ -107,6 +109,8 @@ public sealed class AgentPaymentGuardEngine
         "send_sol", "send_tx", "send_transaction", "eth_sendtransaction", "eth_sendrawtransaction",
         "sign_transaction", "sign_tx", "approve", "increase_allowance", "set_approval_for_all", "permit",
         "x402", "l402", "pay_invoice", "pay_lightning", "broadcast_tx", "execute_tx", "swap_tokens",
+        "mpp", "payment_session", "tempo_session", "create_payment_session", "fund_session",
+        "erc8183", "create_job", "fund_job", "set_budget", "submit_job", "complete_job", "escrow_job",
     ];
 
     private static bool ContainsPaymentToolToken(string value)
@@ -179,6 +183,7 @@ public sealed class AgentPaymentGuardEngine
     private readonly LockTierGuardBloomFilter? _bloom;
     private readonly string? _policyLoadError;
     private readonly HashSet<string> _allowlistAddresses;
+    private readonly HashSet<string> _allowlistEvaluators;
     private readonly HashSet<string> _allowlistDomains;
 
     public AgentPaymentGuardEngine(
@@ -193,6 +198,9 @@ public sealed class AgentPaymentGuardEngine
         _policyLoadError = policyLoadError;
         _allowlistAddresses = new HashSet<string>(
             (_policy.AllowlistAddresses ?? []).Select(NormalizeAddress).Where(s => s.Length > 0),
+            StringComparer.OrdinalIgnoreCase);
+        _allowlistEvaluators = new HashSet<string>(
+            (_policy.AllowlistEvaluators ?? []).Select(NormalizeAddress).Where(s => s.Length > 0),
             StringComparer.OrdinalIgnoreCase);
         _allowlistDomains = new HashSet<string>(
             (_policy.AllowlistDomains ?? []).SelectMany(EnumerateDomainForms).Where(s => s.Length > 0),
@@ -426,6 +434,18 @@ public sealed class AgentPaymentGuardEngine
                     $"Blocked raw signed transaction or unverified raw-transaction alias via '{effectiveMethod}' (calldata cannot be safely valued offline)."));
             }
 
+            // 1b. ERC-8183 Agentic Commerce Escrow inspection (Job / Evaluator / Hook / Expiry / Budget)
+            if (IsErc8183ToolOrPayload(normalizedTool, normalizedMethod, doc))
+            {
+                return ApplyMode(EvaluateErc8183EscrowTool(serverId, effectiveMethod, doc));
+            }
+
+            // 1c. Stripe MPP / Tempo Machine Payments Protocol session cap inspection
+            if (IsMppSessionTool(normalizedTool, normalizedMethod, doc))
+            {
+                return ApplyMode(EvaluateMppSessionTool(serverId, effectiveMethod, doc));
+            }
+
             // Extract common payment fields from arguments
             string? toAddress = null;
             string? tokenContract = null;
@@ -584,7 +604,8 @@ public sealed class AgentPaymentGuardEngine
 
     /// <summary>
     /// Inspects outbound HTTP requests passing through the AI Gateway for <c>x402</c> / <c>L402</c>
-    /// payment headers (<c>X-PAYMENT</c>, <c>PAYMENT-SIGNATURE</c>, <c>Authorization: L402/LSAT</c>).
+    /// and <c>Stripe MPP / Tempo</c> payment headers (<c>X-PAYMENT</c>, <c>PAYMENT-SIGNATURE</c>,
+    /// <c>Authorization: L402/LSAT/Payment/MPP</c>, <c>MPP-Session</c>, <c>X-MPP-SESSION</c>, <c>PAYMENT-SESSION</c>).
     /// </summary>
     public PaymentGuardDecision EvaluateOutboundHttpPayment(
         Uri targetUri,
@@ -592,6 +613,7 @@ public sealed class AgentPaymentGuardEngine
     {
         var x402Values = new List<string>();
         var l402Values = new List<string>();
+        var mppValues = new List<string>();
 
         foreach (var (name, val) in headers)
         {
@@ -600,16 +622,30 @@ public sealed class AgentPaymentGuardEngine
             {
                 x402Values.Add(val ?? string.Empty);
             }
-            else if (string.Equals(name, "Authorization", StringComparison.OrdinalIgnoreCase) &&
-                     val is not null &&
-                     (val.TrimStart().StartsWith("L402 ", StringComparison.OrdinalIgnoreCase) ||
-                      val.TrimStart().StartsWith("LSAT ", StringComparison.OrdinalIgnoreCase)))
+            else if (string.Equals(name, "MPP-Session", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(name, "X-MPP-SESSION", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(name, "PAYMENT-SESSION", StringComparison.OrdinalIgnoreCase))
             {
-                l402Values.Add(val);
+                mppValues.Add(val ?? string.Empty);
+            }
+            else if (string.Equals(name, "Authorization", StringComparison.OrdinalIgnoreCase) &&
+                     val is not null)
+            {
+                var trimmed = val.TrimStart();
+                if (trimmed.StartsWith("L402 ", StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.StartsWith("LSAT ", StringComparison.OrdinalIgnoreCase))
+                {
+                    l402Values.Add(val);
+                }
+                else if (trimmed.StartsWith("Payment ", StringComparison.OrdinalIgnoreCase) ||
+                         trimmed.StartsWith("MPP ", StringComparison.OrdinalIgnoreCase))
+                {
+                    mppValues.Add(trimmed[(trimmed.IndexOf(' ') + 1)..].Trim());
+                }
             }
         }
 
-        if (x402Values.Count == 0 && l402Values.Count == 0)
+        if (x402Values.Count == 0 && l402Values.Count == 0 && mppValues.Count == 0)
         {
             return new PaymentGuardDecision(true, "ALLOW", "No payment headers present.", IsPaymentContext: false);
         }
@@ -624,7 +660,7 @@ public sealed class AgentPaymentGuardEngine
             return new PaymentGuardDecision(true, "ALLOW", "Payment guard disabled by user policy.");
         }
 
-        // Anti-header-smuggling: reject duplicate X-PAYMENT / PAYMENT-SIGNATURE headers.
+        // Anti-header-smuggling: reject duplicate X-PAYMENT / PAYMENT-SIGNATURE or MPP session headers.
         if (x402Values.Count > 1)
         {
             return ApplyMode(new PaymentGuardDecision(
@@ -633,11 +669,25 @@ public sealed class AgentPaymentGuardEngine
                 $"Blocked duplicate x402 payment headers ({x402Values.Count} headers) to '{targetUri.Host}'."));
         }
 
+        if (mppValues.Count > 1)
+        {
+            return ApplyMode(new PaymentGuardDecision(
+                false,
+                "LT-PAY-HEADER-SMUGGLE",
+                $"Blocked duplicate Stripe MPP / Payment-Session headers ({mppValues.Count} headers) to '{targetUri.Host}'."));
+        }
+
         // Domain policy (LockTierGuard Bloom + optional allowlist)
         var domainDecision = CheckDomainPolicy(targetUri.Host);
         if (!domainDecision.Allowed)
         {
             return ApplyMode(domainDecision);
+        }
+
+        // Handle Stripe MPP / Tempo session payment header (Base64/JSON or key=value pairs)
+        if (mppValues.Count == 1)
+        {
+            return ApplyMode(EvaluateOutboundMppHeader(targetUri, mppValues[0]));
         }
 
         // Handle x402 payload (Base64-encoded JSON or raw JSON)
@@ -721,6 +771,341 @@ public sealed class AgentPaymentGuardEngine
         }
 
         return new PaymentGuardDecision(true, "ALLOW", "L402 request passed domain and velocity checks.");
+    }
+
+    private const string ZeroEvmAddress = "0x0000000000000000000000000000000000000000";
+    private static readonly char[] MppHeaderSeparators = [',', ';'];
+
+    private static bool IsErc8183ToolOrPayload(string normalizedTool, string normalizedMethod, JsonDocument? doc)
+    {
+        if (normalizedTool.Contains("erc8183", StringComparison.OrdinalIgnoreCase) ||
+            normalizedMethod.Contains("erc8183", StringComparison.OrdinalIgnoreCase) ||
+            normalizedTool is "create_job" or "fund_job" or "set_budget" or "submit_job" or "complete_job" or "escrow_job" ||
+            normalizedMethod is "create_job" or "fund_job" or "set_budget" or "submit_job" or "complete_job" or "escrow_job")
+        {
+            return true;
+        }
+
+        if (doc is not null &&
+            TryExtractFirstStringProperty(doc.RootElement, out var ev, "evaluator", "evaluator_address") &&
+            !string.IsNullOrWhiteSpace(ev) &&
+            (TryExtractFirstScalarProperty(doc.RootElement, out _, "budget", "budget_usd", "escrow_amount", "amount") ||
+             TryExtractFirstStringProperty(doc.RootElement, out _, "provider", "provider_address", "hook")))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsMppSessionTool(string normalizedTool, string normalizedMethod, JsonDocument? doc)
+    {
+        if (normalizedTool.Contains("mpp", StringComparison.OrdinalIgnoreCase) ||
+            normalizedMethod.Contains("mpp", StringComparison.OrdinalIgnoreCase) ||
+            normalizedTool is "create_payment_session" or "fund_session" or "payment_session" or "tempo_session" ||
+            normalizedMethod is "create_payment_session" or "fund_session" or "payment_session" or "tempo_session")
+        {
+            return true;
+        }
+
+        return doc is not null &&
+               TryExtractFirstScalarProperty(doc.RootElement, out _, "session_cap_usd", "mpp_session_cap", "session_budget_usd");
+    }
+
+    private PaymentGuardDecision EvaluateErc8183EscrowTool(string serverId, string effectiveMethod, JsonDocument? doc)
+    {
+        if (doc is null)
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-ERC8183-MALFORMED",
+                $"Blocked ERC-8183 escrow call '{effectiveMethod}' with missing JSON arguments (fail-closed).");
+        }
+
+        var root = doc.RootElement;
+        TryExtractFirstStringProperty(root, out var rawEvaluator, "evaluator", "evaluator_address");
+        TryExtractFirstStringProperty(root, out var rawProvider, "provider", "provider_address", "to", "recipient");
+        TryExtractFirstStringProperty(root, out var rawHook, "hook", "hook_address", "hooks");
+        TryExtractFirstScalarProperty(root, out var rawBudgetUsd, "budget_usd", "amount_usd", "usd_amount", "budgetUsd");
+        TryExtractFirstScalarProperty(root, out var rawBudgetUnits, "budget", "escrow_amount", "amount", "value");
+        TryExtractFirstScalarProperty(root, out var rawExpiry, "expiredAt", "expired_at", "expiry", "deadline", "expires_at");
+        TryExtractFirstStringProperty(root, out var chainVal, "chain_id", "chainId", "network");
+        TryExtractFirstStringProperty(root, out var domainVal, "url", "merchant_url", "domain", "endpoint");
+
+        var evaluator = NormalizeAddress(rawEvaluator ?? string.Empty);
+        var provider = NormalizeAddress(rawProvider ?? string.Empty);
+        var hook = NormalizeAddress(rawHook ?? string.Empty);
+        var chainId = NormalizeChainId(chainVal ?? string.Empty);
+
+        if (_policy.BlockUntrustedEscrowEvaluators)
+        {
+            if (string.IsNullOrEmpty(evaluator) ||
+                string.Equals(evaluator, ZeroEvmAddress, StringComparison.OrdinalIgnoreCase) ||
+                !IsValidCryptoAddress(evaluator))
+            {
+                return new PaymentGuardDecision(
+                    false,
+                    "LT-PAY-ERC8183-INVALID-EVALUATOR",
+                    $"Blocked ERC-8183 job '{effectiveMethod}': missing, zero-address, or invalid evaluator address (fail-closed).");
+            }
+
+            if (!string.IsNullOrEmpty(provider) &&
+                string.Equals(evaluator, provider, StringComparison.OrdinalIgnoreCase))
+            {
+                return new PaymentGuardDecision(
+                    false,
+                    "LT-PAY-ERC8183-SELF-EVALUATOR",
+                    $"Blocked ERC-8183 job '{effectiveMethod}': evaluator matches provider '{evaluator}' (self-judging escrow collusion).");
+            }
+
+            if (_allowlistEvaluators.Count > 0 && !_allowlistEvaluators.Contains(evaluator))
+            {
+                return new PaymentGuardDecision(
+                    false,
+                    "LT-PAY-ERC8183-UNTRUSTED-EVALUATOR",
+                    $"Blocked ERC-8183 job '{effectiveMethod}': evaluator '{evaluator}' is not in AllowlistEvaluators.");
+            }
+
+            if (!string.IsNullOrEmpty(hook) &&
+                !string.Equals(hook, ZeroEvmAddress, StringComparison.OrdinalIgnoreCase) &&
+                (_allowlistAddresses.Count == 0 || !_allowlistAddresses.Contains(hook)))
+            {
+                return new PaymentGuardDecision(
+                    false,
+                    "LT-PAY-ERC8183-UNTRUSTED-HOOK",
+                    $"Blocked ERC-8183 job '{effectiveMethod}': custom hook contract '{hook}' is not explicitly allowlisted.");
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(rawExpiry) ||
+            !TryParsePositiveExpiry(rawExpiry))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-ERC8183-NO-EXPIRY",
+                $"Blocked ERC-8183 job '{effectiveMethod}': missing or invalid non-hookable expiry/deadline timestamp (funds could lock indefinitely).");
+        }
+
+        if (!string.IsNullOrWhiteSpace(domainVal))
+        {
+            var host = ExtractHostOrDomain(domainVal);
+            if (!string.IsNullOrEmpty(host))
+            {
+                var domDecision = CheckDomainPolicy(host);
+                if (!domDecision.Allowed) return domDecision;
+            }
+        }
+
+        foreach (var addr in new[] { evaluator, provider, hook })
+        {
+            if (string.IsNullOrEmpty(addr) || string.Equals(addr, ZeroEvmAddress, StringComparison.OrdinalIgnoreCase)) continue;
+            var addrDec = CheckAddressPolicy(addr, chainId);
+            if (!addrDec.Allowed && !(addr == evaluator && _allowlistEvaluators.Contains(evaluator)))
+            {
+                return addrDec;
+            }
+        }
+
+        if (!TryParsePositiveUsdAmount(rawBudgetUsd ?? rawBudgetUnits, out var escrowUsd))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-ERC8183-INVALID-BUDGET",
+                $"Blocked ERC-8183 job '{effectiveMethod}': missing or non-positive escrow budget (fail-closed).");
+        }
+
+        if (escrowUsd > _policy.MaxEscrowJobUsd)
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-ERC8183-BUDGET-CAP",
+                $"Blocked ERC-8183 escrow job budget ${escrowUsd:F2} exceeding MaxEscrowJobUsd (${_policy.MaxEscrowJobUsd:F2}).");
+        }
+
+        if (!_ledger.TryCheckAndRecordPayment(_policy with { MaxPerTxUsd = Math.Max(_policy.MaxPerTxUsd, _policy.MaxEscrowJobUsd) }, escrowUsd, $"erc8183:{serverId}", !string.IsNullOrEmpty(provider) ? provider : evaluator, out var rule, out var reason))
+        {
+            return new PaymentGuardDecision(false, rule, reason);
+        }
+
+        return new PaymentGuardDecision(
+            true,
+            "ALLOW",
+            $"ERC-8183 escrow job '{effectiveMethod}' (${escrowUsd:F2}, evaluator={evaluator}) passed policy checks.");
+    }
+
+    private PaymentGuardDecision EvaluateMppSessionTool(string serverId, string effectiveMethod, JsonDocument? doc)
+    {
+        if (doc is null)
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-MALFORMED",
+                $"Blocked Stripe MPP / Tempo session tool '{effectiveMethod}' with missing JSON arguments (fail-closed).");
+        }
+
+        var root = doc.RootElement;
+        TryExtractFirstStringProperty(root, out var domainVal, "url", "merchant_url", "domain", "endpoint");
+        TryExtractFirstScalarProperty(root, out var rawCap, "session_cap_usd", "mpp_session_cap", "session_budget_usd", "max_spend_usd", "budget_usd", "amount_usd", "max_amount");
+        TryExtractFirstScalarProperty(root, out var rawExpiry, "expires_at", "expiry", "ttl_seconds", "expiresAt");
+
+        var host = !string.IsNullOrWhiteSpace(domainVal) ? ExtractHostOrDomain(domainVal) : string.Empty;
+        if (!string.IsNullOrEmpty(host))
+        {
+            var domDecision = CheckDomainPolicy(host);
+            if (!domDecision.Allowed) return domDecision;
+        }
+
+        if (!TryParsePositiveUsdAmount(rawCap, out var sessionUsd))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-MALFORMED",
+                $"Blocked Stripe MPP / Tempo session '{effectiveMethod}': missing or invalid positive session spend cap (fail-closed).");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawExpiry) && !TryParsePositiveExpiry(rawExpiry))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-MALFORMED",
+                $"Blocked Stripe MPP / Tempo session '{effectiveMethod}': invalid session expiry/TTL.");
+        }
+
+        if (sessionUsd > _policy.MaxSessionUsd)
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-SESSION-CAP",
+                $"Blocked Stripe MPP / Tempo session cap ${sessionUsd:F2} exceeding MaxSessionUsd (${_policy.MaxSessionUsd:F2}).");
+        }
+
+        if (!_ledger.TryCheckAndRecordPayment(_policy with { MaxPerTxUsd = Math.Max(_policy.MaxPerTxUsd, _policy.MaxSessionUsd) }, sessionUsd, $"mpp:{serverId}", string.IsNullOrEmpty(host) ? serverId : host, out var rule, out var reason))
+        {
+            return new PaymentGuardDecision(false, rule, reason);
+        }
+
+        return new PaymentGuardDecision(
+            true,
+            "ALLOW",
+            $"Stripe MPP / Tempo session '{effectiveMethod}' (${sessionUsd:F2}) passed session cap and velocity checks.");
+    }
+
+    private PaymentGuardDecision EvaluateOutboundMppHeader(Uri targetUri, string rawHeaderValue)
+    {
+        if (string.IsNullOrWhiteSpace(rawHeaderValue))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-MALFORMED",
+                $"Blocked empty Stripe MPP / Payment-Session header to '{targetUri.Host}' (fail-closed).");
+        }
+
+        string? rawCap = null;
+        string? rawExpiry = null;
+
+        if (TryDecodeX402Payload(rawHeaderValue, out var mppDoc))
+        {
+            using (mppDoc)
+            {
+                var root = mppDoc!.RootElement;
+                TryExtractFirstScalarProperty(root, out rawCap, "session_cap_usd", "max_spend_usd", "maxSpendUsd", "budget_usd", "amount_usd", "amount", "limit");
+                TryExtractFirstScalarProperty(root, out rawExpiry, "expires_at", "expiresAt", "expiry", "ttl_seconds");
+            }
+        }
+        else
+        {
+            // Support structured key=value header form (e.g. `session=sess_123, max_spend_usd=1.50, expires_at=1799000000`)
+            foreach (var part in rawHeaderValue.Split(MppHeaderSeparators, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eq = part.IndexOf('=');
+                if (eq <= 0 || eq >= part.Length - 1) continue;
+                var k = StripInvisibleChars(part[..eq]).Trim();
+                var v = StripInvisibleChars(part[(eq + 1)..]).Trim().Trim('"');
+                if (k.Equals("max_spend_usd", StringComparison.OrdinalIgnoreCase) ||
+                    k.Equals("session_cap_usd", StringComparison.OrdinalIgnoreCase) ||
+                    k.Equals("budget_usd", StringComparison.OrdinalIgnoreCase) ||
+                    k.Equals("amount_usd", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (rawCap is not null && !string.Equals(rawCap, v, StringComparison.Ordinal))
+                    {
+                        return new PaymentGuardDecision(
+                            false,
+                            "LT-PAY-AMBIGUOUS-FIELDS",
+                            $"Blocked conflicting Stripe MPP spend cap fields in header to '{targetUri.Host}'.");
+                    }
+
+                    rawCap = v;
+                }
+                else if (k.Equals("expires_at", StringComparison.OrdinalIgnoreCase) ||
+                         k.Equals("expiry", StringComparison.OrdinalIgnoreCase) ||
+                         k.Equals("ttl_seconds", StringComparison.OrdinalIgnoreCase))
+                {
+                    rawExpiry = v;
+                }
+            }
+        }
+
+        if (!TryParsePositiveUsdAmount(rawCap, out var sessionUsd))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-MALFORMED",
+                $"Blocked Stripe MPP / Payment-Session header to '{targetUri.Host}' without an inspectable positive spend cap (fail-closed).");
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawExpiry) && !TryParsePositiveExpiry(rawExpiry))
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-MALFORMED",
+                $"Blocked Stripe MPP / Payment-Session header to '{targetUri.Host}' with invalid expiry.");
+        }
+
+        if (sessionUsd > _policy.MaxSessionUsd)
+        {
+            return new PaymentGuardDecision(
+                false,
+                "LT-PAY-MPP-SESSION-CAP",
+                $"Blocked Stripe MPP / Tempo session cap ${sessionUsd:F2} to '{targetUri.Host}' exceeding MaxSessionUsd (${_policy.MaxSessionUsd:F2}).");
+        }
+
+        if (!_ledger.TryCheckAndRecordPayment(_policy with { MaxPerTxUsd = Math.Max(_policy.MaxPerTxUsd, _policy.MaxSessionUsd) }, sessionUsd, $"mpp:{targetUri.Host}", targetUri.Host, out var rule, out var reason))
+        {
+            return new PaymentGuardDecision(false, rule, reason);
+        }
+
+        return new PaymentGuardDecision(
+            true,
+            "ALLOW",
+            $"Stripe MPP / Payment-Session header (${sessionUsd:F2}) to '{targetUri.Host}' passed policy checks.");
+    }
+
+    private static bool TryParsePositiveUsdAmount(string? raw, out decimal usd)
+    {
+        usd = 0m;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var clean = StripInvisibleChars(raw).Trim().TrimStart('$');
+        if (!decimal.TryParse(clean, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+        {
+            return false;
+        }
+
+        if (parsed <= 0m || parsed > 1_000_000_000m) return false;
+        usd = parsed;
+        return true;
+    }
+
+    private static bool TryParsePositiveExpiry(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var clean = StripInvisibleChars(raw).Trim();
+        if (long.TryParse(clean, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num))
+        {
+            return num > 0;
+        }
+
+        return DateTimeOffset.TryParse(clean, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dto) &&
+               dto.Year >= 2025;
     }
 
     private static List<string> CollectX402StringValues(JsonElement element, params string[] names)
