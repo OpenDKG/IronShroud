@@ -838,12 +838,23 @@ public sealed class McpStdioWrapperGuard
         return new McpToolGuardDecision(true, "LT-MCP-ALLOW", "MCP server allowlist enforcement is not active.");
     }
 
-    public async Task<int> RunStdioProxyAsync(
+    public Task<int> RunStdioProxyAsync(
         string serverId,
         string command,
         IReadOnlyList<string> commandArgs,
         bool approveSchemaChange,
         TextWriter logOutput,
+        CancellationToken ct)
+        => RunStdioProxyAsync(serverId, command, commandArgs, approveSchemaChange, logOutput, Console.In, Console.Out, ct);
+
+    internal async Task<int> RunStdioProxyAsync(
+        string serverId,
+        string command,
+        IReadOnlyList<string> commandArgs,
+        bool approveSchemaChange,
+        TextWriter logOutput,
+        TextReader clientInput,
+        TextWriter clientOutput,
         CancellationToken ct)
     {
         var approvalDecision = EvaluateApprovedServerPolicy(serverId, _managedPolicyProvider?.Invoke());
@@ -875,15 +886,15 @@ public sealed class McpStdioWrapperGuard
         var stdoutLock = new SemaphoreSlim(1, 1);
         var stderrReader = new BoundedLineReader(proc.StandardError);
         var stdoutReader = new BoundedLineReader(proc.StandardOutput);
-        var clientInputReader = new BoundedLineReader(Console.In);
+        var clientInputReader = new BoundedLineReader(clientInput);
 
         async Task WriteClientLineAsync(string line)
         {
             await stdoutLock.WaitAsync(ct).ConfigureAwait(false);
             try
             {
-                await Console.Out.WriteLineAsync(line).ConfigureAwait(false);
-                await Console.Out.FlushAsync(ct).ConfigureAwait(false);
+                await clientOutput.WriteLineAsync(line).ConfigureAwait(false);
+                await clientOutput.FlushAsync(ct).ConfigureAwait(false);
             }
             finally
             {
