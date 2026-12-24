@@ -490,6 +490,13 @@ public sealed class NeuralGuardClient : IDisposable
         CancellationToken ct = default)
     {
         if (ev is null) return null;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        linked.CancelAfter(Math.Clamp(timeoutMs, 10, 2000));
+        if (linked.IsCancellationRequested)
+        {
+            return null;
+        }
+
         string path;
         try
         {
@@ -520,9 +527,18 @@ public sealed class NeuralGuardClient : IDisposable
         }
 
         var payload = BuildScorePayloadJson(ev);
+        if (linked.IsCancellationRequested)
+        {
+            return null;
+        }
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        linked.CancelAfter(Math.Clamp(timeoutMs, 10, 2000));
+        using var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            ConnectTimeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 10, 1000)),
+        };
+        using var http = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 10, 2000)) };
 
         try
         {
