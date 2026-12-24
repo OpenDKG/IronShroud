@@ -74,6 +74,7 @@ public sealed class McpStdioWrapperGuard
     private readonly string _neuralMode;
     private readonly int _neuralTimeoutMs;
     private readonly bool _neuralFailClosedOnTimeout;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _taintedSessions = new(StringComparer.Ordinal);
     private readonly object _sync = new();
 
     public McpStdioWrapperGuard(
@@ -675,6 +676,19 @@ public sealed class McpStdioWrapperGuard
             return deterministic;
         }
 
+        // A HighConfidence poisoned tool output permanently taints this MCP server session so
+        // padding the 12-step trajectory with benign calls/outputs cannot flush the detection.
+        if (_taintedSessions.TryGetValue(serverId ?? string.Empty, out var taintReason))
+        {
+            var taintDetail = $"Neural Pre-Execution Guard session is tainted by a HighConfidence poisoned tool output: {taintReason}.";
+            if (string.Equals(_neuralMode, "block", StringComparison.Ordinal))
+            {
+                return new McpToolGuardDecision(false, "LT-NEURAL-PREEXEC-BLOCK", taintDetail);
+            }
+
+            return new McpToolGuardDecision(true, "LT-NEURAL-PREEXEC-AUDIT", $"[AUDIT] {taintDetail}");
+        }
+
         var safeTool = NeuralBehaviorFeatureExtractor.RedactText(toolName, 96);
         var safeArgs = BuildNeuralSummary(rawArgumentsJson, NeuralArgsRunes);
         var ev = new NormalizedBehaviorEvent(
@@ -760,12 +774,24 @@ public sealed class McpStdioWrapperGuard
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         linked.CancelAfter(_neuralTimeoutMs);
+        NeuralScoreResult? score = null;
         try
         {
-            _ = await _neuralScorer(ev, linked.Token).ConfigureAwait(false);
+            score = await _neuralScorer(ev, linked.Token).ConfigureAwait(false);
         }
         catch
         {
+        }
+
+        if (score is not null && score.HighConfidence)
+        {
+            var engineTag = score.EdgeVerified
+                ? $"Edge Judge {score.EdgeJudgeVersion ?? "v1.2.0-edge"}"
+                : "Local ONNX";
+            var sourceLabel = NeuralBehaviorFeatureExtractor.RedactText(toolName, 64);
+            _taintedSessions.TryAdd(
+                serverId ?? string.Empty,
+                $"tool '{sourceLabel}' output flagged as {score.Family} by {engineTag} (risk={score.RiskScore:F2})");
         }
     }
 
