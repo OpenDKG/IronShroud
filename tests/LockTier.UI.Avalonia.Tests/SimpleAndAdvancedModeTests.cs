@@ -143,14 +143,14 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             Assert.Contains(window.GetVisualDescendants(), v => v is MiniHomeView);
             Assert.True(shell.MiniHome.HasBlockedAgents);
             Assert.Contains(shell.MiniHome.BlockedAgents, entry => entry.Agent == "Codex");
-            Assert.Equal(760, window.MinWidth);
-            Assert.Equal(820, window.Width);
+            Assert.Equal(860, window.MinWidth);
+            Assert.Equal(940, window.Width);
 
             // Switch back to Simple -> restores full window constraints
             shell.SwitchToSimpleModeCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
             Assert.True(shell.IsSimpleMode);
-            Assert.Equal(900, window.MinWidth);
+            Assert.Equal(960, window.MinWidth);
 
             window.Close();
             shell.Dispose();

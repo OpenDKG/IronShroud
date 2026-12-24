@@ -173,8 +173,8 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
     public bool CanTogglePrivacy => PrivacyShield.IsSupported && !PrivacyShield.IsBusy;
 
     public string ThreatShieldButtonText => ThreatShield is null
-        ? "LockTier Guard: OFF"
-        : ThreatShield.IsBlockMode ? "LockTier Guard: BLOCK" : "LockTier Guard: AUDIT";
+        ? "Guard: OFF"
+        : ThreatShield.IsBlockMode ? "Guard: BLOCK" : "Guard: AUDIT";
 
     public bool IsThreatShieldBlock => ThreatShield?.IsBlockMode == true;
 

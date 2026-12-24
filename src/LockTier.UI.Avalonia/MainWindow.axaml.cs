@@ -20,19 +20,21 @@ public partial class MainWindow : Window
 {
     private const string WindowBrushKey = "LockTier.Window";
     private const double SidebarExpandedWidth = 244;
-    private const double MiniWindowMinWidth = 760;
-    private const double MiniWindowMinHeight = 430;
-    private const double MiniWindowDefaultWidth = 820;
-    private const double MiniWindowDefaultHeight = 640;
-    private const double FullWindowMinWidth = 900;
-    private const double FullWindowMinHeight = 600;
+    private const double MiniWindowMinWidth = 860;
+    private const double MiniWindowMinHeight = 560;
+    private const double MiniWindowDefaultWidth = 940;
+    private const double MiniWindowDefaultHeight = 760;
+    private const double SimpleWindowDefaultWidth = 1280;
+    private const double SimpleWindowDefaultHeight = 840;
+    private const double FullWindowMinWidth = 960;
+    private const double FullWindowMinHeight = 640;
 
     private IVisualEffectsService? _effects;
     private ShellViewModel? _shell;
     private WindowIcon? _activeWindowIcon;
     private WindowIcon? _inactiveWindowIcon;
     private bool _applyingBackdrop;
-    private bool _isMiniWindowLayout;
+    private UiMode? _appliedWindowMode;
     private string? _autoShownUpdateVersion;
     private Size _expandedWindowSize = new(1460, 900);
 
@@ -135,7 +137,7 @@ public partial class MainWindow : Window
             _effects = shell.VisualEffects;
             _effects.Changed += OnVisualEffectsChanged;
             ApplyUiScale(_shell.Settings.UiScaleFactor);
-            ApplyWindowLayoutForMode(shell.IsMiniMode);
+            ApplyWindowLayoutForMode(shell.CurrentUiMode);
             UpdateWindowDefenseIcon(shell.DefenseVisualState);
         }
 
@@ -190,9 +192,9 @@ public partial class MainWindow : Window
             UpdateWindowDefenseIcon(_shell.DefenseVisualState);
         }
 
-        if (e.PropertyName is null or nameof(ShellViewModel.IsMiniMode))
+        if (e.PropertyName is null or nameof(ShellViewModel.IsMiniMode) or nameof(ShellViewModel.CurrentUiMode))
         {
-            ApplyWindowLayoutForMode(_shell.IsMiniMode);
+            ApplyWindowLayoutForMode(_shell.CurrentUiMode);
         }
 
         if (e.PropertyName is null or nameof(ShellViewModel.UpdateAvailable) or nameof(ShellViewModel.LatestVersion))
@@ -311,8 +313,9 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Loaded);
     }
 
-    private void ApplyWindowLayoutForMode(bool mini)
+    private void ApplyWindowLayoutForMode(UiMode mode)
     {
+        var mini = mode == UiMode.Mini;
         if (RootLayout?.ColumnDefinitions.Count >= 2)
         {
             RootLayout.ColumnDefinitions[0].Width = mini
@@ -320,12 +323,17 @@ public partial class MainWindow : Window
                 : new GridLength(SidebarExpandedWidth);
         }
 
-        if (mini == _isMiniWindowLayout)
+        if (_appliedWindowMode == mode)
         {
             return;
         }
 
-        _isMiniWindowLayout = mini;
+        if (_appliedWindowMode == UiMode.Advanced && Width >= FullWindowMinWidth && Height >= FullWindowMinHeight)
+        {
+            _expandedWindowSize = new Size(Width, Height);
+        }
+
+        _appliedWindowMode = mode;
         if (mini)
         {
             if (WindowState == WindowState.Maximized)
@@ -333,15 +341,22 @@ public partial class MainWindow : Window
                 WindowState = WindowState.Normal;
             }
 
-            if (Width >= FullWindowMinWidth && Height >= FullWindowMinHeight)
-            {
-                _expandedWindowSize = new Size(Width, Height);
-            }
-
             MinWidth = MiniWindowMinWidth;
             MinHeight = MiniWindowMinHeight;
             Width = MiniWindowDefaultWidth;
             Height = MiniWindowDefaultHeight;
+        }
+        else if (mode == UiMode.Simple)
+        {
+            if (WindowState == WindowState.Maximized)
+            {
+                WindowState = WindowState.Normal;
+            }
+
+            MinWidth = FullWindowMinWidth;
+            MinHeight = FullWindowMinHeight;
+            Width = SimpleWindowDefaultWidth;
+            Height = SimpleWindowDefaultHeight;
         }
         else
         {
@@ -351,7 +366,7 @@ public partial class MainWindow : Window
             Height = Math.Max(FullWindowMinHeight, _expandedWindowSize.Height);
         }
 
-        // The restored or Mini size must still open fully inside the current screen's working area.
+        // Fit cleanly inside the active monitor's working area so nothing clips or needs manual resizing.
         FitToWorkingArea();
     }
 

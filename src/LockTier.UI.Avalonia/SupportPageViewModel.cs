@@ -13,7 +13,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
     private readonly IUserInteraction _ui;
 
     public SupportPageViewModel(IUserInteraction ui)
-        : base("Community Guide", "Visual walkthrough of LockTier's 12 free protection layers", "S")
+        : base("Community Guide", "Visual walkthrough of LockTier's 13 free protection layers", "S")
     {
         _ui = ui ?? throw new ArgumentNullException(nameof(ui));
         _config = DonationDestinations.Load();
@@ -109,6 +109,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(IsGuardGuideTab))]
     [NotifyPropertyChangedFor(nameof(IsAgentsGuideTab))]
     [NotifyPropertyChangedFor(nameof(IsDeviceGuideTab))]
+    [NotifyPropertyChangedFor(nameof(IsNeuralGuideTab))]
     [NotifyPropertyChangedFor(nameof(IsFaqGuideTab))]
     private int _selectedGuideTab;
 
@@ -118,7 +119,8 @@ public sealed partial class SupportPageViewModel : PageViewModel
     public bool IsGuardGuideTab => SelectedGuideTab == 3;
     public bool IsAgentsGuideTab => SelectedGuideTab == 4;
     public bool IsDeviceGuideTab => SelectedGuideTab == 5;
-    public bool IsFaqGuideTab => SelectedGuideTab == 6;
+    public bool IsNeuralGuideTab => SelectedGuideTab == 6;
+    public bool IsFaqGuideTab => SelectedGuideTab == 7;
 
     [RelayCommand]
     private void SelectModesGuideTab() => SelectedGuideTab = 0;
@@ -139,7 +141,10 @@ public sealed partial class SupportPageViewModel : PageViewModel
     private void SelectDeviceGuideTab() => SelectedGuideTab = 5;
 
     [RelayCommand]
-    private void SelectFaqGuideTab() => SelectedGuideTab = 6;
+    private void SelectNeuralGuideTab() => SelectedGuideTab = 6;
+
+    [RelayCommand]
+    private void SelectFaqGuideTab() => SelectedGuideTab = 7;
 
     [ObservableProperty]
     private string _actionStatus = "Optional support helps fund ongoing development. LockTier remains free and open-source.";

@@ -12,7 +12,7 @@
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource LockTier.AccentSoft}" VerticalAlignment="Center">
                 <PathIcon Width="20" Height="20" Foreground="{DynamicResource LockTier.Accent}"
-                          Data="{DynamicResource LockTier.Icon.ShieldCheck}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          Data="{DynamicResource LockTier.Icon.InfoCircle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <StackPanel VerticalAlignment="Center" Spacing="2">
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -26,7 +26,7 @@
               </StackPanel>
             </StackPanel>
 
-            <controls:LockTierSelectableTextBlock Text="LockTier is a local-first, 12-layer endpoint shield, AI agent &amp; MCP guard, ClickFix clipboard shield, Zero-Knowledge Agent Secret Vault, and headless AI Security Gateway. It runs cleanly alongside built-in OS security (such as Windows Defender) with zero telemetry by default."
+            <controls:LockTierSelectableTextBlock Text="LockTier is a local-first, 13-layer endpoint shield combining an OS Firewall, Privacy DNS, LockTier Guard (307k+ TUF-signed Bloom), LockTier Neural local CPU behavioral AI, AI agent &amp; MCP guard, ClickFix clipboard shield, Zero-Knowledge Agent Secret Vault, and headless AI Security Gateway — with zero telemetry by default."
                                                FontSize="12" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" />
 
             <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
@@ -58,7 +58,7 @@
           <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="6" Padding="12">
             <StackPanel Spacing="4">
               <controls:LockTierSelectableTextBlock Text="02 · Mini, Simple &amp; Advanced" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-              <controls:LockTierSelectableTextBlock Text="Use Mini for a compact 4-shield HUD, Simple for everyday toggles, or Advanced for live per-app firewall rules, DNS logs, DLP &amp; OS posture audits." FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="Use Mini for a compact 6-shield HUD, Simple for everyday toggles, or Advanced for live per-app firewall rules, Neural AI, DNS logs, DLP &amp; OS posture audits." FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
           <Border Grid.Column="4" Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="6" Padding="12">
@@ -70,7 +70,7 @@
         </Grid>
       </Border>
 
-      <controls:LockTierSelectableTextBlock Text="12 CORE PROTECTION LAYERS · LOCAL-FIRST DEFENSE IN DEPTH" Classes="kpi-label" Margin="2,2,0,0" />
+      <controls:LockTierSelectableTextBlock Text="13 CORE PROTECTION LAYERS · LOCAL-FIRST DEFENSE IN DEPTH" Classes="kpi-label" Margin="2,2,0,0" />
 
       <!-- Row 1: Firewall + Privacy Shield -->
       <Grid ColumnDefinitions="*,14,*">
@@ -119,7 +119,7 @@
           <StackPanel Spacing="10">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource LockTier.AccentSoft}">
-                <PathIcon Width="17" Height="17" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.ShieldCheck}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.GuardDashboard}" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <StackPanel VerticalAlignment="Center">
                 <controls:LockTierSelectableTextBlock Text="LockTier Guard Cloud Intelligence" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -201,7 +201,7 @@
           <StackPanel Spacing="10">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource LockTier.AccentSoft}">
-                <PathIcon Width="17" Height="17" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.ShieldCheck}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.Compliance}" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <StackPanel VerticalAlignment="Center">
                 <controls:LockTierSelectableTextBlock Text="2-Way Secret &amp; PII DLP · AI Security Gateway" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -220,7 +220,7 @@
           <StackPanel Spacing="10">
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource LockTier.SurfaceAlt}">
-                <PathIcon Width="17" Height="17" Foreground="{DynamicResource LockTier.Success}" Data="{DynamicResource LockTier.Icon.AgentHealth}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource LockTier.Success}" Data="{DynamicResource LockTier.Icon.DeviceShield}" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <StackPanel VerticalAlignment="Center">
                 <controls:LockTierSelectableTextBlock Text="Clipboard Shield, Agent Vault &amp; OS Hardening" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -235,6 +235,26 @@
           </StackPanel>
         </Border>
       </Grid>
+
+      <!-- Row 4.5: Layer 13 LockTier Neural Local Behavioral AI -->
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource LockTier.AccentSoft}">
+              <PathIcon Width="17" Height="17" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.NeuralDashboard}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+              <controls:LockTierSelectableTextBlock Text="Layer 13 · LockTier Neural (Local CPU Behavioral AI)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              <controls:LockTierSelectableTextBlock Text="ECDSA P-256 signed ONNX runtime · 7 stealth attack families · ~2 ms CPU · 0 cloud calls" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Spacing="5">
+            <controls:LockTierSelectableTextBlock Text="• Runs locally via the open-source locktier-neurald Rust sidecar (bounded 4,096-entity LRU memory, zero outbound calls, zero console windows)." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Detects 7 multi-step behavioral threat classes (ClickFix Lure, MCP Tool Abuse, Credential Theft, Ransomware Staging, C2 Beacon/DGA, Prompt Exfil, Webshell/AOF) with plain-English inspection and user-confirmed Safe Quarantine." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Strictly opt-in Anonymous Neural Pattern Sharing (OFF by default): contributes only fixed attack-family counts (0 user data) to the LockTier Neural AI cluster on guard.opendkg.org." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
 
       <!-- Row 5 (Full Width): Persistence, Hosts & Self-Defense -->
       <Border Classes="card" Padding="16">

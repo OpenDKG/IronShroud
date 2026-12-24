@@ -28,6 +28,8 @@
                   Command="{Binding SelectShadowAiComplianceTabCommand}" Padding="12,5" Margin="1" FontSize="10.5" />
           <Button Content="5. MDM &amp; CI/CD" Classes="segment" Classes.primary="{Binding IsMdmCiTab}"
                   Command="{Binding SelectMdmCiTabCommand}" Padding="12,5" Margin="1" FontSize="10.5" />
+          <Button Content="6. Neural AI &amp; OCSF" Classes="segment" Classes.primary="{Binding IsNeuralEnterpriseTab}"
+                  Command="{Binding SelectNeuralEnterpriseTabCommand}" Padding="12,5" Margin="1" FontSize="10.5" />
         </WrapPanel>
       </Border>
 
@@ -83,7 +85,7 @@
           <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14" VerticalAlignment="Center">
             <StackPanel Spacing="10">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <PathIcon Width="13" Height="13" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.ShieldCheck}" />
+                <PathIcon Width="13" Height="13" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.Compliance}" />
                 <TextBlock Text="SIEM · FLEET CONSOLE · MANAGED BY IT" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.1" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
               </StackPanel>
               <Grid ColumnDefinitions="*,10,*">
@@ -261,6 +263,41 @@
                     <TextBlock Text="1-CLICK COPY" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
                   </Border>
                 </Grid>
+              </Border>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- TAB 6: LockTier Neural Enterprise Governance & OCSF v1.1 -->
+      <Border Classes="card" Padding="20" IsVisible="{Binding IsNeuralEnterpriseTab}">
+        <Grid ColumnDefinitions="*,20,440">
+          <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
+            <controls:LockTierSelectableTextBlock Text="06 · LOCKTIER NEURAL AI · MDM &amp; OCSF v1.1 SIEM" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="Managed Behavioral AI Across Your Entire Fleet" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <controls:LockTierSelectableTextBlock Text="• MDM Tamper Lock (forceNeuralGuardOn): Enforce local LockTier Neural AI ON across all corporate laptops via managed-policy.json so users cannot disable behavioral protection." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Secret-Free OCSF v1.1 SIEM Export: Every Neural detection exports cleanly as OCSF v1.1 Detection Finding (class_uid 2004) with automatic secret/PII redaction for Splunk, Sentinel, and Elastic." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Signed Model Distribution &amp; Air-Gap Parity: Endpoints verify ECDSA P-256 + SHA-256 signatures before loading any model update; Strict Offline blocks all outbound sync &amp; sharing." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14" VerticalAlignment="Center">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Width="13" Height="13" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.NeuralDashboard}" />
+                <TextBlock Text="ENTERPRISE NEURAL GOVERNANCE" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.1" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Accent}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="MDM POLICY LOCK" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
+                  <TextBlock Text="&quot;forceNeuralGuardOn&quot;: true" FontSize="10" FontFamily="Consolas, Cascadia Mono, monospace" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                  <TextBlock Text="Locks Neural Dashboard ON across Windows, macOS &amp; Linux" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                </StackPanel>
+              </Border>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Success}" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="OCSF v1.1 DETECTION FINDING (class_uid 2004)" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource LockTier.Success}" />
+                  <TextBlock Text="Automatic API-key, JWT, email &amp; user-path redaction" FontSize="10" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                  <TextBlock Text="1-click Copy OCSF v1.1 in Neural Inspector + SIEM webhook" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                </StackPanel>
               </Border>
             </StackPanel>
           </Border>

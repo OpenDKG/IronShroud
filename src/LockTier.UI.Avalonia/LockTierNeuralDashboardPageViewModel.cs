@@ -2,6 +2,9 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,13 +23,15 @@ public sealed record NeuralFindingRow(
     bool HighConfidence,
     IReadOnlyList<string> Concepts,
     string ConceptsSummary,
-    string Detail)
+    string Detail,
+    string? FilePath = null)
 {
     public string DateTimeLabel => TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     public string SeverityLabel => HighConfidence ? "HIGH CONF" : "ADVISORY";
     public string ScoreText => $"{Math.Round(RiskScore * 100.0):0}%";
     public string ScoreBadge => $"{ScoreText} · {SeverityLabel}";
     public bool IsAdvisory => !HighConfidence;
+    public bool HasFilePath => !string.IsNullOrWhiteSpace(FilePath);
 }
 
 /// <summary>
@@ -39,7 +44,13 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
 {
     private readonly IUserInteraction _ui;
     private readonly NeuralGuardSettingsStore _settingsStore = new();
+    private readonly LocalQuarantineStore _quarantine = new();
     private readonly NeuralGuardClient _client;
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+    private static readonly Regex LocalFilePathRx = new(
+        @"(?<path>(?:[A-Za-z]:\\[^\r\n""'<>|]+?\.(?:exe|dll|ps1|bat|cmd|vbs|js|msi|scr|sh|py))|(?:/(?:Users|home|tmp|var/tmp)/[^\s""'<>|]+?\.(?:sh|py|bin|elf|app|dmg|pkg)))",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        TimeSpan.FromMilliseconds(100));
     private bool _initializing;
     private bool _disposed;
     private string _activeModelVersion = "1.1.0";
@@ -159,6 +170,8 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
 
     public bool HasSelectedFinding => SelectedFinding is not null;
 
+    public bool SelectedFindingHasFilePath => SelectedFinding?.HasFilePath == true;
+
     public bool HasAllowlistedApps => AllowlistedApps.Count > 0;
 
     public string EmptyFindingsMessage => Findings.Count == 0
@@ -217,6 +230,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     partial void OnSelectedFindingChanged(NeuralFindingRow? value)
     {
         OnPropertyChanged(nameof(HasSelectedFinding));
+        OnPropertyChanged(nameof(SelectedFindingHasFilePath));
         OnPropertyChanged(nameof(SelectedExplanationText));
         HasCopyStatus = false;
     }
@@ -394,6 +408,25 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             $"Self-test PASS · Benign dev build: {bRes.RiskScore * 100f:0.0}% ({bRes.LatencyMs:0.0} ms) · " +
             $"ClickFix probe: {aRes.RiskScore * 100f:0.0}% [{aRes.Family}] ({aRes.LatencyMs:0.0} ms).";
         HasActionStatus = true;
+
+        if (aRes.Advisory || aRes.HighConfidence)
+        {
+            var probeConcepts = aRes.Concepts.Count > 0 ? string.Join(", ", aRes.Concepts) : "clickfix_pipe_or_lure";
+            var probeRow = new NeuralFindingRow(
+                DateTimeOffset.UtcNow,
+                attack.EntityId,
+                attack.AppFamily,
+                aRes.Family,
+                aRes.RiskScore,
+                aRes.HighConfidence,
+                aRes.Concepts,
+                probeConcepts,
+                NeuralBehaviorFeatureExtractor.RedactText(attack.Text, 180));
+            Findings.Insert(0, probeRow);
+            RebuildFilteredFindings();
+            SelectedFinding = probeRow;
+        }
+
         await RefreshHealthAsync().ConfigureAwait(true);
     }
 
@@ -453,14 +486,79 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     }
 
     [RelayCommand]
-    private async Task CopyFindingSummaryAsync()
+    private async Task CopyFindingSummaryAsync(NeuralFindingRow? rowParam)
     {
-        var row = SelectedFinding;
+        var row = rowParam ?? SelectedFinding;
         if (row is null) return;
         var summary = $"[{row.DateTimeLabel}] {row.SeverityLabel} ({row.ScoreText}) | {row.AppFamily} | {row.Family} | {row.ConceptsSummary} | {row.Detail}";
         await _ui.CopyTextAsync(summary, CancellationToken.None).ConfigureAwait(true);
         CopyStatusText = "Copied summary to clipboard.";
         HasCopyStatus = true;
+    }
+
+    [RelayCommand]
+    private async Task CopyFindingJsonAsync(NeuralFindingRow? rowParam)
+    {
+        var row = rowParam ?? SelectedFinding;
+        if (row is null) return;
+        var json = JsonSerializer.Serialize(new
+        {
+            timestamp = row.DateTimeLabel,
+            severity = row.SeverityLabel,
+            risk_score = Math.Round(row.RiskScore, 4),
+            app_family = row.AppFamily,
+            threat_family = row.Family,
+            signals = row.Concepts,
+            file_path = row.FilePath,
+            detail = row.Detail,
+            model_version = _activeModelVersion,
+        }, IndentedJson);
+        await _ui.CopyTextAsync(json, CancellationToken.None).ConfigureAwait(true);
+        CopyStatusText = "Copied finding JSON to clipboard.";
+        HasCopyStatus = true;
+    }
+
+    [RelayCommand]
+    private async Task QuarantineSelectedFileAsync(NeuralFindingRow? rowParam)
+    {
+        var row = rowParam ?? SelectedFinding;
+        if (row is null || string.IsNullOrWhiteSpace(row.FilePath))
+        {
+            ActionStatus = "This behavioral detection does not reference a local file path to quarantine.";
+            HasActionStatus = true;
+            return;
+        }
+
+        if (LocalQuarantineStore.IsProtectedSystemPath(row.FilePath))
+        {
+            ActionStatus = "Refused: OS system directories and LockTier binaries can never be quarantined.";
+            HasActionStatus = true;
+            return;
+        }
+
+        if (!File.Exists(row.FilePath))
+        {
+            ActionStatus = $"File no longer exists on disk: {row.FilePath}";
+            HasActionStatus = true;
+            return;
+        }
+
+        var confirmed = await _ui.ConfirmAsync(
+            "Confirm Safe Quarantine",
+            $"Move this file into LockTier's Safe Quarantine Vault (.quar, non-executable)?\n\n" +
+            $"File: {row.FilePath}\n" +
+            $"Neural detection: {row.Family} ({row.ScoreText})\n\n" +
+            "Nothing is deleted — you can restore & trust it anytime from Guard Dashboard → Safe Quarantine Vault.",
+            "Quarantine File",
+            destructive: true,
+            CancellationToken.None).ConfigureAwait(true);
+        if (!confirmed) return;
+
+        var result = _quarantine.QuarantineFile(
+            row.FilePath,
+            $"LockTier Neural ({row.Family}, {row.ScoreText}) — user-confirmed quarantine");
+        ActionStatus = result.Message;
+        HasActionStatus = true;
     }
 
     [RelayCommand]
@@ -559,6 +657,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     private void OnFindingRaised(NormalizedBehaviorEvent ev, NeuralScoreResult score)
     {
         var conceptsText = score.Concepts.Count > 0 ? string.Join(", ", score.Concepts) : "behavioral_sequence";
+        var extractedPath = TryExtractSafeQuarantinePath(ev.Text);
         var row = new NeuralFindingRow(
             DateTimeOffset.UtcNow,
             ev.EntityId,
@@ -568,7 +667,8 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             score.HighConfidence,
             score.Concepts,
             conceptsText,
-            NeuralBehaviorFeatureExtractor.RedactText(ev.Text, 180));
+            NeuralBehaviorFeatureExtractor.RedactText(ev.Text, 180),
+            extractedPath);
 
         Dispatcher.UIThread.Post(() =>
         {
@@ -590,6 +690,27 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             }
             _ = RefreshHealthAsync();
         });
+    }
+
+    private static string? TryExtractSafeQuarantinePath(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        try
+        {
+            var m = LocalFilePathRx.Match(text);
+            if (!m.Success) return null;
+            var candidate = m.Groups["path"].Value.Trim().Trim('"', '\'');
+            if (string.IsNullOrWhiteSpace(candidate) || LocalQuarantineStore.IsProtectedSystemPath(candidate))
+            {
+                return null;
+            }
+
+            return File.Exists(candidate) ? Path.GetFullPath(candidate) : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static string BuildPlainExplanation(NeuralFindingRow row) => row.Family switch

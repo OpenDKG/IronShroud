@@ -18,10 +18,11 @@ public sealed partial class EnterpriseHowToPageViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(IsDlpPacksTab))]
     [NotifyPropertyChangedFor(nameof(IsShadowAiComplianceTab))]
     [NotifyPropertyChangedFor(nameof(IsMdmCiTab))]
+    [NotifyPropertyChangedFor(nameof(IsNeuralEnterpriseTab))]
     private int _selectedTab;
 
     public EnterpriseHowToPageViewModel()
-        : base("Enterprise Guide", "Visual team walkthrough: licensing, SIEM/Fleet, DLP, Shadow AI & MDM rollout", "E")
+        : base("Enterprise Guide", "Visual team walkthrough: licensing, SIEM/Fleet, DLP, Neural AI, Shadow AI & MDM rollout", "E")
     {
     }
 
@@ -30,6 +31,7 @@ public sealed partial class EnterpriseHowToPageViewModel : PageViewModel
     public bool IsDlpPacksTab => SelectedTab == 2;
     public bool IsShadowAiComplianceTab => SelectedTab == 3;
     public bool IsMdmCiTab => SelectedTab == 4;
+    public bool IsNeuralEnterpriseTab => SelectedTab == 5;
 
     [RelayCommand]
     private void SelectLicenseTab() => SelectedTab = 0;
@@ -45,4 +47,7 @@ public sealed partial class EnterpriseHowToPageViewModel : PageViewModel
 
     [RelayCommand]
     private void SelectMdmCiTab() => SelectedTab = 4;
+
+    [RelayCommand]
+    private void SelectNeuralEnterpriseTab() => SelectedTab = 5;
 }

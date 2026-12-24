@@ -367,4 +367,38 @@ public sealed class NeuralGuardHardeningTests
             Environment.SetEnvironmentVariable(StrictOfflineGate.OfflineEnvVariable, prevOffline);
         }
     }
+
+    [Fact]
+    public void Neural_settings_store_persists_all_state_across_restarts_and_updates()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"locktier-neural-persist-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var store1 = new NeuralGuardSettingsStore(tempRoot);
+            var desired = new NeuralGuardSettings(
+                Enabled: true,
+                StartWithWindows: true,
+                Mode: NeuralGuardMode.HighConfidenceAlert,
+                ModelDirectory: Path.Combine(tempRoot, "models"),
+                AllowlistedAppFamilies: ["dotnet", "steam"],
+                CommunitySharingEnabled: true);
+
+            Assert.True(store1.Save(desired));
+
+            // Simulate fresh app restart / post-update launch reading from LocalAppData
+            var store2 = new NeuralGuardSettingsStore(tempRoot);
+            var reloaded = store2.Load();
+            Assert.True(reloaded.Enabled);
+            Assert.True(reloaded.StartWithWindows);
+            Assert.True(reloaded.CommunitySharingEnabled);
+            Assert.Equal(desired.ModelDirectory, reloaded.ModelDirectory);
+            Assert.Contains("dotnet", reloaded.AllowlistedAppFamilies!);
+            Assert.Contains("steam", reloaded.AllowlistedAppFamilies!);
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
 }

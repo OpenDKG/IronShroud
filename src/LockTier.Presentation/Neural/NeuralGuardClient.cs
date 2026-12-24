@@ -77,22 +77,32 @@ public sealed class NeuralGuardClient : IDisposable
 
     public string ResolveModelDirectory(NeuralGuardSettings? settings = null)
     {
+        static bool HasManifest(string? dir) =>
+            !string.IsNullOrWhiteSpace(dir) &&
+            Directory.Exists(dir) &&
+            File.Exists(Path.Combine(dir, "manifest.json"));
+
         var s = settings ?? _settingsStore.Load();
-        if (!string.IsNullOrWhiteSpace(s.ModelDirectory) && Directory.Exists(s.ModelDirectory))
+        if (HasManifest(s.ModelDirectory))
         {
-            return s.ModelDirectory;
+            return s.ModelDirectory!;
         }
 
         var defaultDir = NeuralGuardSettingsStore.DefaultModelDirectory();
-        if (Directory.Exists(defaultDir))
+        if (HasManifest(defaultDir))
         {
             return defaultDir;
         }
 
         var envDir = Environment.GetEnvironmentVariable("LOCKTIER_NEURAL_BUNDLE_DIR");
-        if (!string.IsNullOrWhiteSpace(envDir) && Directory.Exists(envDir))
+        if (HasManifest(envDir))
         {
-            return envDir;
+            return envDir!;
+        }
+
+        if (!string.IsNullOrWhiteSpace(s.ModelDirectory) && Directory.Exists(s.ModelDirectory))
+        {
+            return s.ModelDirectory;
         }
 
         return defaultDir;

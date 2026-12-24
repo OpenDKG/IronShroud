@@ -9,7 +9,7 @@
       <Border Classes="card" Padding="18,14">
         <StackPanel Spacing="10">
           <StackPanel Spacing="3">
-            <controls:LockTierSelectableTextBlock Text="COMPLETE 12-LAYER FREE EDITION GUIDE" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="COMPLETE 13-LAYER FREE EDITION GUIDE" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Community Guide" Classes="page-title" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
             <controls:LockTierSelectableTextBlock Text="Select any category below for a clear, readable visual walkthrough of every protection layer. For corporate teams &amp; MDM rollouts, open ENTERPRISE → Enterprise Guide."
                                                     FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
@@ -47,13 +47,15 @@
                   Command="{Binding SelectFirewallGuideTabCommand}" Padding="11,5" Margin="1" FontSize="10.5" />
           <Button Content="3. Privacy DNS" Classes="segment" Classes.primary="{Binding IsPrivacyGuideTab}"
                   Command="{Binding SelectPrivacyGuideTabCommand}" Padding="11,5" Margin="1" FontSize="10.5" />
-          <Button Content="4. LockTier Guard" Classes="segment" Classes.primary="{Binding IsGuardGuideTab}"
+          <Button Content="4. Guard" Classes="segment" Classes.primary="{Binding IsGuardGuideTab}"
                   Command="{Binding SelectGuardGuideTabCommand}" Padding="11,5" Margin="1" FontSize="10.5" />
           <Button Content="5. AI Agents &amp; MCP" Classes="segment" Classes.primary="{Binding IsAgentsGuideTab}"
                   Command="{Binding SelectAgentsGuideTabCommand}" Padding="11,5" Margin="1" FontSize="10.5" />
           <Button Content="6. Device Shield" Classes="segment" Classes.primary="{Binding IsDeviceGuideTab}"
                   Command="{Binding SelectDeviceGuideTabCommand}" Padding="11,5" Margin="1" FontSize="10.5" />
-          <Button Content="7. Integrations &amp; FAQ" Classes="segment" Classes.primary="{Binding IsFaqGuideTab}"
+          <Button Content="7. Neural AI" Classes="segment" Classes.primary="{Binding IsNeuralGuideTab}"
+                  Command="{Binding SelectNeuralGuideTabCommand}" Padding="11,5" Margin="1" FontSize="10.5" />
+          <Button Content="8. Integrations &amp; FAQ" Classes="segment" Classes.primary="{Binding IsFaqGuideTab}"
                   Command="{Binding SelectFaqGuideTabCommand}" Padding="11,5" Margin="1" FontSize="10.5" />
         </WrapPanel>
       </Border>
@@ -65,8 +67,8 @@
             <controls:LockTierSelectableTextBlock Text="CATEGORY 01 · INTERFACE &amp; CONTROLS" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Mini, Simple, or Advanced Mode" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
             <controls:LockTierSelectableTextBlock Text="• Simple Mode (default): Clean everyday protection in plain language with zero technical clutter." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-            <controls:LockTierSelectableTextBlock Text="• Mini Mode: Compact 5-shield corner widget with instant toggles and live blocked-agent count." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-            <controls:LockTierSelectableTextBlock Text="• Advanced Mode: Full live dashboards, AI Agent hooks, Device Shield (Layers 10–12), and Enterprise governance." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Mini Mode: Compact 6-shield widget (Agent, Guard, Neural, Device, Privacy, Network) that auto-fits your screen." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Advanced Mode: Full live dashboards, Neural AI, AI Agent hooks, Device Shield (Layers 10–12), and Enterprise governance." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             <controls:LockTierSelectableTextBlock Text="• Top DEFENSE Switch &amp; Notify On/Off: One click toggles all core shields together, and every dashboard has its own Notify On / Off switch." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
           </StackPanel>
           <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14" VerticalAlignment="Center">
@@ -79,8 +81,8 @@
                 <Border Grid.Column="0" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="9,8">
                   <StackPanel Spacing="2">
                     <TextBlock Text="MINI" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
-                    <TextBlock Text="5-shield widget" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-                    <TextBlock Text="Compact corner bar" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                    <TextBlock Text="6-shield widget" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                    <TextBlock Text="Auto-sized HUD" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
                   </StackPanel>
                 </Border>
                 <Border Grid.Column="2" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Success}" BorderThickness="1.2" CornerRadius="6" Padding="9,8">
@@ -94,7 +96,7 @@
                   <StackPanel Spacing="2">
                     <TextBlock Text="ADVANCED" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
                     <TextBlock Text="Full dashboards" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-                    <TextBlock Text="All 12 layers + logs" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                    <TextBlock Text="All 13 layers + logs" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
                   </StackPanel>
                 </Border>
               </Grid>
@@ -302,7 +304,7 @@
           <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14" VerticalAlignment="Center">
             <StackPanel Spacing="9">
               <StackPanel Orientation="Horizontal" Spacing="6">
-                <PathIcon Width="13" Height="13" Foreground="{DynamicResource LockTier.Success}" Data="{DynamicResource LockTier.Icon.ShieldCheck}" />
+                <PathIcon Width="13" Height="13" Foreground="{DynamicResource LockTier.Success}" Data="{DynamicResource LockTier.Icon.DeviceShield}" />
                 <TextBlock Text="DEVICE SHIELD · LAYERS 10, 11 &amp; 12" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.1" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
               </StackPanel>
               <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Critical}" BorderThickness="1" CornerRadius="6" Padding="10,7">
@@ -328,12 +330,52 @@
         </Grid>
       </Border>
 
-      <!-- TAB 7: Integrations & Quick FAQ -->
+      <!-- TAB 7: LockTier Neural (Layer 13 Local Behavioral AI) -->
+      <Border Classes="card" Padding="20" IsVisible="{Binding IsNeuralGuideTab}">
+        <Grid ColumnDefinitions="*,20,440">
+          <StackPanel Grid.Column="0" Spacing="9" VerticalAlignment="Center">
+            <controls:LockTierSelectableTextBlock Text="CATEGORY 07 · LAYER 13 LOCAL BEHAVIORAL AI" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="Neural Dashboard — Local CPU Threat Detection" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <controls:LockTierSelectableTextBlock Text="• 100% Local &amp; Private: Runs an ECDSA P-256 signed ONNX model on your CPU (~2 ms latency, 8 MB bounded state RAM, zero cloud calls, zero console windows)." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Catches 7 Stealth Attack Families: ClickFix Lure, MCP Tool Abuse, Credential Theft, Ransomware Staging, C2 Beacon/DGA, Prompt Exfil, and Webshell/AOF." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Safe &amp; Reversible: Never terminates processes automatically. Inspect signals in plain English, allowlist benign tools in 1 click, or confirm Safe Quarantine for local files." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Opt-in Zero-PII Sharing: OFF by default. If enabled, shares only fixed attack-family counts (0 user data) to the LockTier Neural AI cluster on guard.opendkg.org." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14" VerticalAlignment="Center">
+            <StackPanel Spacing="9">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Width="13" Height="13" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.NeuralDashboard}" />
+                <TextBlock Text="LOCKTIER NEURAL · 7 STEALTH ATTACK CLASSES" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.1" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Accent}" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="SIGNED ONNX SIDECAR (locktier-neurald)" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
+                  <TextBlock Text="ECDSA P-256 verified · ~2 ms CPU · 0 telemetry" FontSize="10" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                </StackPanel>
+              </Border>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Warning}" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="7 DETECTED BEHAVIORAL FAMILIES" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource LockTier.Warning}" />
+                  <TextBlock Text="ClickFix · MCP Abuse · Cred Theft · Ransomware · C2/DGA · Prompt Exfil · Webshell" FontSize="9.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Success}" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="USER-CONFIRMED SAFE QUARANTINE &amp; ALLOWLIST" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource LockTier.Success}" />
+                  <TextBlock Text="Never auto-kills · 1-click Mark Benign or Confirmed .quar Isolation" FontSize="9.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- TAB 8: Integrations & Quick FAQ -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsFaqGuideTab}">
         <Grid ColumnDefinitions="*,20,440">
           <StackPanel Grid.Column="0" Spacing="10">
             <StackPanel Spacing="2">
-              <controls:LockTierSelectableTextBlock Text="CATEGORY 07 · INTEGRATIONS &amp; COMMON TASKS" Classes="kpi-label" />
+              <controls:LockTierSelectableTextBlock Text="CATEGORY 08 · INTEGRATIONS &amp; COMMON TASKS" Classes="kpi-label" />
               <controls:LockTierSelectableTextBlock Text="What should I do when…" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
             </StackPanel>
             <ItemsControl ItemsSource="{Binding QuickRecipes}">

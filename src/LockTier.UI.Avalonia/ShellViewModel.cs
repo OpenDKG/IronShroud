@@ -275,7 +275,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             PrivacyOverview,
             Overview,
             Agents,
-            AgentStats,
             AgentHealth,
             AiAnalyst,
             Firewall,

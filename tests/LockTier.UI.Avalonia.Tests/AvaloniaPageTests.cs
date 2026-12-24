@@ -63,14 +63,15 @@ public sealed class AvaloniaPageTests
     {
         var shell = new ShellViewModel(new FakeSource(), new FakeTimerFactory());
 
-        Assert.True(shell.Pages.Count >= 20);
+        Assert.True(shell.Pages.Count >= 19);
         Assert.Contains(shell.Pages, page => page.Title == "Agent Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Network Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Privacy Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Guard Dashboard");
+        Assert.Contains(shell.Pages, page => page.Title == "Neural Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Integrations");
         Assert.Contains(shell.Pages, page => page.Title == "Agent Protection");
-        Assert.Contains(shell.Pages, page => page.Title == "Agent Activity");
+        Assert.DoesNotContain(shell.Pages, page => page.Title == "Agent Activity");
         Assert.False(shell.IsServiceMode);
 
         shell.Dispose();
@@ -85,11 +86,11 @@ public sealed class AvaloniaPageTests
         [
             "Agent Dashboard",
             "Guard Dashboard",
+            "Neural Dashboard",
             "Device Dashboard",
             "Privacy Dashboard",
             "Network Dashboard",
             "Agent Protection",
-            "Agent Activity",
             "Agent Health",
             "AI Analyst",
             "Network Control",

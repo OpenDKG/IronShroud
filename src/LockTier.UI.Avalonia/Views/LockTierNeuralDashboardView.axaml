@@ -147,19 +147,19 @@
             <controls:LockTierSelectableTextBlock Text="CPU LATENCY (P50)" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="{Binding LatencyP50Text}" Classes="kpi-value" FontSize="23"
                                                     Foreground="{DynamicResource LockTier.Success}" />
-            <controls:LockTierSelectableTextBlock Text="100% local Â· 0 cloud calls" FontSize="11"
+            <controls:LockTierSelectableTextBlock Text="100% local · 0 cloud calls" FontSize="11"
                                                     Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </Border>
       </Grid>
 
-      <!-- Live LockTier Neural Detections + Right Inspector -->
+      <!-- Live LockTier Neural Detections + Always-Visible Right Inspector (matches Guard & Agent Dashboards) -->
       <Border Classes="card" Padding="16">
         <StackPanel Spacing="10">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <StackPanel Grid.Column="0" Spacing="2">
               <controls:LockTierSelectableTextBlock Text="Behavioral Detections" Classes="section-title" />
-              <controls:LockTierSelectableTextBlock Text="Multi-step stealth anomalies caught locally on your CPU. Shadow/Advisory mode never kills processes automatically â€” inspect or allowlist with one click."
+              <controls:LockTierSelectableTextBlock Text="Multi-step stealth anomalies caught locally on your CPU. Shadow/Advisory mode never kills processes automatically — inspect, allowlist, or confirm safe quarantine with one click."
                                                       FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -169,111 +169,149 @@
             </StackPanel>
           </Grid>
 
-          <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Padding="14,12" IsVisible="{Binding HasNoFindings}">
-            <controls:LockTierSelectableTextBlock Text="{Binding EmptyFindingsMessage}" FontSize="11.5"
-                                                    Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-          </Border>
+          <Grid ColumnDefinitions="*,12,350" MinHeight="240">
+            <Grid Grid.Column="0">
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Padding="14,12"
+                      VerticalAlignment="Top" IsVisible="{Binding HasNoFindings}">
+                <controls:LockTierSelectableTextBlock Text="{Binding EmptyFindingsMessage}" FontSize="11.5"
+                                                        Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              </Border>
 
-          <Grid ColumnDefinitions="*,12,340" IsVisible="{Binding HasFindings}">
-            <ListBox Grid.Column="0" Classes="flat-list" Background="Transparent" BorderThickness="0" MaxHeight="340"
-                     AutoScrollToSelectedItem="False"
-                     ScrollViewer.BringIntoViewOnFocusChange="False"
-                     controls:DataListSelection.SelectOnPointerPress="True"
-                     ItemsSource="{Binding FilteredFindings}"
-                     SelectedItem="{Binding SelectedFinding, Mode=TwoWay}">
-              <ListBox.ItemTemplate>
-                <DataTemplate>
-                  <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8"
-                          BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1">
-                    <Grid ColumnDefinitions="126,86,*,Auto" ColumnSpacing="8">
-                      <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeLabel}" Classes="mono" FontSize="10"
-                                                              Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-                      <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2"
-                              HorizontalAlignment="Left" VerticalAlignment="Center">
-                        <controls:LockTierSelectableTextBlock Text="{Binding SeverityLabel}" FontSize="9.5" FontWeight="Bold"
-                                                                Classes.tone-fail="{Binding HighConfidence}"
-                                                                Classes.tone-warn="{Binding IsAdvisory}" />
-                      </Border>
-                      <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
-                        <controls:LockTierSelectableTextBlock Text="{Binding Family}" Classes="mono" FontSize="11.5"
-                                                                Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                        <controls:LockTierSelectableTextBlock Text="{Binding ConceptsSummary}" FontSize="10.5"
-                                                                Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
-                      </StackPanel>
-                      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <controls:LockTierSelectableTextBlock Text="{Binding AppFamily}" FontSize="10.5" FontWeight="SemiBold"
-                                                                Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
-                        <controls:LockTierSelectableTextBlock Text="{Binding ScoreText}" Classes="mono" FontSize="11" FontWeight="Bold"
-                                                                Foreground="{DynamicResource LockTier.Accent}" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+              <ListBox Classes="flat-list" Background="Transparent" BorderThickness="0" MaxHeight="340"
+                       IsVisible="{Binding HasFindings}"
+                       AutoScrollToSelectedItem="False"
+                       ScrollViewer.BringIntoViewOnFocusChange="False"
+                       controls:DataListSelection.SelectOnPointerPress="True"
+                       ItemsSource="{Binding FilteredFindings}"
+                       SelectedItem="{Binding SelectedFinding, Mode=TwoWay}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8"
+                            BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1"
+                            Tag="{Binding $parent[ListBox].DataContext}">
+                      <Border.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Copy summary"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyFindingSummaryCommand}"
+                                    CommandParameter="{Binding}" />
+                          <MenuItem Header="Copy JSON"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyFindingJsonCommand}"
+                                    CommandParameter="{Binding}" />
+                          <MenuItem Header="Mark benign (Allowlist)"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.MarkFindingBenignCommand}"
+                                    CommandParameter="{Binding}" />
+                        </ContextMenu>
+                      </Border.ContextMenu>
+                      <Grid ColumnDefinitions="126,86,*,Auto" ColumnSpacing="8">
+                        <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeLabel}" Classes="mono" FontSize="10"
+                                                                Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2"
+                                HorizontalAlignment="Left" VerticalAlignment="Center">
+                          <controls:LockTierSelectableTextBlock Text="{Binding SeverityLabel}" FontSize="9.5" FontWeight="Bold"
+                                                                  Classes.tone-fail="{Binding HighConfidence}"
+                                                                  Classes.tone-warn="{Binding IsAdvisory}" />
+                        </Border>
+                        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                          <controls:LockTierSelectableTextBlock Text="{Binding Family}" Classes="mono" FontSize="11.5"
+                                                                  Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding ConceptsSummary}" FontSize="10.5"
+                                                                  Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                          <controls:LockTierSelectableTextBlock Text="{Binding AppFamily}" FontSize="10.5" FontWeight="SemiBold"
+                                                                  Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding ScoreText}" Classes="mono" FontSize="11" FontWeight="Bold"
+                                                                  Foreground="{DynamicResource LockTier.Accent}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
 
-            <!-- Right: Neural Inspector -->
+            <!-- Right: Neural Inspector (always visible, symmetric with Guard & Agent Dashboards) -->
             <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="10" Padding="14"
                     BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" VerticalAlignment="Stretch">
-              <StackPanel Spacing="8">
-                <Grid ColumnDefinitions="*,Auto">
-                  <controls:LockTierSelectableTextBlock Grid.Column="0" Text="NEURAL INSPECTOR" Classes="kpi-label" VerticalAlignment="Center" />
-                  <Border Grid.Column="1" IsVisible="{Binding HasSelectedFinding}" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="7,2">
-                    <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.ScoreBadge}" FontSize="9.5" FontWeight="Bold"
-                                                            Classes.tone-fail="{Binding SelectedFinding.HighConfidence}"
-                                                            Classes.tone-warn="{Binding SelectedFinding.IsAdvisory}" />
-                  </Border>
-                </Grid>
+              <ScrollViewer MaxHeight="330" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="8">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <controls:LockTierSelectableTextBlock Grid.Column="0" Text="NEURAL INSPECTOR" Classes="kpi-label" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" IsVisible="{Binding HasSelectedFinding}" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="7,2">
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.ScoreBadge}" FontSize="9.5" FontWeight="Bold"
+                                                              Classes.tone-fail="{Binding SelectedFinding.HighConfidence}"
+                                                              Classes.tone-warn="{Binding SelectedFinding.IsAdvisory}" />
+                    </Border>
+                  </Grid>
 
-                <controls:LockTierSelectableTextBlock IsVisible="{Binding !HasSelectedFinding}"
-                                                        Text="Click any detection on the left to inspect its signals, plain-English meaning, or mark the app benign."
-                                                        FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+                  <controls:LockTierSelectableTextBlock IsVisible="{Binding !HasSelectedFinding}"
+                                                          Text="Click any detection on the left (or run 'Test Neural' above) to inspect its behavioral signals, plain-English explanation, copy options, or user-confirmed quarantine."
+                                                          FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
 
-                <StackPanel IsVisible="{Binding HasSelectedFinding}" Spacing="6">
-                  <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                    <StackPanel Grid.Column="0" Spacing="2">
-                      <controls:LockTierSelectableTextBlock Text="APP / ENTITY" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
-                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.AppFamily}" FontSize="11" FontWeight="SemiBold"
-                                                              Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="2">
+                  <StackPanel IsVisible="{Binding HasSelectedFinding}" Spacing="6">
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                      <StackPanel Grid.Column="0" Spacing="2">
+                        <controls:LockTierSelectableTextBlock Text="APP / ENTITY" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.AppFamily}" FontSize="11" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <controls:LockTierSelectableTextBlock Text="DATE &amp; TIME" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.DateTimeLabel}" Classes="mono" FontSize="10.5"
+                                                                Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Grid>
+
+                    <StackPanel Spacing="2">
                       <controls:LockTierSelectableTextBlock Text="THREAT FAMILY" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
                       <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.Family}" Classes="mono" FontSize="11" FontWeight="SemiBold"
                                                               Foreground="{DynamicResource LockTier.Accent}" TextWrapping="Wrap" />
                     </StackPanel>
-                  </Grid>
 
-                  <StackPanel Spacing="2">
-                    <controls:LockTierSelectableTextBlock Text="BEHAVIORAL SIGNALS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
-                    <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.ConceptsSummary}" Classes="mono" FontSize="10.5"
-                                                            Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                    <StackPanel Spacing="2">
+                      <controls:LockTierSelectableTextBlock Text="BEHAVIORAL SIGNALS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.ConceptsSummary}" Classes="mono" FontSize="10.5"
+                                                              Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                      <controls:LockTierSelectableTextBlock Text="WHAT THIS MEANS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedExplanationText}" FontSize="10.5"
+                                                              Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                      <controls:LockTierSelectableTextBlock Text="REDACTED EVENT DETAIL" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.Detail}" FontSize="10.5"
+                                                              Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding SelectedFindingHasFilePath}" Spacing="2">
+                      <controls:LockTierSelectableTextBlock Text="LOCAL FILE PATH" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.FilePath}" Classes="mono" FontSize="10"
+                                                              Foreground="{DynamicResource LockTier.Warning}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                      <Button Content="Mark Benign (Allowlist)" Classes="primary" Padding="9,4" Margin="0,0,6,6" FontSize="10.5"
+                              Command="{Binding MarkFindingBenignCommand}" CommandParameter="{Binding SelectedFinding}" />
+                      <Button Content="Quarantine File…" Classes="danger" Padding="9,4" Margin="0,0,6,6" FontSize="10.5"
+                              IsVisible="{Binding SelectedFindingHasFilePath}"
+                              Command="{Binding QuarantineSelectedFileCommand}" CommandParameter="{Binding SelectedFinding}"
+                              ToolTip.Tip="Ask confirmation before isolating this file in LockTier Safe Quarantine (.quar — 1-click Restore anytime)" />
+                      <Button Content="Copy Summary" Padding="9,4" Margin="0,0,6,6" FontSize="10.5"
+                              Command="{Binding CopyFindingSummaryCommand}" CommandParameter="{Binding SelectedFinding}" />
+                      <Button Content="Copy JSON" Padding="9,4" Margin="0,0,6,6" FontSize="10.5"
+                              Command="{Binding CopyFindingJsonCommand}" CommandParameter="{Binding SelectedFinding}" />
+                      <Button Content="Copy OCSF v1.1" IsVisible="{Binding HasEnterpriseOcsf}" Padding="9,4" Margin="0,0,0,6" FontSize="10.5"
+                              Command="{Binding CopyFindingOcsfCommand}" />
+                    </WrapPanel>
+
+                    <controls:LockTierSelectableTextBlock IsVisible="{Binding HasCopyStatus}" Text="{Binding CopyStatusText}"
+                                                            FontSize="10" Foreground="{DynamicResource LockTier.Success}" TextWrapping="Wrap" />
                   </StackPanel>
-
-                  <StackPanel Spacing="2">
-                    <controls:LockTierSelectableTextBlock Text="WHAT THIS MEANS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
-                    <controls:LockTierSelectableTextBlock Text="{Binding SelectedExplanationText}" FontSize="10.5"
-                                                            Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-                  </StackPanel>
-
-                  <StackPanel Spacing="2">
-                    <controls:LockTierSelectableTextBlock Text="REDACTED EVENT DETAIL" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
-                    <controls:LockTierSelectableTextBlock Text="{Binding SelectedFinding.Detail}" FontSize="10.5"
-                                                            Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-                  </StackPanel>
-
-                  <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
-                    <Button Content="Mark Benign (Allowlist)" Classes="primary" Padding="9,4" Margin="0,0,6,6" FontSize="10.5"
-                            Command="{Binding MarkFindingBenignCommand}" CommandParameter="{Binding SelectedFinding}" />
-                    <Button Content="Copy Summary" Padding="9,4" Margin="0,0,6,6" FontSize="10.5"
-                            Command="{Binding CopyFindingSummaryCommand}" />
-                    <Button Content="Copy OCSF v1.1" IsVisible="{Binding HasEnterpriseOcsf}" Padding="9,4" Margin="0,0,0,6" FontSize="10.5"
-                            Command="{Binding CopyFindingOcsfCommand}" />
-                  </WrapPanel>
-
-                  <controls:LockTierSelectableTextBlock IsVisible="{Binding HasCopyStatus}" Text="{Binding CopyStatusText}"
-                                                          FontSize="10" Foreground="{DynamicResource LockTier.Success}" TextWrapping="Wrap" />
                 </StackPanel>
-              </StackPanel>
+              </ScrollViewer>
             </Border>
           </Grid>
         </StackPanel>

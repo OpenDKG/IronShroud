@@ -62,7 +62,6 @@ public sealed class IconPackTests
             "Privacy Dashboard",
             "Network Dashboard",
             "Agent Protection",
-            "Agent Activity",
             "Agent Health",
             "AI Analyst",
             "Network Control",
