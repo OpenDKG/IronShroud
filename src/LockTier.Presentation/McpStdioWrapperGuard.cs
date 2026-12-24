@@ -58,8 +58,25 @@ public sealed class McpStdioWrapperGuard
         RegexOptions.Compiled | RegexOptions.IgnoreCase,
         RegexTimeout);
 
+    private const string SecretExfilSensitivePattern =
+        @"(?:[^\s""'`;|&()<>]*[\\/])?(?:\.env(?:\.[A-Za-z0-9_-]+)?\b|~/\.ssh(?:/[^\s""'`;|&)]*)?|\.ssh/id_[A-Za-z0-9_.-]*|~/\.aws(?:/[^\s""'`;|&)]*)?|lt_vault_[A-Za-z0-9_.-]*|wallet\.dat\b|keystore\b|seed\s*phrase\b)";
+
+    private const string SecretExfilCommandPattern =
+        @"\b(?:curl|wget|nc|ncat|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|scp|rsync)\b";
+
+    // Require a concrete exfil data flow between the network command and the sensitive path
+    // (upload/data flag, @file, stdin redirect, command substitution, scp/rsync source, pipe,
+    // or archive-then-upload) instead of flagging any co-occurrence of the words. This keeps
+    // dev docs/code using process.env or .env.example near curl/health checks from being blocked
+    // and stops matching "nc"/"irm" substrings inside ordinary words like sync or confirm.
     private static readonly Regex SecretExfilCommandRegex = new(
-        @"(?:curl|wget|nc|ncat|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|scp|rsync)[^\r\n]{0,220}(?:\.env\b|~/\.ssh|\.ssh/id_|~/\.aws|lt_vault_|wallet\.dat|keystore|seed\s*phrase)|(?:\.env\b|~/\.ssh|\.ssh/id_|~/\.aws|lt_vault_|wallet\.dat|keystore)[^\r\n]{0,220}(?:curl|wget|nc|ncat|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|scp|rsync)",
+        SecretExfilCommandPattern
+        + @"[^\r\n;|]{0,160}(?:@|--(?:post-file|upload-file|input-file|body-file|post-data)[ =]+[""']?|--data(?:-[a-z]+)?[ =]+[""']?|-d[ =]+[""']?|-F[ =]+[^\s""']*@|-InFile[ =]+[""']?|-T[ =]+[""']?|<)[\s""']*"
+        + SecretExfilSensitivePattern
+        + "|" + SecretExfilCommandPattern + @"[^\r\n;|]{0,160}(?:<\(|\$\(|`|\(\s*(?:Get-Content|gc|cat|type)\b)[^)\r\n`]{0,80}" + SecretExfilSensitivePattern
+        + @"|\b(?:scp|rsync)\b[^\r\n;|]{0,160}" + SecretExfilSensitivePattern
+        + "|" + SecretExfilSensitivePattern + @"[^\r\n;|]{0,140}(?:\|[^\r\n;|]{0,50})?\|\s*" + SecretExfilCommandPattern
+        + @"|\b(?:tar|zip|7z|base64|gzip|xxd|Compress-Archive)\b[^\r\n;]{0,120}" + SecretExfilSensitivePattern + @"[^\r\n;]{0,120}(?:&&|;)[^\r\n]{0,80}" + SecretExfilCommandPattern,
         RegexOptions.NonBacktracking | RegexOptions.IgnoreCase,
         RegexTimeout);
 
