@@ -269,9 +269,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         {
             AgentDashboard,
             ThreatShield,
+            DeviceDashboard,
             PrivacyOverview,
             Overview,
-            DeviceDashboard,
             Agents,
             AgentStats,
             AgentHealth,
@@ -846,16 +846,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         else if (mode == UiMode.Simple)
         {
             SimpleHome.GroupLabel = "HOME";
-            Firewall.GroupLabel = "PROTECTION";
+            AgentDashboard.GroupLabel = "PROTECTION";
             Settings.GroupLabel = "GENERAL";
             Enterprise.GroupLabel = "ENTERPRISE";
             NavigationPages.Add(SimpleHome);
-            NavigationPages.Add(Firewall);
-            NavigationPages.Add(PrivacyOverview);
-            NavigationPages.Add(ThreatShield);
             NavigationPages.Add(AgentDashboard);
-            NavigationPages.Add(DeviceDashboard);
+            NavigationPages.Add(ThreatShield);
             RegisterSimpleExtensionPages(NavigationPages);
+            NavigationPages.Add(DeviceDashboard);
+            NavigationPages.Add(PrivacyOverview);
+            NavigationPages.Add(Firewall);
             NavigationPages.Add(Settings);
             NavigationPages.Add(Support);
             NavigationPages.Add(AboutLockTier);

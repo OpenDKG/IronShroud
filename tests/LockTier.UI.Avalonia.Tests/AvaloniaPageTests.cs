@@ -67,7 +67,7 @@ public sealed class AvaloniaPageTests
         Assert.Contains(shell.Pages, page => page.Title == "Agent Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Network Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Privacy Dashboard");
-        Assert.Contains(shell.Pages, page => page.Title == "LockTier Guard Dashboard");
+        Assert.Contains(shell.Pages, page => page.Title == "Guard Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Integrations");
         Assert.Contains(shell.Pages, page => page.Title == "Agent Protection");
         Assert.Contains(shell.Pages, page => page.Title == "Agent Activity");
@@ -84,10 +84,10 @@ public sealed class AvaloniaPageTests
         string[] expectedCoreOrder =
         [
             "Agent Dashboard",
-            "LockTier Guard Dashboard",
+            "Guard Dashboard",
+            "Device Dashboard",
             "Privacy Dashboard",
             "Network Dashboard",
-            "Device Dashboard",
             "Agent Protection",
             "Agent Activity",
             "Agent Health",

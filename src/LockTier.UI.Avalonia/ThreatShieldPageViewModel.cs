@@ -393,7 +393,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         Func<(bool BlackboxActive, bool DkgActive)>? getEcosystemStatus = null,
         Func<int>? getDetectedAgentCount = null,
         ClipboardShieldSettingsStore? clipboardSettingsStore = null)
-        : base("LockTier Guard Dashboard", "Cloud threat shield, verified sync & live hit dashboard", "T")
+        : base("Guard Dashboard", "Threat shield, verified sync & live hit dashboard", "T")
     {
         _modeStore = modeStore ?? new LockTierGuardModeStore();
         _auditStore = auditStore ?? new ThreatShieldAuditStore();
