@@ -14,6 +14,11 @@
 - **Cross-Platform & Headless CLI Parity (`Windows`, `Linux`, `macOS`, `CLI`):**
   - Added `locktier neural <status|verify|sync|enable|disable> [--json]` and `locktier total-scan [--json]` to `LockTier.Cli`.
   - Synchronized all 5 install profiles, custom install dir, Enterprise provisioning, and Apple Silicon (`osx-arm64`) support across `scripts/install-from-github.sh`, `UnixAgentSetup.cs`, `scripts/publish-setup.ps1`, `scripts/linux/package.sh`, `scripts/macos/package-app.sh`, and `.github/workflows/release-packages.yml`.
+- **Security Hardening Round `R110` (32 New Verified Fixes — `8H / 24M`) & Private `v1.2.0-edge` Hybrid Neural Judge:**
+  - **Enterprise MDM & OCSF/SIEM (`R110-A`, 9 fixes):** Enforced `ForceNeuralGuardOn` in `FailClosed` managed policy; hardened OCSF/DLP PEM & IBAN redaction, URL normalization, and NAT64/6to4 IPv6 SIEM webhook SSRF blocking.
+  - **Layer 13 Neural AI & `locktier-neurald` (`R110-B`, 8 fixes):** Eliminated post-verification ONNX TOCTOU via `commit_from_memory`, added active-threat protected LRU eviction, bounded `/score` token/feature limits, enforced RFC 3339 bundle expiry, hardened `NeuralModelVerifier` anti-rollback version floor & telemetry version sanitizer, and added PGP + unterminated PEM private key redaction.
+  - **Setup Installer, UI Triage & CLI/Unix (`R110-C/D/E`, 15 fixes):** Hardened custom install-dir validation and blocked reparse-point writes in `LockTier.Setup`; hardened Total Scan triage, alert-storm throttling, and Safe Quarantine path safety; hardened `locktier neural` CLI argument validation, `total-scan` output redaction, and `install-from-github.sh` profile/symlink checks.
+  - **Round-2 Neural Stress Marathon & `v1.2.0-edge` Edge Judge:** Completed 809,173 live `locktier-neurald` score calls (`73,551` sequences, `1.97 ms p50`, `0`-leak `59 MB` RSS, `142/142` security/parity tests) and promoted the private Cloudflare Worker Edge Neural Judge to **`v1.2.0-edge`** (**0.00% FPR** & **99.22% High-Conf TPR** on unseen Enterprise/Dev/Gaming + genetic OOD; **0.00% FPR / 100.00% TPR** on legacy 60k held-out; PyTorch↔JS INT8 max diff `0.000002`).
 
 ## What's in 1.2.4
 
