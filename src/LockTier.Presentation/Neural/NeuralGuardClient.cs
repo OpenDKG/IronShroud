@@ -6,7 +6,10 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -598,7 +601,7 @@ public sealed class NeuralGuardClient : IDisposable
                 return false;
             }
 
-            if (StorageSafety.IsReparsePointInPath(path))
+            if (StorageSafety.IsReparsePointInPath(path) || !AreEndpointPermissionsStrict(path))
             {
                 return false;
             }
@@ -624,6 +627,147 @@ public sealed class NeuralGuardClient : IDisposable
         {
             return false;
         }
+    }
+
+    internal static bool IsStrictUnixEndpointFileMode(UnixFileMode mode) =>
+        (mode & UnixFileMode.UserRead) != 0 &&
+        (mode & (UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
+                 UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute)) == 0;
+
+    internal static bool IsStrictUnixEndpointDirectoryMode(UnixFileMode mode) =>
+        (mode & UnixFileMode.UserExecute) != 0 &&
+        (mode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) == 0;
+
+    internal static bool AreEndpointPermissionsStrict(string filePath)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return AreWindowsEndpointPermissionsStrict(filePath);
+            }
+
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD())
+            {
+                var fileMode = File.GetUnixFileMode(filePath);
+                if (!IsStrictUnixEndpointFileMode(fileMode))
+                {
+                    return false;
+                }
+
+                var directory = Path.GetDirectoryName(Path.GetFullPath(filePath));
+                if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+                {
+                    return false;
+                }
+
+                return IsStrictUnixEndpointDirectoryMode(File.GetUnixFileMode(directory));
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException or PlatformNotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool AreWindowsEndpointPermissionsStrict(string filePath)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var currentUser = identity.User;
+        if (currentUser is null)
+        {
+            return false;
+        }
+
+        var fileInfo = new FileInfo(filePath);
+        var fileSecurity = fileInfo.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        var owner = fileSecurity.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        if (!IsTrustedEndpointSid(owner, currentUser))
+        {
+            return false;
+        }
+
+        if (!AreEndpointAccessRulesRestricted(
+                fileSecurity.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)),
+                currentUser,
+                denyAnyOtherPrincipal: true))
+        {
+            return false;
+        }
+
+        var directory = Path.GetDirectoryName(Path.GetFullPath(filePath));
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        var directorySecurity = new DirectoryInfo(directory).GetAccessControl(AccessControlSections.Access);
+        return AreEndpointAccessRulesRestricted(
+            directorySecurity.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)),
+            currentUser,
+            denyAnyOtherPrincipal: false);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool IsTrustedEndpointSid(SecurityIdentifier? sid, SecurityIdentifier currentUser)
+    {
+        if (sid is null)
+        {
+            return false;
+        }
+
+        return sid.Equals(currentUser) ||
+               sid.IsWellKnown(WellKnownSidType.LocalSystemSid) ||
+               sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool AreEndpointAccessRulesRestricted(
+        AuthorizationRuleCollection rules,
+        SecurityIdentifier currentUser,
+        bool denyAnyOtherPrincipal)
+    {
+        const FileSystemRights directoryMutationRights =
+            FileSystemRights.WriteData |
+            FileSystemRights.AppendData |
+            FileSystemRights.WriteExtendedAttributes |
+            FileSystemRights.WriteAttributes |
+            FileSystemRights.Delete |
+            FileSystemRights.DeleteSubdirectoriesAndFiles |
+            FileSystemRights.ChangePermissions |
+            FileSystemRights.TakeOwnership |
+            FileSystemRights.Modify |
+            FileSystemRights.FullControl;
+
+        foreach (AuthorizationRule rule in rules)
+        {
+            if (rule is not FileSystemAccessRule fileRule ||
+                fileRule.AccessControlType != AccessControlType.Allow)
+            {
+                continue;
+            }
+
+            var sid = fileRule.IdentityReference as SecurityIdentifier;
+            if (IsTrustedEndpointSid(sid, currentUser))
+            {
+                continue;
+            }
+
+            if (denyAnyOtherPrincipal)
+            {
+                return false;
+            }
+
+            if ((fileRule.FileSystemRights & directoryMutationRights) != 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool TryParseEndpointDescriptor(string raw, out NeuralEndpointDescriptor? descriptor)
