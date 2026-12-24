@@ -66,13 +66,16 @@ public sealed class McpStdioWrapperGuard
     private readonly string _keyPath;
     private readonly HashSet<string> _allowedGitHosts;
     private readonly AgentPaymentGuardEngine? _paymentGuard;
+    private readonly Func<EnterpriseManagedPolicy>? _managedPolicyProvider;
     private readonly object _sync = new();
 
     public McpStdioWrapperGuard(
         string? stateDirectory = null,
         IEnumerable<string>? extraAllowedGitHosts = null,
-        AgentPaymentGuardEngine? paymentGuard = null)
+        AgentPaymentGuardEngine? paymentGuard = null,
+        Func<EnterpriseManagedPolicy>? managedPolicyProvider = null)
     {
+        _managedPolicyProvider = managedPolicyProvider;
         _stateDir = string.IsNullOrWhiteSpace(stateDirectory)
             ? GetDefaultStateDirectory()
             : Path.GetFullPath(stateDirectory);
@@ -681,7 +684,7 @@ public sealed class McpStdioWrapperGuard
         TextWriter logOutput,
         CancellationToken ct)
     {
-        var approvalDecision = EvaluateApprovedServerPolicy(serverId);
+        var approvalDecision = EvaluateApprovedServerPolicy(serverId, _managedPolicyProvider?.Invoke());
         if (!approvalDecision.Allowed)
         {
             AppendSignedReceipt(serverId, "mcp-wrap/start", "*", "BLOCK", $"{approvalDecision.RuleId}: {approvalDecision.Reason}");

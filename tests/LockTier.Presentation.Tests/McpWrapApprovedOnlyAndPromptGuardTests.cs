@@ -33,18 +33,17 @@ public sealed class McpWrapApprovedOnlyAndPromptGuardTests
     [Fact]
     public async Task RunStdioProxyAsync_blocks_unapproved_server_before_spawning_child_process()
     {
-        var previousLoader = LockTierGuardModeStore.ManagedPolicyLoaderForTests;
         var tempState = Path.Combine(Path.GetTempPath(), $"locktier-mcp-mdm-{Guid.NewGuid():N}");
         try
         {
-            LockTierGuardModeStore.ManagedPolicyLoaderForTests = () => new EnterpriseManagedPolicy
-            {
-                IsEnforced = true,
-                EnforceApprovedMcpOnly = true,
-                ApprovedMcpServers = ["approved-only-server"],
-            };
-
-            var guard = new McpStdioWrapperGuard(stateDirectory: tempState);
+            var guard = new McpStdioWrapperGuard(
+                stateDirectory: tempState,
+                managedPolicyProvider: () => new EnterpriseManagedPolicy
+                {
+                    IsEnforced = true,
+                    EnforceApprovedMcpOnly = true,
+                    ApprovedMcpServers = ["approved-only-server"],
+                });
             using var log = new StringWriter();
             var exitCode = await guard.RunStdioProxyAsync(
                 serverId: "rogue-mcp",
@@ -63,7 +62,6 @@ public sealed class McpWrapApprovedOnlyAndPromptGuardTests
         }
         finally
         {
-            LockTierGuardModeStore.ManagedPolicyLoaderForTests = previousLoader;
             try { Directory.Delete(tempState, recursive: true); } catch { }
         }
     }
