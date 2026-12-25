@@ -82,12 +82,12 @@ An update must never cost the user their history:
 ## Open-Core Licensing & Commercial Architecture (`v1.3.0`)
 
 - **Community Core (`GPL-3.0-or-later`, `$0` forever):** Full 13-layer Desktop app (Windows, macOS Apple Silicon & Intel, Linux), local service, CLI (`locktier`), Multi-Rail Payment Guard (`x402`, `ERC-8183`, `Stripe MPP`), `locktier-neurald` Rust ONNX sidecar, and `60/h` Edge Neural Judge quota.
-- **Neural ONNX Model Weights:** Signed local packages distributed via `guard.opendkg.org/v1/neural/*` are free for personal non-commercial use under [NEURAL_MODEL_LICENSE.md](NEURAL_MODEL_LICENSE.md); private Edge Judge intelligence runs exclusively server-side inside the stateless Cloudflare Worker.
+- **Neural ONNX Model Weights:** Signed local packages distributed via `guard.opendkg.org/v1/neural/*` are free for personal non-commercial use under [NEURAL_MODEL_LICENSE.md](NEURAL_MODEL_LICENSE.md); private Edge Judge verification runs exclusively server-side inside the stateless Edge Neural Judge.
 - **Commercial Tiers (M3VC FZE — Offline ECDSA P-256 `islic1.` keys, zero phone-home, flat per-human pricing with unlimited local AI agents & MCP servers):**
   - **Individual Pro (`$8/mo` or `$80/yr` · Fiat or USDC/`x402`):** `1,000/h` Edge Neural Judge verification quota + signed commercial threat/MCP/ClickFix feeds.
   - **AI DevSecOps (`$12/human dev/mo` or `$199/mo` up to 20 devs):** Zero-EDR-conflict AI-only CLI/Gateway, 2-Way PII DLP, custom `NonBacktracking` org rules, `5,000/h` Edge Judge.
   - **Web3 & Team Shield (`$19/human seat/mo` or `$2,900/yr` up to 15 seats):** Full Web3 endpoint/wallet/ClickFix/Multi-Rail Payment Guard + Self-Hosted Fleet Console.
-  - **Enterprise (Custom SLA + 48-Hour MCP Hardening Audit `$4,500` credited to annual license):** Unattended MDM fail-closed policies (`ForceNeuralGuardOn`, `ForceStrictOffline`, `EnforceApprovedMcpOnly`), OCSF v1.1 (`class_uid 2004`) SIEM, and offline ECDSA-attested **EU AI Act (Art. 9/12/15) / NIS2 (Art. 21) / DORA (Art. 6/9/17)** Compliance Bundles (`v3`).
+  - **Enterprise (Custom SLA + 48-Hour MCP Hardening Audit `$4,500` credited to annual license):** Unattended MDM fail-closed policies (`ForceNeuralGuardOn`, `ForceStrictOffline`, `EnforceApprovedMcpOnly`, `SuppressUserPrompts` Zero-Popup Managed Mode), secret-free OCSF v1.1 (`class_uid 2004`) & CEF SIEM, corporate VPN deference, and offline ECDSA-attested **EU AI Act (Art. 9/12/15) / NIS2 (Art. 21) / DORA (Art. 6/9/17) / UAE PDPL / CBUAE** Compliance Bundles (`v3`). See [TRUST_PACK.md](TRUST_PACK.md) for the 2-page SME & Bank procurement summary.
 
 ## Milestones & Current Status
 
