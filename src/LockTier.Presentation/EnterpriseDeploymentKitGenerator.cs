@@ -31,8 +31,13 @@ public sealed record GeneratedDeploymentKit(
 /// </summary>
 public static class EnterpriseDeploymentKitGenerator
 {
+    private const string DefaultFleetEndpoint = "https://fleet.company.internal:8443";
+    private const int MaxFleetEndpointLength = 200;
+
+    // Mirror EnterpriseManagedPolicy's fleetEndpoint limit: the generated JSON must be accepted by
+    // the loader on managed endpoints instead of tripping its fail-closed rejection.
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
-    private static readonly Regex SafeUrlRegex = new(@"^https://[A-Za-z0-9._:/-]{1,200}$", RegexOptions.Compiled);
+    private static readonly Regex SafeUrlRegex = new(@"^https://[A-Za-z0-9._:/-]{1,192}$", RegexOptions.Compiled);
 
     public static GeneratedDeploymentKit Generate(DeploymentKitOptions options)
     {
@@ -177,9 +182,15 @@ public static class EnterpriseDeploymentKitGenerator
     private static string SanitizeFleetUrl(string? raw)
     {
         var candidate = (raw ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(candidate) || !SafeUrlRegex.IsMatch(candidate))
+        if (string.IsNullOrWhiteSpace(candidate) ||
+            candidate.Length > MaxFleetEndpointLength ||
+            !SafeUrlRegex.IsMatch(candidate) ||
+            !Uri.TryCreate(candidate, UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            !string.IsNullOrEmpty(uri.UserInfo) ||
+            string.IsNullOrWhiteSpace(uri.Host))
         {
-            return "https://fleet.company.internal:8443";
+            return DefaultFleetEndpoint;
         }
 
         return candidate;
