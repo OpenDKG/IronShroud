@@ -1,17 +1,18 @@
 # LockTier Agent Shield
 
-**Local-first, zero-telemetry endpoint & AI-agent security suite for Windows, Linux, macOS, and Headless CLI — by [OpenDKG](https://github.com/OpenDKG).**
+**Local-first, zero-telemetry 13-layer endpoint & AI-agent security suite for Windows, Linux, macOS, and Headless CLI — created by [`a-51-50`](https://github.com/a-51-50/LockTier) (official mirror under [OpenDKG](https://github.com/OpenDKG/LockTier)).**
 
-> *Note: **LockTier Agent Shield** (`OpenDKG/LockTier`) is an independent endpoint & AI-agent security project — not affiliated with `pry0cc/locktier` or `locktier.co`.*
+> *Note: **LockTier Agent Shield** (primary upstream [`a-51-50/LockTier`](https://github.com/a-51-50/LockTier) · official distribution [`OpenDKG/LockTier`](https://github.com/OpenDKG/LockTier)) is an independent open-source security project — not affiliated with `pry0cc/locktier` or `locktier.co`.*
 
 [Download Latest Release + SHA256SUMS](https://github.com/OpenDKG/LockTier/releases/latest)
+· [2-Page SME & Bank Trust Pack](docs/TRUST_PACK.md)
 · [Capability & Boundary Matrix](docs/CAPABILITY_MATRIX.md)
 · [CLI & AI Gateway Guide](docs/CLI_AND_GATEWAY.md)
 · [Security Audit](docs/AUDIT.md)
 · [AI DevSecOps](https://opendkg.org/locktier/enterprise)
 · [Web3 Shield](https://opendkg.org/locktier/web3)
-· [Setup Guides](https://opendkg.org/locktier/guides/cursor-claude-code-local-dlp)
-· [Optional Integrations (DKG / Blackbox)](docs/INTEGRATIONS.md)
+· [Setup Guides](https://opendkg.org/locktier/guides/)
+· [Integrations (DKG / Blackbox)](docs/INTEGRATIONS.md)
 · [Project Website](https://opendkg.org/locktier/)
 · [Privacy Policy](PRIVACY.md)
 · [GPL-3.0-or-later](LICENSE)
@@ -31,9 +32,17 @@
 - **Anti-Ransomware & Webshell / AOF Defense** — mass-rename & canary detection, shadow-copy/LOLBin command deobfuscation, and ARTEX/AOF web-server → child-shell blocking.
 - **Downloads & Safe Quarantine** — real-time SHA-256 checks on new downloads and Temp/Downloads binaries with reversible `.quar` isolation.
 - **Repositories, Configs & Extensions (`scan-org`, `scan-mcp`, `scan-extensions`, `scan-secrets`)** — zero-privilege audits for leaked secrets, AI-config attacks (`LT-AI-001..008`), Shadow MCP, 12 browsers, and VS Code / Cursor / Windsurf extensions.
-- **Clipboard, ClickFix & Crypto-Clippers (Layer 10)** — detects fake-CAPTCHA shell lures, silent wallet-address swaps, and accidentally copied tokens.
+- **Clipboard, Hybrid ClickFix / FileFix & Crypto-Clippers (Layer 10)** — stops fake-CAPTCHA ClickFix/FileFix command lures (with narrow grey-zone Neural AI verification for obfuscated payloads and 0% benign false positives), silent wallet-address swaps, and accidentally copied tokens.
 - **OS Security Posture & Persistence (Layer 12 + Self-Defense)** — interactive OS hardening checks with safe 1-click fixes/rollback, startup & `hosts` tamper monitoring, and service auto-recovery.
-- **LockTier Neural Behavioral AI (Layer 13)** — hybrid 2-stage behavioral AI: local Rust ONNX Runtime sidecar (`locktier-neurald`, ~1.7 ms latency, ~59 MB RAM) handles **99.9% of events 100% locally**, escalating only ~0.1% suspicious sequences as irreversible 128-dim numeric embeddings (0 text, 0 paths, 0 PII, 0 server storage) to the stateless Edge Neural Judge (`guard.opendkg.org/v1/neural/judge`, toggleable & silenced in Strict Offline), with ECDSA P-256 signed model bundles, user-confirmed Safe Quarantine, opt-in zero-PII Pattern Sharing (8th Observatory cluster), and Enterprise MDM + OCSF v1.1 SIEM support. See [docs/NEURAL_MODEL_LICENSE.md](docs/NEURAL_MODEL_LICENSE.md).
+- **LockTier Neural Behavioral AI & Native Pre-Execution Agent Guard (Layer 13)** — hybrid behavioral AI engine: open-source Rust ONNX sidecar (`locktier-neurald`, ~2–3 ms local CPU, ~59 MB RAM, `$0` tokens) handles **99.9% of events 100% locally**—protecting all **9 AI coding harnesses** (`Claude Code`, `Cursor`, `Codex`, `OpenCode`, `Windsurf`, `Antigravity`, `Cline`, `Copilot`, `Gemini`) and `mcp-wrap` *before* tool execution, plus Layer 10 Hybrid ClickFix and live outbound flows. Only ~0.1% suspicious sequences optionally verify via irreversible anonymized numeric signals (0 text, 0 paths, 0 PII, 0 server storage) on the stateless Edge Neural Judge (`guard.opendkg.org/v1/neural/judge`, 1-click toggle & automatically disabled in Strict Offline), with ECDSA P-256 signed packages, user-confirmed Safe Quarantine, opt-in zero-PII Pattern Sharing, and Enterprise MDM (`ForceNeuralGuardOn` + `SuppressUserPrompts`) + OCSF v1.1 / CEF SIEM support. See [docs/NEURAL_MODEL_LICENSE.md](docs/NEURAL_MODEL_LICENSE.md).
+
+---
+
+## How LockTier Compares
+
+![How LockTier Compares — 13-Layer Local-First Endpoint & AI Agent Defense](docs/assets/locktier-comparison.jpg)
+
+> **Designed to complement — not replace — Windows Defender or existing kernel EDR.** Because LockTier runs 100% locally with zero default cloud data collection (and supports Strict Offline air-gapping), it acts as a **non-sub-processor** security layer for SMEs, MSPs, and regulated DevSecOps teams. See the **[2-Page Trust & Security Pack](docs/TRUST_PACK.md)**.
 
 ---
 
@@ -224,17 +233,17 @@ signing or network extension activation details.
 
 ## Security audit results
 
-Across **110 consecutive red-team hardening, adversarial fuzzing, autonomous adversary (Decepticon & ARTEX/AOF), Neural AI stress marathon, and Lean 4 formal verification rounds** completed through December 2026 (**244 remediated findings across `v1.2.x–v1.3.0`**: 92 High, 121 Medium, 31 Low, **0 Critical**, incl. 32 fixes in `R110`; **4,600+ automated regression tests** passing across Community, Enterprise, & Rust `locktier-neurald`; `0` build warnings/errors), every confirmed finding across OS firewall enforcement, DoH DNS, Strict Offline zero-egress (including universal Core `[ModuleInitializer]` MDM `ForceStrictOffline` bridging), Layer 13 Neural AI (`locktier-neurald` TOCTOU-safe memory load, anti-rollback floor, active-threat LRU, PGP/PEM redaction & Hybrid Edge Judge `v1.2.0-edge`), Setup custom-path reparse-point safety, Total Scan / alert-storm / Safe Quarantine hardening, CLI redaction & Unix installer profile parity, Integrations drag-and-drop safe local path checks, Windows/Linux/macOS service & IPC isolation, installer SHA-256 payload manifest integrity, absolute-path OS remediation, mandatory TUF Bloom verification, AI agent hook self-defense & cross-harness parity (ANSI-C/brace/8.3/ADS/multilingual/homoglyph), ARTEX/AOF webshell defense, Non-Custodial Agent Payment & `x402` Guard, AI Gateway 2-way DLP & SSE split-secret inspection, Agent Secret Vault boundary, fail-closed `mcp-wrap` schema pinning, crash-resilient SQLite/policy persistence, Enterprise Fleet flood-resistant rate limiting, and Enterprise fail-closed `managed-policy.json` (incl. `ForceNeuralGuardOn` & OCSF/NAT64 SIEM hardening) has been remediated and verified.
+Across **114 consecutive red-team hardening, adversarial fuzzing, autonomous adversary, Neural AI stress & zero-FP soak, and Lean 4 formal verification rounds (`R1–R114`)** completed through December 2026 (**270+ remediated findings across `v1.2.x–v1.3.0`**, **0 Critical**; **4,600+ automated regression tests** passing across Community, Enterprise, & Rust `locktier-neurald`; `0` build warnings/errors), every confirmed finding across OS firewall enforcement, corporate VPN-safe DoH DNS (`Cloudflare WARP`, `NordLayer`, `Cisco AnyConnect`, `GlobalProtect`, `FortiClient`, `Zscaler`, `WireGuard`, `Tailscale`, `Proton`, `Mullvad`), Strict Offline zero-egress, Layer 13 Neural AI & Native Pre-Execution across all 9 AI harnesses, Layer 10 Hybrid ClickFix, Setup custom-path reparse-point safety, Total Scan / Safe Quarantine hardening, CLI & Unix installer parity, Windows/Linux/macOS service & IPC isolation, installer SHA-256 payload manifest integrity, mandatory TUF Bloom verification, ARTEX/AOF webshell defense, Multi-Rail Non-Custodial Agent Payment Guard (`x402` / `ERC-8183` / `Stripe MPP`), AI Gateway 2-way DLP & SSE split-secret inspection, Agent Secret Vault boundary, fail-closed `mcp-wrap` schema pinning & anti-disk-thrashing `McpAuditLog` (25.6× faster under soak), and Enterprise fail-closed `managed-policy.json` (`ForceNeuralGuardOn`, `SuppressUserPrompts`, OCSF v1.1 & CEF SIEM) has been remediated and verified.
 
 Key quantitative verification milestones (`v1.2.x–v1.3.0`):
 - **5 Lean 4 (`code-proof`) Formal Proofs (`R56–R60`):** Formalized invariants for `AgentPaymentGuardEngine`, `AgentSecretVault` (2 counterexamples found and fixed in `R57`), `mcp-wrap` schema pinning, DLP normalizer + `StrictOfflineGate`, and `WindowsPipeCaller`/`OsHardeningAuditor` ([docs/verification/](docs/verification/)).
-- **Layer 13 Neural Marathon & `v1.2.0-edge` Hybrid Judge (`R110`):** **809,173** live `locktier-neurald` score calls (`73,551` sequences, `1.97 ms p50`, `0`-leak `59 MB` RSS, **142/142** security/parity tests), plus private `v1.2.0-edge` Edge Neural Judge achieving **0.00% FPR** (`0/1,056`) & **99.22% High-Conf TPR** on unseen Enterprise/Dev/Gaming + genetic OOD (`2,206` seqs) and **0.00% FPR / 100.00% TPR** on 60k held-out (`60,000` seqs).
-- **Developer False-Positive Corpus (`R91`):** **0.00%** false positives across curated developer repositories and everyday commands while keeping all real secret/attack controls blocked.
+- **Zero-FP Deterministic Guards & Soak Verification (`R111–R114`):** **0.00% false positives** on 20,000 real-world benign sessions (gaming, chat, dev, DevOps) in `ClipboardClickFixGuard` and 40,000 benign MCP calls in `McpStdioWrapperGuard`; bounded RAM/disk/handle soak across 44,000+ simulated events and **25.6× faster** `McpAuditLog` hash-chain persistence.
+- **Layer 13 Behavioral AI Verification (`R110–R114`):** Verified `~2–3 ms` local CPU inference, zero memory leaks under sustained load, fail-closed ECDSA bundle integrity, and continuous multi-round zero-FP hardening across gaming, developer, and 2026 agent/injection workloads.
 - **Regex Latency & ReDoS Guarantee (`R93`):** All **110** static/generated/inline patterns verified `< 5 ms` on 64 KB adversarial inputs (worst `4.62 ms`).
 - **Memory & Handle Stability (`R92`):** 10,000 steady-state iterations across DLP/Deobfuscator/Policy/Bloom/Payment (`+132 KiB` heap, `+0` handles).
 - **Controlled VM Harness Baseline:** **3,189 blocks** and **810 allows** from **3,999 explicit hook decisions** across 11 harness categories.
 
-See **[docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md)** for our honest three-tier boundary table (*Deterministically Blocks* vs. *Warns / Audits* vs. *Requires OS / Kernel Sandbox*), **[docs/AUDIT.md](docs/AUDIT.md)** for the executive assurance summary, and **[opendkg.org/locktier/audit](https://opendkg.org/locktier/audit)** for the public audit gallery.
+See **[docs/TRUST_PACK.md](docs/TRUST_PACK.md)** for the 2-page SME/MSP & Bank PoC security pack, **[docs/CAPABILITY_MATRIX.md](docs/CAPABILITY_MATRIX.md)** for our honest three-tier boundary table (*Deterministically Blocks* vs. *Warns / Audits* vs. *Requires OS / Kernel Sandbox*), **[docs/AUDIT.md](docs/AUDIT.md)** for the executive assurance summary, and **[opendkg.org/locktier/audit](https://opendkg.org/locktier/audit)** for the public audit gallery.
 
 ## What it covers
 
