@@ -515,4 +515,38 @@ public sealed class R112DOfflineAndStressTests
             try { Directory.Delete(root, recursive: true); } catch { }
         }
     }
+
+    [Fact]
+    public void Endpoint_descriptor_is_only_deleted_by_owning_sidecar_pid()
+    {
+        var root = R112DTestSupport.CreateHardenedRoot();
+        try
+        {
+            var descriptorPath = Path.Combine(root, "neurald-endpoint.json");
+            var ownerPid = Environment.ProcessId;
+            var otherPid = ownerPid + 1000;
+            File.WriteAllText(
+                descriptorPath,
+                $$"""{"port":54321,"token":"{{new string('a', 64)}}","processId":{{ownerPid}},"startedUtc":"{{DateTimeOffset.UtcNow:O}}"}""");
+
+            // Disposing an unstarted client (e.g., CLI neural verify or helper client) must never touch an existing descriptor.
+            using (var unstarted = new NeuralGuardClient())
+            {
+                unstarted.Stop();
+            }
+            Assert.True(File.Exists(descriptorPath));
+
+            // Deleting with a mismatched PID must leave the live owner's descriptor intact.
+            NeuralGuardClient.TryDeleteEndpointDescriptor(otherPid, descriptorPath);
+            Assert.True(File.Exists(descriptorPath));
+
+            // Deleting with the matching owning PID removes the descriptor cleanly.
+            NeuralGuardClient.TryDeleteEndpointDescriptor(ownerPid, descriptorPath);
+            Assert.False(File.Exists(descriptorPath));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
 }

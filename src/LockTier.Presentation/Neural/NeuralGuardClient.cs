@@ -49,6 +49,7 @@ public sealed class NeuralGuardClient : IDisposable
     private readonly HashSet<string> _benignAllowlist = new(StringComparer.OrdinalIgnoreCase);
 
     private Process? _sidecar;
+    private int? _ownedEndpointPid;
     private nint _windowsJobHandle;
     private int _port;
     private string _sessionToken = string.Empty;
@@ -268,7 +269,13 @@ public sealed class NeuralGuardClient : IDisposable
             var health = await GetHealthAsync(ct).ConfigureAwait(false);
             if (health.Running)
             {
-                TryWriteEndpointDescriptor(port, token, proc.Id);
+                if (TryWriteEndpointDescriptor(port, token, proc.Id))
+                {
+                    lock (_sync)
+                    {
+                        _ownedEndpointPid = proc.Id;
+                    }
+                }
                 _ = Task.Run(() => DrainQueueAsync(_workerCts!.Token), CancellationToken.None);
                 return (true, $"LockTier Neural running (model v{health.ModelVersion}, 99.9% local CPU · zero-PII Edge Judge on ~0.1% suspicious events).");
             }
@@ -283,12 +290,15 @@ public sealed class NeuralGuardClient : IDisposable
     public void Stop()
     {
         Process? proc;
+        int? ownedEndpointPid;
         CancellationTokenSource? cts;
         nint jobHandle;
         lock (_sync)
         {
             proc = _sidecar;
             _sidecar = null;
+            ownedEndpointPid = _ownedEndpointPid;
+            _ownedEndpointPid = null;
             jobHandle = _windowsJobHandle;
             _windowsJobHandle = 0;
             _port = 0;
@@ -299,7 +309,10 @@ public sealed class NeuralGuardClient : IDisposable
 
         try { cts?.Cancel(); } catch { }
         try { cts?.Dispose(); } catch { }
-        TryDeleteEndpointDescriptor();
+        if (ownedEndpointPid.HasValue)
+        {
+            TryDeleteEndpointDescriptor(ownedEndpointPid.Value);
+        }
         CloseWindowsJobHandle(jobHandle);
         if (proc is not null)
         {
@@ -1234,7 +1247,7 @@ public sealed class NeuralGuardClient : IDisposable
                string.Equals(name, "locktier-neura", StringComparison.OrdinalIgnoreCase);
     }
 
-    private void TryWriteEndpointDescriptor(int port, string token, int pid)
+    private bool TryWriteEndpointDescriptor(int port, string token, int pid)
     {
         try
         {
@@ -1242,13 +1255,13 @@ public sealed class NeuralGuardClient : IDisposable
             var dir = Path.GetDirectoryName(path);
             if (string.IsNullOrWhiteSpace(dir) || StorageSafety.IsReparsePointInPath(dir))
             {
-                return;
+                return false;
             }
 
             Directory.CreateDirectory(dir);
             if (StorageSafety.IsReparsePointInPath(path))
             {
-                return;
+                return false;
             }
 
             var json = JsonSerializer.Serialize(
@@ -1268,21 +1281,35 @@ public sealed class NeuralGuardClient : IDisposable
             }
 
             File.Move(tmp, path, overwrite: true);
+            return true;
         }
         catch
         {
+            return false;
         }
     }
 
-    private static void TryDeleteEndpointDescriptor()
+    internal static void TryDeleteEndpointDescriptor(int expectedPid, string? descriptorPath = null)
     {
         try
         {
-            var path = DefaultEndpointDescriptorPath();
-            if (File.Exists(path) && !StorageSafety.IsReparsePointInPath(path))
+            var path = string.IsNullOrWhiteSpace(descriptorPath)
+                ? DefaultEndpointDescriptorPath()
+                : Path.GetFullPath(descriptorPath);
+            if (!File.Exists(path) || StorageSafety.IsReparsePointInPath(path))
             {
-                File.Delete(path);
+                return;
             }
+
+            if (TryReadBoundedUtf8File(path, EndpointDescriptorMaxBytes, out var raw) &&
+                TryParseEndpointDescriptor(raw, out var desc) &&
+                desc is not null &&
+                desc.ProcessId != expectedPid)
+            {
+                return;
+            }
+
+            File.Delete(path);
         }
         catch
         {
