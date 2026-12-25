@@ -460,6 +460,7 @@ public static class LockTierAlertService
             ShowInTaskbar = false,
             ShowActivated = false,
             Topmost = true,
+            Opacity = 0,
             WindowStartupLocation = WindowStartupLocation.Manual,
             WindowDecorations = WindowDecorations.None,
             Background = WindowBackground,
@@ -571,9 +572,20 @@ public static class LockTierAlertService
         }
 
         toast.Content = card;
-        toast.Opened += (_, _) => Dispatcher.UIThread.Post(
-            () => Position(toast),
-            DispatcherPriority.Background);
+        // Pre-position before Show() using the main window's primary screen so the toast never flashes
+        // at (0, 0) in the top-left corner before snapping to the bottom-right working area.
+        Position(toast);
+        toast.Opened += (_, _) =>
+        {
+            Position(toast);
+            Dispatcher.UIThread.Post(
+                () =>
+                {
+                    Position(toast);
+                    toast.Opacity = 1;
+                },
+                DispatcherPriority.Render);
+        };
         open.Click += (_, _) => InvokeOpen();
         close.Click += (_, _) => toast.Close();
         card.PointerPressed += (_, args) =>
@@ -624,16 +636,24 @@ public static class LockTierAlertService
     {
         try
         {
-            var screen = toast.Screens.Primary;
+            var host = _windowProvider?.Invoke();
+            var screen = toast.Screens?.Primary ?? host?.Screens?.Primary;
             if (screen is null)
             {
                 return;
             }
 
-            var scaling = toast.RenderScaling <= 0 ? 1 : toast.RenderScaling;
+            var scaling = toast.RenderScaling > 0
+                ? toast.RenderScaling
+                : (host is { RenderScaling: > 0 } ? host.RenderScaling : screen.Scaling);
+            if (scaling <= 0)
+            {
+                scaling = 1;
+            }
+
             var width = (int)Math.Ceiling(380 * scaling);
             var height = (int)Math.Ceiling(
-                (toast.Bounds.Height > 20 ? toast.Bounds.Height : 150) * scaling);
+                (toast.Bounds.Height > 20 ? toast.Bounds.Height : 156) * scaling);
             var area = screen.WorkingArea;
             toast.Position = new PixelPoint(
                 Math.Max(area.X, area.Right - width - 16),
