@@ -52,7 +52,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
     private readonly BlackboxDashboardClient _client;
 
-    private readonly BlackboxAutoSyncStore _autoSyncStore = new();
+    private readonly BlackboxAutoSyncStore _autoSyncStore;
 
     private readonly AgentEvidenceStore _agentEvidence = new();
 
@@ -66,7 +66,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     private readonly IUserInteraction _ui;
     private readonly IBlackboxDialogService _dialogs;
     private readonly IServiceRequestClient? _serviceClient;
-    private readonly ThreatShareCli _cli = new();
+    private readonly ThreatShareCli _cli;
     private ThreatShareQueueStatus? _threatShareStatus;
     private bool _threatShareSubmitting;
 
@@ -186,9 +186,13 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         IUiTimerFactory timers,
         IServiceRequestClient? serviceClient = null,
         BlackboxDashboardClient? blackboxClient = null,
-        ILoopbackListenerInspector? listenerInspector = null)
+        ILoopbackListenerInspector? listenerInspector = null,
+        ThreatShareCli? threatShareCli = null,
+        BlackboxAutoSyncStore? autoSyncStore = null)
         : base("Agent Protection", "Hooks, DKG and Blackbox protection for local AI agents", "\uE99A")
     {
+        _autoSyncStore = autoSyncStore ?? new BlackboxAutoSyncStore();
+        _cli = threatShareCli ?? new ThreatShareCli();
         Security = security ?? throw new ArgumentNullException(nameof(security));
         Security.GuardModeChanged += OnSecurityGuardModeChanged;
         ArgumentNullException.ThrowIfNull(ui);

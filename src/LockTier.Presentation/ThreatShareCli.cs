@@ -52,6 +52,9 @@ public sealed class ThreatShareCli
     private static readonly TimeSpan PlanTimeout = TimeSpan.FromSeconds(30);
     private readonly Func<string?> _resolveHermesPath;
 
+    /// <summary>Test seam: intercepts process creation so tests can prove no reporter process is started.</summary>
+    internal Func<ProcessStartInfo, Process?>? ProcessStartForTests { get; init; }
+
     public ThreatShareCli(Func<string?>? hermesPathResolver = null)
     {
         _resolveHermesPath = hermesPathResolver ?? DefaultHermesPath;
@@ -161,7 +164,7 @@ public sealed class ThreatShareCli
     }
 
     /// <summary>Runs one plan; null means the launcher never reached the reporter, so the next runs.</summary>
-    private static async Task<CommandExecution?> RunPlanAsync(
+    private async Task<CommandExecution?> RunPlanAsync(
         ThreatShareLaunchPlan plan,
         CancellationToken cancellationToken)
     {
@@ -187,7 +190,8 @@ public sealed class ThreatShareCli
                 start.Environment[key] = value;
             }
 
-            using var process = Process.Start(start);
+            var starter = ProcessStartForTests;
+            using var process = starter is not null ? starter(start) : Process.Start(start);
             if (process is null)
             {
                 return null;
