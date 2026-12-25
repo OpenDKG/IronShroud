@@ -281,6 +281,9 @@ public static class LiteModuleRuntime
     public static string McpGuardBinaryName =>
         OperatingSystem.IsWindows() ? "LockTier.McpGuard.exe" : "LockTier.McpGuard";
 
+    public static string NeuralDaemonBinaryName =>
+        OperatingSystem.IsWindows() ? "locktier-neurald.exe" : "locktier-neurald";
+
     public static string MembridgedBinaryName =>
         OperatingSystem.IsWindows() ? "membridged.exe" : "membridged";
 
@@ -291,6 +294,38 @@ public static class LiteModuleRuntime
         FindBundledBinary(McpGuardBinaryName, installDir, subDirectory: null);
 
     public static bool IsMcpGuardAvailable => !string.IsNullOrWhiteSpace(FindMcpGuardExecutable());
+
+    public static string? FindNeuralDaemonExecutable(string? installDir = null) =>
+        FindBundledBinary(NeuralDaemonBinaryName, installDir, subDirectory: null);
+
+    public static string? FindNativeGuardBridge()
+    {
+        try
+        {
+            var bridge = Path.Combine(
+                LockTierPaths.UserDataDirectory,
+                "modules",
+                "blackbox",
+                "agent-blackbox",
+                "locktier-guard-bridge.py");
+            return File.Exists(bridge) ? bridge : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// True when LockTier's lightweight native Agent Guard stack is installed locally
+    /// (MCP Guard binary, native hook guard bridge, bundled Neural daemon, or initialized local guard mode),
+    /// without requiring the legacy heavy Python Blackbox dashboard on port 9700.
+    /// </summary>
+    public static bool IsNativeAgentGuardAvailable(string? installDir = null) =>
+        !string.IsNullOrWhiteSpace(FindMcpGuardExecutable(installDir)) ||
+        !string.IsNullOrWhiteSpace(FindNativeGuardBridge()) ||
+        !string.IsNullOrWhiteSpace(FindNeuralDaemonExecutable(installDir)) ||
+        File.Exists(LocalGuardModePath);
 
     public static string? FindMembridgedExecutable(string? installDir = null) =>
         FindBundledBinary(MembridgedBinaryName, installDir, subDirectory: "membridge");

@@ -96,9 +96,9 @@
             <Border Classes="segmented-control" ToolTip.Tip="Connect or disconnect the lightweight Blackbox relay (no heavy local node)">
               <StackPanel Orientation="Horizontal" Spacing="2">
                 <Button Content="On" Classes="segment" Classes.primary="{Binding AgentActivity.Security.BlackboxConnected}"
-                        Command="{Binding AgentActivity.Security.ActOnModuleCommand}" CommandParameter="Blackbox" Padding="9,3" FontSize="10.5" />
+                        Command="{Binding AgentActivity.Security.SetBlackboxRelayCommand}" CommandParameter="on" Padding="9,3" FontSize="10.5" />
                 <Button Content="Off" Classes="segment" Classes.primary="{Binding !AgentActivity.Security.BlackboxConnected}"
-                        Command="{Binding AgentActivity.Security.ActOnModuleCommand}" CommandParameter="Blackbox" Padding="9,3" FontSize="10.5" />
+                        Command="{Binding AgentActivity.Security.SetBlackboxRelayCommand}" CommandParameter="off" Padding="9,3" FontSize="10.5" />
               </StackPanel>
             </Border>
           </StackPanel>
@@ -107,9 +107,9 @@
             <Border Classes="segmented-control" ToolTip.Tip="Connect or disconnect the lightweight OriginTrail DKG relay (no heavy local node)">
               <StackPanel Orientation="Horizontal" Spacing="2">
                 <Button Content="On" Classes="segment" Classes.primary="{Binding AgentActivity.Security.DkgConnected}"
-                        Command="{Binding AgentActivity.Security.ActOnModuleCommand}" CommandParameter="OriginTrail DKG" Padding="9,3" FontSize="10.5" />
+                        Command="{Binding AgentActivity.Security.SetDkgRelayCommand}" CommandParameter="on" Padding="9,3" FontSize="10.5" />
                 <Button Content="Off" Classes="segment" Classes.primary="{Binding !AgentActivity.Security.DkgConnected}"
-                        Command="{Binding AgentActivity.Security.ActOnModuleCommand}" CommandParameter="OriginTrail DKG" Padding="9,3" FontSize="10.5" />
+                        Command="{Binding AgentActivity.Security.SetDkgRelayCommand}" CommandParameter="off" Padding="9,3" FontSize="10.5" />
               </StackPanel>
             </Border>
           </StackPanel>

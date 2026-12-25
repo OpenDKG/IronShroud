@@ -357,6 +357,8 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     private int _consecutiveBlackboxFailures;
     private OptionalModuleStatus? _lastConnectedDkg;
     private OptionalModuleStatus? _lastConnectedBlackbox;
+    private bool _blackboxLegacyConnected;
+    private bool _dkgLegacyConnected;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DkgHealthLabel))]
@@ -677,6 +679,9 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             var blackbox = blackboxTask.Result;
 
             var legacyBlackboxConnected = blackbox.IsConnected;
+            var legacyDkgConnected = dkg.IsConnected;
+            _blackboxLegacyConnected = legacyBlackboxConnected;
+            _dkgLegacyConnected = legacyDkgConnected;
             if (!_blackboxRelayEnabled)
             {
                 _consecutiveBlackboxFailures = 0;
@@ -802,6 +807,19 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             };
         }
 
+        if (LiteModuleRuntime.IsNativeAgentGuardAvailable())
+        {
+            LiteModuleRuntime.EnsureLocalGuardModeInitialized();
+            var mode = LiteModuleRuntime.GetLocalGuardMode();
+            return new OptionalModuleStatus
+            {
+                Status = "Connected",
+                Detail = $"Native Agent Guard ({mode}), Layer 13 Neural Pre-Execution & Blackbox Light Relay active (zero heavy local server needed).",
+                IsConnected = true,
+                Endpoint = "local (native relay)",
+            };
+        }
+
         return fallback;
     }
 
@@ -921,7 +939,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         // Do not auto-spawn a half-installed legacy Blackbox/Hermes venv (which lacks DKG config
         // and immediately crashes with a flashing console window) when lightweight native guard is available.
         var blackboxDkgConfig = Path.Combine(_installer.BlackboxRoot, "agent-blackbox", ".dkg", "config.json");
-        if (LiteModuleRuntime.IsMcpGuardAvailable && !File.Exists(blackboxDkgConfig))
+        if (LiteModuleRuntime.IsNativeAgentGuardAvailable() && !File.Exists(blackboxDkgConfig))
         {
             return;
         }
@@ -1016,10 +1034,14 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         DkgConnected = dkgConnected;
         BlackboxConnected = blackboxConnected;
         DkgBrandLabel = dkgConnected
-            ? "Powered by OriginTrail · DKG connected"
+            ? (_dkgLegacyConnected
+                ? "Powered by OriginTrail · DKG connected"
+                : "OriginTrail DKG · Light Relay connected")
             : "OriginTrail DKG · not connected";
         BlackboxBrandLabel = blackboxConnected
-            ? "Blackbox by Umanitek · dashboard connected"
+            ? (_blackboxLegacyConnected
+                ? "Blackbox by Umanitek · dashboard connected"
+                : "Blackbox Light Relay · Native Guard connected")
             : "Umanitek Blackbox · not connected";
     }
 
@@ -1153,6 +1175,78 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         InstallStatusText = _installer.LastError
             ?? $"Prerequisites still missing: {refreshed.MissingSummary}. Check internet access and try again.";
         return false;
+    }
+
+    [RelayCommand]
+    private async Task SetBlackboxRelayAsync(string? state)
+    {
+        var enable = string.Equals(state, "on", StringComparison.OrdinalIgnoreCase);
+        if (DistributionContext.IsStorePackage)
+        {
+            InstallStatusText = "This optional third-party module is not included in the Microsoft Store build.";
+            return;
+        }
+
+        if (enable && IsStrictOfflineActive())
+        {
+            _blackboxRelayEnabled = false;
+            InstallStatusText = "Strict Offline Mode is active — Blackbox Light Relay stays off and cannot be enabled.";
+            return;
+        }
+
+        if (_blackboxRelayEnabled == enable && BlackboxConnected == enable)
+        {
+            return;
+        }
+
+        _blackboxRelayEnabled = enable;
+        SaveRelayPreferences(_blackboxRelayEnabled, _dkgRelayEnabled);
+        InstallStatusText = _blackboxRelayEnabled
+            ? "Connecting Blackbox Light Relay..."
+            : "Blackbox Light Relay disconnected.";
+        await RefreshAsync().ConfigureAwait(true);
+        if (_blackboxRelayEnabled)
+        {
+            InstallStatusText = BlackboxConnected
+                ? "Blackbox Light Relay connected."
+                : "Blackbox Light Relay enabled (checking connectivity).";
+        }
+    }
+
+    [RelayCommand]
+    private async Task SetDkgRelayAsync(string? state)
+    {
+        var enable = string.Equals(state, "on", StringComparison.OrdinalIgnoreCase);
+        if (DistributionContext.IsStorePackage)
+        {
+            InstallStatusText = "This optional third-party module is not included in the Microsoft Store build.";
+            return;
+        }
+
+        if (enable && IsStrictOfflineActive())
+        {
+            _dkgRelayEnabled = false;
+            InstallStatusText = "Strict Offline Mode is active — OriginTrail DKG Light Relay stays off and cannot be enabled.";
+            return;
+        }
+
+        if (_dkgRelayEnabled == enable && DkgConnected == enable)
+        {
+            return;
+        }
+
+        _dkgRelayEnabled = enable;
+        SaveRelayPreferences(_blackboxRelayEnabled, _dkgRelayEnabled);
+        InstallStatusText = _dkgRelayEnabled
+            ? "Connecting OriginTrail DKG Light Relay..."
+            : "OriginTrail DKG Light Relay disconnected.";
+        await RefreshAsync().ConfigureAwait(true);
+        if (_dkgRelayEnabled)
+        {
+            InstallStatusText = DkgConnected
+                ? "OriginTrail DKG Light Relay connected."
+                : "OriginTrail DKG Light Relay enabled (checking connectivity).";
+        }
     }
 
     [RelayCommand]
@@ -3238,7 +3332,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 true,
                 _blackboxRelayEnabled && blackbox.IsConnected ? "Disconnect" : "Connect",
                 blackboxFullNodeInstalled,
-                _blackboxMode.IsAvailable || LiteModuleRuntime.IsMcpGuardAvailable,
+                _blackboxMode.IsAvailable || LiteModuleRuntime.IsNativeAgentGuardAvailable(),
                 false));
             var dkgFullNodeInstalled = _uninstaller.IsDkgRuntimeInstalled;
             Modules.Add(new SecurityModule(

@@ -856,6 +856,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
         var mode = LiteModuleRuntime.GetLocalGuardMode();
         var mcpGuardPresent = !string.IsNullOrWhiteSpace(LiteModuleRuntime.FindMcpGuardExecutable());
+        var nativeGuardPresent = mcpGuardPresent || LiteModuleRuntime.IsNativeAgentGuardAvailable();
         var membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 200);
         if (!membridgeUp && !IsStrictOfflineActive())
         {
@@ -865,18 +866,21 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
         LockTier.Contracts.Dkg.OpenDkgRelayHealthResult? relayHealth = null;
         LockTier.Contracts.Dkg.OpenDkgRelayFindingsResult? relayFindings = null;
-        try
+        if (!IsStrictOfflineActive())
         {
-            using var relay = new LockTier.Contracts.Dkg.OpenDkgRelayClient();
-            relayHealth = await relay.GetHealthAsync(token).ConfigureAwait(true);
-            if (relayHealth.Ok)
+            try
             {
-                relayFindings = await relay.GetFindingsAsync(250, token).ConfigureAwait(true);
+                using var relay = new LockTier.Contracts.Dkg.OpenDkgRelayClient();
+                relayHealth = await relay.GetHealthAsync(token).ConfigureAwait(true);
+                if (relayHealth.Ok)
+                {
+                    relayFindings = await relay.GetFindingsAsync(250, token).ConfigureAwait(true);
+                }
             }
-        }
-        catch (Exception exception) when (exception is
-                     HttpRequestException or TaskCanceledException or OperationCanceledException or IOException or System.Text.Json.JsonException)
-        {
+            catch (Exception exception) when (exception is
+                         HttpRequestException or TaskCanceledException or OperationCanceledException or IOException or System.Text.Json.JsonException)
+            {
+            }
         }
 
         if (_disposed)
@@ -885,7 +889,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         }
 
         var relayOk = relayHealth?.Ok == true;
-        var nativeActive = mcpGuardPresent || membridgeUp || relayOk;
+        var nativeActive = nativeGuardPresent || membridgeUp || relayOk;
         if (!nativeActive)
         {
             ApplyVerifiedSync(null);

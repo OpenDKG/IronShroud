@@ -769,6 +769,11 @@ internal static class SetupInstaller
                     LiteModuleRuntime.EnsureLocalGuardModeInitialized();
                     Report($"Native Agent Guard & LockTier MCP Guard ready: {mcpGuardBinary}");
                 }
+                else if (options.EffectiveInstallAgentHooks || LiteModuleRuntime.IsNativeAgentGuardAvailable(options.InstallDir))
+                {
+                    LiteModuleRuntime.EnsureLocalGuardModeInitialized();
+                    Report("Native Agent Guard (Layer 13 Neural Pre-Execution) & lightweight Blackbox/DKG thin-relays ready (zero heavy local servers required).");
+                }
 
                 if (LiteModuleRuntime.IsStrictOfflineActive())
                 {
