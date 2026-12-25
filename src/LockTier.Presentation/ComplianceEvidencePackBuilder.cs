@@ -121,6 +121,8 @@ public static class ComplianceEvidencePackBuilder
             }
 
             var generatedUtc = DateTimeOffset.UtcNow;
+            var machineName = SanitizeEvidenceField(Environment.MachineName, 128);
+            var osDescription = SanitizeEvidenceField(RuntimeInformation.OSDescription, 160);
             var organization = SanitizeEvidenceField(input.License.Organization);
             var tier = SanitizeEvidenceField(input.License.Tier, 64);
             var licenseId = SanitizeEvidenceField(input.License.LicenseId, 128);
@@ -149,8 +151,8 @@ public static class ComplianceEvidencePackBuilder
                 tier,
                 license_id = licenseId,
                 seats = input.License.Seats,
-                machine = Environment.MachineName,
-                os = RuntimeInformation.OSDescription,
+                machine = machineName,
+                os = osDescription,
                 zero_telemetry = true,
                 managed_policy_enforced = input.ManagedPolicy.IsEnforced,
                 controls = new
@@ -280,9 +282,11 @@ public static class ComplianceEvidencePackBuilder
     }
 
     /// <summary>
-    /// Normalizes untrusted evidence strings to a single bounded line so newlines, control
-    /// characters and Unicode format (BiDi/zero-width) characters cannot forge report rows or
-    /// inject sections into the generated compliance evidence files.
+    /// Redacts secrets/credentials/local user paths and normalizes untrusted evidence strings to
+    /// a single bounded line so tokens, PEM keys, passwords, usernames, newlines, control
+    /// characters and Unicode format (BiDi/zero-width) characters cannot leak into or forge rows
+    /// or sections in the generated compliance evidence files. Output is bounded to maxLength
+    /// UTF-16 code units and truncation never splits a surrogate pair.
     /// </summary>
     internal static string SanitizeEvidenceField(string? value, int maxLength = 256)
     {
@@ -291,11 +295,16 @@ public static class ComplianceEvidencePackBuilder
             return string.Empty;
         }
 
-        var builder = new StringBuilder(Math.Min(value.Length, maxLength));
+        var redactionRunes = Math.Clamp(maxLength * 4, 512, 4096);
+        var redacted = SensitiveTextRedactor.Redact(value, redactionRunes);
+
+        var builder = new StringBuilder(Math.Min(redacted.Length, maxLength * 2));
         var pendingSpace = false;
-        foreach (var ch in value)
+        var runeCount = 0;
+        foreach (var rune in redacted.EnumerateRunes())
         {
-            if (char.IsControl(ch) || char.IsWhiteSpace(ch) || char.GetUnicodeCategory(ch) == UnicodeCategory.Format)
+            var category = Rune.GetUnicodeCategory(rune);
+            if (Rune.IsControl(rune) || Rune.IsWhiteSpace(rune) || category is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
             {
                 pendingSpace = true;
                 continue;
@@ -303,21 +312,23 @@ public static class ComplianceEvidencePackBuilder
 
             if (pendingSpace && builder.Length > 0)
             {
-                if (builder.Length >= maxLength)
+                if (runeCount >= maxLength || builder.Length + 1 + rune.Utf16SequenceLength > maxLength)
                 {
                     break;
                 }
 
                 builder.Append(' ');
+                runeCount++;
             }
 
             pendingSpace = false;
-            if (builder.Length >= maxLength)
+            if (runeCount >= maxLength || builder.Length + rune.Utf16SequenceLength > maxLength)
             {
                 break;
             }
 
-            builder.Append(ch);
+            builder.Append(rune.ToString());
+            runeCount++;
         }
 
         return builder.ToString();
@@ -326,17 +337,21 @@ public static class ComplianceEvidencePackBuilder
     private static string BuildMarkdownReport(ComplianceEvidenceInput input, DateTimeOffset generatedUtc)
     {
         var inv = CultureInfo.InvariantCulture;
-        var organization = SanitizeEvidenceField(input.License.Organization);
-        var tier = SanitizeEvidenceField(input.License.Tier, 64);
-        var licenseId = SanitizeEvidenceField(input.License.LicenseId, 128);
-        var activePacks = input.ActiveDlpPacks.Select(p => SanitizeEvidenceField(p, 64)).ToArray();
+        var organization = MarkdownEscape(SanitizeEvidenceField(input.License.Organization));
+        var tier = MarkdownEscape(SanitizeEvidenceField(input.License.Tier, 64));
+        var licenseId = MarkdownEscape(SanitizeEvidenceField(input.License.LicenseId, 128), insideCodeSpan: true);
+        var machineName = MarkdownEscape(SanitizeEvidenceField(Environment.MachineName, 128), insideCodeSpan: true);
+        var osDescription = MarkdownEscape(SanitizeEvidenceField(RuntimeInformation.OSDescription, 160));
+        var activePacks = input.ActiveDlpPacks
+            .Select(p => MarkdownEscape(SanitizeEvidenceField(p, 64)))
+            .ToArray();
         var sb = new StringBuilder();
         sb.AppendLine("# LockTier Enterprise Compliance Evidence Report");
         sb.AppendLine();
         sb.AppendLine(inv, $"- **Generated (UTC):** {generatedUtc:yyyy-MM-dd HH:mm:ss}Z");
         sb.AppendLine(inv, $"- **Organization:** {organization}");
         sb.AppendLine(inv, $"- **Tier / Seats:** {tier} ({input.License.Seats} seats · License ID: `{licenseId}`)");
-        sb.AppendLine(inv, $"- **Workstation:** `{Environment.MachineName}` ({RuntimeInformation.OSDescription})");
+        sb.AppendLine(inv, $"- **Workstation:** `{machineName}` ({osDescription})");
         sb.AppendLine(inv, $"- **MDM Managed Policy:** {(input.ManagedPolicy.IsEnforced ? "ENFORCED" : "Not deployed")}");
         sb.AppendLine("- **Zero Cloud Telemetry:** Verified (`100%` local-first)");
         sb.AppendLine();
@@ -366,7 +381,7 @@ public static class ComplianceEvidencePackBuilder
         sb.AppendLine("## OS Posture Checks");
         foreach (var c in input.OsPosture.Checks)
         {
-            sb.AppendLine(inv, $"- **[{SanitizeEvidenceField(c.Status, 32)}] {SanitizeEvidenceField(c.Title, 160)}** (`{SanitizeEvidenceField(c.Id, 64)}`): {SanitizeEvidenceField(c.Detail)}");
+            sb.AppendLine(inv, $"- **[{MarkdownEscape(SanitizeEvidenceField(c.Status, 32))}] {MarkdownEscape(SanitizeEvidenceField(c.Title, 160))}** (`{MarkdownEscape(SanitizeEvidenceField(c.Id, 64), insideCodeSpan: true)}`): {MarkdownEscape(SanitizeEvidenceField(c.Detail))}");
         }
 
         sb.AppendLine();
@@ -379,7 +394,51 @@ public static class ComplianceEvidencePackBuilder
         {
             foreach (var m in input.DiscoveredMcpAssets)
             {
-                sb.AppendLine(inv, $"- `{SanitizeEvidenceField(m.ServerName)}` ({SanitizeEvidenceField(m.SourceApp, 80)}, sha256:`{SanitizeEvidenceField(m.ConfigSha256, 128)}`) — {(m.IsApproved ? "APPROVED" : "Unapproved")}");
+                sb.AppendLine(inv, $"- `{MarkdownEscape(SanitizeEvidenceField(m.ServerName), insideCodeSpan: true)}` ({MarkdownEscape(SanitizeEvidenceField(m.SourceApp, 80))}, sha256:`{MarkdownEscape(SanitizeEvidenceField(m.ConfigSha256, 128), insideCodeSpan: true)}`) — {(m.IsApproved ? "APPROVED" : "Unapproved")}");
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Neutralizes Markdown control syntax in already-sanitized evidence values so untrusted
+    /// fields cannot forge table cells, links, emphasis/code spans or HTML in the report.
+    /// </summary>
+    private static string MarkdownEscape(string value, bool insideCodeSpan = false)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        if (insideCodeSpan)
+        {
+            // Code spans do not process Markdown escapes, so replace syntax characters outright.
+            return value.Replace('`', '\'').Replace('[', '(').Replace(']', ')');
+        }
+
+        var sb = new StringBuilder(value.Length + 8);
+        foreach (var ch in value)
+        {
+            switch (ch)
+            {
+                case '`':
+                    sb.Append('\'');
+                    break;
+                case '|':
+                case '\\':
+                case '*':
+                case '_':
+                case '[':
+                case ']':
+                case '<':
+                case '>':
+                    sb.Append('\\').Append(ch);
+                    break;
+                default:
+                    sb.Append(ch);
+                    break;
             }
         }
 
