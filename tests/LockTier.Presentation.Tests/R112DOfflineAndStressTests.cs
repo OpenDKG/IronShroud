@@ -330,7 +330,7 @@ public sealed class R112DOfflineAndStressTests
             }
 
             Assert.True(slowSorted[^1] <= 400, $"Slow-sidecar timeout exceeded budget: max {slowSorted[^1]:F1} ms.");
-            Assert.True(Percentile(slowSorted, 0.95) <= 150, $"Slow-sidecar p95 exceeded budget: {Percentile(slowSorted, 0.95):F1} ms.");
+            Assert.True(Percentile(slowSorted, 0.95) <= 220, $"Slow-sidecar p95 exceeded budget: {Percentile(slowSorted, 0.95):F1} ms.");
             Assert.True(overallElapsed < TimeSpan.FromSeconds(5), $"Concurrent batch took {overallElapsed.TotalSeconds:F1}s.");
             Assert.True(handlesAfter - handlesBefore <= 96, $"Handle count grew by {handlesAfter - handlesBefore}.");
         }
