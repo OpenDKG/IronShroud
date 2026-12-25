@@ -51,11 +51,11 @@
       <Grid ColumnDefinitions="*,14,*,14,*,14,*">
         <Border Grid.Column="0" Classes="card" Padding="16">
           <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
               <StackPanel Spacing="2">
-                <controls:LockTierSelectableTextBlock Text="FIREWALL SHIELD" Classes="kpi-label" />
+                <controls:LockTierSelectableTextBlock Text="FIREWALL SHIELD" Classes="kpi-label" TextTrimming="CharacterEllipsis" />
                 <controls:LockTierSelectableTextBlock Text="{Binding Firewall.ShieldBadgeText}"
-                                                   FontSize="20" FontWeight="SemiBold"
+                                                   FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                    Foreground="{DynamicResource LockTier.TextPrimary}" />
               </StackPanel>
               <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8"
@@ -75,11 +75,11 @@
 
         <Border Grid.Column="2" Classes="card" Padding="16">
           <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
               <StackPanel Spacing="2">
-                <controls:LockTierSelectableTextBlock Text="AD &amp; TRACKER BLOCKER" Classes="kpi-label" />
+                <controls:LockTierSelectableTextBlock Text="AD &amp; TRACKER BLOCKER" Classes="kpi-label" TextTrimming="CharacterEllipsis" />
                 <controls:LockTierSelectableTextBlock Text="{Binding PrivacyShield.StatusBadge}"
-                                                   FontSize="20" FontWeight="SemiBold"
+                                                   FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                    Foreground="{DynamicResource LockTier.TextPrimary}" />
               </StackPanel>
               <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8"
@@ -101,11 +101,11 @@
 
         <Border Grid.Column="4" Classes="card" Padding="16">
           <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
               <StackPanel Spacing="2">
-                <controls:LockTierSelectableTextBlock Text="INTERNET ACTIVITY" Classes="kpi-label" />
+                <controls:LockTierSelectableTextBlock Text="INTERNET ACTIVITY" Classes="kpi-label" TextTrimming="CharacterEllipsis" />
                 <controls:LockTierSelectableTextBlock Text="{Binding Overview.DownloadText}"
-                                                   FontSize="20" FontWeight="SemiBold"
+                                                   FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                    Foreground="{DynamicResource LockTier.TextPrimary}" />
               </StackPanel>
               <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8"
@@ -128,11 +128,11 @@
 
         <Border Grid.Column="6" Classes="card" Padding="16">
           <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
               <StackPanel Spacing="2">
-                <controls:LockTierSelectableTextBlock Text="AI AGENT GUARD" Classes="kpi-label" />
+                <controls:LockTierSelectableTextBlock Text="AI AGENT GUARD" Classes="kpi-label" TextTrimming="CharacterEllipsis" />
                 <controls:LockTierSelectableTextBlock Text="{Binding AgentGuardBadgeText}"
-                                                   FontSize="20" FontWeight="SemiBold"
+                                                   FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                    Foreground="{DynamicResource LockTier.TextPrimary}" />
               </StackPanel>
               <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8"
