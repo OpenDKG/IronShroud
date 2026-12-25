@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
+using LockTier.Contracts;
 using LockTier.Contracts.Privacy;
 
 namespace LockTier.Service.Hosting.Dns;
@@ -527,6 +528,14 @@ public sealed class DnsProxyServer : IAsyncDisposable
         bool preferTcpForPlain,
         CancellationToken cancellationToken)
     {
+        // Strict Offline Mode fails closed before any DoH, UDP or TCP upstream is touched: the
+        // caller answers the allowed query with a local SERVFAIL. Blocklist decisions happen
+        // earlier and remain purely local.
+        if (StrictOfflineGate.IsActive())
+        {
+            return null;
+        }
+
         var response = await ForwardToTargetsCoreAsync(query, questionEnd, preferTcpForPlain, cancellationToken)
             .ConfigureAwait(false);
         NoteForwardResult(response is not null);
