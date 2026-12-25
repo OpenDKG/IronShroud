@@ -19,6 +19,8 @@ public sealed class ClineProtection
     // Access on Documents\Cline\Hooks) so repeated status refreshes do not spam OS alerts.
     private static readonly ConcurrentDictionary<string, byte> AccessDeniedPaths = new(StringComparer.OrdinalIgnoreCase);
 
+    internal static Func<bool>? ControlledFolderAccessOverrideForTests { get; set; }
+
     private readonly string _userProfile;
 
     private readonly string _localAppData;
@@ -86,6 +88,16 @@ public sealed class ClineProtection
             var script = BuildHookScript();
             if (!File.Exists(HookPath) || File.ReadAllText(HookPath) != script)
             {
+                // On Windows with Defender Controlled Folder Access enabled, writing to
+                // %USERPROFILE%\Documents\Cline\Hooks from an un-allowlisted process is blocked
+                // by the kernel and triggers an "Unauthorized changes blocked" OS notification.
+                // Skip silently instead of tripping CFA on Setup or Desktop launch.
+                if (IsBlockedByWindowsControlledFolderAccess(HookPath))
+                {
+                    AccessDeniedPaths.TryAdd(HookPath, 0);
+                    return false;
+                }
+
                 StorageSafety.BackupFile(HookPath);
                 Directory.CreateDirectory(HooksDirectory);
                 File.WriteAllText(
@@ -102,6 +114,51 @@ public sealed class ClineProtection
             return false;
         }
         catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool IsBlockedByWindowsControlledFolderAccess(string targetPath)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            return false;
+        }
+
+        if (ControlledFolderAccessOverrideForTests is not null)
+        {
+            return ControlledFolderAccessOverrideForTests();
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        try
+        {
+            var myDocs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            if (string.IsNullOrWhiteSpace(myDocs))
+            {
+                return false;
+            }
+
+            var fullTarget = Path.GetFullPath(targetPath);
+            var fullDocs = Path.GetFullPath(myDocs).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                           + Path.DirectorySeparatorChar;
+            if (!fullTarget.StartsWith(fullDocs, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access",
+                writable: false);
+            var raw = key?.GetValue("EnableControlledFolderAccess");
+            return raw is int mode && mode == 1;
+        }
+        catch
         {
             return false;
         }
