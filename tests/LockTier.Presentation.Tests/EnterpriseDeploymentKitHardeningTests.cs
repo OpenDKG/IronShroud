@@ -123,7 +123,7 @@ public sealed class EnterpriseDeploymentKitHardeningTests
         Assert.DoesNotContain("| bash", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
         Assert.DoesNotContain("raw.githubusercontent.com/OpenDKG/LockTier/main", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
         Assert.Contains("bash ./scripts/install-cli.sh --profile ai-only", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
-        Assert.Contains("LOCKTIER_VERSION: v1.2.4", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
+        Assert.Contains("LOCKTIER_VERSION: v1.3.0", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
 
         Assert.DoesNotContain("-e LOCKTIER_FLEET_TOKEN=", kit.FleetDockerCompose, StringComparison.Ordinal);
         Assert.Contains("--env-file ./locktier-fleet.env", kit.FleetDockerCompose, StringComparison.Ordinal);

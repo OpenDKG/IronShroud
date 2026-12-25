@@ -69,7 +69,8 @@ public static class EnterpriseDeploymentKitGenerator
 
         var intunePs =
             """
-            # LockTier Enterprise — Microsoft Intune / SCCM Win32 Silent Install
+            # LockTier Enterprise — Microsoft Intune / SCCM / NinjaOne / Datto RMM / ConnectWise Silent Install
+            # Run as SYSTEM with zero user popups when suppressUserPrompts=true in managed-policy.json
             $ErrorActionPreference = 'Stop'
             $policyDir = Join-Path $env:ProgramData 'LockTier'
             New-Item -ItemType Directory -Force -Path $policyDir | Out-Null
@@ -83,7 +84,7 @@ public static class EnterpriseDeploymentKitGenerator
             """
             #!/bin/bash
             set -euo pipefail
-            # LockTier Enterprise — macOS Jamf / MDM Deployment Script
+            # LockTier Enterprise — macOS Jamf / Kandji / Mosyle Silent MDM Deployment Script
             install -d -m 0755 /etc/locktier
             install -m 0644 ./license.key /etc/locktier/license.key
             install -m 0644 ./managed-policy.json /etc/locktier/managed-policy.json
@@ -158,7 +159,7 @@ public static class EnterpriseDeploymentKitGenerator
                   - uses: actions/checkout@v4
                   - name: Install LockTier CLI (ai-only profile, pinned release)
                     env:
-                      LOCKTIER_VERSION: v1.2.4
+                      LOCKTIER_VERSION: v1.3.0
                     run: bash ./scripts/install-cli.sh --profile ai-only
                   - name: Run LT-AI-001..008 & Secret Audit
                     run: locktier scan-org . --local-audit --format md
