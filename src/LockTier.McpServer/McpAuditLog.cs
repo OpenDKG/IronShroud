@@ -17,6 +17,8 @@ internal static class McpAuditLog
     private const int KeepLines = 500;
     private const string GenesisHash = "GENESIS";
     private static readonly Lock WriteLock = new();
+    private static readonly Dictionary<string, (long Length, long LastWriteTicks, string Hash)> LastHashCache =
+        new(StringComparer.OrdinalIgnoreCase);
     private static readonly AsyncLocal<Func<string?>?> AsyncAuditPathResolver = new();
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -91,7 +93,13 @@ internal static class McpAuditLog
                     prevHash,
                     entryHash), JsonOptions);
 
-                File.AppendAllText(path, entry + Environment.NewLine);
+                var encoded = Encoding.UTF8.GetBytes(entry + Environment.NewLine);
+                using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.None))
+                {
+                    stream.Write(encoded, 0, encoded.Length);
+                    stream.Flush();
+                    LastHashCache[path] = (stream.Length, File.GetLastWriteTimeUtc(path).Ticks, entryHash);
+                }
             }
         }
         catch (Exception exception) when (exception is
@@ -169,29 +177,68 @@ internal static class McpAuditLog
             return GenesisHash;
         }
 
-        var lines = File.ReadAllLines(path);
-        for (var i = lines.Length - 1; i >= 0; i--)
+        var info = new FileInfo(path);
+        if (LastHashCache.TryGetValue(path, out var cached) &&
+            cached.Length == info.Length &&
+            cached.LastWriteTicks == info.LastWriteTimeUtc.Ticks)
         {
-            if (string.IsNullOrWhiteSpace(lines[i]))
-            {
-                continue;
-            }
-
-            try
-            {
-                var last = JsonSerializer.Deserialize<McpAuditEntry>(lines[i], JsonOptions);
-                if (!string.IsNullOrWhiteSpace(last?.EntryHash))
-                {
-                    return last.EntryHash;
-                }
-            }
-            catch (JsonException)
-            {
-                break;
-            }
+            return cached.Hash;
         }
 
-        return GenesisHash;
+        var hash = GenesisHash;
+        try
+        {
+            var tailLength = (int)Math.Min(info.Length, 16384);
+            if (tailLength > 0)
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                stream.Seek(-tailLength, SeekOrigin.End);
+                var buffer = new byte[tailLength];
+                var read = 0;
+                while (read < tailLength)
+                {
+                    var n = stream.Read(buffer, read, tailLength - read);
+                    if (n <= 0)
+                    {
+                        break;
+                    }
+
+                    read += n;
+                }
+
+                var text = Encoding.UTF8.GetString(buffer, 0, read);
+                var lines = text.Split('\n');
+                for (var i = lines.Length - 1; i >= 0; i--)
+                {
+                    var candidate = lines[i].TrimEnd('\r');
+                    if (string.IsNullOrWhiteSpace(candidate))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        var last = JsonSerializer.Deserialize<McpAuditEntry>(candidate, JsonOptions);
+                        if (!string.IsNullOrWhiteSpace(last?.EntryHash))
+                        {
+                            hash = last.EntryHash;
+                            break;
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            hash = GenesisHash;
+        }
+
+        LastHashCache[path] = (info.Length, info.LastWriteTimeUtc.Ticks, hash);
+        return hash;
     }
 
     private static string ComputeEntryHash(
