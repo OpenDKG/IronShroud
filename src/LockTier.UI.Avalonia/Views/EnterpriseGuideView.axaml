@@ -10,7 +10,7 @@
         <StackPanel Spacing="10">
           <controls:LockTierSelectableTextBlock Text="INTERACTIVE MDM &amp; CI/CD ROLLOUT KIT" Classes="kpi-label" />
           <controls:LockTierSelectableTextBlock Text="Deployment Kit" Classes="page-title" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-          <controls:LockTierSelectableTextBlock Text="Pick a security preset and customize MDM locks to generate ready-to-deploy managed-policy.json, Intune PowerShell, macOS Jamf bash, Linux Ansible, Fleet Docker, and GitHub Actions CI configs."
+          <controls:LockTierSelectableTextBlock Text="Pick a security preset and customize MDM locks (including Native Neural Pre-Execution Agent Guard, Layer 10 Hybrid ClickFix, and Strict Offline air-gap mode) to generate ready-to-deploy managed-policy.json, Intune PowerShell, macOS Jamf bash, Linux Ansible, Fleet Docker, and GitHub Actions CI configs."
                                                   FontSize="12" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" MaxWidth="820" HorizontalAlignment="Left" />
 
           <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">

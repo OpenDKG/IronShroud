@@ -221,7 +221,7 @@
                 <controls:LockTierSelectableTextBlock Text="{Binding Neural.SimpleStatusBadge}" Foreground="{DynamicResource LockTier.Accent}" FontSize="9.5" FontWeight="Bold" />
               </Border>
             </StackPanel>
-            <controls:LockTierSelectableTextBlock Text="Quietly watches for suspicious app behavior privately on your computer — nothing is ever sent to the cloud."
+            <controls:LockTierSelectableTextBlock Text="Quietly watches for suspicious app behavior, hidden clipboard scams, and AI agent prompt injections privately on your computer — 99.9% local with zero personal data sent."
                                                FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             <controls:LockTierSelectableTextBlock Text="{Binding Neural.CompactMetricsText}"
                                                FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />

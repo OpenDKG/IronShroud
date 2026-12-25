@@ -189,7 +189,7 @@
             <StackPanel Spacing="5">
               <controls:LockTierSelectableTextBlock Text="• Scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for Hidden Unicode prompt smuggling (U+E0000–E007F, BiDi overrides) and tool poisoning." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
               <controls:LockTierSelectableTextBlock Text="• Detects silent MCP rug-pull tampering via fail-closed `mcp-wrap` SHA-256 schema pinning + ECDSA-signed action receipts, and audits `LT-AI-001..008` (Git RCE/bare repos, devcontainer.json, GhostAction workflows, MemoryTrap, CDP 9222, and VS Code/Cursor/Windsurf extensions)." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-              <controls:LockTierSelectableTextBlock Text="• Optional deep integration with OriginTrail DKG v10 (WM/SWM) and Blackbox for verifiable AI agent audit trails and harness hooks." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="• Native Neural Pre-Execution Agent Guard (Layer 13): evaluates 12-step MCP tool trajectories and Post-ToolOutput payloads in ~2 ms before execution to block Indirect Prompt Injection, Tool Poisoning, MemoryTrap, and unauthorized x402/Stripe MPP/ERC-8183 payment drains — with optional thin-relay integration for OriginTrail DKG and Blackbox." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
         </Border>
@@ -228,7 +228,7 @@
               </StackPanel>
             </StackPanel>
             <StackPanel Spacing="5">
-              <controls:LockTierSelectableTextBlock Text="• Layer 10 (Clipboard &amp; ClickFix Shield): blocks fake-CAPTCHA command injections, catches EVM/BTC/SOL crypto-clipper swaps, and auto-clears copied API keys after 45s." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="• Layer 10 (Clipboard &amp; Hybrid ClickFix Shield): blocks fake-CAPTCHA command injections (with narrow grey-zone Neural AI escalation for obfuscated lures and 0% benign false positives), catches EVM/BTC/SOL crypto-clipper swaps, and auto-clears copied API keys after 45s." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
               <controls:LockTierSelectableTextBlock Text="• Layer 11 (Agent Secret Vault): encrypts API keys locally so AI agents hold only `lt_vault_` placeholders swapped strictly at HTTPS egress." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
               <controls:LockTierSelectableTextBlock Text="• Layer 12 (OS Posture &amp; Hardening): scores Defender/CFA/LSA, SMBv1, UFW &amp; SIP with reversible remediations (available in Security tab &amp; `locktier harden`)." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             </StackPanel>
@@ -244,12 +244,12 @@
               <PathIcon Width="17" Height="17" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.NeuralDashboard}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <StackPanel VerticalAlignment="Center">
-              <controls:LockTierSelectableTextBlock Text="Layer 13 · LockTier Neural (Local CPU Behavioral AI)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-              <controls:LockTierSelectableTextBlock Text="ECDSA P-256 signed ONNX runtime · 7 stealth attack families · ~2 ms CPU · 0 cloud calls" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+              <controls:LockTierSelectableTextBlock Text="Layer 13 · LockTier Neural (Hybrid Behavioral AI &amp; Native Agent Guard)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              <controls:LockTierSelectableTextBlock Text="Local CPU ONNX (~2 ms, 99.9% local) · Optional Zero-PII Edge Judge v1.3.1-edge · Strict Offline ready" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
             </StackPanel>
           </StackPanel>
           <StackPanel Spacing="5">
-            <controls:LockTierSelectableTextBlock Text="• Runs locally via the open-source locktier-neurald Rust sidecar (bounded 4,096-entity LRU memory, zero outbound calls, zero console windows)." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Runs locally via the open-source locktier-neurald Rust sidecar (bounded 4,096-entity LRU memory, zero console windows). 99.9% of benign events resolve strictly on your CPU; ~0.1% suspicious trajectories optionally verify via irreversible 128-dim numeric vectors on guard.opendkg.org (0 text, 0 paths, 0 storage — automatically disabled in Strict Offline Mode)." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             <controls:LockTierSelectableTextBlock Text="• Detects 7 multi-step behavioral threat classes (ClickFix Lure, MCP Tool Abuse, Credential Theft, Ransomware Staging, C2 Beacon/DGA, Prompt Exfil, Webshell/AOF) with plain-English inspection and user-confirmed Safe Quarantine." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             <controls:LockTierSelectableTextBlock Text="• Strictly opt-in Anonymous Neural Pattern Sharing (OFF by default): contributes only fixed attack-family counts (0 user data) to the LockTier Neural AI cluster on guard.opendkg.org." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
           </StackPanel>
