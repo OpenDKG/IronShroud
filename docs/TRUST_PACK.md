@@ -20,7 +20,7 @@ LockTier is a **13-layer, local-first endpoint and AI-agent security suite** com
 | Component | Default Data Handling | Outbound Egress | Strict Offline / Air-Gap Mode |
 |---|---|---|---|
 | **OS Firewall & Privacy DNS (DoH)** | Local enforcement via OS firewall & loopback DNS | DNS queries only to user/org-chosen resolver; automatically defers to active corporate VPNs | 100% local |
-| **AI Agent Guard, 2-Way DLP & Secret Vault** | Local pre-execution inspection across 9 AI coding harnesses + `mcp-wrap`; AES-256-GCM local vault | **0 bytes** (never sends source code, prompts, or secrets) | 100% local |
+| **AI Agent Guard, 2-Way DLP & Secret Vault** | Local pre-execution inspection across 11 AI coding harnesses + `mcp-wrap`; AES-256-GCM local vault | **0 bytes** (never sends source code, prompts, or secrets) | 100% local |
 | **Layer 13 Behavioral AI (`locktier-neurald`)** | 99.9% scored locally on CPU (~2–3 ms, `$0` tokens) via ECDSA-verified local package | Optional stateless Edge verification for ~0.1% suspicious events (irreversible anonymized numeric signals only; zero text, paths, PII, or server storage; 1-click toggle) | **0 bytes** (Edge disabled automatically) |
 | **LockTier Guard Threat Intelligence** | Read-only local Bloom lookup (~0.01 ms in RAM; 307k+ signed indicators) | Optional read-only signed bundle sync; Community Sharing is **OFF by default** | **0 bytes** (local cache only) |
 | **Blackbox & OriginTrail DKG Thin-Relays** | Lightweight thin-relays included in **Full Install** (omitted in **Partial / Slim**; heavy local nodes never installed by default) | Toggleable ON/OFF anytime in Agent Dashboard | Disabled automatically |

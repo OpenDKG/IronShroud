@@ -147,12 +147,12 @@
   <!-- Row 2: AI Coding Agents & MCP Protection -->
   <g transform="translate(0, 310)">
     <text x="82" y="30" class="sans row-title">AI Coding Agents &amp; MCP Rug-Pull Guard</text>
-    <text x="82" y="51" class="sans row-sub">9 AI harnesses · Native Pre-Execution · SHA-256 pinning</text>
+    <text x="82" y="51" class="sans row-sub">11 AI harnesses · Native Pre-Execution · SHA-256 pinning</text>
 
     <g transform="translate(514, 15)">
       <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
       <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="28" y="16" class="sans val-lt">9 Harnesses + mcp-wrap</text>
+      <text x="28" y="16" class="sans val-lt">11 Harnesses + mcp-wrap</text>
       <text x="28" y="36" class="sans val-lt-sub">Native Pre-Exec · ECDSA receipts</text>
     </g>
 
