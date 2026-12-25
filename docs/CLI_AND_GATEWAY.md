@@ -4,7 +4,7 @@
 
 **Cross-platform headless security CLI and server-to-cloud AI Security Gateway reverse proxy for Windows, Linux, and macOS.**
 
-LockTier CLI ships all **13 Core Protection Layers** in a single self-contained native binary with zero GUI or Python dependencies — including **Local & Enterprise 2-Way DLP**, **17 ECDSA P-256 Runtime Shields**, the **307,800+ indicator local LockTier Guard Bloom filter**, **Multi-Rail Non-Custodial Agent Payment Guard** (`x402`, `ERC-8183` escrow evaluator/hook/expiry checks & `Stripe MPP` session caps via `--payment-policy`, `--no-payment-guard`), **Layer 10 Clipboard & ClickFix Shield**, **Layer 11 Agent Secret Vault (Zero-Knowledge Proxy)**, **Layer 12 OS Security Posture & 1-Click Hardening**, and **Layer 13 LockTier Neural Behavioral AI (`locktier neural` + `v1.2.0-edge` Hybrid Edge Judge)** plus unified **`locktier total-scan`**.
+LockTier CLI ships all **13 Core Protection Layers** in a single self-contained native binary with zero GUI or Python dependencies — including **Local & Enterprise 2-Way DLP**, **17 ECDSA P-256 Runtime Shields**, the **307,800+ indicator local LockTier Guard Bloom filter**, **Multi-Rail Non-Custodial Agent Payment Guard** (`x402`, `ERC-8183` escrow evaluator/hook/expiry checks & `Stripe MPP` session caps via `--payment-policy`, `--no-payment-guard`), **Layer 10 Clipboard & Hybrid ClickFix Shield**, **Layer 11 Agent Secret Vault (Zero-Knowledge Proxy)**, **Layer 12 OS Security Posture & 1-Click Hardening**, and **Layer 13 LockTier Neural Behavioral AI (`locktier neural` + Hybrid Edge Judge)** plus unified **`locktier total-scan`**.
 
 ---
 

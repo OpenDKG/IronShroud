@@ -149,7 +149,7 @@ OpenCode is protected through its native plugin API; OpenChamber uses the same
 `~/.config/opencode` plugin directory. LockTier provisions LockTier-managed hooks for every detected
 harness **once per build at startup**; no second setup dialog is required. Existing user-authored
 hooks and unrelated settings are preserved, and Codex still owns its `/hooks` trust decision.
-The setup's **Complete installation** installs LockTier's full lightweight native 12-layer protection stack and managed agent hooks with **zero heavy third-party servers** (neither Blackbox nor OriginTrail DKG is installed automatically — both remain strictly opt-in from the **Integrations** page). On the Agents page, **Install/repair agent hooks...** remains available
+The setup's **Full installation** installs LockTier's full lightweight native **13-layer** protection stack, managed agent hooks (wired to LockTier's Native Neural Pre-Execution Guard *before* Blackbox), and the lightweight **Blackbox** & **OriginTrail DKG** thin-relays with **zero heavy local servers** (both relays are toggleable ON/OFF anytime in **Agent Dashboard**, omitted in **Partial / Slim** profiles, and heavy local DKG/Blackbox nodes are never installed by default). On the Agents page, **Install/repair agent hooks...** remains available
 to repair immediately or to choose:
 
 - **Complete installation** to add/repair the LockTier guard hooks for detected agents;

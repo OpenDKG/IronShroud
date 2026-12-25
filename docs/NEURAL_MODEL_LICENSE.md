@@ -4,9 +4,9 @@ LockTier follows the transparent **Open-Core + Signed Threat Intelligence** mode
 
 ## 1. Open-Source Client & Inference Runtime (`GPL-3.0-or-later`)
 All code running on your machine to inspect, redact, verify, and score local behavioral telemetry is **100% open source** under `GPL-3.0-or-later`:
-- `tools/locktier-neurald` — Local CPU-only ONNX Runtime sidecar (strict `127.0.0.1` loopback, per-session 256-bit token, bounded 4,096-entity LRU memory, zero outbound calls).
+- `tools/locktier-neurald` — Local CPU-only ONNX Runtime sidecar (strict `127.0.0.1` loopback, per-session 256-bit token, bounded memory state, zero outbound calls).
 - `src/LockTier.Contracts/Neural/` — Event schemas and fail-closed ECDSA P-256 + SHA-256 bundle verifier.
-- `src/LockTier.Presentation/Neural/` — Deterministic privacy redactor, 32-dim feature extractor, settings store, and signed model downloader.
+- `src/LockTier.Presentation/Neural/` — Deterministic privacy redactor, local feature extractor, settings store, and signed model downloader.
 - `src/LockTier.UI.Avalonia/` — `Neural Dashboard`, Simple Mode, and Mini Mode integration.
 
 Anyone can audit every line of code that runs locally and verify that zero telemetry or user data leaves the device.
