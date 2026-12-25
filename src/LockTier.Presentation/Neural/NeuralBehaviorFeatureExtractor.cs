@@ -6,7 +6,7 @@ using LockTier.Contracts.Neural;
 namespace LockTier.Presentation;
 
 /// <summary>
-/// Deterministic Privacy Redactor + 32-dim feature extractor matching
+/// Deterministic Privacy Redactor + behavioral feature extractor matching
 /// the LockTier Neural v1 feature schema bit-for-bit so LockTier desktop/service events
 /// score identically across C# and the Rust (<c>locktier-neurald</c>) runtime.
 /// </summary>

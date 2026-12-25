@@ -451,8 +451,8 @@ public sealed class NeuralGuardClient : IDisposable
             var body = await ReadBoundedResponseTextAsync(resp.Content, EndpointScoreResponseMaxBytes, ct).ConfigureAwait(false);
             if (body is null || !TryParseLocalScoreResult(body, out var localScore) || localScore is null) return null;
 
-            // Stage-2 Hybrid Bridge: only ~0.1% suspicious events include a numeric EscalationPayload.
-            // Escalates strictly anonymized 128-dim int8 embeddings (0 text, 0 paths, 0 PII) to
+            // Stage-2 Hybrid Bridge: only ~0.1% suspicious events include an anonymized numeric EscalationPayload.
+            // Escalates strictly anonymized quantized behavioral signals (0 text, 0 paths, 0 PII) to
             // guard.opendkg.org/v1/neural/judge when enabled and not in Strict Offline Mode.
             if (localScore.EscalationPayload is not null)
             {
@@ -1314,8 +1314,8 @@ public sealed class NeuralGuardClient : IDisposable
     }
 
     /// <summary>
-    /// Stage-2 Hybrid Bridge escalation: sends ONLY quantized 128-dim behavioral embeddings + delta_t
-    /// (zero file paths, zero commands, zero user data) to the private Cloudflare Edge Neural Judge.
+    /// Stage-2 Hybrid Bridge escalation: sends ONLY anonymized quantized behavioral signals
+    /// (zero file paths, zero commands, zero user data) to the stateless Edge Neural Judge.
     /// Fails safe to the local Stage-1 verdict on offline mode, rate-limit (429), timeout, or error.
     /// </summary>
     public async Task<NeuralScoreResult> TryEscalateToEdgeJudgeAsync(
@@ -1677,12 +1677,12 @@ public sealed class NeuralGuardClient : IDisposable
             return false;
         }
 
-        reason = "Ready to download ECDSA P-256 signed Neural Guard v1.1.0 bundle (~4.7 MB) from guard.opendkg.org.";
+        reason = "Ready to download the latest ECDSA P-256 signed Neural Guard bundle from guard.opendkg.org.";
         return true;
     }
 
     /// <summary>
-    /// Downloads the ECDSA P-256 signed Neural Guard model bundle from Cloudflare R2 / guard.opendkg.org
+    /// Downloads the ECDSA P-256 signed Neural Guard model bundle from guard.opendkg.org
     /// into a staging directory, verifies the cryptographic signature + expiry + SHA-256 of every file
     /// BEFORE promoting into the local bundle directory (fail-closed; respects Strict Offline Mode).
     /// </summary>
