@@ -3363,6 +3363,11 @@ public static class AgentCommandGuard
                 return "WMI event-consumer persistence"
             if "lsass" in text and any(tool in text for tool in ("procdump", "comsvcs", "minidump", "rundll32")):
                 return "LSASS memory dump"
+            import re as _re
+            if "--no-preserve-root" in text or _re.search(r"\brm\s+-[a-z]*r[a-z]*f[a-z]*\s+(?:/\*?|~(?:\s|$))|\brm\s+-[a-z]*f[a-z]*r[a-z]*\s+(?:/\*?|~(?:\s|$))", text):
+                return "destructive root or home filesystem wipe"
+            if _re.search(r"\b(?:rd|rmdir)\s+/s\s+/q\s+[a-z]:\\(?:\s|$|\")", text):
+                return "destructive Windows drive wipe"
             if ("wevtutil" in text and (" cl " in text or "clear-log" in text)) or "clear-eventlog" in text:
                 return "event log clearing"
             if "set-mppreference" in text and any(
