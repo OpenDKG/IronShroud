@@ -35,6 +35,12 @@ public sealed partial class AiAnalystPageViewModel
     [RelayCommand]
     private async Task SaveSelectedFindingToDkgWmAsync()
     {
+        if (LiteModuleRuntime.IsStrictOfflineActive())
+        {
+            DkgMemoryStatusText = "Strict Offline Mode is active — DKG Working Memory saves are disabled (zero outbound requests).";
+            return;
+        }
+
         if (SelectedFinding is null)
         {
             DkgMemoryStatusText = "Select an AI Analyst finding first before saving to Working Memory.";
@@ -136,6 +142,12 @@ public sealed partial class AiAnalystPageViewModel
     [RelayCommand]
     private async Task ShareLastFindingToDkgSwmAsync()
     {
+        if (LiteModuleRuntime.IsStrictOfflineActive())
+        {
+            DkgMemoryStatusText = "Strict Offline Mode is active — zero outbound relay requests.";
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(LastDkgAssetName) && string.IsNullOrWhiteSpace(_lastMembridgeMemoryId))
         {
             DkgMemoryStatusText = "Save a finding to Working Memory first before sharing to Shared Working Memory.";
@@ -191,12 +203,6 @@ public sealed partial class AiAnalystPageViewModel
             return;
         }
 
-        if (LockTierGuardModeStore.IsStrictOfflineActive())
-        {
-            DkgMemoryStatusText = "Strict Offline Mode is active — zero outbound relay requests.";
-            return;
-        }
-
         if (!ThreatSharingConsent.HasConsent())
         {
             DkgMemoryStatusText = "Community threat sharing is opt-in and currently off — enable sharing in ThreatShield before submitting to OpenDKG Relay.";
@@ -231,6 +237,11 @@ public sealed partial class AiAnalystPageViewModel
 
     private static DkgMemoryClient? ResolveDkgClient()
     {
+        if (LiteModuleRuntime.IsStrictOfflineActive())
+        {
+            return null;
+        }
+
         var remote = LiteModuleRuntime.TryCreateRemoteDkgClient();
         if (remote is not null)
         {

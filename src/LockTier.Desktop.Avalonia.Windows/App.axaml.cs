@@ -144,7 +144,11 @@ public partial class App : Application
                         PrivacyShieldProvisioner.EnsureAppliedIfPendingAsync(localAppData, CancellationToken.None)
                             .GetAwaiter()
                             .GetResult();
-                        _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
+                        if (!LiteModuleRuntime.IsStrictOfflineActive())
+                        {
+                            _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
+                        }
+
                         var legacyHermesConfig = Path.Combine(localAppData, "hermes", "config.yaml");
                         if (File.Exists(legacyHermesConfig))
                         {

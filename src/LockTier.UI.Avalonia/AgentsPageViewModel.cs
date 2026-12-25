@@ -857,7 +857,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         var mode = LiteModuleRuntime.GetLocalGuardMode();
         var mcpGuardPresent = !string.IsNullOrWhiteSpace(LiteModuleRuntime.FindMcpGuardExecutable());
         var membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 200);
-        if (!membridgeUp)
+        if (!membridgeUp && !IsStrictOfflineActive())
         {
             _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
             membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 250);
@@ -1143,6 +1143,13 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     [RelayCommand(CanExecute = nameof(CanSyncVerifiedGraph))]
     private async Task SyncVerifiedGraphAsync()
     {
+        if (IsStrictOfflineActive())
+        {
+            VerifiedSyncState = "STRICT OFFLINE";
+            VerifiedSyncStateDetail = "Strict Offline Mode is active — verified-graph sync is disabled.";
+            return;
+        }
+
         if (!IsAvailable || IsVerifiedSyncRunning)
         {
             return;
@@ -1217,6 +1224,13 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
     partial void OnIsAutoSyncEnabledChanged(bool value)
     {
+        if (value && IsStrictOfflineActive())
+        {
+            IsAutoSyncEnabled = false;
+            AutoSyncStatusText = "Strict Offline Mode is active — Blackbox auto-sync cannot be enabled.";
+            return;
+        }
+
         AutoSyncStatusText = value
             ? BlackboxAutoSyncSchedule.EnabledStatus
             : "Auto-sync is off.";
@@ -1227,7 +1241,18 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
     private async Task MaybeAutoSyncAsync()
     {
-        if (_disposed || !IsAutoSyncEnabled || _autoSyncRunning || !IsAvailable)
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (IsStrictOfflineActive())
+        {
+            AutoSyncStatusText = "Strict Offline Mode is active — Blackbox auto-sync is paused.";
+            return;
+        }
+
+        if (!IsAutoSyncEnabled || _autoSyncRunning || !IsAvailable)
         {
             return;
         }
@@ -1847,6 +1872,12 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
     private async Task SetBlackboxAutomaticSharingAsync(bool enable)
     {
+        if (enable && IsStrictOfflineActive())
+        {
+            ThreatShareActionText = "Strict Offline Mode is active — Blackbox automatic sharing cannot be enabled.";
+            return;
+        }
+
         if (_client is null || !CanToggleBlackboxAutomaticSharing)
         {
             return;

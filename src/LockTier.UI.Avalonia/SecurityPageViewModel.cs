@@ -198,9 +198,9 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 {
     private readonly OptionalModuleProbe _probe;
 
-    private bool _blackboxRelayEnabled = LoadRelayEnabled("blackbox", defaultValue: true);
+    private bool _blackboxRelayEnabled = LoadRelayEnabled("blackbox", defaultValue: true) && !IsStrictOfflineActive();
 
-    private bool _dkgRelayEnabled = LoadRelayEnabled("dkg", defaultValue: true);
+    private bool _dkgRelayEnabled = LoadRelayEnabled("dkg", defaultValue: true) && !IsStrictOfflineActive();
 
     private readonly OptionalModuleInstaller _installer = new();
 
@@ -628,6 +628,12 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
         try
         {
+            if (IsStrictOfflineActive())
+            {
+                _blackboxRelayEnabled = false;
+                _dkgRelayEnabled = false;
+            }
+
             if (DistributionContext.IsStorePackage)
             {
                 Rebuild(
@@ -803,11 +809,25 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         OptionalModuleStatus fallback,
         CancellationToken cancellationToken)
     {
+        var offline = LiteModuleRuntime.IsStrictOfflineActive();
         var membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 1000);
-        if (!membridgeUp)
+        if (!membridgeUp && !offline)
         {
             _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
             membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 1000);
+        }
+
+        if (offline)
+        {
+            return membridgeUp
+                ? new OptionalModuleStatus
+                {
+                    Status = "Connected",
+                    Detail = $"DKG Edge Lite (membridged) running locally on port {LiteModuleRuntime.DefaultMembridgePort}. Strict Offline Mode is active; relay checks are disabled.",
+                    IsConnected = true,
+                    Endpoint = $"http://127.0.0.1:{LiteModuleRuntime.DefaultMembridgePort}",
+                }
+                : fallback;
         }
 
         try
@@ -853,6 +873,12 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     /// </summary>
     private async Task TryStartInstalledDkgOnLaunchAsync(OptionalModuleStatus dkg)
     {
+        if (IsStrictOfflineActive())
+        {
+            _dkgRelayEnabled = false;
+            return;
+        }
+
         if (dkg.IsConnected || DistributionContext.IsStorePackage || !IsDkgRuntimeReady)
         {
             return;
@@ -880,6 +906,12 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     /// </summary>
     private async Task TryStartInstalledBlackboxOnLaunchAsync(OptionalModuleStatus blackbox)
     {
+        if (IsStrictOfflineActive())
+        {
+            _blackboxRelayEnabled = false;
+            return;
+        }
+
         if (blackbox.IsConnected || DistributionContext.IsStorePackage ||
             !_uninstaller.IsBlackboxRuntimeInstalled)
         {
@@ -911,6 +943,12 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
     public async Task<bool> TryEnsureBlackboxDashboardRunningAsync(CancellationToken cancellationToken = default)
     {
+        if (IsStrictOfflineActive())
+        {
+            _blackboxRelayEnabled = false;
+            return false;
+        }
+
         if (LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 1000))
         {
             return true;
@@ -1153,6 +1191,13 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
         if (module.Equals("Blackbox", StringComparison.Ordinal))
         {
+            if (IsStrictOfflineActive())
+            {
+                _blackboxRelayEnabled = false;
+                InstallStatusText = "Strict Offline Mode is active — Blackbox Light Relay stays off and cannot be enabled.";
+                return;
+            }
+
             _blackboxRelayEnabled = !_blackboxRelayEnabled;
             SaveRelayPreferences(_blackboxRelayEnabled, _dkgRelayEnabled);
             InstallStatusText = _blackboxRelayEnabled
@@ -1170,6 +1215,13 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
         if (module.Equals("OriginTrail DKG", StringComparison.Ordinal))
         {
+            if (IsStrictOfflineActive())
+            {
+                _dkgRelayEnabled = false;
+                InstallStatusText = "Strict Offline Mode is active — OriginTrail DKG Light Relay stays off and cannot be enabled.";
+                return;
+            }
+
             _dkgRelayEnabled = !_dkgRelayEnabled;
             SaveRelayPreferences(_blackboxRelayEnabled, _dkgRelayEnabled);
             InstallStatusText = _dkgRelayEnabled
@@ -1203,6 +1255,14 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
     private async Task StartOrInstallModuleAsync(string module)
     {
+        if (IsStrictOfflineActive() &&
+            (module.Equals("Blackbox", StringComparison.Ordinal) ||
+             module.StartsWith("OriginTrail", StringComparison.Ordinal)))
+        {
+            InstallStatusText = "Strict Offline Mode is active — optional DKG/Blackbox modules cannot be installed or started.";
+            return;
+        }
+
         if (module.Equals("Blackbox", StringComparison.Ordinal))
         {
             if (_uninstaller.IsBlackboxRuntimeInstalled)
@@ -1468,6 +1528,14 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             return;
         }
 
+        if (IsStrictOfflineActive())
+        {
+            _blackboxRelayEnabled = false;
+            _dkgRelayEnabled = false;
+            InstallStatusText = "Strict Offline Mode is active — DKG and Blackbox modules cannot be repaired or started.";
+            return;
+        }
+
         if (!OptionalModuleInstaller.IsInstallSupported)
         {
             InstallStatusText = OptionalModuleInstaller.UnsupportedInstallMessage;
@@ -1501,6 +1569,14 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     {
         if (DistributionContext.IsStorePackage || _moduleActionRunning)
         {
+            return;
+        }
+
+        if (IsStrictOfflineActive())
+        {
+            _blackboxRelayEnabled = false;
+            _dkgRelayEnabled = false;
+            InstallStatusText = "Strict Offline Mode is active — DKG and Blackbox modules stay off.";
             return;
         }
 

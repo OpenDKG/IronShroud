@@ -28,6 +28,13 @@ public static class LiteModuleRuntime
 {
     public const int DefaultMembridgePort = MembridgeClient.DefaultPort;
 
+    public const string StrictOfflineMembridgeMessage =
+        "Strict Offline Mode is active: DKG Edge Lite (membridged) will not be started and remote DKG endpoints are disabled.";
+
+    /// <summary>True when either StrictOffline reader is active; both fail closed on unreadable configuration.</summary>
+    public static bool IsStrictOfflineActive() =>
+        StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive();
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -210,6 +217,11 @@ public static class LiteModuleRuntime
 
     public static MembridgeClient? TryCreateMembridgeClient(string? dataDirectory = null, int? port = null)
     {
+        if (IsStrictOfflineActive())
+        {
+            return null;
+        }
+
         var effectivePort = port ?? LoadSettings().Port;
         if (effectivePort is <= 0 or > 65535)
         {
@@ -232,6 +244,11 @@ public static class LiteModuleRuntime
 
     public static DkgMemoryClient? TryCreateRemoteDkgClient()
     {
+        if (IsStrictOfflineActive())
+        {
+            return null;
+        }
+
         var settings = LoadSettings();
         var rawUrl = !string.IsNullOrWhiteSpace(settings.RemoteNodeUrl)
             ? settings.RemoteNodeUrl.Trim()
@@ -348,6 +365,12 @@ public static class LiteModuleRuntime
         string? byoNodeUrl = null,
         string? byoNodeTokenFile = null)
     {
+        if (IsStrictOfflineActive())
+        {
+            LastMembridgeUnavailableReason = StrictOfflineMembridgeMessage;
+            return false;
+        }
+
         if (LocalModuleRuntime.IsPortListening(port, timeoutMilliseconds: 250))
         {
             LastMembridgeUnavailableReason = null;

@@ -770,7 +770,11 @@ internal static class SetupInstaller
                     Report($"Native Agent Guard & LockTier MCP Guard ready: {mcpGuardBinary}");
                 }
 
-                if (LiteModuleRuntime.TryEnsureMembridgedStarted(options.InstallDir))
+                if (LiteModuleRuntime.IsStrictOfflineActive())
+                {
+                    Report("Strict Offline Mode is active: DKG Edge Lite (membridged) was not started.");
+                }
+                else if (LiteModuleRuntime.TryEnsureMembridgedStarted(options.InstallDir))
                 {
                     Report($"DKG Edge Lite (membridged) started on loopback port {LiteModuleRuntime.DefaultMembridgePort}.");
                 }

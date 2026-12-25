@@ -80,7 +80,11 @@ public partial class App : Application
                     PrivacyShieldProvisioner.EnsureAppliedIfPendingAsync(CancellationToken.None)
                         .GetAwaiter()
                         .GetResult();
-                    _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
+                    if (!LiteModuleRuntime.IsStrictOfflineActive())
+                    {
+                        _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
+                    }
+
                     var configPath = TraderShieldProvisioner.ResolveConfigPath();
                     TraderShieldProvisioner.ApplyToFile(configPath);
                     HermesPluginSettings.ApplyToFile(configPath);
