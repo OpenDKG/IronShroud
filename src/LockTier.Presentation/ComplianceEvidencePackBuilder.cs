@@ -64,6 +64,8 @@ public static class ComplianceEvidencePackBuilder
         "ISO42001-A.6",
         "HIPAA-164.312",
         "GDPR-Art.32",
+        "UAE-PDPL",
+        "CBUAE-OpsRisk",
     ];
     private static readonly string[] AttestedFrameworks =
     [
@@ -166,6 +168,7 @@ public static class ComplianceEvidencePackBuilder
                         ? input.ManagedPolicy.CircuitBreakerMaxDenials
                         : input.CircuitBreakerMaxDenials,
                     strict_offline = input.ManagedPolicy.ForceStrictOffline,
+                    suppress_user_prompts = input.ManagedPolicy.SuppressUserPrompts,
                     active_dlp_packs = activeDlpPacks,
                     vault_secret_count = input.VaultSecretCount,
                 },
@@ -340,11 +343,11 @@ public static class ComplianceEvidencePackBuilder
         sb.AppendLine("## Framework Mapping");
         sb.AppendLine("- **EU AI Act (Art. 9 / 12 / 15):** Risk management across 13 local layers (incl. Layer 13 Neural Behavioral AI), offline ECDSA-signed record-keeping, MCP schema pinning, and adversarial robustness.");
         sb.AppendLine("- **NIS2 (Art. 21):** Endpoint & AI supply-chain defense, TUF ECDSA-signed IOC Bloom filter, Shadow MCP governance, and zero-telemetry local operation.");
-        sb.AppendLine("- **DORA (Art. 6 / 9 / 17):** ICT risk controls, fail-closed MDM policy locking, and secret-free OCSF v1.1 SIEM incident logging.");
-        sb.AppendLine("- **SOC 2 (CC6.1 / CC6.6):** Outbound OS Firewall, DoH DNS, 2-Way PII DLP, and offline ECDSA license verification.");
+        sb.AppendLine("- **DORA (Art. 6 / 9 / 17):** ICT risk controls, fail-closed MDM policy locking (`SuppressUserPrompts` Zero-Popup Managed Mode), and secret-free OCSF v1.1 + CEF SIEM incident logging.");
+        sb.AppendLine("- **SOC 2 (CC6.1 / CC6.6):** Outbound OS Firewall, corporate VPN-safe DoH DNS, 2-Way PII DLP, and offline ECDSA license verification.");
         sb.AppendLine("- **ISO/IEC 27001 (A.8.20 / A.8.24):** Local network boundary control, AES-256-GCM Agent Secret Vault, and TUF-signed IOC feeds.");
         sb.AppendLine("- **ISO/IEC 42001 (AI Governance):** AI agent inventory, SHA-256 MCP schema pinning, and ECDSA action receipts.");
-        sb.AppendLine("- **HIPAA (164.312) & GDPR (Art. 32):** Local outbound/inbound PII redaction before prompts leave the workstation.");
+        sb.AppendLine("- **HIPAA (164.312), GDPR (Art. 32), UAE PDPL & CBUAE Operational Risk:** Local outbound/inbound PII redaction and Strict Offline air-gap operation (zero cloud data processing — non-sub-processor architecture).");
         sb.AppendLine();
         sb.AppendLine("## Active Controls Snapshot");
         sb.AppendLine("| Control | Status |");
