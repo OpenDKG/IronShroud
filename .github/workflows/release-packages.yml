@@ -99,8 +99,16 @@ jobs:
           cargo build --release --manifest-path tools/locktier-neurald/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw 'Failed to build locktier-neurald' }
           Copy-Item "tools/locktier-neurald/target/release/locktier-neurald.exe" "$companionDir/locktier-neurald.exe" -Force
-          $ortDll = Get-ChildItem "tools/locktier-neurald/target/release" -Filter "onnxruntime*.dll" -Recurse | Select-Object -First 1
-          if ($ortDll) { Copy-Item $ortDll.FullName "$companionDir/$($ortDll.Name)" -Force }
+          # Bundle official Microsoft ONNX Runtime v1.32.0 (SHA-256 verified) so Windows 11's inbox System32\onnxruntime.dll stub never hijacks locktier-neurald.
+          $ortZip = "$env:RUNNER_TEMP/onnxruntime-win-x64-1.32.0.zip"
+          Invoke-WebRequest -Uri 'https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-win-x64-1.32.0.zip' -OutFile $ortZip
+          $ortHash = (Get-FileHash -LiteralPath $ortZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($ortHash -ne 'aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127') { throw "Unexpected ONNX Runtime win-x64 SHA-256: $ortHash" }
+          $ortExtract = "$env:RUNNER_TEMP/onnxruntime-win-x64"
+          Expand-Archive -Path $ortZip -DestinationPath $ortExtract -Force
+          $ortDll = Get-ChildItem -Path $ortExtract -Filter 'onnxruntime.dll' -Recurse | Select-Object -First 1
+          if (-not $ortDll) { throw 'onnxruntime.dll not found in official win-x64 archive' }
+          Copy-Item $ortDll.FullName "$companionDir/onnxruntime.dll" -Force
       - name: Package Windows x64
         run: |
           ./scripts/build-release.ps1 -OutputDir "$PWD/release"
@@ -194,7 +202,15 @@ jobs:
           mkdir -p artifacts/publish/companions
           cargo build --release --manifest-path tools/locktier-neurald/Cargo.toml
           cp tools/locktier-neurald/target/release/locktier-neurald artifacts/publish/companions/locktier-neurald
-          find tools/locktier-neurald/target/release -maxdepth 4 -name 'libonnxruntime*.so*' -exec cp -a {} artifacts/publish/companions/ \;
+          curl --fail --silent --show-error --location \
+            https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-linux-x64-1.32.0.tgz \
+            -o "$RUNNER_TEMP/onnxruntime-linux-x64-1.32.0.tgz"
+          printf '%s  %s\n' bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503 \
+            "$RUNNER_TEMP/onnxruntime-linux-x64-1.32.0.tgz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/ort-linux"
+          tar -xzf "$RUNNER_TEMP/onnxruntime-linux-x64-1.32.0.tgz" -C "$RUNNER_TEMP/ort-linux"
+          find "$RUNNER_TEMP/ort-linux" -name 'libonnxruntime.so*' -exec cp -a {} artifacts/publish/companions/ \;
+          test -f artifacts/publish/companions/libonnxruntime.so
       - name: Package and verify Ubuntu amd64
         run: |
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
@@ -285,7 +301,20 @@ jobs:
           mkdir -p artifacts/publish/companions
           cargo build --release --manifest-path tools/locktier-neurald/Cargo.toml
           cp tools/locktier-neurald/target/release/locktier-neurald artifacts/publish/companions/locktier-neurald
-          find tools/locktier-neurald/target/release -maxdepth 4 -name 'libonnxruntime*.dylib' -exec cp -a {} artifacts/publish/companions/ \;
+          if [ "${{ matrix.rid }}" = "osx-arm64" ]; then
+            curl --fail --silent --show-error --location \
+              https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-osx-arm64-1.32.0.tgz \
+              -o "$RUNNER_TEMP/onnxruntime-osx-arm64-1.32.0.tgz"
+            printf '%s  %s\n' 8ddca23f532b9d4fbb279ba9b08dab6c0ac94fdc9aec2eb44a1db7049216c043 \
+              "$RUNNER_TEMP/onnxruntime-osx-arm64-1.32.0.tgz" | shasum -a 256 --check
+            mkdir -p "$RUNNER_TEMP/ort-macos"
+            tar -xzf "$RUNNER_TEMP/onnxruntime-osx-arm64-1.32.0.tgz" -C "$RUNNER_TEMP/ort-macos"
+            find "$RUNNER_TEMP/ort-macos" -name 'libonnxruntime*.dylib' -exec cp -a {} artifacts/publish/companions/ \;
+          else
+            brew install onnxruntime
+            cp -a "$(brew --prefix onnxruntime)"/lib/libonnxruntime*.dylib artifacts/publish/companions/
+          fi
+          ls -la artifacts/publish/companions/libonnxruntime*.dylib
       - name: Package, sign and verify ${{ matrix.rid }}
         run: |
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
