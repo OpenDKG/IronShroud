@@ -1424,6 +1424,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
 
         ThreatShield.InspectConnections(_monitor.Connections);
+        LockTierNeural.ObserveConnections(_monitor.Connections);
         _ = ProbeServiceAsync();
         _ = ProbeProtectionAsync();
     }

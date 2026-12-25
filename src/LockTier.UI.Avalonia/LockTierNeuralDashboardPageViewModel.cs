@@ -62,6 +62,8 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     private bool _disposed;
     private string _activeModelVersion = "1.1.0";
     private Func<NeuralFindingRow, string, string>? _enterpriseOcsfFormatter;
+    private readonly Dictionary<string, DateTimeOffset> _observedFlows = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset _lastLiveHealthRefreshUtc = DateTimeOffset.MinValue;
 
     public LockTierNeuralDashboardPageViewModel(IUserInteraction ui)
         : base("Neural Dashboard", "Local behavioral AI shield — detects stealth threats privately on your CPU", "\uE950")
@@ -73,6 +75,96 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     }
 
     public NeuralGuardClient Client => _client;
+
+    /// <summary>
+    /// Feeds newly observed outbound network flows from the live OS monitor into LockTier Neural's
+    /// bounded background queue (zero disk I/O, 5-minute per-flow deduplication, no-op when OFF).
+    /// </summary>
+    public void ObserveConnections(IEnumerable<ConnectionRow>? connections)
+    {
+        if (_disposed || !NeuralEnabled || !_client.IsRunning || connections is null)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (_observedFlows.Count > 512)
+        {
+            _observedFlows.Clear();
+        }
+
+        var enqueued = 0;
+        foreach (var row in connections)
+        {
+            if (enqueued >= 16)
+            {
+                break;
+            }
+
+            var endpoint = row.RemoteEndpoint;
+            if (string.IsNullOrWhiteSpace(endpoint))
+            {
+                continue;
+            }
+
+            var appName = string.IsNullOrWhiteSpace(row.AppDisplayName) ? "unknown" : row.AppDisplayName.Trim();
+            var appPath = row.Source.AppPath ?? string.Empty;
+            var key = $"{appName}|{endpoint}";
+            if (_observedFlows.TryGetValue(key, out var until) && until > now)
+            {
+                continue;
+            }
+
+            _observedFlows[key] = now.AddMinutes(5);
+
+            var host = endpoint;
+            var port = 0;
+            var lastColon = endpoint.LastIndexOf(':');
+            if (lastColon > 0 && int.TryParse(endpoint[(lastColon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedPort))
+            {
+                host = endpoint[..lastColon].Trim('[', ']');
+                port = parsedPort;
+            }
+
+            if (string.IsNullOrWhiteSpace(host) ||
+                host.StartsWith("127.", StringComparison.Ordinal) ||
+                host.Equals("::1", StringComparison.Ordinal) ||
+                host.Equals("0.0.0.0", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var isTempOrDownloads =
+                appPath.Contains(@"\Temp\", StringComparison.OrdinalIgnoreCase) ||
+                appPath.Contains(@"\Downloads\", StringComparison.OrdinalIgnoreCase) ||
+                appPath.Contains("/tmp/", StringComparison.OrdinalIgnoreCase) ||
+                appPath.Contains("/Downloads/", StringComparison.OrdinalIgnoreCase);
+
+            var ev = new NormalizedBehaviorEvent(
+                EntityId: $"net:{appName.ToLowerInvariant()}",
+                Surface: "network_flow",
+                AppFamily: appName.ToLowerInvariant(),
+                ParentClass: "unknown",
+                Text: $"outbound {appName} -> {host}:{port}",
+                IsSignedBinary: !isTempOrDownloads,
+                IsTempOrDownloads: isTempOrDownloads,
+                DestIsPublic: true,
+                DestIsNewEndpoint: true,
+                DestPort: port,
+                Domain: host);
+
+            if (_client.TryEnqueue(ev))
+            {
+                enqueued++;
+            }
+        }
+
+        if (enqueued > 0 && now - _lastLiveHealthRefreshUtc >= TimeSpan.FromSeconds(15))
+        {
+            _lastLiveHealthRefreshUtc = now;
+            _ = RefreshHealthAsync();
+        }
+    }
 
     public Func<NeuralFindingRow, string, string>? EnterpriseOcsfFormatter
     {
