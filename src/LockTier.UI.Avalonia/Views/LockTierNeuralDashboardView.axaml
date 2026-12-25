@@ -141,7 +141,7 @@
             <Border Width="24" Height="2" CornerRadius="1.5" Background="{DynamicResource LockTier.Download}" HorizontalAlignment="Left" />
             <controls:LockTierSelectableTextBlock Text="TRACKED ENTITIES" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="{Binding TrackedEntitiesText}" Classes="kpi-value" FontSize="23" />
-            <controls:LockTierSelectableTextBlock Text="bounded LRU (8 MB max)" FontSize="11"
+            <controls:LockTierSelectableTextBlock Text="bounded local memory" FontSize="11"
                                                     Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </Border>
