@@ -37,6 +37,12 @@
                   <Border Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
                     <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.Enforcement.VerificationLabel}" Foreground="{DynamicResource LockTier.Accent}" FontSize="9.5" FontWeight="Bold" />
                   </Border>
+                  <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center"
+                          ToolTip.Tip="{Binding NativeNeuralAgentGuardTooltip}">
+                    <controls:LockTierSelectableTextBlock Text="{Binding NativeNeuralAgentGuardBadge}" FontSize="9.5" FontWeight="Bold"
+                                                            Classes.tone-ok="{Binding IsNativeNeuralAgentGuardActive}"
+                                                            Classes.tone-warn="{Binding !IsNativeNeuralAgentGuardActive}" />
+                  </Border>
                 </StackPanel>
                 <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.Enforcement.Summary}" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" MaxWidth="560" />
               </StackPanel>

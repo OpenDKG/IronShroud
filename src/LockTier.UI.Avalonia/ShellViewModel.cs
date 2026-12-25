@@ -216,7 +216,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             _updateChecker);
         Settings.AttachUpgradeToFull(UpgradeInstallProfileToFullAsync);
         AgentStats = new AgentStatsPageViewModel(Agents);
-        AgentDashboard = new AgentDashboardPageViewModel(Agents);
+        AgentDashboard = new AgentDashboardPageViewModel(Agents, LockTierNeural);
         AgentHealth = new AgentHealthPageViewModel(Agents, Security);
         AboutLockTier = new AboutLockTierPageViewModel(VersionText);
         Enterprise = new EnterprisePageViewModel(() => (
