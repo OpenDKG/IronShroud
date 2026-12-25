@@ -2377,21 +2377,57 @@ internal static class SetupInstaller
                 return;
             }
 
+            var estimatedSizeKb = ComputeInstalledSizeKb(uninstallDir);
             var uninstallCmd = $"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{uninstallScript}\"";
             key.SetValue("DisplayName", "LockTier", RegistryValueKind.String);
             key.SetValue("DisplayVersion", NormalizeVersionString(version) ?? version, RegistryValueKind.String);
             key.SetValue("Publisher", "LockTier (OpenDKG)", RegistryValueKind.String);
             key.SetValue("InstallLocation", uninstallDir, RegistryValueKind.String);
+            key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture), RegistryValueKind.String);
             key.SetValue("DisplayIcon", Path.Combine(uninstallDir, "LockTier.Desktop.exe"), RegistryValueKind.String);
+            key.SetValue("URLInfoAbout", "https://opendkg.org/locktier/", RegistryValueKind.String);
             key.SetValue("UninstallString", uninstallCmd, RegistryValueKind.String);
             key.SetValue("QuietUninstallString", uninstallCmd + " -Silent", RegistryValueKind.String);
+            if (estimatedSizeKb > 0)
+            {
+                key.SetValue("EstimatedSize", estimatedSizeKb, RegistryValueKind.DWord);
+            }
+
             key.SetValue("NoModify", 1, RegistryValueKind.DWord);
             key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-            report("Registered LockTier in Windows Apps & Features.");
+            report($"Registered LockTier in Windows Apps & Features ({estimatedSizeKb / 1024.0:F1} MB).");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             report("Could not register Windows Apps & Features entry: " + exception.Message);
+        }
+    }
+
+    private static int ComputeInstalledSizeKb(string installDir)
+    {
+        try
+        {
+            long totalBytes = 0;
+            if (Directory.Exists(installDir))
+            {
+                foreach (var file in Directory.EnumerateFiles(installDir, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        totalBytes += new FileInfo(file).Length;
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+            }
+
+            var kb = (totalBytes + 1023L) / 1024L;
+            return (int)Math.Clamp(kb, 0L, int.MaxValue);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return 0;
         }
     }
 
@@ -2407,7 +2443,7 @@ internal static class SetupInstaller
             param([switch]$Silent)
             $ErrorActionPreference = 'SilentlyContinue'
             $installDir = '{{escapedDir}}'
-            Get-Process -Name 'LockTier.Desktop','LockTier.McpGuard','membridged','membridge-mcp' | Stop-Process -Force
+            Get-Process -Name 'LockTier.Desktop','locktier-neurald','LockTier.McpGuard','membridged','membridge-mcp' | Stop-Process -Force
             Start-Sleep -Milliseconds 400
             $svc = Get-Service -Name 'LockTier'
             if ($svc) {
