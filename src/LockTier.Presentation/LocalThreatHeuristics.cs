@@ -578,6 +578,27 @@ public static class LocalThreatHeuristics
         "huggingface.co", "hf.co", "cursor.com", "cursor.sh", "windsurf.com", "deepseek.com",
         "x.ai", "mistral.ai", "groq.com", "openrouter.ai", "neon.tech",
         "render.com", "gitkraken.com", "phantomjs.org", "ledger-cli.org", "exodusmovement.com",
+        // SME, Corporate & Regulated Enterprise productivity / identity / accounting / collaboration
+        "slack.com", "slack-edge.com", "sharepoint.com", "onedrive.com", "1drv.com", "skype.com",
+        "webex.com", "ringcentral.com", "atlassian.net", "atlassian.com", "jira.com", "trello.com",
+        "notion.so", "notion.site", "linear.app", "figma.com", "canva.com", "miro.com",
+        "adobe.com", "adobelogin.com", "dropbox.com", "box.com", "docusign.com", "docusign.net",
+        "hubspot.com", "salesforce.com", "force.com", "zendesk.com", "intercom.io", "intercom.com",
+        "intuit.com", "quickbooks.com", "xero.com", "sap.com", "oracle.com", "workday.com", "servicenow.com",
+        "okta.com", "oktacdn.com", "auth0.com", "duo.com", "duosecurity.com",
+        "1password.com", "bitwarden.com", "bitwarden.net", "dashlane.com",
+        // Corporate & SME VPN / Zero-Trust / MDM / RMM / EDR / SIEM coexistence
+        "nordlayer.com", "nordvpn.com", "zscaler.net", "zscaler.com", "zscalertwo.net", "zscalerthree.net",
+        "cisco.com", "paloaltonetworks.com", "fortinet.com", "wireguard.com", "openvpn.net", "zerotier.com",
+        "cloudflareclient.com", "warp.plus",
+        "ninjaone.com", "ninjarmm.com", "datto.com", "connectwise.com", "jamfcloud.com", "jamf.com", "kandji.io",
+        "crowdstrike.com", "sentinelone.net", "bitdefender.com", "eset.com", "malwarebytes.com",
+        "splunk.com", "splunkcloud.com", "elastic.co", "ibm.com", "citrix.com", "teamviewer.com", "anydesk.com",
+        // Everyday consumer & developer ecosystem
+        "signal.org", "spotify.com", "scdn.co", "netflix.com", "youtube.com", "youtu.be",
+        "wikipedia.org", "stackoverflow.com", "stackexchange.com", "reddit.com", "linkedin.com", "zoom.com",
+        "npmjs.com", "maven.org", "gradle.org", "packagist.org", "rubygems.org",
+        "terraform.io", "hashicorp.com", "pulumi.com", "postman.com", "mongodb.com", "mongodb.net", "redis.io", "supabase.com",
     ];
 
     /// <summary>
