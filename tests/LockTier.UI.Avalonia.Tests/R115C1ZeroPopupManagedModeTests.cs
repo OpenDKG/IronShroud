@@ -27,6 +27,7 @@ public sealed class R115C1ZeroPopupManagedModeTests
                 host.Show();
                 NotificationSettingsStore.SetEnabled(true);
                 LockTierAlertService.Configure(() => host, () => { }, (_, _) => { });
+                LockTierAlertService.FullscreenOverrideForTests = () => false;
                 LockTierAlertService.SuppressUserPromptsOverrideForTests = () => true;
 
                 LockTierAlertService.Show(
@@ -64,6 +65,7 @@ public sealed class R115C1ZeroPopupManagedModeTests
                 host.Show();
                 NotificationSettingsStore.SetEnabled(true);
                 LockTierAlertService.Configure(() => host, () => { }, (_, _) => { });
+                LockTierAlertService.FullscreenOverrideForTests = () => false;
                 LockTierAlertService.SuppressUserPromptsOverrideForTests = () => true;
 
                 LockTierAlertService.Show(
@@ -102,6 +104,7 @@ public sealed class R115C1ZeroPopupManagedModeTests
                 host.Show();
                 NotificationSettingsStore.SetEnabled(true);
                 LockTierAlertService.Configure(() => host, () => { }, (_, _) => { });
+                LockTierAlertService.FullscreenOverrideForTests = () => false;
                 LockTierAlertService.SuppressUserPromptsOverrideForTests = () => false;
 
                 LockTierAlertService.Show("First visible alert", "Initial toast", onOpen: () => { }, critical: true);
