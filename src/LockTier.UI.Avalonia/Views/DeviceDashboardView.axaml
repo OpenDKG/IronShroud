@@ -35,7 +35,7 @@
                                                             Classes.tone-warn="{Binding IsClipboardShieldOff}" />
                   </Border>
                 </StackPanel>
-                <controls:LockTierSelectableTextBlock Text="Live Clipboard ClickFix &amp; Crypto-Clipper detections, encrypted Secret Vault count, and cross-platform OS hardening posture."
+                <controls:LockTierSelectableTextBlock Text="Live Hybrid ClickFix (+ Neural AI) &amp; Crypto-Clipper detections, encrypted Secret Vault count, and cross-platform OS hardening posture."
                                                         FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
               </StackPanel>
             </StackPanel>
@@ -79,7 +79,7 @@
             <controls:LockTierSelectableTextBlock Text="CLIPBOARD BLOCKED" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="{Binding ClipboardBlockedCount}" Classes="kpi-value" FontSize="23"
                                                     Foreground="{DynamicResource LockTier.Critical}" />
-            <controls:LockTierSelectableTextBlock Text="ClickFix &amp; clipper stops" FontSize="11"
+            <controls:LockTierSelectableTextBlock Text="Hybrid ClickFix (+ Neural) &amp; clipper stops" FontSize="11"
                                                     Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </Border>

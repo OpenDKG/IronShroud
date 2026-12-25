@@ -93,7 +93,7 @@
                                 IsChecked="{Binding ClipboardClickFixEnabled, Mode=TwoWay}"
                                 IsEnabled="{Binding ClipboardShieldEnabled}"
                                 FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-                      <controls:LockTierSelectableTextBlock Text="Detects disguised PowerShell -enc, hidden window IEX, mshta, certutil, and whitespace-padded 'Verify you are human' Win+R payloads."
+                      <controls:LockTierSelectableTextBlock Text="Detects disguised PowerShell -enc, hidden window IEX, mshta, certutil, and whitespace-padded 'Verify you are human' Win+R payloads — with narrow grey-zone LockTier Neural AI verification for obfuscated lures."
                                                               FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" Margin="26,0,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                   </Grid>

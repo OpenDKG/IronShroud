@@ -168,7 +168,7 @@
             <StackPanel Spacing="3">
               <controls:LockTierSelectableTextBlock Text="ACTIVE RULES" Classes="kpi-label" />
               <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.ActiveRulesCountText}" Classes="kpi-value" FontSize="26" />
-              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.SyncedIndicatorsSubtext}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="10.5" TextTrimming="CharacterEllipsis" />
+              <controls:LockTierSelectableTextBlock Text="{Binding AgentActivity.SyncedIndicatorsSubtext, StringFormat={}{0} · + Neural Pre-Exec}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="10.5" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <Border Grid.Column="1" Width="30" Height="30" CornerRadius="8" Background="{DynamicResource LockTier.SurfaceAlt}" VerticalAlignment="Top">
               <PathIcon Width="15" Height="15" Foreground="{DynamicResource LockTier.Success}" Data="{DynamicResource LockTier.Icon.Agents}" />
