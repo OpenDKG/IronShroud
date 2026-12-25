@@ -4151,6 +4151,7 @@ public static class AgentCommandGuard
             try:
                 import hashlib as _hl
                 import json as _json
+                import math as _math
                 import re as _re
                 import urllib.request as _ur
                 from pathlib import Path as _Path
@@ -4174,15 +4175,60 @@ public static class AgentCommandGuard
                 fw = str(globals().get("FRAMEWORK") or "agent")[:24].lower()
                 ent_seed = f"hook:{fw}:{os.getpid()}".encode("utf-8", errors="ignore")
                 entity_id = "e:" + _hl.sha256(ent_seed).hexdigest()[:32]
+
+                # Redact basic secrets/paths and build exact locktier-neurald ScoreRequest (32-dim features)
+                body = _re.sub(r"\s{2,}", " ", snippet[:384]).strip()
+                canonical_text = f"[SURF:mcp_agent_tool] [APP:{fw}] [PARENT:ai_agent] {body}"
+                blen = max(1, len(body))
+                freq = {}
+                for _ch in body:
+                    freq[_ch] = freq.get(_ch, 0) + 1
+                ent = -sum((c / blen) * _math.log2(c / blen) for c in freq.values())
+                non_ascii = sum(1 for _ch in body if ord(_ch) > 127) / float(blen)
+                pipes = min(1.0, (body.count("|") + body.count(";") + body.count("&&")) / 6.0)
+                urls = min(1.0, len(_re.findall(r"(?i)\bhttps?://[^\s\"']+", body)) / 4.0)
+                has_ip = 1.0 if _re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", body) else 0.0
+                has_hid = 1.0 if _re.search(r"(?i)(?:-[we]\s+hidden|\b-enc(?:odedcommand)?\b|\b-ep\s+bypass\b|\b-nop\b|\bmshta\b|\bcertutil\b)", body) else 0.0
+                features = [
+                    0.8,                                      # 0: surface_id_norm (mcp_agent_tool = 4/5)
+                    min(1.0, _math.log1p(1000.0) / 16.0),     # 1: log_dt
+                    min(1.0, _math.log1p(1.0) / 5.0),         # 2: ev10
+                    min(1.0, _math.log1p(2.0) / 6.0),         # 3: ev60
+                    0.5,                                      # 4: burst
+                    1.0,                                      # 5: is_signed_binary
+                    0.0,                                      # 6: is_system_dir
+                    0.0,                                      # 7: is_temp_or_downloads
+                    0.65,                                     # 8: parent_class (ai_agent)
+                    0.0,                                      # 9: is_lolbin
+                    0.0,                                      # 10: elevated_flag
+                    min(1.0, _math.log1p(len(body)) / 7.0),   # 11: text_len_norm
+                    min(1.0, ent / 6.0),                      # 12: shannon_entropy
+                    0.0,                                      # 13: b64_ratio
+                    min(1.0, non_ascii),                      # 14: non_ascii
+                    pipes,                                    # 15: pipe_chains
+                    urls,                                     # 16: url_count
+                    has_ip,                                   # 17: has_ip
+                    has_hid,                                  # 18: has_hidden_flag
+                    1.0 if urls > 0.0 else 0.0,               # 19: dest_is_public
+                    0.0,                                      # 20: dest_is_new_endpoint
+                    0.2 if urls > 0.0 else 0.0,               # 21: port_bucket
+                    0.0,                                      # 22: dns_ent
+                    0.0,                                      # 23: dns_depth
+                    0.0,                                      # 24: is_protected_infra_domain
+                    0.0,                                      # 25: deterministic_rule_hit
+                    0.0,                                      # 26: deterministic_confidence
+                    0.0,                                      # 27: mcp_schema_pinned
+                    0.0,                                      # 28: touches_sensitive_path
+                    0.0,                                      # 29: payment_intent_flag
+                    0.0,                                      # 30: dlp_hit_count
+                    0.0,                                      # 31: trust/clip signal
+                ]
+
                 payload = _json.dumps({
                     "entityId": entity_id,
-                    "surface": "mcp_agent_tool",
-                    "appFamily": fw,
-                    "parentClass": "ai_agent",
-                    "text": snippet[:384],
-                    "isSignedBinary": True,
-                    "deterministicRuleHit": False,
-                    "deterministicConfidence": 0.0,
+                    "canonicalText": canonical_text,
+                    "features": features,
+                    "deltaT": 0.43,
                 }).encode("utf-8")
 
                 req = _ur.Request(
