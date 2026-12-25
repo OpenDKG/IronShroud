@@ -271,7 +271,7 @@
                      Classes.tone-ok="{Binding Agents.Enforcement.IsProtected}"
                      Classes.tone-warn="{Binding Agents.Enforcement.IsDegraded}"
                      Classes.tone-fail="{Binding Agents.Enforcement.IsUnprotected}" />
-            <controls:LockTierSelectableTextBlock Text="Guard" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
+            <controls:LockTierSelectableTextBlock Text="Agent Guard" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
             <controls:LockTierSelectableTextBlock Text="{Binding Agents.Enforcement.LevelText}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Agents.Security.BlackboxHealthLabel}">
@@ -291,7 +291,7 @@
                      Classes.tone-ok="{Binding ThreatShield.IsConnected}"
                      Classes.tone-fail="{Binding ThreatShield.IsDisconnected}"
                      Classes.tone-idle="{Binding ThreatShield.IsChecking}" />
-            <controls:LockTierSelectableTextBlock Text="Guard" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
+            <controls:LockTierSelectableTextBlock Text="LockTier Guard" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasNeural}" ToolTip.Tip="{Binding Neural.CompactMetricsText}">
             <Ellipse Width="8" Height="8" VerticalAlignment="Center"
@@ -309,19 +309,35 @@
         <Grid ColumnDefinitions="*,Auto">
           <controls:LockTierSelectableTextBlock Text="SYSTEM-WIDE THROUGHPUT" Classes="kpi-label" VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
-            <controls:LockTierSelectableTextBlock Text="{Binding Overview.DownloadText, StringFormat=Down: {0}}" FontSize="11" FontWeight="SemiBold"
-                       Foreground="{DynamicResource LockTier.Download}" />
-            <controls:LockTierSelectableTextBlock Text="{Binding Overview.UploadText, StringFormat=Up: {0}}" FontSize="11" FontWeight="SemiBold"
-                       Foreground="{DynamicResource LockTier.Upload}" />
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource LockTier.Download}" VerticalAlignment="Center" />
+              <controls:LockTierSelectableTextBlock Text="{Binding Overview.DownloadText, StringFormat=Down: {0}}" FontSize="11" FontWeight="SemiBold"
+                         Foreground="{DynamicResource LockTier.Download}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource LockTier.Upload}" VerticalAlignment="Center" />
+              <controls:LockTierSelectableTextBlock Text="{Binding Overview.UploadText, StringFormat=Up: {0}}" FontSize="11" FontWeight="SemiBold"
+                         Foreground="{DynamicResource LockTier.Upload}" />
+            </StackPanel>
           </StackPanel>
         </Grid>
-        <controls:TrafficChartControl Height="72"
-                                      UploadSeries="{Binding Overview.UploadSeries}"
-                                      DownloadSeries="{Binding Overview.DownloadSeries}"
-                                      GridLineBrush="{DynamicResource LockTier.GridLine}"
-                                      UploadBrush="{DynamicResource LockTier.Upload}"
-                                      DownloadBrush="{DynamicResource LockTier.Download}"
-                                      MutedBrush="{DynamicResource LockTier.TextMuted}" />
+        <Border Background="{DynamicResource LockTier.SurfaceAlt}"
+                BorderBrush="{DynamicResource LockTier.Border}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="4,4,4,2">
+          <controls:TrafficChartControl Height="84"
+                                        IsCompact="True"
+                                        UploadSeries="{Binding Overview.UploadSeries}"
+                                        DownloadSeries="{Binding Overview.DownloadSeries}"
+                                        GridLineBrush="{DynamicResource LockTier.GridLine}"
+                                        UploadBrush="{DynamicResource LockTier.Upload}"
+                                        DownloadBrush="{DynamicResource LockTier.Download}"
+                                        MutedBrush="{DynamicResource LockTier.TextMuted}"
+                                        TextBrush="{DynamicResource LockTier.TextPrimary}"
+                                        TooltipBackgroundBrush="{DynamicResource LockTier.PopupSurface}"
+                                        TooltipBorderBrush="{DynamicResource LockTier.BorderStrong}" />
+        </Border>
       </StackPanel>
     </Border>
 

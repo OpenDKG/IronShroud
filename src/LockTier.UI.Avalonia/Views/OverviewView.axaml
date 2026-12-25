@@ -117,32 +117,49 @@
             </StackPanel>
             <ComboBox Grid.Column="1" ItemsSource="{Binding RangeOptions}" SelectedItem="{Binding SelectedRange}" Width="96" />
           </Grid>
-          <Grid>
-            <controls:TrafficChartControl Height="136" UploadSeries="{Binding UploadSeries}" DownloadSeries="{Binding DownloadSeries}"
-                                          GridLineBrush="{DynamicResource LockTier.GridLine}"
-                                          UploadBrush="{DynamicResource LockTier.Upload}"
-                                          DownloadBrush="{DynamicResource LockTier.Download}"
-                                          MutedBrush="{DynamicResource LockTier.TextMuted}" />
-            <Border IsVisible="{Binding ShowNoDataOverlay}"
-                    Background="{DynamicResource LockTier.Surface}"
-                    BorderBrush="{DynamicResource LockTier.Border}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="14">
-              <controls:LockTierSelectableTextBlock Text="{Binding NoDataText}"
-                         Foreground="{DynamicResource LockTier.TextMuted}"
-                         FontSize="11.5"
-                         TextWrapping="Wrap"
-                         HorizontalAlignment="Center"
-                         VerticalAlignment="Center"
-                         TextAlignment="Center"
-                         MaxWidth="460" />
-            </Border>
-          </Grid>
+          <Border Background="{DynamicResource LockTier.SurfaceAlt}"
+                  BorderBrush="{DynamicResource LockTier.Border}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="6,6,6,4">
+            <Grid>
+              <controls:TrafficChartControl Height="172"
+                                            UploadSeries="{Binding UploadSeries}"
+                                            DownloadSeries="{Binding DownloadSeries}"
+                                            GridLineBrush="{DynamicResource LockTier.GridLine}"
+                                            UploadBrush="{DynamicResource LockTier.Upload}"
+                                            DownloadBrush="{DynamicResource LockTier.Download}"
+                                            MutedBrush="{DynamicResource LockTier.TextMuted}"
+                                            TextBrush="{DynamicResource LockTier.TextPrimary}"
+                                            TooltipBackgroundBrush="{DynamicResource LockTier.PopupSurface}"
+                                            TooltipBorderBrush="{DynamicResource LockTier.BorderStrong}" />
+              <Border IsVisible="{Binding ShowNoDataOverlay}"
+                      Background="{DynamicResource LockTier.Surface}"
+                      BorderBrush="{DynamicResource LockTier.Border}"
+                      BorderThickness="1"
+                      CornerRadius="8"
+                      Padding="14">
+                <controls:LockTierSelectableTextBlock Text="{Binding NoDataText}"
+                           Foreground="{DynamicResource LockTier.TextMuted}"
+                           FontSize="11.5"
+                           TextWrapping="Wrap"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           TextAlignment="Center"
+                           MaxWidth="460" />
+              </Border>
+            </Grid>
+          </Border>
           <Grid ColumnDefinitions="Auto,Auto,*">
-            <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DownloadText, StringFormat=Down: {0}}" Foreground="{DynamicResource LockTier.Download}" FontSize="11" FontWeight="Medium" Margin="0,0,16,0" />
-            <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding UploadText, StringFormat=Up: {0}}" Foreground="{DynamicResource LockTier.Accent}" FontSize="11" FontWeight="Medium" Margin="0,0,16,0" />
-            <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding RangeNote}" Foreground="{DynamicResource LockTier.TextMuted}" FontSize="11" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" MaxWidth="520" />
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,18,0">
+              <Ellipse Width="8" Height="8" Fill="{DynamicResource LockTier.Download}" VerticalAlignment="Center" />
+              <controls:LockTierSelectableTextBlock Text="{Binding DownloadText, StringFormat=Download: {0}}" Foreground="{DynamicResource LockTier.Download}" FontSize="11" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,16,0">
+              <Ellipse Width="8" Height="8" Fill="{DynamicResource LockTier.Upload}" VerticalAlignment="Center" />
+              <controls:LockTierSelectableTextBlock Text="{Binding UploadText, StringFormat=Upload: {0}}" Foreground="{DynamicResource LockTier.Upload}" FontSize="11" FontWeight="SemiBold" />
+            </StackPanel>
+            <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding RangeNote}" Foreground="{DynamicResource LockTier.TextMuted}" FontSize="11" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" VerticalAlignment="Center" MaxWidth="520" />
           </Grid>
         </StackPanel>
       </Border>

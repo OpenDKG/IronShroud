@@ -26,11 +26,17 @@ public sealed partial class ThroughputRecorderWorker(
         new(StringComparer.Ordinal);
 
     private long _lastTimestamp;
+    private long _adapterCacheTimestamp;
+    private HashSet<string> _cachedPreferredAdapterIds = new(StringComparer.Ordinal);
     private DateTimeOffset _bucketStart;
     private long _uploadBytes;
     private long _downloadBytes;
     private double _measuredSeconds;
     private DateTimeOffset _lastFlush;
+
+    private const double MinSampleElapsedSeconds = 0.25;
+    private const double MaxSampleElapsedSeconds = 15.0;
+    private static readonly TimeSpan AdapterCacheTtl = TimeSpan.FromSeconds(30);
 
     [LoggerMessage(EventId = 5001, Level = LogLevel.Debug, Message = "Throughput recorder started")]
     private static partial void LogStarted(ILogger logger);
@@ -109,9 +115,9 @@ public sealed partial class ThroughputRecorderWorker(
         var elapsed = (timestamp - _lastTimestamp) / (double)Stopwatch.Frequency;
         _lastTimestamp = timestamp;
 
-        if (elapsed < 0.4 || elapsed >= 1.5)
+        if (elapsed < MinSampleElapsedSeconds || elapsed > MaxSampleElapsedSeconds)
         {
-            // A short timer jitter or long pause is not a valid 1-second sample. Resynchronise.
+            // A sub-tick glitch or long suspend/sleep pause is not a continuous sample. Resynchronise.
             ReplacePrevious(current);
             return;
         }
@@ -133,9 +139,8 @@ public sealed partial class ThroughputRecorderWorker(
             matched++;
         }
 
-        var stable = matched > 0 && matched == current.Count && current.Count == _previous.Count;
         ReplacePrevious(current);
-        if (!stable)
+        if (matched == 0)
         {
             return;
         }
@@ -186,14 +191,45 @@ public sealed partial class ThroughputRecorderWorker(
     private static DateTimeOffset FloorToMinute(DateTimeOffset value) =>
         new(value.Year, value.Month, value.Day, value.Hour, value.Minute, 0, TimeSpan.Zero);
 
-    private static Dictionary<string, (long Sent, long Received)> ReadCounters()
+    private Dictionary<string, (long Sent, long Received)> ReadCounters()
     {
         var routedPhysical = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
         var physical = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
         var fallback = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
+        var now = Stopwatch.GetTimestamp();
+        var cacheValid = _adapterCacheTimestamp != 0 &&
+                         _cachedPreferredAdapterIds.Count > 0 &&
+                         Stopwatch.GetElapsedTime(_adapterCacheTimestamp, now) < AdapterCacheTtl;
         try
         {
-            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            var adapters = NetworkInterface.GetAllNetworkInterfaces();
+            if (cacheValid)
+            {
+                foreach (var adapter in adapters)
+                {
+                    if (!_cachedPreferredAdapterIds.Contains(adapter.Id) ||
+                        adapter.OperationalStatus != OperationalStatus.Up)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        var stats = adapter.GetIPStatistics();
+                        routedPhysical[adapter.Id] = (stats.BytesSent, stats.BytesReceived);
+                    }
+                    catch (NetworkInformationException)
+                    {
+                    }
+                }
+
+                if (routedPhysical.Count > 0)
+                {
+                    return routedPhysical;
+                }
+            }
+
+            foreach (var adapter in adapters)
             {
                 if (adapter.OperationalStatus != OperationalStatus.Up ||
                     adapter.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
@@ -217,7 +253,7 @@ public sealed partial class ThroughputRecorderWorker(
                 }
                 catch (NetworkInformationException)
                 {
-                    // An adapter can disappear mid-read; leave it as a gap.
+                    // An adapter can disappear mid-read; continue with remaining adapters.
                 }
             }
         }
@@ -226,12 +262,16 @@ public sealed partial class ThroughputRecorderWorker(
             return routedPhysical.Count > 0 ? routedPhysical : physical;
         }
 
-        if (routedPhysical.Count > 0)
+        var chosen = routedPhysical.Count > 0
+            ? routedPhysical
+            : physical.Count > 0 ? physical : fallback;
+        if (chosen.Count > 0)
         {
-            return routedPhysical;
+            _cachedPreferredAdapterIds = new HashSet<string>(chosen.Keys, StringComparer.Ordinal);
+            _adapterCacheTimestamp = now;
         }
 
-        return physical.Count > 0 ? physical : fallback;
+        return chosen;
     }
 
     private static bool HasDefaultGateway(NetworkInterface adapter)

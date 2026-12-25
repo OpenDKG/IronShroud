@@ -32,12 +32,18 @@ public sealed class TrafficEngine : IDisposable
 
     private readonly IUiTimer _timer;
     private Dictionary<string, (long Sent, long Received)> _previous = new(StringComparer.Ordinal);
+    private HashSet<string> _cachedPreferredAdapterIds = new(StringComparer.Ordinal);
+    private long _adapterCacheTimestamp;
     private long _lastTimestamp;
     private TrafficRange _range = TrafficRange.LastFiveMinutes;
     private bool _historyLoaded;
     private int _historyBucketSeconds = 60;
     private string? _historyDetail;
     private bool _disposed;
+
+    private const double MinSampleElapsedSeconds = 0.25;
+    private const double MaxContinuousJitterSeconds = 10.0;
+    private static readonly TimeSpan AdapterCacheTtl = TimeSpan.FromSeconds(30);
 
     public TrafficEngine(IUiTimerFactory timers)
     {
@@ -110,7 +116,7 @@ public sealed class TrafficEngine : IDisposable
         if (_lastTimestamp != 0)
         {
             var elapsed = Stopwatch.GetElapsedTime(_lastTimestamp);
-            FillMissingSamples(elapsed.TotalSeconds, DateTimeOffset.UtcNow);
+            FillMissingSamples(elapsed.TotalSeconds, DateTimeOffset.UtcNow, double.NaN, double.NaN);
         }
 
         _previous = ReadCounters();
@@ -248,13 +254,28 @@ public sealed class TrafficEngine : IDisposable
         }
 
         var elapsed = (now - _lastTimestamp) / (double)Stopwatch.Frequency;
+        _lastTimestamp = now;
+        RecordCounterDelta(current, elapsed, DateTimeOffset.UtcNow);
+    }
+
+    internal void SeedCountersForTests(Dictionary<string, (long Sent, long Received)> initial)
+    {
+        _previous = new Dictionary<string, (long Sent, long Received)>(initial, StringComparer.Ordinal);
+        _lastTimestamp = Stopwatch.GetTimestamp();
+    }
+
+    internal void RecordCounterDelta(
+        Dictionary<string, (long Sent, long Received)> current,
+        double elapsed,
+        DateTimeOffset nowTimestamp)
+    {
         double upload = double.NaN;
         double download = double.NaN;
         long sent = 0;
         long received = 0;
         var matched = 0;
 
-        if (elapsed >= 0.4 && elapsed < 1.5)
+        if (elapsed >= MinSampleElapsedSeconds && elapsed <= MaxContinuousJitterSeconds)
         {
             foreach (var (id, counters) in current)
             {
@@ -270,7 +291,9 @@ public sealed class TrafficEngine : IDisposable
                 matched++;
             }
 
-            if (matched > 0 && matched == current.Count && current.Count == _previous.Count)
+            // Accept any tick where at least one active physical/preferred interface matched monotonically,
+            // so a transient virtual/secondary adapter toggling never inserts a false NaN gap.
+            if (matched > 0)
             {
                 upload = sent / elapsed;
                 download = received / elapsed;
@@ -278,15 +301,22 @@ public sealed class TrafficEngine : IDisposable
         }
 
         _previous = current;
-        _lastTimestamp = now;
 
-        var nowTimestamp = DateTimeOffset.UtcNow;
-        FillMissingSamples(elapsed, nowTimestamp);
+        // For short UI-thread jitter (1.5s..10s), the OS counters measured the exact byte total across
+        // the whole interval, so fill intermediate seconds with that genuine interval average instead
+        // of breaking the chart. Only truly long pauses (>10s, e.g. system sleep) leave NaN gaps.
+        var fillUpload = elapsed <= MaxContinuousJitterSeconds && double.IsFinite(upload) ? upload : double.NaN;
+        var fillDownload = elapsed <= MaxContinuousJitterSeconds && double.IsFinite(download) ? download : double.NaN;
+        FillMissingSamples(elapsed, nowTimestamp, fillUpload, fillDownload);
         Push(upload, download, nowTimestamp);
         Updated?.Invoke(this, EventArgs.Empty);
     }
 
-    private void FillMissingSamples(double elapsed, DateTimeOffset nowTimestamp)
+    private void FillMissingSamples(
+        double elapsed,
+        DateTimeOffset nowTimestamp,
+        double fillUpload,
+        double fillDownload)
     {
         if (elapsed >= 1.5)
         {
@@ -294,7 +324,7 @@ public sealed class TrafficEngine : IDisposable
             var missingStart = nowTimestamp.AddSeconds(-missingSeconds);
             for (var i = 0; i < missingSeconds; i++)
             {
-                Push(double.NaN, double.NaN, missingStart.AddSeconds(i));
+                Push(fillUpload, fillDownload, missingStart.AddSeconds(i));
             }
         }
     }
@@ -320,14 +350,45 @@ public sealed class TrafficEngine : IDisposable
         }
     }
 
-    private static Dictionary<string, (long Sent, long Received)> ReadCounters()
+    private Dictionary<string, (long Sent, long Received)> ReadCounters()
     {
         var routedPhysical = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
         var physical = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
         var fallback = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
+        var now = Stopwatch.GetTimestamp();
+        var cacheValid = _adapterCacheTimestamp != 0 &&
+                         _cachedPreferredAdapterIds.Count > 0 &&
+                         Stopwatch.GetElapsedTime(_adapterCacheTimestamp, now) < AdapterCacheTtl;
         try
         {
-            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            var adapters = NetworkInterface.GetAllNetworkInterfaces();
+            if (cacheValid)
+            {
+                foreach (var adapter in adapters)
+                {
+                    if (!_cachedPreferredAdapterIds.Contains(adapter.Id) ||
+                        adapter.OperationalStatus != OperationalStatus.Up)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        var stats = adapter.GetIPStatistics();
+                        routedPhysical[adapter.Id] = (stats.BytesSent, stats.BytesReceived);
+                    }
+                    catch (NetworkInformationException)
+                    {
+                    }
+                }
+
+                if (routedPhysical.Count > 0)
+                {
+                    return routedPhysical;
+                }
+            }
+
+            foreach (var adapter in adapters)
             {
                 if (adapter.OperationalStatus != OperationalStatus.Up ||
                     adapter.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
@@ -351,7 +412,7 @@ public sealed class TrafficEngine : IDisposable
                 }
                 catch (NetworkInformationException)
                 {
-                    // An adapter can disappear mid-read; leave it as a gap.
+                    // An adapter can disappear mid-read; continue with remaining adapters.
                 }
             }
         }
@@ -362,12 +423,16 @@ public sealed class TrafficEngine : IDisposable
 
         // Prefer gateway-routed physical NICs first so WAN Miniport, Hyper-V vSwitch, VirtualBox,
         // WSL, Docker, and VPN overlays can never double-count the same packets alongside the physical NIC.
-        if (routedPhysical.Count > 0)
+        var chosen = routedPhysical.Count > 0
+            ? routedPhysical
+            : physical.Count > 0 ? physical : fallback;
+        if (chosen.Count > 0)
         {
-            return routedPhysical;
+            _cachedPreferredAdapterIds = new HashSet<string>(chosen.Keys, StringComparer.Ordinal);
+            _adapterCacheTimestamp = now;
         }
 
-        return physical.Count > 0 ? physical : fallback;
+        return chosen;
     }
 
     private static bool HasDefaultGateway(NetworkInterface adapter)
