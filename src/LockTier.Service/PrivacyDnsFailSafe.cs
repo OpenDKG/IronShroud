@@ -49,9 +49,19 @@ public static class PrivacyDnsFailSafe
     private static readonly string[] VpnAdapterKeywords =
     [
         "protonvpn", "proton vpn", "wireguard", "wintun", "mullvad", "openvpn",
-        "tap-windows", "nordlynx", "tailscale", "zerotier", "expressvpn",
-        "surfshark", "anyconnect", "globalprotect", "fortinet", "ivpn", "windscribe",
+        "tap-windows", "nordlynx", "nordlayer", "cloudflarewarp", "cloudflare warp",
+        "tailscale", "zerotier", "expressvpn", "surfshark", "anyconnect",
+        "globalprotect", "pangp", "fortinet", "fortissl", "forticlient",
+        "zscaler", "sonicwall", "checkpoint", "ivanti", "pulsesecure", "sophos",
+        "ivpn", "windscribe",
     ];
+
+    /// <summary>True when an adapter name or description matches a known consumer, SME, or corporate VPN tunnel.</summary>
+    public static bool IsVpnAdapterName(string? name, string? description)
+    {
+        var combined = $"{name} {description}";
+        return VpnAdapterKeywords.Any(k => combined.Contains(k, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>
     /// Detects whether an active VPN tunnel interface is currently Up on this machine.
@@ -320,7 +330,15 @@ public static class PrivacyDnsFailSafe
                combined.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase) ||
                combined.Contains("WireGuard", StringComparison.OrdinalIgnoreCase) ||
                combined.Contains("Tailscale", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("ZeroTier", StringComparison.OrdinalIgnoreCase);
+               combined.Contains("ZeroTier", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("Cloudflare", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("NordLayer", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("Zscaler", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("PanGP", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("AnyConnect", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("Forti", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("SonicWall", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("CheckPoint", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string[] FilterNonLoopbackAddresses(IEnumerable<string>? addresses) =>
