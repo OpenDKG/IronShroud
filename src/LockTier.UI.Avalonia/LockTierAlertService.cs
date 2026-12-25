@@ -38,6 +38,9 @@ public static class LockTierAlertService
     private static Action? _showWindow;
     private static Action<Type, IReadOnlyList<string>>? _navigate;
     private static Window? _current;
+    private static bool _currentIsForced;
+    private static long _currentShownAtTicks;
+    private static long _currentMaxLifetimeMs;
     private static Func<bool>? _fullscreenOverrideForTests;
     private static Func<bool>? _suppressUserPromptsOverrideForTests;
     private static long _lastPolicyCheckTicks = -1;
@@ -160,6 +163,9 @@ public static class LockTierAlertService
             return;
         }
 
+        // Recover automatically if a prior toast was left invisible or wedged past its maximum lifetime.
+        EvictStaleCurrentToastIfNeeded();
+
         Pending.Enqueue(new AlertRequest(
             title,
             message,
@@ -167,9 +173,63 @@ public static class LockTierAlertService
             force,
             page,
             focusApps ?? [],
-            lifetime ?? (critical ? TimeSpan.FromSeconds(18) : TimeSpan.FromSeconds(12)),
+            lifetime ?? (critical ? TimeSpan.FromSeconds(10) : TimeSpan.FromSeconds(8)),
             critical));
         ShowNext();
+    }
+
+    /// <summary>
+    /// Clears stale queued background toasts when the user opens or restores the LockTier window,
+    /// preventing a sudden burst of popups on top of the active app (all entries remain in Alert Center).
+    /// </summary>
+    public static void DismissPendingOnWindowShown()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(DismissPendingOnWindowShown);
+            return;
+        }
+
+        Pending.Clear();
+        if (_current is { } active && !_currentIsForced)
+        {
+            _current = null;
+            _currentIsForced = false;
+            try
+            {
+                active.Close();
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private static void EvictStaleCurrentToastIfNeeded()
+    {
+        if (_current is null)
+        {
+            return;
+        }
+
+        var now = Environment.TickCount64;
+        var expired = _currentShownAtTicks > 0 && (now - _currentShownAtTicks) > _currentMaxLifetimeMs;
+        var invisible = !_current.IsVisible;
+        if (!expired && !invisible)
+        {
+            return;
+        }
+
+        var stale = _current;
+        _current = null;
+        _currentIsForced = false;
+        try
+        {
+            stale.Close();
+        }
+        catch
+        {
+        }
     }
 
     private static bool ShouldNotify(bool critical = false)
@@ -311,6 +371,7 @@ public static class LockTierAlertService
 
     private static void ShowNext()
     {
+        EvictStaleCurrentToastIfNeeded();
         if (_current is not null || Pending.Count == 0)
         {
             return;
@@ -336,14 +397,57 @@ public static class LockTierAlertService
             return;
         }
 
+        // Coalesce burst alerts waiting behind this toast into one summary card instead of
+        // playing a long cascade of sequential popup windows.
+        var coalescedExtra = 0;
+        var hadCritical = next.Critical;
+        while (Pending.Count > 0)
+        {
+            var extra = Pending.Dequeue();
+            if (!IsManagedZeroPopupActive() && (extra.Force || ShouldNotify(extra.Critical)))
+            {
+                coalescedExtra++;
+                hadCritical |= extra.Critical;
+            }
+        }
+
+        if (coalescedExtra > 0)
+        {
+            next = next with
+            {
+                Title = $"{next.Title} (+{coalescedExtra} more)",
+                Message = $"{next.Message} (+{coalescedExtra} additional alert(s) in Notifications.)",
+                Critical = hadCritical,
+            };
+        }
+
         var toast = BuildWindow(next);
         _current = toast;
+        _currentIsForced = next.Force;
+        _currentShownAtTicks = Environment.TickCount64;
+        _currentMaxLifetimeMs = Math.Max(15_000, (long)next.Lifetime.TotalMilliseconds + 20_000);
         toast.Closed += (_, _) =>
         {
-            _current = null;
+            if (ReferenceEquals(_current, toast))
+            {
+                _current = null;
+                _currentIsForced = false;
+            }
+
             Dispatcher.UIThread.Post(ShowNext);
         };
-        toast.Show();
+        try
+        {
+            toast.Show();
+        }
+        catch
+        {
+            if (ReferenceEquals(_current, toast))
+            {
+                _current = null;
+                _currentIsForced = false;
+            }
+        }
     }
 
     private static Window BuildWindow(AlertRequest request)
@@ -489,7 +593,16 @@ public static class LockTierAlertService
             timer.Stop();
             toast.Close();
         };
+        // Hard upper-bound watchdog so hovering or missed PointerExited events can never wedge _current forever.
+        var maxWatchdog = new DispatcherTimer { Interval = request.Lifetime + TimeSpan.FromSeconds(20) };
+        maxWatchdog.Tick += (_, _) =>
+        {
+            maxWatchdog.Stop();
+            timer.Stop();
+            toast.Close();
+        };
         timer.Start();
+        maxWatchdog.Start();
         toast.PointerEntered += (_, _) => timer.Stop();
         toast.PointerExited += (_, _) =>
         {
@@ -502,6 +615,7 @@ public static class LockTierAlertService
         {
             closed = true;
             timer.Stop();
+            maxWatchdog.Stop();
         };
         return toast;
     }

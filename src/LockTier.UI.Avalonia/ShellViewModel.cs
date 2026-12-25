@@ -1242,6 +1242,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _presentationVisible = visible;
         if (visible)
         {
+            LockTierAlertService.DismissPendingOnWindowShown();
             _trayProtectionTimer.StopTimer();
             _monitor.Start();
             Agents.SetTrayMonitoring(false);
@@ -1252,10 +1253,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
         else
         {
-            Agents.SetTrayMonitoring(
-                ReferenceEquals(_activePage, Agents) ||
-                _activePage is AgentDashboardPageViewModel or AgentStatsPageViewModel or
-                    AgentHealthPageViewModel or SimpleHomePageViewModel or MiniHomePageViewModel);
+            Agents.SetTrayMonitoring(true);
             (_activePage as IActivatablePage)?.Deactivate();
             _traffic.Stop();
             _monitor.Stop();
