@@ -1,6 +1,6 @@
 # LockTier Security Audit & Assurance Summary
 
-This document provides the public executive summary of LockTier's **114 consecutive red-team hardening, adversarial fuzzing, autonomous adversary, Neural AI zero-FP & soak marathon, and Lean 4 formal verification rounds (`R1–R114`)** across LockTier Desktop, LockTier CLI, AI Security Gateway, LockTier Neural AI (`locktier-neurald` + Edge Judge), Enterprise Fleet Console, and LockTier Guard Edge.
+This document provides the public executive summary of LockTier's **116 consecutive red-team hardening, adversarial fuzzing, autonomous adversary, Neural AI zero-FP & soak marathon, and Lean 4 formal verification rounds (`R1–R116`)** across LockTier Desktop, LockTier CLI, AI Security Gateway, LockTier Neural AI (`locktier-neurald` + Edge Judge), Enterprise Fleet Console, and LockTier Guard Edge.
 
 > **Responsible Disclosure & IP Boundary:** In line with industry security practice, this public summary reports verified scope, security domains, benchmarks, and architectural boundaries without publishing exploit recipes, internal ML architecture/calibration recipes, or unpatched-version attack blueprints. Full technical remediation dossiers are available to Enterprise security teams under NDA. Report suspected vulnerabilities through [`SECURITY.md`](../SECURITY.md). Also see our **[2-Page SME & Bank Trust Pack](TRUST_PACK.md)**.
 
@@ -10,12 +10,12 @@ This document provides the public executive summary of LockTier's **114 consecut
 
 | Metric | Verified Result |
 | --- | --- |
-| **Red-Team, Fuzzing & Formal Verification Rounds** | **114 rounds** (`R1–R114`, incl. Layer 10–13 hardening, `R111–R114` agent/ClickFix/Enterprise/soak verification, & Lean 4) · **270+ remediated findings in `v1.2.x–v1.3.0`** (**0 Critical**) |
+| **Red-Team, Fuzzing & Formal Verification Rounds** | **116 rounds** (`R1–R116`, incl. Layer 10–13 hardening, `R111–R116` agent/ClickFix/SME/Bank/StrictOffline/soak verification, & Lean 4) · **290+ remediated findings in `v1.2.x–v1.3.0`** (**0 Critical**) |
 | **Lean 4 (`code-proof`) Formal Verification** | **5 / 5** core security modules verified (`R56–R60`; 2 vault counterexamples fixed in `R57`) |
 | **Automated Regression Suite** | **4,600+ tests** passing across Community, Enterprise, & Rust `locktier-neurald` (`0` build warnings, `0` errors) |
-| **Zero-FP Deterministic Guards (`R91`, `R112`, `R114`)** | **0.00%** false positives across 20,000 real-world benign sessions (gaming, chat, dev, DevOps) in `ClipboardClickFixGuard` and 40,000 benign MCP tool calls in `McpStdioWrapperGuard` |
-| **Layer 13 Behavioral AI & Hybrid Edge (`R110–R114`)** | Local CPU runtime (`~2–3 ms` p50, `~59 MB` RSS, zero memory leaks under sustained load), fail-closed ECDSA bundle integrity, and stateless zero-PII Edge Judge verification (0 text/paths/PII/storage, silenced in Strict Offline) |
-| **Anti-Disk-Thrashing & Soak Stability (`R92`, `R114`)** | 44,000+ simulated soak events (clipboard, network flows, SQLite WAL, `McpAuditLog` 25.6× speedup, bounded memory & handles) |
+| **Zero-FP Deterministic Guards (`R91`, `R112`, `R114–R116`)** | **0.00%** false positives across 38,000+ real-world benign sessions (SME/Bank, gaming, chat, dev, DevOps) and 66,000+ benign MCP tool calls |
+| **Layer 13 Behavioral AI & Hybrid Edge (`R110–R116`)** | Local CPU runtime (`~2–3 ms` p50, `~59 MB` RSS, zero memory leaks under sustained load), fail-closed ECDSA bundle integrity, **0.00% FP** on 18,000 SME/Bank/Dev/Gaming sessions (incl. 3,000 blind OOD), **100.0% TPR / 99.3% family accuracy** on 2,000 blind 2026 attacks, and stateless zero-PII Edge Judge verification (0 text/paths/PII/storage, silenced in Strict Offline) |
+| **Anti-Disk-Thrashing & Soak Stability (`R92`, `R114–R116`)** | 44,000+ simulated soak events (clipboard, network flows, SQLite WAL, `McpAuditLog` 25.6× speedup, bounded memory & handles) |
 | **Regex Latency & ReDoS Guarantee (`R93`)** | **110 / 110** patterns `< 5 ms` on 64 KB adversarial inputs (worst `4.62 ms`) |
 | **Memory & Handle Torture (`R92`)** | **10,000** steady-state iterations (`+132 KiB` heap, `+0` handles) |
 | **Live Workstation Capture** | **378,337** outbound flows across **1,265** processes and **17,028** endpoints |

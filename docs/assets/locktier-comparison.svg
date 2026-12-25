@@ -369,7 +369,7 @@
       <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
       <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <text x="28" y="16" class="sans val-lt">GPL-3.0 + 5 Lean 4 Proofs</text>
-      <text x="28" y="36" class="sans val-lt-sub">114+ red-team rounds · SBOM/SLSA</text>
+      <text x="28" y="36" class="sans val-lt-sub">116 red-team rounds · SBOM/SLSA</text>
     </g>
 
     <g transform="translate(804, 15)">

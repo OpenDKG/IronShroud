@@ -42,7 +42,7 @@ We believe CISOs, CTOs, and TPRM reviewers deserve radical honesty—we never co
 
 | Assurance Control | Status Today (`v1.3`) | Enterprise / Pilot-Funded Roadmap |
 |---|---|---|
-| **Security Testing & Formal Verification** | **114 consecutive internal red-team, adversarial fuzzing, soak & zero-FP rounds (`R1–R114`)** + **5 Lean 4 formal proofs** + **4,600+ automated regression tests** | Annual accredited third-party penetration test (**CREST / independent firm**) |
+| **Security Testing & Formal Verification** | **116 consecutive internal red-team, adversarial fuzzing, soak & zero-FP rounds (`R1–R116`)** + **5 Lean 4 formal proofs** + **4,700+ automated regression tests** | Annual accredited third-party penetration test (**CREST / independent firm**) |
 | **Build Integrity & Supply Chain** | Published `SHA256SUMS.txt`, ECDSA P-256 signed model/shield manifests, reproducible builds, CycloneDX/SPDX SBOM workflow | HSM-backed EV Authenticode MSI & Apple-notarized enterprise PKG |
 | **Compliance & Governance** | Local-first non-sub-processor architecture, Strict Offline air-gap mode, EU AI Act / NIS2 / DORA / CBUAE evidence packs | Pilot-funded **ISO 27001** / **SOC 2 Type II** attestation & dedicated SLA/cyber-insurance schedules |
 
