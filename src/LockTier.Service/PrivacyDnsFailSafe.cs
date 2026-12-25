@@ -52,15 +52,26 @@ public static class PrivacyDnsFailSafe
         "tap-windows", "nordlynx", "nordlayer", "cloudflarewarp", "cloudflare warp",
         "tailscale", "zerotier", "expressvpn", "surfshark", "anyconnect",
         "globalprotect", "pangp", "fortinet", "fortissl", "forticlient",
-        "zscaler", "sonicwall", "checkpoint", "ivanti", "pulsesecure", "sophos",
-        "ivpn", "windscribe",
+        "zscaler", "sonicwall", "checkpoint", "check point", "cisco secure client",
+        "ivanti", "pulsesecure", "sophos", "ivpn", "windscribe",
+        "wan miniport (ikev2)", "wan miniport (l2tp)", "wan miniport (pptp)",
+        "wan miniport (sstp)",
     ];
 
-    /// <summary>True when an adapter name or description matches a known consumer, SME, or corporate VPN tunnel.</summary>
+    /// <summary>
+    /// True when an adapter's driver-supplied description matches a known consumer, SME, or corporate
+    /// VPN tunnel. The connection alias (adapter name) is user-renamable, so it is only used as a
+    /// fallback on platforms that do not expose a description; matching it would let a renamed
+    /// physical NIC disable DNS enforcement.
+    /// </summary>
     public static bool IsVpnAdapterName(string? name, string? description)
     {
-        var combined = $"{name} {description}";
-        return VpnAdapterKeywords.Any(k => combined.Contains(k, StringComparison.OrdinalIgnoreCase));
+        if (!TryGetAdapterIdentity(name, description, out var identity))
+        {
+            return false;
+        }
+
+        return VpnAdapterKeywords.Any(k => identity.Contains(k, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -81,9 +92,7 @@ public static class PrivacyDnsFailSafe
                     continue;
                 }
 
-                var combined = $"{adapter.Name} {adapter.Description}";
-                var isVpnByName = VpnAdapterKeywords.Any(k =>
-                    combined.Contains(k, StringComparison.OrdinalIgnoreCase));
+                var isVpnByName = IsVpnAdapterName(adapter.Name, adapter.Description);
                 var isTunnelWithIp = adapter.NetworkInterfaceType == NetworkInterfaceType.Tunnel &&
                     adapter.GetIPProperties().UnicastAddresses.Any(u =>
                         !IPAddress.IsLoopback(u.Address) &&
@@ -317,28 +326,43 @@ public static class PrivacyDnsFailSafe
             .ToArray();
     }
 
-    /// <summary>True when the adapter name or description looks like a virtual or tunnel interface.</summary>
+    /// <summary>
+    /// True when the adapter's driver-supplied description looks like a virtual or tunnel interface.
+    /// The user-renamable alias is only consulted when no description is available, so renaming a
+    /// physical NIC cannot push it behind another adapter during target selection.
+    /// </summary>
     public static bool IsVirtualInterface(string? name, string? description)
     {
-        var combined = $"{name} {description}";
-        return combined.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("WSL", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("Docker", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("VMware", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("WireGuard", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("Tailscale", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("ZeroTier", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("Cloudflare", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("NordLayer", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("Zscaler", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("PanGP", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("AnyConnect", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("Forti", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("SonicWall", StringComparison.OrdinalIgnoreCase) ||
-               combined.Contains("CheckPoint", StringComparison.OrdinalIgnoreCase);
+        if (!TryGetAdapterIdentity(name, description, out var identity))
+        {
+            return false;
+        }
+
+        return identity.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("WSL", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("Docker", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("VMware", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("TAP-Windows", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("WireGuard", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("Tailscale", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("ZeroTier", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("Cloudflare", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("NordLayer", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("Zscaler", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("PanGP", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("AnyConnect", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("Forti", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("SonicWall", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("CheckPoint", StringComparison.OrdinalIgnoreCase) ||
+               identity.Contains("Check Point", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryGetAdapterIdentity(string? name, string? description, out string identity)
+    {
+        identity = string.IsNullOrWhiteSpace(description) ? (name ?? string.Empty) : description;
+        return !string.IsNullOrWhiteSpace(identity);
     }
 
     private static string[] FilterNonLoopbackAddresses(IEnumerable<string>? addresses) =>
