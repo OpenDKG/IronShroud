@@ -40,7 +40,7 @@ public static class LockTierAlertService
     private static Window? _current;
     private static Func<bool>? _fullscreenOverrideForTests;
     private static Func<bool>? _suppressUserPromptsOverrideForTests;
-    private static long _lastPolicyCheckTicks;
+    private static long _lastPolicyCheckTicks = -1;
     private static bool _cachedSuppressUserPrompts;
 
     /// <summary>Test seam for deterministic fullscreen / Focus Assist suppression checks.</summary>
@@ -65,7 +65,7 @@ public static class LockTierAlertService
         }
 
         var now = Environment.TickCount64;
-        if (now - _lastPolicyCheckTicks < 15_000)
+        if (_lastPolicyCheckTicks >= 0 && now - _lastPolicyCheckTicks < 15_000)
         {
             return _cachedSuppressUserPrompts;
         }
@@ -79,7 +79,9 @@ public static class LockTierAlertService
         }
         catch
         {
-            _cachedSuppressUserPrompts = false;
+            // Fail closed: an unexpected license/policy load failure must not silently re-enable
+            // desktop popups on a managed endpoint. Alerts still record in AlertCenter history.
+            _cachedSuppressUserPrompts = true;
         }
 
         return _cachedSuppressUserPrompts;
@@ -140,6 +142,13 @@ public static class LockTierAlertService
         // Record alerts in the in-app bell history only while notifications are enabled (or forced
         // by an explicit preview), so switching notifications off also keeps the red badge quiet.
         AlertCenter.Record(title, message, page, focusApps, onOpen, critical);
+
+        // MDM Zero-Popup Managed Mode suppresses every desktop toast, including forced/preview
+        // alerts; the alert above is already recorded in AlertCenter history.
+        if (IsManagedZeroPopupActive())
+        {
+            return;
+        }
 
         if (Pending.Count >= MaxPendingToasts)
         {
@@ -315,7 +324,7 @@ public static class LockTierAlertService
         while (Pending.Count > 0)
         {
             var candidate = Pending.Dequeue();
-            if (candidate.Force || ShouldNotify(candidate.Critical))
+            if (!IsManagedZeroPopupActive() && (candidate.Force || ShouldNotify(candidate.Critical)))
             {
                 next = candidate;
                 break;
