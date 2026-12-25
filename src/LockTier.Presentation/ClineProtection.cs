@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
 using LockTier.Contracts.Blackbox;
@@ -13,6 +14,10 @@ namespace LockTier.Presentation;
 public sealed class ClineProtection
 {
     private const string Marker = "Managed by LockTier";
+
+    // Remember paths rejected by OS access controls (e.g. Windows Defender Controlled Folder
+    // Access on Documents\Cline\Hooks) so repeated status refreshes do not spam OS alerts.
+    private static readonly ConcurrentDictionary<string, byte> AccessDeniedPaths = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly string _userProfile;
 
@@ -60,7 +65,7 @@ public sealed class ClineProtection
 
     public bool EnsureInstalled()
     {
-        if (!IsClineDetected || !File.Exists(PythonPath))
+        if (!IsClineDetected || !File.Exists(PythonPath) || AccessDeniedPaths.ContainsKey(HookPath))
         {
             return false;
         }
@@ -91,7 +96,12 @@ public sealed class ClineProtection
 
             return true;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (UnauthorizedAccessException)
+        {
+            AccessDeniedPaths.TryAdd(HookPath, 0);
+            return false;
+        }
+        catch (IOException)
         {
             return false;
         }
