@@ -33,6 +33,10 @@
                                                             Classes.tone-ok="{Binding IsNeuralOn}"
                                                             Classes.tone-warn="{Binding IsNeuralOff}" />
                   </Border>
+                  <Border CornerRadius="10" Padding="8,2" VerticalAlignment="Center" Background="{DynamicResource LockTier.SurfaceAlt}">
+                    <controls:LockTierSelectableTextBlock Text="{Binding EnginePairText}" FontSize="9.5" FontWeight="SemiBold"
+                                                            Foreground="{DynamicResource LockTier.TextSecondary}" />
+                  </Border>
                 </StackPanel>
                 <controls:LockTierSelectableTextBlock Text="{Binding StatusText}" FontSize="11"
                                                         Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />

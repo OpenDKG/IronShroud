@@ -177,6 +177,22 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         ? $"Checked: {EventsScoredText} · Alerts: {HighConfCount} · Speed: {LatencyP50Text}"
         : "Paused · 0% CPU · Turn on for local behavioral AI protection";
 
+    public string EnginePairText
+    {
+        get
+        {
+            var enc = string.IsNullOrWhiteSpace(_activeModelVersion) ? "1.2.0" : _activeModelVersion;
+            if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
+            {
+                return $"Local Encoder v{enc} · Strict Offline (Local-Only)";
+            }
+
+            return EdgeJudgeEnabled
+                ? $"Local Encoder v{enc} · Edge Judge v1.3.1-edge (Hybrid)"
+                : $"Local Encoder v{enc} · Local Stage-1 Only";
+        }
+    }
+
     public bool HasFindings => FilteredFindings.Count > 0;
 
     public bool HasNoFindings => FilteredFindings.Count == 0;
@@ -311,6 +327,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
 
     partial void OnEdgeJudgeEnabledChanged(bool value)
     {
+        OnPropertyChanged(nameof(EnginePairText));
         if (_initializing) return;
         SaveSettings();
         ActionStatus = value
@@ -758,6 +775,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         OnPropertyChanged(nameof(SimpleStatusBadge));
         OnPropertyChanged(nameof(MiniButtonText));
         OnPropertyChanged(nameof(CompactMetricsText));
+        OnPropertyChanged(nameof(EnginePairText));
         OnPropertyChanged(nameof(IsMdmEnforced));
         OnPropertyChanged(nameof(MdmStatusText));
         RaiseSharingProperties();
