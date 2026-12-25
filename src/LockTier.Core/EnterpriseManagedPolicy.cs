@@ -60,11 +60,28 @@ public sealed record EnterpriseManagedPolicy
             return FailClosed("Managed policy path is invalid; failing closed with all managed controls locked.");
         }
 
-        if (!File.Exists(path) && !Directory.Exists(path))
+        try
         {
+            var pathAttributes = File.GetAttributes(path);
+            if ((pathAttributes & FileAttributes.ReparsePoint) != 0)
+            {
+                return FailClosed("Managed policy file rejected (reparse point / symlink / directory). Failing closed.");
+            }
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            if (IsReparsePointInPath(path))
+            {
+                return FailClosed("Managed policy path traverses a reparse point / symlink while the policy file is missing. Failing closed.");
+            }
+
             return Inactive(string.IsNullOrWhiteSpace(policyPath)
                 ? "No Enterprise managed policy active."
                 : $"No managed-policy.json deployed at {path}.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return FailClosed($"Managed policy path could not be inspected ({ex.Message}). Failing closed with all managed controls locked.");
         }
 
         var hasPolicyFeature = license.IsValid &&
@@ -78,7 +95,8 @@ public sealed record EnterpriseManagedPolicy
 
         try
         {
-            if (Directory.Exists(path) || IsReparsePointInPath(path))
+            var currentAttributes = File.GetAttributes(path);
+            if ((currentAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0 || IsReparsePointInPath(path))
             {
                 return FailClosed("Managed policy file rejected (reparse point / symlink / directory). Failing closed.");
             }
@@ -355,11 +373,24 @@ public sealed record EnterpriseManagedPolicy
             var current = Path.GetFullPath(path);
             while (!string.IsNullOrEmpty(current))
             {
-                if ((File.Exists(current) || Directory.Exists(current)) &&
-                    !IsMacOsSystemRootSymlink(current) &&
-                    (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                if (!IsMacOsSystemRootSymlink(current))
                 {
-                    return true;
+                    FileAttributes attributes;
+                    try
+                    {
+                        attributes = File.GetAttributes(current);
+                    }
+                    catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                    {
+                        // Component is absent; keep walking ancestors so a dangling reparse point
+                        // higher in the path is still detected instead of looking like "no policy".
+                        attributes = default;
+                    }
+
+                    if ((attributes & FileAttributes.ReparsePoint) != 0)
+                    {
+                        return true;
+                    }
                 }
 
                 var parent = Path.GetDirectoryName(current);
