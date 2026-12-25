@@ -3189,6 +3189,11 @@ public static class AgentCommandGuard
                         closing = window.find("]")
                         if "[" in window and closing > 0:
                             window = text[start:start + size + closing]
+                        # A run of wildcards without any literal character (masked passwords
+                        # such as "****" in CLI invocations) is not a path glob and must not
+                        # match hidden credential-store names.
+                        if not any(_ch not in "*?[]\\/" for _ch in window):
+                            continue
                         if _glob_fullmatch(window, candidate):
                             return True
             return False
