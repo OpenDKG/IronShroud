@@ -81,7 +81,8 @@ internal static class SetupDefaults
         bool blackboxInstalled = false,
         bool dkgInstalled = false,
         bool hooksInstalled = false,
-        string? expectedServiceSha256 = null)
+        string? expectedServiceSha256 = null,
+        bool serviceRegistrationAttempted = false)
     {
         var mode = options.EffectiveMode;
         var profileName = mode switch
@@ -177,7 +178,7 @@ internal static class SetupDefaults
             if (options.RequiresWindowsService)
             {
                 var serviceInstalled = serviceAlreadyRegistered;
-                if (!serviceInstalled)
+                if (!serviceInstalled && !serviceRegistrationAttempted)
                 {
                     report($"{modeLabel}: registering the LockTier Windows service (one elevation prompt).");
                     serviceInstalled = InstallService(

@@ -901,7 +901,8 @@ internal static class SetupInstaller
                         blackboxInstalled,
                         dkgInstalled,
                         options.EffectiveInstallAgentHooks,
-                        expectedServiceSha256)
+                        expectedServiceSha256,
+                        serviceRegistrationAttempted: options.RequiresWindowsService)
                     .ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(defaults.Warning))
                 {
