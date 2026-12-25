@@ -7,11 +7,10 @@ Copyright (c) 2026 a-51-50. All rights reserved.
 This repository contains both:
 
 1. **Community Components:** Open-source components marked with `SPDX-License-Identifier: GPL-3.0-or-later`, governed by the GNU General Public License v3.0 (`LICENSE`).
-2. **Commercial Enterprise Modules:** Proprietary modules marked with `SPDX-License-Identifier: LicenseRef-Commercial`, including:
-   - `src/LockTier.Presentation/LockTierLicenseVerifier.cs` (offline ECDSA P-256 license verification & revocation)
-   - `src/LockTier.Presentation/EnterpriseDlpEngine.cs` (PII/GDPR/HIPAA DLP, custom organization regex policies, and SIEM export)
-   - `src/LockTier.Presentation/EnterpriseManagedPolicy.cs` (MDM/GPO managed policy enforcement locks)
-   - Any additional Enterprise connectors, SSO/Azure/Sentinel integrations, or modules marked `LicenseRef-Commercial`.
+2. **Commercial Enterprise Modules:** Proprietary modules marked with `SPDX-License-Identifier: LicenseRef-Commercial` (distributed via the private Enterprise build overlay rather than the public Community stubs), including:
+   - Offline ECDSA P-256 commercial license verification & revocation (`LockTierLicenseVerifier`)
+   - Commercial PII/GDPR/HIPAA/UAE PDPL DLP, custom organization regex policies, and OCSF/CEF SIEM export (`EnterpriseDlpEngine`)
+   - Self-hosted Enterprise Fleet Dashboard, SSO/Azure/Sentinel connectors, and any additional modules marked `LicenseRef-Commercial`.
 
 ## 2. License Grant
 
