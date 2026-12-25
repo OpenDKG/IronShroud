@@ -402,23 +402,23 @@
       "locktier.core": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.2.1, )"
+          "LockTier.Contracts": "[1.3.0, )"
         }
       },
       "locktier.infrastructure.windows": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.2.1, )",
-          "LockTier.Core": "[1.2.1, )",
-          "LockTier.Presentation": "[1.2.1, )",
-          "LockTier.Service.Hosting": "[1.2.1, )",
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )",
+          "LockTier.Presentation": "[1.3.0, )",
+          "LockTier.Service.Hosting": "[1.3.0, )",
           "System.Management": "[10.0.14, )"
         }
       },
       "locktier.persistence": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.2.1, )",
+          "LockTier.Contracts": "[1.3.0, )",
           "Microsoft.Data.Sqlite": "[10.0.14, )"
         }
       },
@@ -426,33 +426,33 @@
         "type": "Project",
         "dependencies": {
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "LockTier.Contracts": "[1.2.1, )",
-          "LockTier.Core": "[1.2.1, )"
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )"
         }
       },
       "locktier.service": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.2.1, )",
-          "LockTier.Core": "[1.2.1, )",
-          "LockTier.Infrastructure.Windows": "[1.2.1, )",
-          "LockTier.Persistence": "[1.2.1, )",
-          "LockTier.Service.Hosting": "[1.2.1, )",
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )",
+          "LockTier.Infrastructure.Windows": "[1.3.0, )",
+          "LockTier.Persistence": "[1.3.0, )",
+          "LockTier.Service.Hosting": "[1.3.0, )",
           "Microsoft.Extensions.Hosting.WindowsServices": "[10.0.14, )"
         }
       },
       "locktier.service.hosting": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.2.1, )",
-          "LockTier.Core": "[1.2.1, )"
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )"
         }
       },
       "locktier.setup": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.2.1, )",
-          "LockTier.Presentation": "[1.2.1, )"
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Presentation": "[1.3.0, )"
         }
       },
       "CommunityToolkit.Mvvm": {

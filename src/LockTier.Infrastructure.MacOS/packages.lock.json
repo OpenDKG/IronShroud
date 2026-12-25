@@ -14,22 +14,22 @@
       "locktier.core": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.4, )"
+          "LockTier.Contracts": "[1.3.0, )"
         }
       },
       "locktier.infrastructure.unix": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.4, )",
-          "LockTier.Core": "[1.4.4, )",
-          "LockTier.Service.Hosting": "[1.4.4, )"
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )",
+          "LockTier.Service.Hosting": "[1.3.0, )"
         }
       },
       "locktier.service.hosting": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.4, )",
-          "LockTier.Core": "[1.4.4, )"
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )"
         }
       }
     }

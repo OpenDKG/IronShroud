@@ -20,7 +20,7 @@
       "locktier.core": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.4, )"
+          "LockTier.Contracts": "[1.3.0, )"
         }
       }
     }

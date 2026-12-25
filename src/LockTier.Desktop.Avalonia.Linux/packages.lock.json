@@ -216,22 +216,22 @@
       "locktier.core": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.4, )"
+          "LockTier.Contracts": "[1.3.0, )"
         }
       },
       "locktier.persistence": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.4, )",
+          "LockTier.Contracts": "[1.3.0, )",
           "Microsoft.Data.Sqlite": "[10.0.14, )"
         }
       },
       "locktier.presentation": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.4, )",
-          "LockTier.Core": "[1.4.4, )",
-          "CommunityToolkit.Mvvm": "[8.4.2, )"
+          "CommunityToolkit.Mvvm": "[8.4.2, )",
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )"
         }
       },
       "locktier.ui.avalonia": {
@@ -239,8 +239,8 @@
         "dependencies": {
           "Avalonia": "[12.1.5, )",
           "Avalonia.Themes.Fluent": "[12.1.5, )",
-          "LockTier.Contracts": "[1.4.4, )",
-          "LockTier.Presentation": "[1.4.4, )"
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Presentation": "[1.3.0, )"
         }
       },
       "Avalonia": {

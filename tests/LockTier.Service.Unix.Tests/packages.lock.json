@@ -389,60 +389,60 @@
       "locktier.core": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.8, )"
+          "LockTier.Contracts": "[1.3.0, )"
         }
       },
       "locktier.infrastructure.linux": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.8, )",
-          "LockTier.Core": "[1.4.8, )",
-          "LockTier.Infrastructure.Unix": "[1.4.8, )",
-          "LockTier.Service.Hosting": "[1.4.8, )"
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )",
+          "LockTier.Infrastructure.Unix": "[1.3.0, )",
+          "LockTier.Service.Hosting": "[1.3.0, )"
         }
       },
       "locktier.infrastructure.macos": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.8, )",
-          "LockTier.Core": "[1.4.8, )",
-          "LockTier.Infrastructure.Unix": "[1.4.8, )",
-          "LockTier.Service.Hosting": "[1.4.8, )"
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )",
+          "LockTier.Infrastructure.Unix": "[1.3.0, )",
+          "LockTier.Service.Hosting": "[1.3.0, )"
         }
       },
       "locktier.infrastructure.unix": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.8, )",
-          "LockTier.Core": "[1.4.8, )",
-          "LockTier.Service.Hosting": "[1.4.8, )"
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )",
+          "LockTier.Service.Hosting": "[1.3.0, )"
         }
       },
       "locktier.persistence": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.8, )",
+          "LockTier.Contracts": "[1.3.0, )",
           "Microsoft.Data.Sqlite": "[10.0.14, )"
         }
       },
       "locktier.service": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.8, )",
-          "LockTier.Core": "[1.4.8, )",
-          "LockTier.Infrastructure.Linux": "[1.4.8, )",
-          "LockTier.Infrastructure.MacOS": "[1.4.8, )",
-          "LockTier.Infrastructure.Unix": "[1.4.8, )",
-          "LockTier.Persistence": "[1.4.8, )",
-          "LockTier.Service.Hosting": "[1.4.8, )",
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )",
+          "LockTier.Infrastructure.Linux": "[1.3.0, )",
+          "LockTier.Infrastructure.MacOS": "[1.3.0, )",
+          "LockTier.Infrastructure.Unix": "[1.3.0, )",
+          "LockTier.Persistence": "[1.3.0, )",
+          "LockTier.Service.Hosting": "[1.3.0, )",
           "Microsoft.Extensions.Hosting": "[10.0.14, )"
         }
       },
       "locktier.service.hosting": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.4.8, )",
-          "LockTier.Core": "[1.4.8, )"
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )"
         }
       },
       "Microsoft.Data.Sqlite": {

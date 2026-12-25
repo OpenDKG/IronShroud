@@ -96,7 +96,7 @@
       "locktier": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Presentation": "[1.2.4, )"
+          "LockTier.Presentation": "[1.3.0, )"
         }
       },
       "locktier.contracts": {
@@ -105,15 +105,15 @@
       "locktier.core": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.2.4, )"
+          "LockTier.Contracts": "[1.3.0, )"
         }
       },
       "locktier.presentation": {
         "type": "Project",
         "dependencies": {
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "LockTier.Contracts": "[1.2.4, )",
-          "LockTier.Core": "[1.2.4, )"
+          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Core": "[1.3.0, )"
         }
       },
       "CommunityToolkit.Mvvm": {
