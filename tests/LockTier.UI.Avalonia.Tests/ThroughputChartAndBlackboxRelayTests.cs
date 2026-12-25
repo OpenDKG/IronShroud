@@ -67,6 +67,47 @@ public sealed class ThroughputChartAndBlackboxRelayTests
     }
 
     [Fact]
+    public void Observed_network_flows_classify_benign_apps_cleanly_and_flag_temp_or_lolbin_c2()
+    {
+        var chrome = LockTierNeuralDashboardPageViewModel.BuildObservedNetworkFlowEvent(
+            "chrome.exe", @"C:\Program Files\Google\Chrome\Application\chrome.exe", "108.177.96.188", 5228, isLocalOrPrivate: false);
+        Assert.Equal("chrome", chrome.AppFamily);
+        Assert.Equal("browser", chrome.ParentClass);
+        Assert.Equal(string.Empty, chrome.Domain);
+        Assert.False(chrome.DestIsNewEndpoint);
+        Assert.True(chrome.UserTrustedApp);
+
+        var python = LockTierNeuralDashboardPageViewModel.BuildObservedNetworkFlowEvent(
+            "python.exe", @"C:\Python312\python.exe", "46.101.206.53", 443, isLocalOrPrivate: false);
+        Assert.Equal("python", python.AppFamily);
+        Assert.Equal("ide", python.ParentClass);
+        Assert.Equal(string.Empty, python.Domain);
+        Assert.False(python.DestIsNewEndpoint);
+
+        var openChamber = LockTierNeuralDashboardPageViewModel.BuildObservedNetworkFlowEvent(
+            "OpenChamber.exe", @"C:\Users\dev\AppData\Local\Programs\OpenChamber\OpenChamber.exe", "104.18.10.66", 443, isLocalOrPrivate: false);
+        Assert.Equal("openchamber", openChamber.AppFamily);
+        Assert.Equal("ai_agent", openChamber.ParentClass);
+        Assert.Equal(string.Empty, openChamber.Domain);
+        Assert.False(openChamber.DestIsNewEndpoint);
+
+        var dropper = LockTierNeuralDashboardPageViewModel.BuildObservedNetworkFlowEvent(
+            "payload.exe", @"C:\Users\dev\AppData\Local\Temp\payload.exe", "185.220.101.4", 4444, isLocalOrPrivate: false);
+        Assert.Equal("unknown", dropper.ParentClass);
+        Assert.True(dropper.IsTempOrDownloads);
+        Assert.True(dropper.DestIsNewEndpoint);
+        Assert.False(dropper.IsSignedBinary);
+        Assert.False(dropper.UserTrustedApp);
+
+        var ps = LockTierNeuralDashboardPageViewModel.BuildObservedNetworkFlowEvent(
+            "powershell.exe", @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", "185.220.101.4", 4444, isLocalOrPrivate: false);
+        Assert.Equal("shell", ps.ParentClass);
+        Assert.True(ps.IsLolbin);
+        Assert.True(ps.DestIsNewEndpoint);
+        Assert.False(ps.UserTrustedApp);
+    }
+
+    [Fact]
     public async Task Set_blackbox_and_dkg_relay_commands_are_idempotent_and_respect_strict_offline()
     {
         var previousOffline = Environment.GetEnvironmentVariable(StrictOfflineGate.OfflineEnvVariable);

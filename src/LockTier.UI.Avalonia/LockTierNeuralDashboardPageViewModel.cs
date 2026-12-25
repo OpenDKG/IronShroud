@@ -64,7 +64,38 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     private string _activeModelVersion = "1.1.0";
     private Func<NeuralFindingRow, string, string>? _enterpriseOcsfFormatter;
     private readonly Dictionary<string, DateTimeOffset> _observedFlows = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DateTimeOffset> _recentFindingDedupe = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset _lastLiveHealthRefreshUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastFindingHealthRefreshUtc = DateTimeOffset.MinValue;
+
+    private static readonly HashSet<string> BrowserProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "safari", "arc",
+        "waterfox", "librewolf", "thorium", "chromium", "msedgewebview2", "webview2", "guardian",
+    };
+
+    private static readonly HashSet<string> AiAgentProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "openchamber", "opencode", "claude", "codex", "copilot", "gemini", "cline", "zcode",
+        "hermes", "openclaw", "ollama", "lmstudio", "antigravity", "language_server_windows_x64",
+    };
+
+    private static readonly HashSet<string> IdeAndDevProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "code", "cursor", "windsurf", "rider", "devenv", "idea64", "pycharm64", "webstorm64",
+        "goland64", "clion64", "dotnet", "node", "python", "python3", "py", "git", "git-remote-https",
+        "cargo", "rustc", "go", "java", "javaw", "docker", "com.docker.backend", "podman", "wsl",
+        "ssh", "gh", "npm", "pnpm", "bun", "uv", "pip", "conda", "clang", "msbuild", "warp",
+    };
+
+    private static readonly HashSet<string> LolbinProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "powershell", "pwsh", "cmd", "wscript", "cscript", "mshta", "rundll32", "regsvr32",
+        "certutil", "bitsadmin", "msiexec", "wmic", "schtasks", "curl", "wget", "bash", "sh",
+        "zsh", "nc", "ncat", "socat", "pythonw",
+    };
+
+    private static readonly HashSet<int> HighRiskC2Ports = [4444, 1337, 31337, 6667, 9001, 9050, 9222];
 
     public LockTierNeuralDashboardPageViewModel(IUserInteraction ui)
         : base("Neural Dashboard", "Local behavioral AI shield — detects stealth threats privately on your CPU", "\uE950")
@@ -97,7 +128,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         var enqueued = 0;
         foreach (var row in connections)
         {
-            if (enqueued >= 16)
+            if (enqueued >= 8)
             {
                 break;
             }
@@ -131,30 +162,13 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                 continue;
             }
 
-            _observedFlows[key] = now.AddMinutes(5);
+            _observedFlows[key] = now.AddMinutes(10);
             if (_observedFlows.Count > 512)
             {
                 PruneObservedFlows(now);
             }
 
-            var isTempOrDownloads =
-                appPath.Contains(@"\Temp\", StringComparison.OrdinalIgnoreCase) ||
-                appPath.Contains(@"\Downloads\", StringComparison.OrdinalIgnoreCase) ||
-                appPath.Contains("/tmp/", StringComparison.OrdinalIgnoreCase) ||
-                appPath.Contains("/Downloads/", StringComparison.OrdinalIgnoreCase);
-
-            var ev = new NormalizedBehaviorEvent(
-                EntityId: $"net:{appName.ToLowerInvariant()}",
-                Surface: "network_flow",
-                AppFamily: appName.ToLowerInvariant(),
-                ParentClass: "unknown",
-                Text: $"outbound {appName} -> {host}:{port}",
-                IsSignedBinary: !isTempOrDownloads,
-                IsTempOrDownloads: isTempOrDownloads,
-                DestIsPublic: !isLocalOrPrivate,
-                DestIsNewEndpoint: true,
-                DestPort: port,
-                Domain: host);
+            var ev = BuildObservedNetworkFlowEvent(appName, appPath, host, port, isLocalOrPrivate);
 
             if (_client.TryEnqueue(ev))
             {
@@ -167,6 +181,122 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             _lastLiveHealthRefreshUtc = now;
             _ = RefreshHealthAsync();
         }
+    }
+
+    internal static NormalizedBehaviorEvent BuildObservedNetworkFlowEvent(
+        string appName,
+        string appPath,
+        string host,
+        int port,
+        bool isLocalOrPrivate)
+    {
+        var normalizedApp = NormalizeProcessFamily(appName);
+        var isIpLiteral = IPAddress.TryParse(host, out _);
+        var isTempOrDownloads =
+            appPath.Contains(@"\Temp\", StringComparison.OrdinalIgnoreCase) ||
+            appPath.Contains(@"\Tmp\", StringComparison.OrdinalIgnoreCase) ||
+            appPath.Contains(@"\Downloads\", StringComparison.OrdinalIgnoreCase) ||
+            appPath.Contains(@"\Users\Public\", StringComparison.OrdinalIgnoreCase) ||
+            appPath.Contains("/tmp/", StringComparison.OrdinalIgnoreCase) ||
+            appPath.Contains("/var/tmp/", StringComparison.OrdinalIgnoreCase) ||
+            appPath.Contains("/Downloads/", StringComparison.OrdinalIgnoreCase);
+
+        var isSystemDir =
+            appPath.Contains(@"\Windows\", StringComparison.OrdinalIgnoreCase) ||
+            appPath.StartsWith("/System/", StringComparison.OrdinalIgnoreCase) ||
+            appPath.StartsWith("/usr/", StringComparison.OrdinalIgnoreCase) ||
+            appPath.StartsWith("/bin/", StringComparison.OrdinalIgnoreCase) ||
+            appPath.StartsWith("/sbin/", StringComparison.OrdinalIgnoreCase);
+
+        var isLolbin = LolbinProcessNames.Contains(normalizedApp);
+        var isHighRiskC2Port = HighRiskC2Ports.Contains(port);
+
+        string parentClass;
+        bool isSigned;
+        bool userTrusted;
+        bool destIsNew;
+
+        if (isTempOrDownloads)
+        {
+            parentClass = "unknown";
+            isSigned = false;
+            userTrusted = false;
+            destIsNew = true;
+        }
+        else if (isLolbin)
+        {
+            parentClass = "shell";
+            isSigned = true;
+            userTrusted = false;
+            destIsNew = true;
+        }
+        else if (BrowserProcessNames.Contains(normalizedApp))
+        {
+            parentClass = "browser";
+            isSigned = true;
+            userTrusted = true;
+            destIsNew = isHighRiskC2Port;
+        }
+        else if (AiAgentProcessNames.Contains(normalizedApp))
+        {
+            parentClass = "ai_agent";
+            isSigned = true;
+            userTrusted = true;
+            destIsNew = isHighRiskC2Port;
+        }
+        else if (IdeAndDevProcessNames.Contains(normalizedApp))
+        {
+            parentClass = "ide";
+            isSigned = true;
+            userTrusted = true;
+            destIsNew = isHighRiskC2Port;
+        }
+        else if (isHighRiskC2Port)
+        {
+            parentClass = "unknown";
+            isSigned = false;
+            userTrusted = false;
+            destIsNew = true;
+        }
+        else
+        {
+            // Regular installed OS, enterprise, comms, or gaming applications connecting on non-C2 ports.
+            parentClass = "system";
+            isSigned = true;
+            userTrusted = true;
+            destIsNew = false;
+        }
+
+        return new NormalizedBehaviorEvent(
+            EntityId: $"net:{normalizedApp}",
+            Surface: "network_flow",
+            AppFamily: normalizedApp,
+            ParentClass: parentClass,
+            Text: $"outbound {normalizedApp} -> {host}:{port}",
+            IsSignedBinary: isSigned,
+            IsSystemDir: isSystemDir,
+            IsTempOrDownloads: isTempOrDownloads,
+            IsLolbin: isLolbin,
+            DestIsPublic: !isLocalOrPrivate,
+            DestIsNewEndpoint: destIsNew,
+            DestPort: port,
+            Domain: isIpLiteral ? string.Empty : host,
+            UserTrustedApp: userTrusted);
+    }
+
+    private static string NormalizeProcessFamily(string raw)
+    {
+        var clean = raw.Trim().ToLowerInvariant();
+        if (clean.EndsWith(".exe", StringComparison.Ordinal))
+        {
+            clean = clean[..^4];
+        }
+        else if (clean.EndsWith(".app", StringComparison.Ordinal))
+        {
+            clean = clean[..^4];
+        }
+
+        return clean.Length == 0 ? "unknown" : clean;
     }
 
     private static string SanitizeObservedLabel(string? raw, int maxLen)
@@ -1112,6 +1242,24 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         Dispatcher.UIThread.Post(() =>
         {
             if (_disposed) return;
+
+            var nowUtc = DateTimeOffset.UtcNow;
+            var dedupeKey = $"{ev.EntityId}|{score.Family}|{row.Detail}";
+            if (_recentFindingDedupe.TryGetValue(dedupeKey, out var suppressedUntil) && suppressedUntil > nowUtc)
+            {
+                return;
+            }
+
+            if (_recentFindingDedupe.Count > 256)
+            {
+                foreach (var stale in _recentFindingDedupe.Where(kv => kv.Value <= nowUtc).Select(kv => kv.Key).ToList())
+                {
+                    _recentFindingDedupe.Remove(stale);
+                }
+            }
+
+            _recentFindingDedupe[dedupeKey] = nowUtc.AddSeconds(60);
+
             Findings.Insert(0, row);
             while (Findings.Count > 100)
             {
@@ -1129,7 +1277,12 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                     page: typeof(LockTierNeuralDashboardPageViewModel),
                     critical: true);
             }
-            _ = RefreshHealthAsync();
+
+            if (nowUtc - _lastFindingHealthRefreshUtc >= TimeSpan.FromSeconds(5))
+            {
+                _lastFindingHealthRefreshUtc = nowUtc;
+                _ = RefreshHealthAsync();
+            }
         });
     }
 
