@@ -353,102 +353,276 @@
             </Border>
           </Grid>
 
-          <!-- Tab 2: Live Scored Events Feed (last 100 in-memory events, zero disk writes) -->
-          <Grid MinHeight="240" IsVisible="{Binding IsScoredEventsTab}">
-            <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Padding="14,12"
-                    VerticalAlignment="Top" IsVisible="{Binding HasNoRecentScoredEvents}">
-              <controls:LockTierSelectableTextBlock Text="No events scored in this UI session yet. As apps open outbound connections, AI tools run, or you click 'Test Neural' above, every locally inspected event appears here in real time."
-                                                      FontSize="11.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-            </Border>
-            <ListBox Classes="flat-list" Background="Transparent" BorderThickness="0" MaxHeight="340"
-                     IsVisible="{Binding HasRecentScoredEvents}"
-                     AutoScrollToSelectedItem="False"
-                     ScrollViewer.BringIntoViewOnFocusChange="False"
-                     ItemsSource="{Binding RecentScoredEvents}">
-              <ListBox.ItemTemplate>
-                <DataTemplate>
-                  <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,7"
-                          BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1">
-                    <Grid ColumnDefinitions="64,76,78,*,Auto" ColumnSpacing="10">
-                      <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding TimeLabel}" Classes="mono" FontSize="10"
-                                                              Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-                      <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2"
-                              HorizontalAlignment="Left" VerticalAlignment="Center">
-                        <controls:LockTierSelectableTextBlock Text="{Binding SurfaceLabel}" FontSize="9.5" FontWeight="SemiBold"
-                                                                Foreground="{DynamicResource LockTier.TextSecondary}" />
-                      </Border>
-                      <Border Grid.Column="2" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2"
-                              HorizontalAlignment="Left" VerticalAlignment="Center">
-                        <controls:LockTierSelectableTextBlock Text="{Binding VerdictLabel}" FontSize="9.5" FontWeight="Bold"
-                                                                Classes.tone-ok="{Binding IsClear}"
-                                                                Classes.tone-warn="{Binding IsAdvisory}"
-                                                                Classes.tone-fail="{Binding HighConfidence}" />
-                      </Border>
-                      <StackPanel Grid.Column="3" Spacing="1" VerticalAlignment="Center">
-                        <controls:LockTierSelectableTextBlock Text="{Binding AppFamily}" FontSize="11" FontWeight="SemiBold"
-                                                                Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                        <controls:LockTierSelectableTextBlock Text="{Binding Detail}" FontSize="10"
-                                                                Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
-                      </StackPanel>
-                      <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <controls:LockTierSelectableTextBlock Text="{Binding ScoreText}" Classes="mono" FontSize="10.5" FontWeight="Bold"
-                                                                Classes.tone-ok="{Binding IsClear}"
-                                                                Classes.tone-warn="{Binding IsAdvisory}"
-                                                                Classes.tone-fail="{Binding HighConfidence}" VerticalAlignment="Center" />
-                        <controls:LockTierSelectableTextBlock Text="{Binding LatencyText}" Classes="mono" FontSize="10"
+          <!-- Tab 2: Live Scored Events Feed + Right Event Inspector -->
+          <Grid ColumnDefinitions="*,12,350" MinHeight="240" IsVisible="{Binding IsScoredEventsTab}">
+            <Grid Grid.Column="0">
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Padding="14,12"
+                      VerticalAlignment="Top" IsVisible="{Binding HasNoRecentScoredEvents}">
+                <controls:LockTierSelectableTextBlock Text="No events scored in this UI session yet. As apps open outbound connections, AI tools run, or you click 'Test Neural' above, every locally inspected event appears here in real time."
+                                                        FontSize="11.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              </Border>
+              <ListBox Classes="flat-list" Background="Transparent" BorderThickness="0" MaxHeight="340"
+                       IsVisible="{Binding HasRecentScoredEvents}"
+                       AutoScrollToSelectedItem="False"
+                       ScrollViewer.BringIntoViewOnFocusChange="False"
+                       controls:DataListSelection.SelectOnPointerPress="True"
+                       ItemsSource="{Binding RecentScoredEvents}"
+                       SelectedItem="{Binding SelectedScoredEvent, Mode=TwoWay}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,7"
+                            BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1"
+                            Tag="{Binding $parent[ListBox].DataContext}">
+                      <Border.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Copy summary"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyScoredEventSummaryCommand}"
+                                    CommandParameter="{Binding}" />
+                          <MenuItem Header="Copy JSON"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyScoredEventJsonCommand}"
+                                    CommandParameter="{Binding}" />
+                          <MenuItem Header="Mark benign (Allowlist)"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.AllowlistScoredEventCommand}"
+                                    CommandParameter="{Binding}" />
+                        </ContextMenu>
+                      </Border.ContextMenu>
+                      <Grid ColumnDefinitions="64,74,76,*,Auto" ColumnSpacing="8">
+                        <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding TimeLabel}" Classes="mono" FontSize="10"
                                                                 Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2"
+                                HorizontalAlignment="Left" VerticalAlignment="Center">
+                          <controls:LockTierSelectableTextBlock Text="{Binding SurfaceLabel}" FontSize="9.5" FontWeight="SemiBold"
+                                                                  Foreground="{DynamicResource LockTier.TextSecondary}" />
+                        </Border>
+                        <Border Grid.Column="2" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2"
+                                HorizontalAlignment="Left" VerticalAlignment="Center">
+                          <controls:LockTierSelectableTextBlock Text="{Binding VerdictLabel}" FontSize="9.5" FontWeight="Bold"
+                                                                  Classes.tone-ok="{Binding IsClear}"
+                                                                  Classes.tone-warn="{Binding IsAdvisory}"
+                                                                  Classes.tone-fail="{Binding HighConfidence}" />
+                        </Border>
+                        <StackPanel Grid.Column="3" Spacing="1" VerticalAlignment="Center">
+                          <controls:LockTierSelectableTextBlock Text="{Binding AppFamily}" FontSize="11" FontWeight="SemiBold"
+                                                                  Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding Detail}" FontSize="10"
+                                                                  Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                          <controls:LockTierSelectableTextBlock Text="{Binding ScoreText}" Classes="mono" FontSize="10.5" FontWeight="Bold"
+                                                                  Classes.tone-ok="{Binding IsClear}"
+                                                                  Classes.tone-warn="{Binding IsAdvisory}"
+                                                                  Classes.tone-fail="{Binding HighConfidence}" VerticalAlignment="Center" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding LatencyText}" Classes="mono" FontSize="10"
+                                                                  Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+
+            <!-- Right: Event Inspector (mirrors Detections Inspector) -->
+            <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="10" Padding="14"
+                    BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" VerticalAlignment="Stretch">
+              <ScrollViewer MaxHeight="330" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="8">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <controls:LockTierSelectableTextBlock Grid.Column="0" Text="EVENT INSPECTOR" Classes="kpi-label" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" IsVisible="{Binding HasSelectedScoredEvent}" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="7,2">
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedScoredEvent.VerdictBadge}" FontSize="9.5" FontWeight="Bold"
+                                                              Classes.tone-ok="{Binding SelectedScoredEvent.IsClear}"
+                                                              Classes.tone-warn="{Binding SelectedScoredEvent.IsAdvisory}"
+                                                              Classes.tone-fail="{Binding SelectedScoredEvent.HighConfidence}" />
+                    </Border>
+                  </Grid>
+
+                  <controls:LockTierSelectableTextBlock IsVisible="{Binding !HasSelectedScoredEvent}"
+                                                          Text="Click any scored event on the left (or run 'Test Neural' above) to inspect its surface, local CPU latency, plain-English verdict, and copy options."
+                                                          FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+
+                  <StackPanel IsVisible="{Binding HasSelectedScoredEvent}" Spacing="6">
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                      <StackPanel Grid.Column="0" Spacing="2">
+                        <controls:LockTierSelectableTextBlock Text="APP / ENTITY" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedScoredEvent.AppFamily}" FontSize="11" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <controls:LockTierSelectableTextBlock Text="DATE &amp; TIME" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedScoredEvent.DateTimeLabel}" Classes="mono" FontSize="10.5"
+                                                                Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
                       </StackPanel>
                     </Grid>
-                  </Border>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                      <StackPanel Grid.Column="0" Spacing="2">
+                        <controls:LockTierSelectableTextBlock Text="SURFACE" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedScoredEvent.SurfaceLabel}" FontSize="11" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource LockTier.Accent}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <controls:LockTierSelectableTextBlock Text="CPU LATENCY" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedScoredEvent.LatencyText}" Classes="mono" FontSize="10.5"
+                                                                Foreground="{DynamicResource LockTier.Success}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Grid>
+
+                    <StackPanel Spacing="2">
+                      <controls:LockTierSelectableTextBlock Text="WHAT THIS MEANS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedScoredEventExplanationText}" FontSize="10.5"
+                                                              Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="2">
+                      <controls:LockTierSelectableTextBlock Text="REDACTED EVENT DETAIL" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedScoredEvent.Detail}" FontSize="10.5"
+                                                              Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                      <Button Content="Mark Benign (Allowlist)" Classes="primary" Padding="9,4" Margin="0,0,6,6" FontSize="10.5"
+                              Command="{Binding AllowlistScoredEventCommand}" CommandParameter="{Binding SelectedScoredEvent}" />
+                      <Button Content="Copy Summary" Padding="9,4" Margin="0,0,6,6" FontSize="10.5"
+                              Command="{Binding CopyScoredEventSummaryCommand}" CommandParameter="{Binding SelectedScoredEvent}" />
+                      <Button Content="Copy JSON" Padding="9,4" Margin="0,0,0,6" FontSize="10.5"
+                              Command="{Binding CopyScoredEventJsonCommand}" CommandParameter="{Binding SelectedScoredEvent}" />
+                    </WrapPanel>
+
+                    <controls:LockTierSelectableTextBlock IsVisible="{Binding HasCopyStatus}" Text="{Binding CopyStatusText}"
+                                                            FontSize="10" Foreground="{DynamicResource LockTier.Success}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
           </Grid>
 
-          <!-- Tab 3: Tracked Entities in bounded local session memory -->
-          <Grid MinHeight="240" IsVisible="{Binding IsTrackedEntitiesTab}">
-            <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Padding="14,12"
-                    VerticalAlignment="Top" IsVisible="{Binding HasNoTrackedEntities}">
-              <controls:LockTierSelectableTextBlock Text="No entities tracked in this UI session yet. Active apps, AI harnesses, and processes scored by LockTier Neural appear here automatically."
-                                                      FontSize="11.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-            </Border>
-            <ListBox Classes="flat-list" Background="Transparent" BorderThickness="0" MaxHeight="340"
-                     IsVisible="{Binding HasTrackedEntities}"
-                     AutoScrollToSelectedItem="False"
-                     ScrollViewer.BringIntoViewOnFocusChange="False"
-                     ItemsSource="{Binding TrackedEntities}">
-              <ListBox.ItemTemplate>
-                <DataTemplate>
-                  <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,7"
-                          BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1">
-                    <Grid ColumnDefinitions="*,84,84,80,74,Auto" ColumnSpacing="10">
-                      <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
-                        <controls:LockTierSelectableTextBlock Text="{Binding AppFamily}" FontSize="11.5" FontWeight="SemiBold"
-                                                                Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                        <controls:LockTierSelectableTextBlock Text="{Binding LastSurfaceLabel, StringFormat=Last surface: {0}}" FontSize="10"
-                                                                Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
-                      </StackPanel>
-                      <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding EventsCountText}" Classes="mono" FontSize="10.5"
-                                                              Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
-                      <Border Grid.Column="2" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2"
-                              HorizontalAlignment="Left" VerticalAlignment="Center">
-                        <controls:LockTierSelectableTextBlock Text="{Binding StatusLabel}" FontSize="9.5" FontWeight="Bold"
+          <!-- Tab 3: Tracked Entities + Right Entity Inspector -->
+          <Grid ColumnDefinitions="*,12,350" MinHeight="240" IsVisible="{Binding IsTrackedEntitiesTab}">
+            <Grid Grid.Column="0">
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Padding="14,12"
+                      VerticalAlignment="Top" IsVisible="{Binding HasNoTrackedEntities}">
+                <controls:LockTierSelectableTextBlock Text="No entities tracked in this UI session yet. Active apps, AI harnesses, and processes scored by LockTier Neural appear here automatically."
+                                                        FontSize="11.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              </Border>
+              <ListBox Classes="flat-list" Background="Transparent" BorderThickness="0" MaxHeight="340"
+                       IsVisible="{Binding HasTrackedEntities}"
+                       AutoScrollToSelectedItem="False"
+                       ScrollViewer.BringIntoViewOnFocusChange="False"
+                       controls:DataListSelection.SelectOnPointerPress="True"
+                       ItemsSource="{Binding TrackedEntities}"
+                       SelectedItem="{Binding SelectedTrackedEntity, Mode=TwoWay}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,7"
+                            BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1"
+                            Tag="{Binding $parent[ListBox].DataContext}">
+                      <Border.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Copy summary"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyTrackedEntitySummaryCommand}"
+                                    CommandParameter="{Binding}" />
+                          <MenuItem Header="Copy JSON"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyTrackedEntityJsonCommand}"
+                                    CommandParameter="{Binding}" />
+                          <MenuItem Header="Mark benign (Allowlist)"
+                                    Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.AllowlistEntityCommand}"
+                                    CommandParameter="{Binding}" />
+                        </ContextMenu>
+                      </Border.ContextMenu>
+                      <Grid ColumnDefinitions="*,78,74,76,64" ColumnSpacing="8">
+                        <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
+                          <controls:LockTierSelectableTextBlock Text="{Binding AppFamily}" FontSize="11.5" FontWeight="SemiBold"
+                                                                  Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding LastSurfaceLabel, StringFormat=Last surface: {0}}" FontSize="10"
+                                                                  Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding EventsCountText}" Classes="mono" FontSize="10.5"
+                                                                Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
+                        <Border Grid.Column="2" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2"
+                                HorizontalAlignment="Left" VerticalAlignment="Center">
+                          <controls:LockTierSelectableTextBlock Text="{Binding StatusLabel}" FontSize="9.5" FontWeight="Bold"
+                                                                  Classes.tone-ok="{Binding IsClear}"
+                                                                  Classes.tone-warn="{Binding HasAlert}" />
+                        </Border>
+                        <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding MaxScoreText, StringFormat=Max {0}}" Classes="mono" FontSize="10.5" FontWeight="SemiBold"
                                                                 Classes.tone-ok="{Binding IsClear}"
-                                                                Classes.tone-warn="{Binding HasAlert}" />
-                      </Border>
-                      <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding MaxScoreText, StringFormat=Max {0}}" Classes="mono" FontSize="10.5" FontWeight="SemiBold"
-                                                              Classes.tone-ok="{Binding IsClear}"
-                                                              Classes.tone-warn="{Binding HasAlert}" VerticalAlignment="Center" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="4" Text="{Binding LastSeenLabel}" Classes="mono" FontSize="10"
-                                                              Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-                      <Button Grid.Column="5" Content="Allowlist" Padding="9,3" FontSize="10"
-                              Command="{Binding $parent[UserControl].DataContext.AllowlistEntityCommand}"
-                              CommandParameter="{Binding}" VerticalAlignment="Center" />
+                                                                Classes.tone-warn="{Binding HasAlert}" VerticalAlignment="Center" />
+                        <controls:LockTierSelectableTextBlock Grid.Column="4" Text="{Binding LastSeenLabel}" Classes="mono" FontSize="10"
+                                                                Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+
+            <!-- Right: Entity Inspector (mirrors Detections Inspector) -->
+            <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="10" Padding="14"
+                    BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" VerticalAlignment="Stretch">
+              <ScrollViewer MaxHeight="330" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="8">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <controls:LockTierSelectableTextBlock Grid.Column="0" Text="ENTITY INSPECTOR" Classes="kpi-label" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" IsVisible="{Binding HasSelectedTrackedEntity}" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="7,2">
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedTrackedEntity.StatusBadge}" FontSize="9.5" FontWeight="Bold"
+                                                              Classes.tone-ok="{Binding SelectedTrackedEntity.IsClear}"
+                                                              Classes.tone-warn="{Binding SelectedTrackedEntity.HasAlert}" />
+                    </Border>
+                  </Grid>
+
+                  <controls:LockTierSelectableTextBlock IsVisible="{Binding !HasSelectedTrackedEntity}"
+                                                          Text="Click any tracked app or process on the left to inspect its session activity summary, peak risk score, copy options, or add it to your local allowlist."
+                                                          FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+
+                  <StackPanel IsVisible="{Binding HasSelectedTrackedEntity}" Spacing="6">
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                      <StackPanel Grid.Column="0" Spacing="2">
+                        <controls:LockTierSelectableTextBlock Text="APP / ENTITY" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedTrackedEntity.AppFamily}" FontSize="11" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <controls:LockTierSelectableTextBlock Text="LAST ACTIVITY" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedTrackedEntity.LastSeenDateTimeLabel}" Classes="mono" FontSize="10.5"
+                                                                Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                      </StackPanel>
                     </Grid>
-                  </Border>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                      <StackPanel Grid.Column="0" Spacing="2">
+                        <controls:LockTierSelectableTextBlock Text="EVENTS SCORED" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedTrackedEntity.EventsCountText}" Classes="mono" FontSize="11" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource LockTier.Accent}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="2">
+                        <controls:LockTierSelectableTextBlock Text="LAST SURFACE" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding SelectedTrackedEntity.LastSurfaceLabel}" FontSize="11" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Grid>
+
+                    <StackPanel Spacing="2">
+                      <controls:LockTierSelectableTextBlock Text="WHAT THIS MEANS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedTrackedEntityExplanationText}" FontSize="10.5"
+                                                              Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                      <Button Content="Mark Benign (Allowlist)" Classes="primary" Padding="9,4" Margin="0,0,6,6" FontSize="10.5"
+                              Command="{Binding AllowlistEntityCommand}" CommandParameter="{Binding SelectedTrackedEntity}" />
+                      <Button Content="Copy Summary" Padding="9,4" Margin="0,0,6,6" FontSize="10.5"
+                              Command="{Binding CopyTrackedEntitySummaryCommand}" CommandParameter="{Binding SelectedTrackedEntity}" />
+                      <Button Content="Copy JSON" Padding="9,4" Margin="0,0,0,6" FontSize="10.5"
+                              Command="{Binding CopyTrackedEntityJsonCommand}" CommandParameter="{Binding SelectedTrackedEntity}" />
+                    </WrapPanel>
+
+                    <controls:LockTierSelectableTextBlock IsVisible="{Binding HasCopyStatus}" Text="{Binding CopyStatusText}"
+                                                            FontSize="10" Foreground="{DynamicResource LockTier.Success}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
           </Grid>
         </StackPanel>
       </Border>

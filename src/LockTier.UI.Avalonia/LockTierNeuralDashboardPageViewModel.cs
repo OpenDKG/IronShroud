@@ -56,8 +56,10 @@ public sealed record NeuralScoredEventRow(
     string Detail)
 {
     public string TimeLabel => TimestampUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+    public string DateTimeLabel => TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     public string ScoreText => $"{Math.Round(RiskScore * 100.0):0.0}%";
     public string LatencyText => LatencyMs > 0f ? $"{LatencyMs:0.0} ms" : "< 1 ms";
+    public string VerdictBadge => $"{ScoreText} · {VerdictLabel}";
 }
 
 public sealed record NeuralTrackedEntityRow(
@@ -70,9 +72,11 @@ public sealed record NeuralTrackedEntityRow(
     DateTimeOffset LastSeenUtc)
 {
     public string LastSeenLabel => LastSeenUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+    public string LastSeenDateTimeLabel => LastSeenUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     public string EventsCountText => $"{EventsCount:N0} event{(EventsCount == 1 ? string.Empty : "s")}";
     public string MaxScoreText => $"{Math.Round(MaxRiskScore * 100.0):0.0}%";
     public string StatusLabel => HasAlert ? "ALERTED" : "CLEAR";
+    public string StatusBadge => $"{MaxScoreText} · {StatusLabel}";
     public bool IsClear => !HasAlert;
 }
 
@@ -558,6 +562,44 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
 
     [ObservableProperty]
     private string _activeActivityTab = "Detections";
+
+    [ObservableProperty]
+    private NeuralScoredEventRow? _selectedScoredEvent;
+
+    [ObservableProperty]
+    private NeuralTrackedEntityRow? _selectedTrackedEntity;
+
+    partial void OnSelectedScoredEventChanged(NeuralScoredEventRow? value)
+    {
+        OnPropertyChanged(nameof(HasSelectedScoredEvent));
+        OnPropertyChanged(nameof(SelectedScoredEventExplanationText));
+        HasCopyStatus = false;
+    }
+
+    partial void OnSelectedTrackedEntityChanged(NeuralTrackedEntityRow? value)
+    {
+        OnPropertyChanged(nameof(HasSelectedTrackedEntity));
+        OnPropertyChanged(nameof(SelectedTrackedEntityExplanationText));
+        HasCopyStatus = false;
+    }
+
+    public bool HasSelectedScoredEvent => SelectedScoredEvent is not null;
+
+    public bool HasSelectedTrackedEntity => SelectedTrackedEntity is not null;
+
+    public string SelectedScoredEventExplanationText => SelectedScoredEvent is null
+        ? string.Empty
+        : SelectedScoredEvent.IsClear
+            ? $"LockTier Neural inspected this {SelectedScoredEvent.SurfaceLabel.ToLowerInvariant()} activity from '{SelectedScoredEvent.AppFamily}' locally on your CPU in {SelectedScoredEvent.LatencyText} and confirmed normal, benign behavior. No action needed."
+            : SelectedScoredEvent.HighConfidence
+                ? $"This {SelectedScoredEvent.SurfaceLabel.ToLowerInvariant()} event crossed LockTier Neural's high-confidence alert threshold ({SelectedScoredEvent.ScoreText}). Review it in the Detections tab or mark '{SelectedScoredEvent.AppFamily}' benign if expected."
+                : $"This {SelectedScoredEvent.SurfaceLabel.ToLowerInvariant()} event raised a low-priority advisory review signal ({SelectedScoredEvent.ScoreText}). Nothing was terminated automatically — allowlist '{SelectedScoredEvent.AppFamily}' if this is expected behavior.";
+
+    public string SelectedTrackedEntityExplanationText => SelectedTrackedEntity is null
+        ? string.Empty
+        : SelectedTrackedEntity.IsClear
+            ? $"'{SelectedTrackedEntity.AppFamily}' is tracked in LockTier Neural's bounded local session memory ({SelectedTrackedEntity.EventsCountText} inspected, peak score {SelectedTrackedEntity.MaxScoreText}). All observed activity on {SelectedTrackedEntity.LastSurfaceLabel} has been benign."
+            : $"'{SelectedTrackedEntity.AppFamily}' is tracked in local session memory ({SelectedTrackedEntity.EventsCountText} inspected, peak score {SelectedTrackedEntity.MaxScoreText}) and triggered at least one advisory or alert during this session. Inspect details in Detections or allowlist if trusted.";
 
     partial void OnActiveActivityTabChanged(string value)
     {
@@ -1101,6 +1143,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         if (IsScoredEventsTab)
         {
             RecentScoredEvents.Clear();
+            SelectedScoredEvent = null;
             OnPropertyChanged(nameof(HasRecentScoredEvents));
             OnPropertyChanged(nameof(HasNoRecentScoredEvents));
             OnPropertyChanged(nameof(ScoredEventsTabLabel));
@@ -1113,6 +1156,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         {
             _trackedEntityMap.Clear();
             TrackedEntities.Clear();
+            SelectedTrackedEntity = null;
             OnPropertyChanged(nameof(HasTrackedEntities));
             OnPropertyChanged(nameof(HasNoTrackedEntities));
             OnPropertyChanged(nameof(TrackedEntitiesTabLabel));
@@ -1190,6 +1234,82 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         }, IndentedJson);
         await _ui.CopyTextAsync(json, CancellationToken.None).ConfigureAwait(true);
         CopyStatusText = "Copied finding JSON to clipboard.";
+        HasCopyStatus = true;
+    }
+
+    [RelayCommand]
+    private async Task CopyScoredEventSummaryAsync(NeuralScoredEventRow? rowParam)
+    {
+        var row = rowParam ?? SelectedScoredEvent;
+        if (row is null) return;
+        var summary = $"[{row.DateTimeLabel}] {row.VerdictLabel} ({row.ScoreText}, {row.LatencyText}) | {row.SurfaceLabel} | {row.AppFamily} | {row.Detail}";
+        await _ui.CopyTextAsync(summary, CancellationToken.None).ConfigureAwait(true);
+        CopyStatusText = "Copied scored event summary to clipboard.";
+        HasCopyStatus = true;
+    }
+
+    [RelayCommand]
+    private async Task CopyScoredEventJsonAsync(NeuralScoredEventRow? rowParam)
+    {
+        var row = rowParam ?? SelectedScoredEvent;
+        if (row is null) return;
+        var json = JsonSerializer.Serialize(new
+        {
+            timestamp = row.DateTimeLabel,
+            verdict = row.VerdictLabel,
+            surface = row.SurfaceLabel,
+            app_family = row.AppFamily,
+            entity_id = row.EntityId,
+            risk_score = Math.Round(row.RiskScore, 4),
+            latency_ms = Math.Round(row.LatencyMs, 2),
+            detail = row.Detail,
+            model_version = _activeModelVersion,
+        }, IndentedJson);
+        await _ui.CopyTextAsync(json, CancellationToken.None).ConfigureAwait(true);
+        CopyStatusText = "Copied scored event JSON to clipboard.";
+        HasCopyStatus = true;
+    }
+
+    [RelayCommand]
+    private async Task AllowlistScoredEventAsync(NeuralScoredEventRow? rowParam)
+    {
+        var row = rowParam ?? SelectedScoredEvent;
+        if (row is null || string.IsNullOrWhiteSpace(row.AppFamily)) return;
+        await _client.MarkBenignAsync(row.AppFamily, row.EntityId).ConfigureAwait(true);
+        SyncAllowlist();
+        ActionStatus = $"Added '{row.AppFamily}' to your local LockTier Neural benign allowlist.";
+        HasActionStatus = true;
+    }
+
+    [RelayCommand]
+    private async Task CopyTrackedEntitySummaryAsync(NeuralTrackedEntityRow? rowParam)
+    {
+        var row = rowParam ?? SelectedTrackedEntity;
+        if (row is null) return;
+        var summary = $"[{row.LastSeenDateTimeLabel}] {row.StatusLabel} (Max {row.MaxScoreText}) | {row.AppFamily} | {row.EventsCountText} | Last surface: {row.LastSurfaceLabel}";
+        await _ui.CopyTextAsync(summary, CancellationToken.None).ConfigureAwait(true);
+        CopyStatusText = "Copied entity summary to clipboard.";
+        HasCopyStatus = true;
+    }
+
+    [RelayCommand]
+    private async Task CopyTrackedEntityJsonAsync(NeuralTrackedEntityRow? rowParam)
+    {
+        var row = rowParam ?? SelectedTrackedEntity;
+        if (row is null) return;
+        var json = JsonSerializer.Serialize(new
+        {
+            entity_id = row.EntityId,
+            app_family = row.AppFamily,
+            status = row.StatusLabel,
+            events_scored = row.EventsCount,
+            max_risk_score = Math.Round(row.MaxRiskScore, 4),
+            last_surface = row.LastSurfaceLabel,
+            last_seen = row.LastSeenDateTimeLabel,
+            model_version = _activeModelVersion,
+        }, IndentedJson);
+        await _ui.CopyTextAsync(json, CancellationToken.None).ConfigureAwait(true);
+        CopyStatusText = "Copied entity JSON to clipboard.";
         HasCopyStatus = true;
     }
 
@@ -1526,6 +1646,8 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                 RecentScoredEvents.RemoveAt(RecentScoredEvents.Count - 1);
             }
 
+            SelectedScoredEvent ??= eventRow;
+
             var entityKey = string.IsNullOrWhiteSpace(ev.EntityId) ? appFamily : ev.EntityId;
             if (_trackedEntityMap.TryGetValue(entityKey, out var existing))
             {
@@ -1545,6 +1667,10 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                 }
 
                 TrackedEntities.Insert(0, updated);
+                if (ReferenceEquals(SelectedTrackedEntity, existing))
+                {
+                    SelectedTrackedEntity = updated;
+                }
             }
             else
             {
@@ -1558,6 +1684,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                     LastSeenUtc: nowUtc);
                 _trackedEntityMap[entityKey] = created;
                 TrackedEntities.Insert(0, created);
+                SelectedTrackedEntity ??= created;
                 while (TrackedEntities.Count > MaxTrackedEntitiesDisplayed)
                 {
                     var dropped = TrackedEntities[^1];
