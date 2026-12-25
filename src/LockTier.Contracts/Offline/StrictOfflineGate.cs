@@ -19,6 +19,12 @@ public static class StrictOfflineGate
     private static volatile Func<bool>? _managedPolicyOfflineCheck;
 
     /// <summary>
+    /// Test-only seam for redirecting the default <c>locktierguard-mode.json</c> lookup so tests can
+    /// verify override-to-default fallback without touching the real user profile.
+    /// </summary>
+    internal static Func<string>? DefaultConfigPathOverrideForTests { get; set; }
+
+    /// <summary>
     /// Registers an optional machine-wide MDM policy callback (wired by <c>LockTier.Core</c>
     /// module initialization) so every client consulting <see cref="IsActive"/> automatically
     /// honors Enterprise <c>ForceStrictOffline</c>.
@@ -52,16 +58,22 @@ public static class StrictOfflineGate
 
         try
         {
+            var overrideConfigured = !string.IsNullOrWhiteSpace(
+                Environment.GetEnvironmentVariable(ConfigPathEnvVariable));
             var path = ResolveConfigPath();
-            if (!File.Exists(path))
+            if (TryReadOfflineMode(path, out var active))
             {
-                return false;
+                return active;
             }
 
-            using var document = JsonDocument.Parse(File.ReadAllText(path));
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                   document.RootElement.TryGetProperty("offlineMode", out var offlineMode) &&
-                   offlineMode.ValueKind == JsonValueKind.True;
+            // Parity with LockTierGuardModeStore: when LOCKTIER_OFFLINE_CONFIG is set but the file is
+            // missing or has no explicit "offlineMode" boolean, honor the default locktierguard-mode.json.
+            if (overrideConfigured && TryReadOfflineMode(ResolveDefaultConfigPath(), out active))
+            {
+                return active;
+            }
+
+            return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -69,6 +81,32 @@ public static class StrictOfflineGate
             // returning false would re-enable egress while offline mode was configured.
             return true;
         }
+    }
+
+    private static bool TryReadOfflineMode(string path, out bool active)
+    {
+        active = false;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return false;
+        }
+
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            // Mirror LockTierGuardModeStore: a structurally invalid config fails closed.
+            throw new JsonException("Strict offline mode config root must be a JSON object.");
+        }
+
+        if (root.TryGetProperty("offlineMode", out var offlineMode) &&
+            offlineMode.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            active = offlineMode.GetBoolean();
+            return true;
+        }
+
+        return false;
     }
 
     public static bool IsEnvActive()
@@ -84,6 +122,17 @@ public static class StrictOfflineGate
         if (!string.IsNullOrWhiteSpace(configured))
         {
             return configured.Trim();
+        }
+
+        return ResolveDefaultConfigPath();
+    }
+
+    internal static string ResolveDefaultConfigPath()
+    {
+        var testOverride = DefaultConfigPathOverrideForTests?.Invoke();
+        if (!string.IsNullOrWhiteSpace(testOverride))
+        {
+            return testOverride;
         }
 
         var baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
