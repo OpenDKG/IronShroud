@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
+using LockTier.Contracts;
 using LockTier.Contracts.Threat;
 
 namespace LockTier.Presentation;
@@ -50,6 +51,8 @@ public sealed class ThreatShareCli
 {
     private static readonly TimeSpan LocalRulesetFreshnessWindow = TimeSpan.FromHours(24);
     private static readonly TimeSpan PlanTimeout = TimeSpan.FromSeconds(30);
+    public const string StrictOfflineMessage =
+        "Strict Offline Mode is active: ThreatShare reporting and retraction are disabled and nothing was sent.";
     private readonly Func<string?> _resolveHermesPath;
 
     /// <summary>Test seam: intercepts process creation so tests can prove no reporter process is started.</summary>
@@ -60,11 +63,19 @@ public sealed class ThreatShareCli
         _resolveHermesPath = hermesPathResolver ?? DefaultHermesPath;
     }
 
+    private static bool IsStrictOfflineActive() =>
+        StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive();
+
     public async Task<ThreatShareReportResult> ReportAsync(
         ThreatShareCandidate candidate,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(candidate);
+
+        if (IsStrictOfflineActive())
+        {
+            return new(ThreatShareReportStatus.Rejected, StrictOfflineMessage);
+        }
 
         if (!ThreatShareVocabulary.IsPublishableReason(candidate.Reason))
         {
@@ -105,6 +116,11 @@ public sealed class ThreatShareCli
         string indicatorId,
         CancellationToken cancellationToken)
     {
+        if (IsStrictOfflineActive())
+        {
+            return new(ThreatShareReportStatus.Rejected, StrictOfflineMessage);
+        }
+
         if (string.IsNullOrWhiteSpace(indicatorId))
         {
             return new(ThreatShareReportStatus.Rejected, "an indicator identifier is required to retract");
@@ -127,6 +143,11 @@ public sealed class ThreatShareCli
         CancellationToken cancellationToken,
         bool manualReport = false)
     {
+        if (IsStrictOfflineActive())
+        {
+            return new(string.Empty, -1, new(ThreatShareReportStatus.Rejected, StrictOfflineMessage));
+        }
+
         var root = ResolveReporterRoot();
         var runtime = ThreatShareLauncher.FindRuntimePython();
         var venv = VenvPython();

@@ -67,6 +67,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     private readonly IBlackboxDialogService _dialogs;
     private readonly IServiceRequestClient? _serviceClient;
     private readonly ThreatShareCli _cli;
+    private const string ThreatShareOfflineMessage =
+        "Strict Offline Mode is active — ThreatShare reporting and retraction are disabled and nothing was sent.";
     private ThreatShareQueueStatus? _threatShareStatus;
     private bool _threatShareSubmitting;
 
@@ -2098,9 +2100,18 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         UpdateThreatSharingPermission();
     }
 
+    private static bool IsStrictOfflineActive() =>
+        StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive();
+
     [RelayCommand]
     private Task SubmitThreatShareAsync()
     {
+        if (IsStrictOfflineActive())
+        {
+            ThreatShareActionText = ThreatShareOfflineMessage;
+            return Task.CompletedTask;
+        }
+
         if (_threatShareStatus is not { } status)
         {
             return Task.CompletedTask;
@@ -2125,6 +2136,12 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     [RelayCommand]
     private Task ShareThreatShareItemAsync(ThreatShareItem? item)
     {
+        if (IsStrictOfflineActive())
+        {
+            ThreatShareActionText = ThreatShareOfflineMessage;
+            return Task.CompletedTask;
+        }
+
         if (item is null)
         {
             return Task.CompletedTask;
@@ -2168,6 +2185,12 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
     private async Task RetractThreatShareItemAsync(ThreatShareItem item)
     {
+        if (IsStrictOfflineActive())
+        {
+            ThreatShareActionText = ThreatShareOfflineMessage;
+            return;
+        }
+
         if (_serviceClient is null || _threatShareSubmitting)
         {
             return;
@@ -2241,6 +2264,12 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
     private async Task SubmitThreatShareItemsAsync(List<ThreatShareItem> items)
     {
+        if (IsStrictOfflineActive())
+        {
+            ThreatShareActionText = ThreatShareOfflineMessage;
+            return;
+        }
+
         if (_serviceClient is null || _threatShareSubmitting)
         {
             return;
