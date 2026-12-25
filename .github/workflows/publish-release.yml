@@ -45,7 +45,7 @@ jobs:
             gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -n "$art" -D "/tmp/raw/$art"
           done
 
-          find /tmp/raw -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.deb' -o -name '*.tar.gz' -o -name 'SOURCE-COMMIT.txt' \) -exec cp -f {} /tmp/stage/ \;
+          find /tmp/raw -type f \( -name '*.exe' -o -name '*.zip' -o -name '*.deb' -o -name '*.tar.gz' -o -name '*.cdx.json' -o -name 'SOURCE-COMMIT.txt' \) -exec cp -f {} /tmp/stage/ \;
           rm -f /tmp/stage/SHA256SUMS.txt
           (
             cd /tmp/stage

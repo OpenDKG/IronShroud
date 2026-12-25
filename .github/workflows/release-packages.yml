@@ -114,14 +114,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Failed to publish LockTier.Cli (win-x64)' }
           Compress-Archive -Path "$env:RUNNER_TEMP/locktier-cli-win-x64/locktier.exe" -DestinationPath "$PWD/release/locktier-cli-win-x64.zip" -Force
           git rev-parse HEAD | Set-Content release/SOURCE-COMMIT.txt -Encoding ascii
+      - name: Generate CycloneDX SBOM (locktier-sbom.cdx.json)
+        run: |
+          dotnet tool install --tool-path "$env:RUNNER_TEMP/sbom-tools" CycloneDX
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to install CycloneDX tool' }
+          & "$env:RUNNER_TEMP/sbom-tools/dotnet-CycloneDX" LockTier.sln --json --exclude-dev --output "$PWD/release" --filename locktier-sbom.cdx.json
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to generate CycloneDX SBOM' }
       - name: Attest Windows release artifacts (SLSA Build Provenance)
-        if: ${{ github.repository == 'OpenDKG/LockTier' }}
+        if: ${{ github.repository == 'a-51-50/LockTier' || github.repository == 'OpenDKG/LockTier' }}
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
             release/LockTier-Setup.exe
             release/LockTier-*-win-x64.zip
             release/locktier-cli-win-x64.zip
+            release/locktier-sbom.cdx.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: locktier-windows-x64
@@ -210,7 +217,7 @@ jobs:
       - name: Install the package and smoke-test locktierd and LockTier
         run: scripts/linux/smoke-install.sh build/linux/locktier-firewall_*.deb
       - name: Attest Linux release artifacts (SLSA Build Provenance)
-        if: ${{ github.repository == 'OpenDKG/LockTier' }}
+        if: ${{ github.repository == 'a-51-50/LockTier' || github.repository == 'OpenDKG/LockTier' }}
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
@@ -323,7 +330,7 @@ jobs:
           cd release
           shasum -a 256 "$package" "locktier-cli-${{ matrix.rid }}.tar.gz" > SHA256SUMS.txt
       - name: Attest macOS release artifacts (SLSA Build Provenance)
-        if: ${{ github.repository == 'OpenDKG/LockTier' }}
+        if: ${{ github.repository == 'a-51-50/LockTier' || github.repository == 'OpenDKG/LockTier' }}
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
