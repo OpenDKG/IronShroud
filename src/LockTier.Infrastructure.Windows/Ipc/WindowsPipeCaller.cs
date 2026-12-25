@@ -79,7 +79,7 @@ public static class WindowsPipeCaller
                 return null;
             }
 
-            return $"{basic.VolumeSerialNumber:X8}:{basic.FileIndexHigh:X8}{basic.FileIndexLow:X8}:{info.ChangeTime}";
+            return $"{basic.VolumeSerialNumber:X8}:{basic.FileIndexHigh:X8}{basic.FileIndexLow:X8}:{info.LastWriteTime}";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -279,7 +279,7 @@ public static class WindowsPipeCaller
             }
 
             byte[] actualBytes;
-            using (var stream = new FileStream(fullClientPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var stream = new FileStream(fullClientPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
                 actualBytes = SHA256.HashData(stream);
             }

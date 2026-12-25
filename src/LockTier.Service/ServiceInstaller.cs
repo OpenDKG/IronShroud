@@ -199,8 +199,47 @@ internal static class ServiceInstaller
             start = RunSc($"start {ServiceInfo.ServiceName}");
         }
 
-        // 1056 = already running.
-        return start == 1056 ? 0 : start;
+        // 1056 = already running. On fresh machines a cold single-file service extraction can
+        // take slightly longer than sc.exe's initial start wait while SCM still finishes starting it.
+        if (start == 1056)
+        {
+            return 0;
+        }
+
+        if (start is 0 or 1053 && WaitForServiceRunning(TimeSpan.FromSeconds(35)))
+        {
+            return 0;
+        }
+
+        return start;
+    }
+
+    private static bool WaitForServiceRunning(TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                using var controller = new ServiceController(ServiceInfo.ServiceName);
+                controller.Refresh();
+                if (controller.Status == ServiceControllerStatus.Running)
+                {
+                    return true;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+            }
+
+            Thread.Sleep(500);
+        }
+
+        return false;
     }
 
     public static int Uninstall(bool removeData = false)
@@ -685,7 +724,7 @@ internal static class ServiceInstaller
                     var fullPath = Path.Combine(sourceDirectory, name);
                     if (File.Exists(fullPath))
                     {
-                        using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                         hashes[name] = Convert.ToHexString(SHA256.HashData(stream));
                         if (WindowsPipeCaller.TryGetFilePinningFingerprint(fullPath) is { Length: > 0 } pin)
                         {
@@ -697,7 +736,7 @@ internal static class ServiceInstaller
 
             if (File.Exists(serviceTargetPath))
             {
-                using var stream = new FileStream(serviceTargetPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var stream = new FileStream(serviceTargetPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 hashes["LockTier.Service.exe"] = Convert.ToHexString(SHA256.HashData(stream));
                 if (WindowsPipeCaller.TryGetFilePinningFingerprint(serviceTargetPath) is { Length: > 0 } targetPin)
                 {
