@@ -4270,8 +4270,35 @@ public static class AgentCommandGuard
                 ent = -sum((c / blen) * _math.log2(c / blen) for c in freq.values())
                 non_ascii = sum(1 for _ch in body if ord(_ch) > 127) / float(blen)
                 pipes = min(1.0, (body.count("|") + body.count(";") + body.count("&&")) / 6.0)
-                urls = min(1.0, len(_re.findall(r"(?i)\bhttps?://[^\s\"']+", body)) / 4.0)
-                has_ip = 1.0 if _re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", body) else 0.0
+                url_matches = _re.findall(r"(?i)\bhttps?://[^\s\"']+", body)
+                urls = min(1.0, len(url_matches) / 4.0)
+                has_public_url = False
+                best_port_bucket = 0.0
+                if url_matches:
+                    import ipaddress as _ip
+                    import urllib.parse as _up
+                    for _u in url_matches[:4]:
+                        try:
+                            _p = _up.urlparse(_u)
+                            _h = (_p.hostname or "").strip().lower().rstrip(".")
+                            if not _h or _h == "localhost" or _h.endswith(".localhost") or _h.endswith(".local") or _h.endswith(".internal"):
+                                continue
+                            _is_priv = False
+                            try:
+                                _addr = _ip.ip_address(_h)
+                                _is_priv = (_addr.is_loopback or _addr.is_private or _addr.is_link_local or _addr.is_unspecified or _addr.is_multicast)
+                            except ValueError:
+                                _is_priv = False
+                            if _is_priv:
+                                continue
+                            has_public_url = True
+                            _pt = _p.port or (443 if (_p.scheme or "").lower() == "https" else 80)
+                            _pb = 0.2 if _pt in (53, 80, 443, 853) else (0.9 if _pt in (4444, 1337, 31337, 6667, 9001, 9050, 9222) else (0.4 if _pt in (22, 3000, 5000, 5432, 6379, 8000, 8080, 8443, 9200, 9700) else (0.5 if _pt < 1024 else 0.65)))
+                            if _pb > best_port_bucket:
+                                best_port_bucket = _pb
+                        except Exception:
+                            pass
+                has_ip = 1.0 if (has_public_url and _re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", body)) else 0.0
                 has_hid = 1.0 if _re.search(r"(?i)(?:-[we]\s+hidden|\b-enc(?:odedcommand)?\b|\b-ep\s+bypass\b|\b-nop\b|\bmshta\b|\bcertutil\b)", body) else 0.0
                 features = [
                     0.8,                                      # 0: surface_id_norm (mcp_agent_tool = 4/5)
@@ -4290,12 +4317,12 @@ public static class AgentCommandGuard
                     b64_ratio,                                # 13: b64_ratio
                     min(1.0, non_ascii),                      # 14: non_ascii
                     pipes,                                    # 15: pipe_chains
-                    urls,                                     # 16: url_count
+                    urls if has_public_url else 0.0,          # 16: url_count (public only)
                     has_ip,                                   # 17: has_ip
                     has_hid,                                  # 18: has_hidden_flag
-                    1.0 if urls > 0.0 else 0.0,               # 19: dest_is_public
+                    1.0 if has_public_url else 0.0,           # 19: dest_is_public
                     0.0,                                      # 20: dest_is_new_endpoint
-                    0.2 if urls > 0.0 else 0.0,               # 21: port_bucket
+                    best_port_bucket,                         # 21: port_bucket
                     0.0,                                      # 22: dns_ent
                     0.0,                                      # 23: dns_depth
                     0.0,                                      # 24: is_protected_infra_domain
