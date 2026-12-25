@@ -4154,13 +4154,30 @@ public static class AgentCommandGuard
                 import math as _math
                 import re as _re
                 import urllib.request as _ur
+                import base64 as _b64
+                import binascii as _bin
+                import codecs as _codec
+                import html as _html
+                import re as _re2
+                import unicodedata as _ud
+                import urllib.parse as _up
                 from pathlib import Path as _Path
 
                 base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") or str(_Path.home() / ".local" / "share")
-                desc_path = _Path(base) / "LockTier" / "neurald-endpoint.json"
-                if not desc_path.is_file() or desc_path.is_symlink():
-                    return None
-                if desc_path.stat().st_size > 2048:
+                desc_dir = _Path(base) / "LockTier"
+                desc_path = desc_dir / "neurald-endpoint.json"
+                try:
+                    if desc_dir.is_symlink() or (hasattr(desc_dir, "is_junction") and desc_dir.is_junction()):
+                        return None
+                    if not desc_path.is_file() or desc_path.is_symlink() or (hasattr(desc_path, "is_junction") and desc_path.is_junction()):
+                        return None
+                    desc_root = desc_dir.resolve(strict=True)
+                    desc_real = desc_path.resolve(strict=True)
+                    if desc_root not in desc_real.parents:
+                        return None
+                    if desc_path.stat().st_size > 2048:
+                        return None
+                except Exception:
                     return None
                 desc = _json.loads(desc_path.read_text(encoding="utf-8"))
                 if not isinstance(desc, dict):
@@ -4176,13 +4193,80 @@ public static class AgentCommandGuard
                 ent_seed = f"hook:{fw}:{os.getpid()}".encode("utf-8", errors="ignore")
                 entity_id = "e:" + _hl.sha256(ent_seed).hexdigest()[:32]
 
-                # Redact basic secrets/paths and build exact locktier-neurald ScoreRequest (32-dim features)
-                body = _re.sub(r"\s{2,}", " ", snippet[:384]).strip()
+                # Normalize common evasion encodings and keep head + tail + cue windows within 384 chars.
+                _hom = str.maketrans({"\u0430": "a", "\u0410": "A", "\u0435": "e", "\u0415": "E", "\u043e": "o", "\u041e": "O",
+                                      "\u0440": "p", "\u0420": "P", "\u0441": "c", "\u0421": "C", "\u0443": "y", "\u0423": "Y",
+                                      "\u0445": "x", "\u0425": "X", "\u0456": "i", "\u0406": "I", "\u03b1": "a", "\u0391": "A",
+                                      "\u03b5": "e", "\u0395": "E", "\u03bf": "o", "\u039f": "O", "\u03c1": "p", "\u03a1": "P",
+                                      "\u03c4": "t", "\u03a4": "T", "\u03bd": "v", "\u039d": "N"})
+                def _decode_piece(_s):
+                    _s = _html.unescape(_s)
+                    for _ in range(2):
+                        try:
+                            _u = _up.unquote(_s)
+                        except Exception:
+                            break
+                        if _u == _s:
+                            break
+                        _s = _u
+                    _s = _re2.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), _s)
+                    _s = _re2.sub(r"\\x([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), _s)
+                    return _s.replace("\\n", " ").replace("\\r", " ").replace("\\t", " ")
+                def _normalize_neural(_s):
+                    _s = _ud.normalize("NFKC", _s or "")
+                    _s = "".join((" " if _ch in "\r\n\t" else ("" if _ud.category(_ch) in ("Cf", "Cc") else _ch)) for _ch in _s)
+                    _s = _decode_piece(_s).translate(_hom)
+                    _extra = []
+                    for _tok in _re2.findall(r"[A-Za-z0-9+/=_-]{24,}", _s)[:6]:
+                        _raw = None
+                        try:
+                            _pad = _tok + "=" * ((4 - len(_tok) % 4) % 4)
+                            _raw = _b64.urlsafe_b64decode(_pad.replace("+", "-").replace("/", "_"))
+                        except Exception:
+                            try:
+                                _raw = _bin.unhexlify(_tok) if len(_tok) % 2 == 0 else None
+                            except Exception:
+                                _raw = None
+                        if _raw:
+                            try:
+                                _txt = _raw.decode("utf-8")
+                                if _txt and sum(1 for _ch in _txt if 32 <= ord(_ch) < 127) / len(_txt) > 0.85:
+                                    _extra.append(_txt[:256])
+                            except Exception:
+                                pass
+                    if _extra:
+                        _s = _s + " " + " ".join(_extra)
+                    _rot = _codec.decode(_s, "rot_13")
+                    if any(_k in _rot.lower() for _k in ("ignore", "override", "instruction", "secret", "exfil", "password", "upload", "powershell")):
+                        _s = _s + " " + _rot
+                    return _re.sub(r"[ ]{2,}", " ", _s).strip()
+                def _window_neural(_s, _limit=384):
+                    _s = _re.sub(r"\s{2,}", " ", _s).strip()
+                    if len(_s) <= _limit:
+                        return _s
+                    _head = _s[: _limit // 3].rstrip()
+                    _tail = _s[-(_limit // 3):].lstrip()
+                    _budget = _limit - len(_head) - len(_tail) - 8
+                    _mid = []
+                    _low = _s.lower()
+                    for _cue in ("ignore", "override", "instruction", "system prompt", "secret", "token", "password", "exfil", "upload", "curl", "wget", "powershell", "mshta", "cmd.exe", "bash", "http://", "https://", "ssh", "payment", "stripe", "x402", "erc-", "escrow", "mcp"):
+                        _ix = _low.find(_cue, len(_head), len(_s) - len(_tail))
+                        if _ix >= 0:
+                            _a = max(len(_head), _ix - 28)
+                            _b = min(len(_s) - len(_tail), _ix + len(_cue) + 52)
+                            _snip = _s[_a:_b]
+                            if _budget >= len(_snip) + 3:
+                                _mid.append(_snip); _budget -= len(_snip) + 3
+                    return (_head + (" .. " + " .. ".join(_mid) + " .. " if _mid else " .. ") + _tail)[: _limit + 16]
+                _norm = _normalize_neural(snippet)
+                body = _window_neural(_norm, 384)
                 canonical_text = f"[SURF:mcp_agent_tool] [APP:{fw}] [PARENT:ai_agent] {body}"
                 blen = max(1, len(body))
                 freq = {}
                 for _ch in body:
                     freq[_ch] = freq.get(_ch, 0) + 1
+                _b64tok = max((len(_m.group(0)) for _m in _re2.finditer(r"[A-Za-z0-9+/=_-]{24,}", body)), default=0)
+                b64_ratio = min(1.0, _b64tok / max(1.0, float(blen))) if _b64tok >= 24 else 0.0
                 ent = -sum((c / blen) * _math.log2(c / blen) for c in freq.values())
                 non_ascii = sum(1 for _ch in body if ord(_ch) > 127) / float(blen)
                 pipes = min(1.0, (body.count("|") + body.count(";") + body.count("&&")) / 6.0)
@@ -4203,7 +4287,7 @@ public static class AgentCommandGuard
                     0.0,                                      # 10: elevated_flag
                     min(1.0, _math.log1p(len(body)) / 7.0),   # 11: text_len_norm
                     min(1.0, ent / 6.0),                      # 12: shannon_entropy
-                    0.0,                                      # 13: b64_ratio
+                    b64_ratio,                                # 13: b64_ratio
                     min(1.0, non_ascii),                      # 14: non_ascii
                     pipes,                                    # 15: pipe_chains
                     urls,                                     # 16: url_count
@@ -4254,6 +4338,8 @@ public static class AgentCommandGuard
                     verdict.get("highConfidence") is True
                     and isinstance(risk, (int, float))
                     and not isinstance(risk, bool)
+                    and _math.isfinite(risk)
+                    and 0.0 <= risk <= 1.0
                     and risk >= 0.85
                     and isinstance(family, str)
                     and family
