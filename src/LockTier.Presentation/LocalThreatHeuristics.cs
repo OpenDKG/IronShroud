@@ -219,19 +219,46 @@ public static class LocalThreatHeuristics
             return null;
         }
 
-        if (val.Contains("://", StringComparison.Ordinal) &&
-            Uri.TryCreate(val, UriKind.Absolute, out var uri))
+        // Browsers treat '\' as '/' in http(s) URLs (WHATWG special-scheme parsing). Normalize it
+        // before Uri parsing so https://attacker.tld\@api.github.com is attributed to attacker.tld
+        // instead of the .NET Uri parser's api.github.com userinfo differential.
+        val = val.Replace('\\', '/');
+
+        // Parse absolute URLs, scheme-relative URLs and bare host[:port][/path][?query][#frag]
+        // through Uri so userinfo, ports, paths and backslash normalization cannot disguise the
+        // real host (e.g. https://slack.com@attacker.tld -> attacker.tld, api.github.com:443 -> api.github.com).
+        var uriCandidate = val.StartsWith("//", StringComparison.Ordinal)
+            ? "http:" + val
+            : (val.Contains("://", StringComparison.Ordinal) ? val : "http://" + val);
+        if (Uri.TryCreate(uriCandidate, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host))
         {
-            return CanonicalizeDomain(uri.Host);
+            var parsedHost = CanonicalizeDomain(uri.Host);
+            if (parsedHost.Length > 0 &&
+                parsedHost.Contains('.', StringComparison.Ordinal) &&
+                !IPAddress.TryParse(parsedHost, out _))
+            {
+                return parsedHost;
+            }
+
+            return null;
         }
 
-        var slash = val.IndexOf('/');
-        if (slash > 0)
+        // Fallback for malformed/Unicode forms that Uri rejects: strip scheme, path/query and
+        // canonicalize (Unicode dots, fullwidth forms, trailing dot, Punycode).
+        var fallback = val;
+        var scheme = fallback.IndexOf("://", StringComparison.Ordinal);
+        if (scheme >= 0)
         {
-            val = val[..slash];
+            fallback = fallback[(scheme + 3)..];
         }
 
-        var canonical = CanonicalizeDomain(val);
+        var cut = fallback.IndexOfAny(['/', '?', '#']);
+        if (cut > 0)
+        {
+            fallback = fallback[..cut];
+        }
+
+        var canonical = CanonicalizeDomain(fallback);
         return canonical.Contains('.', StringComparison.Ordinal) && !IPAddress.TryParse(canonical, out _) ? canonical : null;
     }
 
@@ -349,7 +376,8 @@ public static class LocalThreatHeuristics
             if (!hasSuspiciousTld &&
                 !firstLabel.Contains('-', StringComparison.Ordinal) &&
                 entropy >= 4.05 &&
-                !IsProtectedInfrastructureIndicator(canonical))
+                !IsProtectedInfrastructureIndicator(canonical) &&
+                !IsHeuristicExemptSharedHostingHost(canonical))
             {
                 return new LocalHeuristicMatch(
                     $"ioc:domain:{canonical}",
@@ -363,7 +391,8 @@ public static class LocalThreatHeuristics
         // cannot exceed 4.0 bits/char so the 4.05 DGA threshold above never fires, and URL-safe
         // base64 labels contain '-' which the DGA branch skips. Inspect every label left of the
         // TLD for long high-entropy hex or base64/base32-like tunnel chunks.
-        if (!IsProtectedInfrastructureIndicator($"ioc:domain:{canonical}"))
+        if (!IsProtectedInfrastructureIndicator($"ioc:domain:{canonical}") &&
+            !IsHeuristicExemptSharedHostingHost(canonical))
         {
             var labels = canonical.Split('.');
             for (var index = 0; index < labels.Length - 1; index++)
@@ -562,7 +591,7 @@ public static class LocalThreatHeuristics
         "apple.com", "icloud.com", "mzstatic.com", "cdn-apple.com",
         "ubuntu.com", "canonical.com", "debian.org", "fedoraproject.org", "archlinux.org", "kernel.org",
         "google.com", "googleapis.com", "gstatic.com", "akamaiedge.net", "akamai.net", "akadns.net", "fastly.net",
-        "telegram.org", "t.me", "cloudflare.com", "workers.dev", "stripe.com",
+        "telegram.org", "t.me", "cloudflare.com", "stripe.com",
         "mozilla.org", "mozilla.com", "firefox.com", "brave.com", "vivaldi.com",
         "discord.com", "discord.gg", "discordapp.com", "discordapp.net",
         "steampowered.com", "steamcommunity.com", "steamcontent.com", "steamstatic.com", "steamserver.net", "steamgames.com", "valvesoftware.com",
@@ -577,7 +606,7 @@ public static class LocalThreatHeuristics
         "fbcdn.net", "twimg.com", "gitlab.com", "bitbucket.org", "sentry.io", "datadoghq.com",
         "huggingface.co", "hf.co", "cursor.com", "cursor.sh", "windsurf.com", "deepseek.com",
         "x.ai", "mistral.ai", "groq.com", "openrouter.ai", "neon.tech",
-        "render.com", "gitkraken.com", "phantomjs.org", "ledger-cli.org", "exodusmovement.com",
+        "gitkraken.com", "phantomjs.org", "ledger-cli.org", "exodusmovement.com",
         // SME, Corporate & Regulated Enterprise productivity / identity / accounting / collaboration
         "slack.com", "slack-edge.com", "sharepoint.com", "onedrive.com", "1drv.com", "skype.com",
         "webex.com", "ringcentral.com", "atlassian.net", "atlassian.com", "jira.com", "trello.com",
@@ -603,13 +632,22 @@ public static class LocalThreatHeuristics
 
     /// <summary>
     /// Shared-hosting/CDN wildcard roots where arbitrary subdomains are user-registrable.
-    /// They are not blanket protection: only benign-looking subdomains are exempted from DGA /
-    /// DNS-tunnel heuristics so an attacker cannot hide exfil labels under them.
+    /// Subdomains under these roots are NEVER trusted/protected infrastructure (an attacker can
+    /// register malicious.workers.dev, evil.vercel.app, ...): only benign-looking deployment
+    /// names are exempted from DGA / DNS-tunnel heuristics so an attacker cannot hide random
+    /// exfil labels under them, while community flags, Bloom matches and auto-pruning still apply.
     /// </summary>
     private static readonly HashSet<string> SharedHostingDomains = new(StringComparer.OrdinalIgnoreCase)
     {
         "workers.dev", "pages.dev", "vercel.app", "netlify.app", "r2.dev",
         "azurewebsites.net", "fly.dev", "supabase.co", "railway.app", "render.com",
+    };
+
+    // Exact first-party/vendor-owned hosts on shared-hosting roots that are safe to treat as
+    // protected infrastructure. Arbitrary sibling subdomains remain untrusted.
+    private static readonly HashSet<string> ProtectedSharedHostingHosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "app.vercel.app", "render.com", "www.render.com",
     };
 
     private static readonly string[] ProtectedIpv6Prefixes =
@@ -638,13 +676,37 @@ public static class LocalThreatHeuristics
         var host = ExtractDomain(s);
         if (!string.IsNullOrWhiteSpace(host))
         {
-            foreach (var dom in ProtectedDomains.Concat(SharedHostingDomains))
+            if (ProtectedSharedHostingHosts.Contains(host))
+            {
+                return true;
+            }
+
+            foreach (var dom in ProtectedDomains)
             {
                 if (string.Equals(host, dom, StringComparison.Ordinal) ||
                     host.EndsWith("." + dom, StringComparison.Ordinal))
                 {
-                    return !SharedHostingDomains.Contains(dom) || IsBenignSharedHostingSubdomain(host, dom);
+                    return true;
                 }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True only for benign-looking shared-hosting deployments (e.g. hyphenated preview names),
+    /// used to avoid DGA/DNS-tunnel false positives. This is NOT a trust decision: it must never
+    /// be used to suppress community flags, Bloom matches, or blocking.
+    /// </summary>
+    private static bool IsHeuristicExemptSharedHostingHost(string host)
+    {
+        foreach (var root in SharedHostingDomains)
+        {
+            if (string.Equals(host, root, StringComparison.Ordinal) ||
+                host.EndsWith("." + root, StringComparison.Ordinal))
+            {
+                return IsBenignSharedHostingSubdomain(host, root);
             }
         }
 
