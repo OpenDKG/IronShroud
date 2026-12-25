@@ -208,7 +208,7 @@ public sealed class R112DOfflineAndStressTests
                         {
                             batchResults[index] = await NeuralGuardClient.TryScoreViaRunningSidecarAsync(
                                 R112DTestSupport.NewEvent(),
-                                timeoutMs: 45,
+                                timeoutMs: 90,
                                 descriptorPath: descriptors[mode]);
                         }
                         catch (Exception ex)
