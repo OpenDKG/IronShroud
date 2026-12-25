@@ -641,6 +641,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
+        {
+            UpdateDownloadStatus = "Strict Offline Mode is active; the update download was blocked.";
+            return;
+        }
+
         if (!_updateChecker.HasDirectInstaller)
         {
             await OpenExternalUrlAsync(_updateChecker.ReleaseUrl).ConfigureAwait(true);

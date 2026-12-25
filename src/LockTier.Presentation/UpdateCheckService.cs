@@ -99,6 +99,14 @@ public sealed class UpdateCheckService : IDisposable
         IProgress<int>? progress = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
+        {
+            // Strict Offline Mode / LOCKTIER_OFFLINE=1 / MDM ForceStrictOffline: fail closed with
+            // zero HTTP and no filesystem side effects, even when update metadata was cached earlier.
+            throw new InvalidOperationException(
+                "Strict Offline Mode is active; the update installer download was blocked and no request was sent.");
+        }
+
         var asset = _platformInstaller;
         if (!_isUpdateAvailable || asset is null)
         {

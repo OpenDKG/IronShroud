@@ -13,12 +13,15 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using LockTier.Contracts;
 using LockTier.Contracts.Monitoring;
+using LockTier.Core;
 using LockTier.Presentation;
 using Xunit;
 
 namespace LockTier.UI.Avalonia.Tests;
 
+[Collection("R95StrictOfflineUi")]
 public sealed class UpdateIndicatorAndContactTests : IDisposable
 {
     private readonly DirectoryInfo _tempDir =
@@ -220,12 +223,134 @@ public sealed class UpdateIndicatorAndContactTests : IDisposable
         });
     }
 
+    [Theory]
+    [InlineData("env")]
+    [InlineData("config")]
+    [InlineData("managed-policy")]
+    public async Task R115F1_SO04_update_command_refuses_download_with_feedback_under_strict_offline(string mode)
+    {
+        var previousOffline = Environment.GetEnvironmentVariable(StrictOfflineGate.OfflineEnvVariable);
+        var previousConfig = Environment.GetEnvironmentVariable(StrictOfflineGate.ConfigPathEnvVariable);
+        var previousPolicy = LockTierGuardModeStore.ManagedPolicyLoaderForTests;
+        var onlineConfig = Path.Combine(_tempDir.FullName, "ui-online.json");
+        var offlineConfigPath = Path.Combine(_tempDir.FullName, "ui-offline.json");
+        File.WriteAllText(onlineConfig, """{"mode":"block","offlineMode":false}""", new UTF8Encoding(false));
+        File.WriteAllText(offlineConfigPath, """{"mode":"block","offlineMode":true}""", new UTF8Encoding(false));
+        try
+        {
+            Environment.SetEnvironmentVariable(StrictOfflineGate.OfflineEnvVariable, null);
+            Environment.SetEnvironmentVariable(StrictOfflineGate.ConfigPathEnvVariable, onlineConfig);
+            LockTierGuardModeStore.ManagedPolicyLoaderForTests = () => new EnterpriseManagedPolicy
+            {
+                IsEnforced = false,
+                ForceStrictOffline = false,
+            };
+
+            var store = new UpdateSettingsStore(Path.Combine(_tempDir.FullName, "ui-offline-updates.json"));
+            var installer = "ui-installer fixture"u8.ToArray();
+            var assetName = OperatingSystem.IsWindows()
+                ? "LockTier-Setup.exe"
+                : OperatingSystem.IsLinux()
+                    ? "locktier-firewall_1.5.9_amd64.deb"
+                    : "LockTier-1.5.9-26-osx-x64-adhoc.zip";
+            var handler = new StaticReleaseHandler(new
+            {
+                tag_name = "v0.99.0",
+                draft = false,
+                prerelease = false,
+                published_at = "2026-11-15T10:00:00Z",
+                html_url = "https://github.com/OpenDKG/LockTier/releases/tag/v0.99.0",
+                body = "Security hardening release.",
+                assets = new[]
+                {
+                    new
+                    {
+                        name = assetName,
+                        browser_download_url = $"https://github.com/OpenDKG/LockTier/releases/download/v0.99.0/{assetName}",
+                        size = installer.Length,
+                        digest = "sha256:" + Convert.ToHexString(SHA256.HashData(installer)),
+                    },
+                },
+            }, installer);
+            using var http = new HttpClient(handler);
+            using var checker = new UpdateCheckService(new Version(0, 45, 0), store, http);
+            Assert.True(await checker.CheckIfDueAsync());
+            Assert.True(checker.HasDirectInstaller);
+            Assert.Equal(1, handler.RequestCount);
+
+            switch (mode)
+            {
+                case "env":
+                    Environment.SetEnvironmentVariable(StrictOfflineGate.OfflineEnvVariable, "1");
+                    break;
+                case "config":
+                    Environment.SetEnvironmentVariable(StrictOfflineGate.ConfigPathEnvVariable, offlineConfigPath);
+                    break;
+                case "managed-policy":
+                    LockTierGuardModeStore.ManagedPolicyLoaderForTests = () => new EnterpriseManagedPolicy
+                    {
+                        IsEnforced = true,
+                        ForceStrictOffline = true,
+                    };
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown offline activation mode.");
+            }
+
+            var interaction = new RecordingInteraction();
+            var shellActions = new RecordingShellActions();
+            ShellViewModel? shell = null;
+            MainWindow? window = null;
+            Task? action = null;
+            TestAppBuilder.RunOnUiThread(() =>
+            {
+                shell = new ShellViewModel(
+                    new FakeSource(),
+                    new FakeTimerFactory(),
+                    userInteraction: interaction,
+                    shellActions: shellActions,
+                    updateChecker: checker);
+                window = new MainWindow { DataContext = shell };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(shell.UpdateAvailable);
+                Assert.Equal("Update now", shell.UpdateActionText);
+                action = shell.OpenUpdateCommand.ExecuteAsync(null);
+            });
+            await action!;
+            TestAppBuilder.RunOnUiThread(() =>
+            {
+                Assert.False(shell!.IsDownloadingUpdate);
+                Assert.True(shell.HasUpdateDownloadStatus);
+                Assert.Contains("Strict Offline", shell.UpdateDownloadStatus, StringComparison.OrdinalIgnoreCase);
+                Assert.Empty(interaction.OpenedUrls);
+                Assert.Equal(0, shellActions.ShutdownCount);
+                window!.Close();
+                shell.Dispose();
+            });
+
+            Assert.Equal(1, handler.RequestCount);
+            Assert.False(File.Exists(Path.Combine(_tempDir.FullName, "updates", assetName)));
+        }
+        finally
+        {
+            LockTierGuardModeStore.ManagedPolicyLoaderForTests = previousPolicy;
+            Environment.SetEnvironmentVariable(StrictOfflineGate.OfflineEnvVariable, previousOffline);
+            Environment.SetEnvironmentVariable(StrictOfflineGate.ConfigPathEnvVariable, previousConfig);
+        }
+    }
+
     private sealed class StaticReleaseHandler(object? payload = null, byte[]? installer = null) : HttpMessageHandler
     {
+        private int _requests;
+
+        public int RequestCount => Volatile.Read(ref _requests);
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Interlocked.Increment(ref _requests);
             if (installer is not null &&
-                request.RequestUri?.AbsolutePath.EndsWith("/LockTier-Setup.exe", StringComparison.Ordinal) == true)
+                request.RequestUri?.AbsolutePath.Contains("/releases/download/", StringComparison.Ordinal) == true)
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
