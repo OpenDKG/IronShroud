@@ -596,15 +596,18 @@ public sealed class R110DSecurityTests
             Assert.False(File.Exists(Path.Combine(elsewhere, "evil.exe")));
             Assert.Single(store.GetEntries());
 
-            // Tamper the index so the destination becomes an ADS path: must be refused.
-            var entry = store.GetEntries()[0];
-            var adsEntry = entry with { OriginalPath = Path.Combine(tempRoot, "ads-target.exe") + ":hidden" };
-            var json = System.Text.Json.JsonSerializer.Serialize(new[] { adsEntry });
-            File.WriteAllText(store.IndexPath, json);
-            var adsStore = new LocalQuarantineStore(tempRoot);
-            var adsRestore = adsStore.RestoreFile(adsEntry.Id, trustHash: false);
-            Assert.False(adsRestore.Success);
-            Assert.Single(adsStore.GetEntries());
+            // Tamper the index so the destination becomes an NTFS ADS path: must be refused on Windows.
+            if (OperatingSystem.IsWindows())
+            {
+                var entry = store.GetEntries()[0];
+                var adsEntry = entry with { OriginalPath = Path.Combine(tempRoot, "ads-target.exe") + ":hidden" };
+                var json = System.Text.Json.JsonSerializer.Serialize(new[] { adsEntry });
+                File.WriteAllText(store.IndexPath, json);
+                var adsStore = new LocalQuarantineStore(tempRoot);
+                var adsRestore = adsStore.RestoreFile(adsEntry.Id, trustHash: false);
+                Assert.False(adsRestore.Success);
+                Assert.Single(adsStore.GetEntries());
+            }
         }
         finally
         {

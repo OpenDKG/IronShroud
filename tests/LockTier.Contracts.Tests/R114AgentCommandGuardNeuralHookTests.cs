@@ -99,7 +99,10 @@ public sealed class R114AgentCommandGuardNeuralHookTests : IDisposable
                 real = base / 'real_LockTier'
                 real.mkdir()
                 if junction:
-                    subprocess.run(['cmd', '/c', 'mklink', '/J', str(base / 'LockTier'), str(real)], check=True, capture_output=True)
+                    if os.name == 'nt':
+                        subprocess.run(['cmd', '/c', 'mklink', '/J', str(base / 'LockTier'), str(real)], check=True, capture_output=True)
+                    else:
+                        os.symlink(str(real), str(base / 'LockTier'))
                     target = real
                 else:
                     target = base / 'LockTier'
@@ -128,7 +131,10 @@ public sealed class R114AgentCommandGuardNeuralHookTests : IDisposable
             r = _check_neural_preexec('echo TAIL_MARKER_R114', '')
             assert r is None, ('junction descriptor accepted', r)
             assert len(recorded) == 0, 'junction descriptor caused a request'
-            os.rmdir(base / 'LockTier')
+            if os.name == 'nt':
+                os.rmdir(base / 'LockTier')
+            else:
+                os.unlink(base / 'LockTier')
 
             base = root / 'control'
             setup(base)
