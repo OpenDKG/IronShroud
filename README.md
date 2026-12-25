@@ -85,7 +85,7 @@ locktier gateway --upstream https://<your-resource>.openai.azure.com --listen ht
 
 ### 2. Cross-Platform Desktop App (`Windows`, `Linux`, `macOS`)
 
-Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/OpenDKG/LockTier/releases/latest)** and verify with `SHA256SUMS.txt`. All desktop builds include the Avalonia UI with **32 theme-aware vector icons**, top-bar **`Total Scan`** (4 tabs, red `CRITICAL` triage), **direct click-to-finding critical alerts**, local DNS/DoH Privacy Shield, **307,800+** TUF ECDSA-signed LockTier Guard (`guard.opendkg.org`) Bloom & **17** signed Runtime Shields, **Layer 13 LockTier Neural AI (`locktier-neurald` + ONNX Runtime)**, OWASP MCP 10/10 + Shadow MCP guard, 12-browser & IDE extension guard, Local 2-Way DLP, offline `GEO` country-flag attribution, and **3×2 6-card Mini Mode** — with **zero heavy local servers** (neither DKG nor Blackbox is installed by default):
+Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/OpenDKG/LockTier/releases/latest)** and verify with `SHA256SUMS.txt`. All desktop builds include the Avalonia UI with **32 theme-aware vector icons**, top-bar **`Total Scan`** (4 tabs, red `CRITICAL` triage), **direct click-to-finding critical alerts**, local DNS/DoH Privacy Shield, **307,800+** TUF ECDSA-signed LockTier Guard (`guard.opendkg.org`) Bloom & **17** signed Runtime Shields, **Layer 13 LockTier Neural AI (`locktier-neurald` + ONNX Runtime)**, OWASP MCP 10/10 + Shadow MCP guard, 12-browser & IDE extension guard, Local 2-Way DLP, offline `GEO` country-flag attribution, and **3×2 6-card Mini Mode** — with **zero heavy local servers** (**Full Install** includes the lightweight Blackbox & OriginTrail DKG thin-relays alongside LockTier's primary Native Neural Agent Guard; **Partial/Slim** omit them and heavy local DKG/Blackbox nodes are never installed by default):
 
 - **Windows x64:** `LockTier-Setup.exe` (auto-sizing theme-aware installer with **4 profiles: `Full`, `Partial`, `Slim`, `Custom`** + dedicated **`Enterprise`** tab, custom install folder picker, and silent MDM mode) or portable `.zip` — native Windows Filtering Platform (WFP) firewall + background service + `locktier-neurald`.
 - **Linux (Ubuntu 24.04 amd64):** `locktier-firewall_<version>_amd64.deb` — native `nftables`/eBPF firewall + desktop UI + `locktier-neurald`.
@@ -172,9 +172,10 @@ which endpoints they talk to, and what happened over time, while protecting AI c
 Cursor, Codex, OpenCode, Windsurf, Copilot, Gemini CLI, DeepSeek) with zero cloud telemetry. It manages
 only its own rules in the built-in OS firewall; the OS remains the enforcement authority. Core functions
 need no account, no cloud backend, no Python/Node runtime, and no heavy local servers; LockTier has no
-advertising or analytics telemetry. **OriginTrail DKG v10 and Umanitek Agent Blackbox are 100% optional
-and are NOT installed by default** — even in a **Complete** installation. They are only downloaded and
-started if you explicitly choose to install them later from the optional integrations panel.
+advertising or analytics telemetry. **Full Install** includes the lightweight **Blackbox** and
+**OriginTrail DKG** thin-relays (working alongside LockTier's primary Native Neural Pre-Execution Guard
+with zero heavy local servers, toggleable anytime in *Agent Dashboard*), while **Partial / Slim**
+profiles omit them and heavy local DKG/Blackbox nodes are never installed by default.
 
 LockTier brings together **13 integrated protection layers** across **Windows, macOS (Apple Silicon & Intel), and Linux** (Desktop App + Headless CLI & AI Security Gateway) — working cleanly alongside built-in OS security (such as Windows Defender or existing EDR/VPNs via `--profile ai-only`) with zero telemetry and zero heavy local servers required in **Slim / Simple Mode**:
 
@@ -418,7 +419,7 @@ OriginTrail's Decentralized Knowledge Graph (DKG) is an optional knowledge and p
 is not a firewall engine and is not required for local monitoring or enforcement.
 
 - Core Windows Firewall policy and locally stored DNS lists do not require a wallet, TRAC, token, live DKG node or VM publication to work.
-- The local DKG node and Blackbox dashboard are **100% optional and NOT installed by default** (not even in a Complete installation). You only install or start them if you explicitly trigger them from the optional integrations UI or CLI. When present, the dashboard exposes a locally synchronized verified graph and can request incremental sync; offline cached data is last-known evidence, not a fresh consensus check.
+- Heavy local DKG nodes and standalone Blackbox server daemons are **never installed by default** — **Full Install** includes only the lightweight Blackbox & OriginTrail DKG thin-relays (toggleable anytime in *Agent Dashboard*, omitted in **Partial / Slim** profiles). When connected, the dashboard exposes a locally synchronized verified graph and can request incremental sync; offline cached data is last-known evidence, not a fresh consensus check.
 - LockTier does not yet perform general verified/community graph lookups on every connection or automatically turn graph sightings into Windows Firewall rules.
 - The user may explicitly submit normalized threat reports through Blackbox, but LockTier does not directly publish paid VM assets or assume TRAC/gas costs. See [Threat intelligence](docs/THREAT_INTELLIGENCE.md).
 - For agent memory continuity across Claude Code, Codex, Cursor, OpenClaw, and Hermes, LockTier includes an opt-in loopback DKG v10 HTTP client (`DkgMemoryClient`) and 4 cross-platform stdio MCP tools in `LockTier.McpServer` (`locktier_dkg_status`, `locktier_record_threat_memory_wm`, `locktier_share_threat_memory_swm`, `locktier_query_threat_memory`).

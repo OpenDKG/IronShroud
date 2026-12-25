@@ -53,7 +53,7 @@ and services, are not detected.
 
 ## Optional Blackbox and OriginTrail DKG integrations
 
-LockTier works **100% standalone** with its native 13-layer stack — neither **Agent Blackbox** nor **OriginTrail DKG v10** is installed by default in any profile (`Full`, `Partial`, `Slim`, `Custom`, or `Enterprise`). When explicitly installed later under *Integrations*:
+LockTier works **100% standalone** with its native 13-layer stack (including Native Neural Pre-Execution Agent Guard). **Full Install** includes the lightweight **Blackbox** and **OriginTrail DKG** thin-relays by default (toggleable anytime in *Agent Dashboard*, with zero heavy local servers), while **Partial / Slim** profiles omit them and heavy local DKG/Blackbox nodes are never installed by default. When active:
 
 - **Agent Blackbox** adds optional external audit/dashboard visibility (`127.0.0.1:9700`) and community reporting;
 - **OriginTrail DKG v10** adds optional decentralized Working Memory (WM) / Shared Working Memory (SWM) knowledge graph provenance.
