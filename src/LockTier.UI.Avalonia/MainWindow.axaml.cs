@@ -37,12 +37,18 @@ public partial class MainWindow : Window
     private UiMode? _appliedWindowMode;
     private string? _autoShownUpdateVersion;
     private Size _expandedWindowSize = new(1460, 900);
+    private readonly Dictionary<object, Control> _pageViewCache = new(ReferenceEqualityComparer.Instance);
 
     public MainWindow()
     {
         InitializeComponent();
         DataTemplates.Add(new FuncDataTemplate<LockTierNeuralDashboardPageViewModel>(
             (_, _) => new Views.LockTierNeuralDashboardView()));
+        if (PageHost is not null)
+        {
+            PageHost.ContentTemplate = new CachedPageViewTemplate(DataTemplates, _pageViewCache);
+        }
+
         OnWindowInitialized();
         if (!OperatingSystem.IsWindows())
         {
@@ -164,6 +170,7 @@ public partial class MainWindow : Window
         _pageAnimCts?.Cancel();
         _pageAnimCts?.Dispose();
         _pageAnimCts = null;
+        _pageViewCache.Clear();
 
         if (_effects is not null)
         {
@@ -225,12 +232,12 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _pageAnimCts;
 
     /// <summary>
-    /// Plays a lightweight, cancellable opacity-only fade on page change with zero vertical
-    /// transform movement so switching dashboard tabs never bounces or jitters the right pane.
+    /// Ensures page switches settle immediately at full opacity without allocating a full-window
+    /// offscreen Skia compositing layer (SaveLayer) on every tab switch.
     /// </summary>
     private void RunPageEnterAnimation()
     {
-        if (PageHost is null || !IsVisible)
+        if (PageHost is null)
         {
             return;
         }
@@ -238,43 +245,56 @@ public partial class MainWindow : Window
         _pageAnimCts?.Cancel();
         _pageAnimCts?.Dispose();
         _pageAnimCts = null;
+        PageHost.Opacity = 1;
+    }
 
-        var mode = _effects?.Current ?? VisualEffects.Auto;
-        if (mode == VisualEffects.Off)
+    /// <summary>
+    /// Reuses the instantiated <see cref="Control"/> for each <see cref="PageViewModel"/> instance
+    /// across sidebar tab switches so Avalonia does not re-parse XAML or rebuild visual trees on
+    /// every navigation click.
+    /// </summary>
+    private sealed class CachedPageViewTemplate : IDataTemplate
+    {
+        private readonly DataTemplates _templates;
+        private readonly Dictionary<object, Control> _cache;
+
+        public CachedPageViewTemplate(DataTemplates templates, Dictionary<object, Control> cache)
         {
-            PageHost.Opacity = 1;
-            return;
+            _templates = templates;
+            _cache = cache;
         }
 
-        var cts = new CancellationTokenSource();
-        _pageAnimCts = cts;
-        var animation = new Animation
-        {
-            Duration = TimeSpan.FromMilliseconds(90),
-            Easing = new CubicEaseOut(),
-            FillMode = FillMode.None,
-            Children =
-            {
-                new KeyFrame
-                {
-                    Cue = new Cue(0d),
-                    Setters =
-                    {
-                        new Setter(OpacityProperty, 0.92),
-                    },
-                },
-                new KeyFrame
-                {
-                    Cue = new Cue(1d),
-                    Setters =
-                    {
-                        new Setter(OpacityProperty, 1d),
-                    },
-                },
-            },
-        };
+        public bool Match(object? data) => data is PageViewModel;
 
-        _ = animation.RunAsync(PageHost, cts.Token);
+        public Control? Build(object? param)
+        {
+            if (param is null)
+            {
+                return null;
+            }
+
+            if (_cache.TryGetValue(param, out var existing) && existing.Parent is null)
+            {
+                return existing;
+            }
+
+            for (var i = 0; i < _templates.Count; i++)
+            {
+                var template = _templates[i];
+                if (template.Match(param))
+                {
+                    var built = template.Build(param);
+                    if (built is not null && existing is null)
+                    {
+                        _cache[param] = built;
+                    }
+
+                    return built;
+                }
+            }
+
+            return null;
+        }
     }
 
     private void SyncUpdatePopupAutoDisplay()

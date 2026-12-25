@@ -653,8 +653,8 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
 
     public void Activate()
     {
-        RefreshAdapters();
-        QueueDohScan(force: true);
+        RefreshAdapters(force: false);
+        QueueDohScan(force: false);
         _statsTimer?.Start();
         _ = RefreshAsync();
     }
