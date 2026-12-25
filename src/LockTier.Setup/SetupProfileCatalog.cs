@@ -25,7 +25,7 @@ internal static class SetupProfileCatalog
             [
                 "LockTier Windows Service & Outbound Firewall Shield (ON)",
                 "Privacy Shield DNS-over-HTTPS Ad & Tracker Blocker (ON, Strict)",
-                "Guard Dashboard (267k+ TUF-signed Bloom, Block mode + Safe Quarantine)",
+                "Guard Dashboard (307k+ TUF-signed Bloom, Block mode + Safe Quarantine)",
                 "Device Shield (ClickFix Fake-CAPTCHA, Crypto-Clipper & Layer 12 OS Hardening)",
                 "LockTier Neural AI (Local CPU ONNX behavioral guard + Auto-Sync ON)",
                 "AI Agent Guard (Block mode) + hooks for 11 coding agents & MCP Guard",

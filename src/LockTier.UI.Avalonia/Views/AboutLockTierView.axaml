@@ -123,7 +123,7 @@
               </Border>
               <StackPanel VerticalAlignment="Center">
                 <controls:LockTierSelectableTextBlock Text="LockTier Guard Cloud Intelligence" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-                <controls:LockTierSelectableTextBlock Text="LockTierGuard Thin Relay · ~320 KB TUF-signed Bloom · 267k+ indicators" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                <controls:LockTierSelectableTextBlock Text="LockTierGuard Thin Relay · ~320 KB TUF-signed Bloom · 307k+ indicators" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
               </StackPanel>
             </StackPanel>
             <StackPanel Spacing="5">

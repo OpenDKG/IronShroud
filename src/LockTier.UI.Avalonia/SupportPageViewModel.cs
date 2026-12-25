@@ -41,7 +41,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
     [
         new(
             "1. Pick your view (Mini, Simple, or Advanced)",
-            "Switch anytime from the top bar. Mini is a compact 5-shield live widget; Simple gives everyday one-click protection in plain language; Advanced unlocks full dashboards, AI Agent hooks, Device Shield (Layers 10–12), and Enterprise governance."),
+            "Switch anytime from the top bar. Mini is a compact 6-shield live widget; Simple gives everyday one-click protection in plain language; Advanced unlocks full dashboards, Neural AI, AI Agent hooks, Device Shield (Layers 10–12), and Enterprise governance."),
         new(
             "2. Check the top Defense Switch",
             "Green (DEFENSE ACTIVE) means Firewall Shield, Privacy DNS, and LockTier Guard Block mode are all active. Amber (PARTIAL) means one or more layers are paused or in Audit mode. Red (DEFENSE OFF) means active blocking is off."),
@@ -57,7 +57,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
             $"Privacy Shield runs a local encrypted DNS-over-HTTPS resolver ({PlatformText.DnsResolverName}). Complete and Light installs turn it on and point adapter DNS at it automatically. Add custom allowed or blocked domains anytime in Privacy Shield."),
         new(
             "5. Guard your AI coding agents & secrets (Agents + Device Shield)",
-            "LockTier protects Claude Code, Cursor, Codex, Windsurf, Antigravity, Gemini CLI, and local MCP configs. A Complete install, the default in Windows Setup, includes them alongside Blackbox & OriginTrail DKG integration. Store real API keys inside Device Shield → Secret Vault so agents only ever see lt_vault_ placeholders."),
+            "LockTier protects 11 AI coding harnesses (Claude Code, Cursor, Codex, OpenCode/OpenChamber, Antigravity, Windsurf, Copilot CLI, Gemini CLI, Cline, ZCode, DeepSeek) with Layer 13 Native Neural Pre-Execution plus lightweight Blackbox & OriginTrail DKG thin-relays out of the box in Full Install (zero heavy local servers required). Store real API keys inside Device Shield → Secret Vault so agents only ever see lt_vault_ placeholders."),
         new(
             "6. Safe Quarantine & 1-Click OS Hardening",
             "Suspicious downloads are safely isolated as .quar (never deleted) in LockTier Guard — click Restore & Trust if you want to keep a tool. Use Device Shield → OS Posture to audit and fix Windows/macOS/Linux hardening checks with 1 click."),
@@ -75,8 +75,11 @@ public sealed partial class SupportPageViewModel : PageViewModel
             "A downloaded file was quarantined",
             "Open LockTier Guard Dashboard → Safe Quarantine Vault. Nothing is ever permanently deleted — inspect the reason, then click Restore & Trust (to permanently allow its SHA-256) or Delete."),
         new(
-            "Protecting Claude, Cursor, or Codex",
-            "Open Agent Protection → Configure to install hooks, then click Test Protection to verify blocking immediately. For API keys, save them in Device Shield → Secret Vault and pass lt_vault_<alias> instead of real keys."),
+            "Protecting 11 AI coding agents (Claude, Cursor, Codex, OpenCode & more)",
+            "Full Install activates Layer 13 Native Neural Pre-Execution and lightweight Blackbox/DKG thin-relays automatically (zero heavy local servers required). Open Agent Dashboard → Test guard to verify blocking immediately, and save API keys in Device Shield → Secret Vault."),
+        new(
+            "Running 100% air-gapped or Strict Offline",
+            "Enable Strict Offline Mode in Settings (or deploy ForceStrictOffline via managed-policy.json). LockTier disables all outbound feeds, relays, and model auto-sync while keeping all local firewall, DLP, Clipboard, Vault, and Neural CPU shields running."),
         new(
             "Checking a suspicious file hash on VirusTotal",
             "Open Integrations → Reputation provider → Configure and paste a free personal API key from virustotal.com. LockTier only ever sends the SHA-256 hash, never your files."),
