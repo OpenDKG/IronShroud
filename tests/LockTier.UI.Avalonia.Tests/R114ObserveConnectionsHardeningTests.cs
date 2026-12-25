@@ -85,14 +85,17 @@ public sealed class R114ObserveConnectionsHardeningTests
         });
         Assert.Empty(Drain(queue));
 
-        vm.ObserveConnections(new[] { Row("app6", "203.0.113.10:443"), Row("app7", "10.0.0.5:443"), Row("app8", "[2606:4700:4700::1111]:8443") });
+        vm.ObserveConnections(new[] { Row("app6", "203.0.113.10:443"), Row("app7", "10.0.0.5:443"), Row("app8", "[2606:4700:4700::1111]:8443"), Row("app9", "api.github.com:443") });
         var events = Drain(queue);
-        Assert.Equal(3, events.Count);
+        Assert.Equal(4, events.Count);
         Assert.True(events[0].DestIsPublic);
         Assert.False(events[1].DestIsPublic);
         Assert.True(events[2].DestIsPublic);
-        Assert.Equal("2606:4700:4700::1111", events[2].Domain);
+        // Raw IP literals stay in Text and are omitted from Domain so DNS entropy does not misclassify them.
+        Assert.Equal(string.Empty, events[2].Domain);
+        Assert.Contains("2606:4700:4700::1111", events[2].Text, StringComparison.Ordinal);
         Assert.Equal(8443, events[2].DestPort);
+        Assert.Equal("api.github.com", events[3].Domain);
     }
 
     [Fact]

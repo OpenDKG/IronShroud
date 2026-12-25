@@ -1253,7 +1253,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
         else
         {
-            Agents.SetTrayMonitoring(true);
+            Agents.SetTrayMonitoring(
+                ReferenceEquals(_activePage, Agents) ||
+                _activePage is AgentDashboardPageViewModel or AgentStatsPageViewModel or
+                    AgentHealthPageViewModel or SimpleHomePageViewModel or MiniHomePageViewModel);
             (_activePage as IActivatablePage)?.Deactivate();
             _traffic.Stop();
             _monitor.Stop();
