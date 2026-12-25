@@ -42,6 +42,40 @@ public sealed record NeuralFindingRow(
     public bool HasFilePath => !string.IsNullOrWhiteSpace(FilePath);
 }
 
+public sealed record NeuralScoredEventRow(
+    DateTimeOffset TimestampUtc,
+    string EntityId,
+    string SurfaceLabel,
+    string AppFamily,
+    string VerdictLabel,
+    bool IsClear,
+    bool IsAdvisory,
+    bool HighConfidence,
+    float RiskScore,
+    float LatencyMs,
+    string Detail)
+{
+    public string TimeLabel => TimestampUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+    public string ScoreText => $"{Math.Round(RiskScore * 100.0):0.0}%";
+    public string LatencyText => LatencyMs > 0f ? $"{LatencyMs:0.0} ms" : "< 1 ms";
+}
+
+public sealed record NeuralTrackedEntityRow(
+    string EntityId,
+    string AppFamily,
+    int EventsCount,
+    string LastSurfaceLabel,
+    float MaxRiskScore,
+    bool HasAlert,
+    DateTimeOffset LastSeenUtc)
+{
+    public string LastSeenLabel => LastSeenUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+    public string EventsCountText => $"{EventsCount:N0} event{(EventsCount == 1 ? string.Empty : "s")}";
+    public string MaxScoreText => $"{Math.Round(MaxRiskScore * 100.0):0.0}%";
+    public string StatusLabel => HasAlert ? "ALERTED" : "CLEAR";
+    public bool IsClear => !HasAlert;
+}
+
 /// <summary>
 /// Dedicated LockTier Neural Dashboard:
 /// real-time local CPU behavioral AI engine (<c>locktier-neurald</c>), ECDSA P-256 signed model
@@ -65,6 +99,9 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     private Func<NeuralFindingRow, string, string>? _enterpriseOcsfFormatter;
     private readonly Dictionary<string, DateTimeOffset> _observedFlows = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> _recentFindingDedupe = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, NeuralTrackedEntityRow> _trackedEntityMap = new(StringComparer.OrdinalIgnoreCase);
+    private const int MaxRecentScoredEvents = 100;
+    private const int MaxTrackedEntitiesDisplayed = 64;
     private DateTimeOffset _lastLiveHealthRefreshUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastFindingHealthRefreshUtc = DateTimeOffset.MinValue;
 
@@ -103,6 +140,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         _ui = ui ?? throw new ArgumentNullException(nameof(ui));
         _client = new NeuralGuardClient(_settingsStore);
         _client.FindingRaised += OnFindingRaised;
+        _client.EventScored += OnEventScored;
         Initialize();
     }
 
@@ -510,9 +548,102 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
 
     public ObservableCollection<NeuralFindingRow> FilteredFindings { get; } = [];
 
+    public ObservableCollection<NeuralScoredEventRow> RecentScoredEvents { get; } = [];
+
+    public ObservableCollection<NeuralTrackedEntityRow> TrackedEntities { get; } = [];
+
     public ObservableCollection<string> AllowlistedApps { get; } = [];
 
     public IReadOnlyList<string> Filters { get; } = ["All", "High-Conf", "Advisory"];
+
+    [ObservableProperty]
+    private string _activeActivityTab = "Detections";
+
+    partial void OnActiveActivityTabChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsDetectionsTab));
+        OnPropertyChanged(nameof(IsScoredEventsTab));
+        OnPropertyChanged(nameof(IsTrackedEntitiesTab));
+        OnPropertyChanged(nameof(ActivitySectionTitle));
+        OnPropertyChanged(nameof(ActivitySectionSubtitle));
+    }
+
+    public bool IsDetectionsTab => string.Equals(ActiveActivityTab, "Detections", StringComparison.Ordinal);
+
+    public bool IsScoredEventsTab => string.Equals(ActiveActivityTab, "ScoredEvents", StringComparison.Ordinal);
+
+    public bool IsTrackedEntitiesTab => string.Equals(ActiveActivityTab, "TrackedEntities", StringComparison.Ordinal);
+
+    public bool HasRecentScoredEvents => RecentScoredEvents.Count > 0;
+
+    public bool HasNoRecentScoredEvents => RecentScoredEvents.Count == 0;
+
+    public bool HasTrackedEntities => TrackedEntities.Count > 0;
+
+    public bool HasNoTrackedEntities => TrackedEntities.Count == 0;
+
+    public string ScoredEventsTabLabel => RecentScoredEvents.Count > 0
+        ? $"Scored Events ({RecentScoredEvents.Count})"
+        : "Scored Events";
+
+    public string TrackedEntitiesTabLabel => TrackedEntities.Count > 0
+        ? $"Tracked Entities ({TrackedEntities.Count})"
+        : "Tracked Entities";
+
+    public string DetectionsTabLabel => Findings.Count > 0
+        ? $"Detections ({Findings.Count})"
+        : "Detections";
+
+    public string ActivitySectionTitle => ActiveActivityTab switch
+    {
+        "ScoredEvents" => "Live Scored Events",
+        "TrackedEntities" => "Tracked Entities",
+        _ => "Behavioral Detections",
+    };
+
+    public string ActivitySectionSubtitle => ActiveActivityTab switch
+    {
+        "ScoredEvents" => "Latest 100 events inspected locally on your CPU (in-memory only, zero disk writes). Green CLEAR rows confirm benign apps and workflows are passing cleanly.",
+        "TrackedEntities" => "Applications and processes currently tracked in Neural AI's bounded local session memory. Mark any recognized app benign with one click.",
+        _ => "Multi-step stealth anomalies caught locally on your CPU. Shadow/Advisory mode never kills processes automatically — inspect, allowlist, or confirm safe quarantine with one click.",
+    };
+
+    [RelayCommand]
+    private void ShowDetectionsTab() => ActiveActivityTab = "Detections";
+
+    [RelayCommand]
+    private void ShowHighConfDetections()
+    {
+        SelectedFilter = "High-Conf";
+        ActiveActivityTab = "Detections";
+    }
+
+    [RelayCommand]
+    private void ShowAdvisoryDetections()
+    {
+        SelectedFilter = "Advisory";
+        ActiveActivityTab = "Detections";
+    }
+
+    [RelayCommand]
+    private void ShowScoredEventsTab() => ActiveActivityTab = "ScoredEvents";
+
+    [RelayCommand]
+    private void ShowTrackedEntitiesTab() => ActiveActivityTab = "TrackedEntities";
+
+    [RelayCommand]
+    private async Task AllowlistEntityAsync(NeuralTrackedEntityRow? row)
+    {
+        if (row is null || string.IsNullOrWhiteSpace(row.AppFamily))
+        {
+            return;
+        }
+
+        await _client.MarkBenignAsync(row.AppFamily, row.EntityId).ConfigureAwait(true);
+        SyncAllowlist();
+        ActionStatus = $"Added '{row.AppFamily}' to your local LockTier Neural benign allowlist.";
+        HasActionStatus = true;
+    }
 
     [ObservableProperty]
     private string _selectedFilter = "All";
@@ -967,6 +1098,29 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     [RelayCommand]
     private void ClearFindings()
     {
+        if (IsScoredEventsTab)
+        {
+            RecentScoredEvents.Clear();
+            OnPropertyChanged(nameof(HasRecentScoredEvents));
+            OnPropertyChanged(nameof(HasNoRecentScoredEvents));
+            OnPropertyChanged(nameof(ScoredEventsTabLabel));
+            ActionStatus = "Cleared recent scored events view (in-memory only).";
+            HasActionStatus = true;
+            return;
+        }
+
+        if (IsTrackedEntitiesTab)
+        {
+            _trackedEntityMap.Clear();
+            TrackedEntities.Clear();
+            OnPropertyChanged(nameof(HasTrackedEntities));
+            OnPropertyChanged(nameof(HasNoTrackedEntities));
+            OnPropertyChanged(nameof(TrackedEntitiesTabLabel));
+            ActionStatus = "Cleared tracked entities session view.";
+            HasActionStatus = true;
+            return;
+        }
+
         Findings.Clear();
         RebuildFilteredFindings();
         ActionStatus = "Cleared LockTier Neural session findings list.";
@@ -991,6 +1145,8 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             HasActionStatus = true;
             return;
         }
+
+        ActiveActivityTab = "Detections";
 
         if (!FilteredFindings.Contains(row) &&
             !string.Equals(SelectedFilter, "All", StringComparison.Ordinal))
@@ -1196,6 +1352,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         OnPropertyChanged(nameof(HasFindings));
         OnPropertyChanged(nameof(HasNoFindings));
         OnPropertyChanged(nameof(EmptyFindingsMessage));
+        OnPropertyChanged(nameof(DetectionsTabLabel));
         OnPropertyChanged(nameof(CompactMetricsText));
     }
 
@@ -1319,11 +1476,111 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         _ => "Unusual multi-step behavior crossed LockTier Neural's local threshold. If you recognize this app and action, click 'Mark Benign (Allowlist)'.",
     };
 
+    private static string FormatSurfaceLabel(string? surface) =>
+        (surface ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "network_flow" => "Network",
+            "dns_query" => "DNS",
+            "clipboard_event" => "Clipboard",
+            "mcp_agent_tool" => "AI Agent",
+            "gateway_dlp" => "AI Gateway",
+            "process_spawn" => "Process",
+            _ => "Endpoint",
+        };
+
+    private void OnEventScored(NormalizedBehaviorEvent ev, NeuralScoreResult score)
+    {
+        if (_disposed || ev is null || score is null)
+        {
+            return;
+        }
+
+        var nowUtc = DateTimeOffset.UtcNow;
+        var surfaceLabel = FormatSurfaceLabel(ev.Surface);
+        var appFamily = string.IsNullOrWhiteSpace(ev.AppFamily) ? "unknown" : ev.AppFamily.Trim();
+        var verdict = score.HighConfidence ? "HIGH CONF" : (score.Advisory ? "ADVISORY" : "CLEAR");
+        var detail = NeuralBehaviorFeatureExtractor.RedactText(ev.Text, 140);
+        var eventRow = new NeuralScoredEventRow(
+            nowUtc,
+            ev.EntityId,
+            surfaceLabel,
+            appFamily,
+            verdict,
+            IsClear: !score.Advisory && !score.HighConfidence,
+            IsAdvisory: score.Advisory && !score.HighConfidence,
+            HighConfidence: score.HighConfidence,
+            score.RiskScore,
+            score.LatencyMs,
+            detail);
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            RecentScoredEvents.Insert(0, eventRow);
+            while (RecentScoredEvents.Count > MaxRecentScoredEvents)
+            {
+                RecentScoredEvents.RemoveAt(RecentScoredEvents.Count - 1);
+            }
+
+            var entityKey = string.IsNullOrWhiteSpace(ev.EntityId) ? appFamily : ev.EntityId;
+            if (_trackedEntityMap.TryGetValue(entityKey, out var existing))
+            {
+                var updated = existing with
+                {
+                    EventsCount = existing.EventsCount + 1,
+                    LastSurfaceLabel = surfaceLabel,
+                    MaxRiskScore = Math.Max(existing.MaxRiskScore, score.RiskScore),
+                    HasAlert = existing.HasAlert || score.Advisory || score.HighConfidence,
+                    LastSeenUtc = nowUtc,
+                };
+                _trackedEntityMap[entityKey] = updated;
+                var idx = TrackedEntities.IndexOf(existing);
+                if (idx >= 0)
+                {
+                    TrackedEntities.RemoveAt(idx);
+                }
+
+                TrackedEntities.Insert(0, updated);
+            }
+            else
+            {
+                var created = new NeuralTrackedEntityRow(
+                    entityKey,
+                    appFamily,
+                    EventsCount: 1,
+                    LastSurfaceLabel: surfaceLabel,
+                    MaxRiskScore: score.RiskScore,
+                    HasAlert: score.Advisory || score.HighConfidence,
+                    LastSeenUtc: nowUtc);
+                _trackedEntityMap[entityKey] = created;
+                TrackedEntities.Insert(0, created);
+                while (TrackedEntities.Count > MaxTrackedEntitiesDisplayed)
+                {
+                    var dropped = TrackedEntities[^1];
+                    TrackedEntities.RemoveAt(TrackedEntities.Count - 1);
+                    _trackedEntityMap.Remove(dropped.EntityId);
+                }
+            }
+
+            OnPropertyChanged(nameof(HasRecentScoredEvents));
+            OnPropertyChanged(nameof(HasNoRecentScoredEvents));
+            OnPropertyChanged(nameof(ScoredEventsTabLabel));
+            OnPropertyChanged(nameof(HasTrackedEntities));
+            OnPropertyChanged(nameof(HasNoTrackedEntities));
+            OnPropertyChanged(nameof(TrackedEntitiesTabLabel));
+        });
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         _client.FindingRaised -= OnFindingRaised;
+        _client.EventScored -= OnEventScored;
         _client.Dispose();
     }
 }

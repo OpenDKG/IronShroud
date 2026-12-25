@@ -84,6 +84,8 @@ public sealed class NeuralGuardClient : IDisposable
 
     public event Action<NormalizedBehaviorEvent, NeuralScoreResult>? FindingRaised;
 
+    public event Action<NormalizedBehaviorEvent, NeuralScoreResult>? EventScored;
+
     public bool IsRunning
     {
         get
@@ -454,12 +456,12 @@ public sealed class NeuralGuardClient : IDisposable
             // Stage-2 Hybrid Bridge: only ~0.1% suspicious events include an anonymized numeric EscalationPayload.
             // Escalates strictly anonymized quantized behavioral signals (0 text, 0 paths, 0 PII) to
             // guard.opendkg.org/v1/neural/judge when enabled and not in Strict Offline Mode.
-            if (localScore.EscalationPayload is not null)
-            {
-                return await TryEscalateToEdgeJudgeAsync(localScore, ct: ct).ConfigureAwait(false);
-            }
+            var finalScore = localScore.EscalationPayload is not null
+                ? await TryEscalateToEdgeJudgeAsync(localScore, ct: ct).ConfigureAwait(false)
+                : localScore;
 
-            return localScore;
+            EventScored?.Invoke(ev, finalScore);
+            return finalScore;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
