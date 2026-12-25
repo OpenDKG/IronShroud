@@ -1,0 +1,440 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 940" width="1600" height="940" role="img" aria-labelledby="title desc">
+  <title id="title">LockTier v1.3 Competitive Comparison Matrix</title>
+  <desc id="desc">Comparison of LockTier v1.3 against OS Firewalls, Cloud AI Agent Guardrails, and Enterprise EDR across 9 verified endpoint and AI security capabilities.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0e14"/>
+      <stop offset="50%" stop-color="#10151f"/>
+      <stop offset="100%" stop-color="#0a0d12"/>
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="50%" cy="0%" r="55%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="locktierCol" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#152538"/>
+      <stop offset="100%" stop-color="#0f1a28"/>
+    </linearGradient>
+    <linearGradient id="locktierBorder" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="70%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#7dd3fc"/>
+    </linearGradient>
+    <style>
+      .sans { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', 'Manrope', Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: 'Cascadia Mono', 'JetBrains Mono', Consolas, ui-monospace, monospace; }
+      .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: 2.2px; fill: #38bdf8; }
+      .h1 { font-size: 36px; font-weight: 750; letter-spacing: -0.6px; fill: url(#titleGrad); }
+      .sub { font-size: 16px; font-weight: 400; fill: #94a3b8; }
+      .col-head { font-size: 16px; font-weight: 700; fill: #f1f5f9; }
+      .col-sub { font-size: 12.5px; font-weight: 500; fill: #94a3b8; }
+      .col-head-lt { font-size: 18px; font-weight: 800; fill: #ffffff; }
+      .col-sub-lt { font-size: 12.5px; font-weight: 600; fill: #7dd3fc; }
+      .row-title { font-size: 15.5px; font-weight: 650; fill: #f1f5f9; }
+      .row-sub { font-size: 12.5px; font-weight: 400; fill: #8b9bb4; }
+      .val-lt { font-size: 14px; font-weight: 700; fill: #ecfdf5; }
+      .val-lt-sub { font-size: 12px; font-weight: 500; fill: #6ee7b7; }
+      .val-yes { font-size: 13.5px; font-weight: 650; fill: #a7f3d0; }
+      .val-part { font-size: 13.5px; font-weight: 600; fill: #fde68a; }
+      .val-no { font-size: 13.5px; font-weight: 600; fill: #fca5a5; }
+      .val-sub { font-size: 11.8px; font-weight: 400; fill: #94a3b8; }
+      .foot { font-size: 13px; font-weight: 500; fill: #94a3b8; }
+      .foot-strong { font-size: 13px; font-weight: 700; fill: #e2e8f0; }
+    </style>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect width="1600" height="940" rx="20" fill="url(#bg)"/>
+  <rect width="1600" height="940" rx="20" fill="url(#glowCyan)"/>
+  <rect x="1" y="1" width="1598" height="938" rx="19" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1.5"/>
+
+  <!-- Top Header -->
+  <g transform="translate(56, 48)">
+    <!-- Shield Emblem -->
+    <rect x="0" y="0" width="44" height="44" rx="11" fill="#132234" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.4"/>
+    <path d="M22 9 L33 13.5 V22 C33 28.2 28.4 33 22 35.5 C15.6 33 11 28.2 11 22 V13.5 Z" fill="none" stroke="#7dd3fc" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M17.5 22 L20.6 25.1 L27 18.7" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <text x="60" y="16" class="sans eyebrow">LOCKTIER v1.3 · COMPETITIVE ARCHITECTURE MATRIX</text>
+    <text x="60" y="52" class="sans h1">How LockTier Compares Across Endpoint &amp; AI Security</text>
+    <text x="60" y="79" class="sans sub">One local-first 13-layer shield built to complement — not conflict with — your existing OS firewall, VPN, or enterprise EDR.</text>
+
+    <!-- Right-side Trust Pills -->
+    <g transform="translate(1130, 8)">
+      <rect x="0" y="0" width="164" height="32" rx="16" fill="#0f2922" stroke="#34d399" stroke-opacity="0.45"/>
+      <text x="82" y="21" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#6ee7b7">ZERO TELEMETRY</text>
+      <rect x="176" y="0" width="182" height="32" rx="16" fill="#10253a" stroke="#38bdf8" stroke-opacity="0.45"/>
+      <text x="267" y="21" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#7dd3fc">GPL-3.0 OPEN-CORE</text>
+    </g>
+  </g>
+
+  <!-- Main Table Frame -->
+  <rect x="56" y="156" width="1488" height="716" rx="16" fill="#0d121b" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1.2"/>
+
+  <!-- Highlighted LockTier Column Background -->
+  <rect x="492" y="148" width="286" height="732" rx="14" fill="url(#locktierCol)" stroke="url(#locktierBorder)" stroke-width="2"/>
+  <rect x="556" y="136" width="158" height="24" rx="12" fill="#0ea5e9"/>
+  <text x="635" y="152" text-anchor="middle" class="sans" font-size="11" font-weight="800" letter-spacing="1.2" fill="#06121e">LOCAL-FIRST SHIELD</text>
+
+  <!-- Table Column Headers -->
+  <g transform="translate(0, 174)">
+    <text x="82" y="26" class="sans" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">SECURITY CAPABILITY</text>
+    <text x="82" y="47" class="sans col-sub">Evaluated on default deployment posture</text>
+
+    <text x="635" y="26" text-anchor="middle" class="sans col-head-lt">LockTier v1.3</text>
+    <text x="635" y="47" text-anchor="middle" class="sans col-sub-lt">13 Layers · Desktop + CLI</text>
+
+    <text x="908" y="26" text-anchor="middle" class="sans col-head">OS Firewalls</text>
+    <text x="908" y="47" text-anchor="middle" class="sans col-sub">Defender / Little Snitch / Portmaster</text>
+
+    <text x="1162" y="26" text-anchor="middle" class="sans col-head">Cloud AI Guardrails</text>
+    <text x="1162" y="47" text-anchor="middle" class="sans col-sub">SaaS LLM Proxies &amp; Gateways</text>
+
+    <text x="1416" y="26" text-anchor="middle" class="sans col-head">Enterprise EDR</text>
+    <text x="1416" y="47" text-anchor="middle" class="sans col-sub">CrowdStrike / SentinelOne / MDE</text>
+  </g>
+
+  <!-- Header Divider -->
+  <line x1="56" y1="240" x2="1544" y2="240" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
+
+  <!-- Vertical Subtle Dividers -->
+  <line x1="1035" y1="156" x2="1035" y2="872" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/>
+  <line x1="1289" y1="156" x2="1289" y2="872" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/>
+
+  <!-- ROWS (9 rows × 70px = 630px, y=240..870) -->
+
+  <!-- Row 1: Local-First & Zero Telemetry -->
+  <g transform="translate(0, 240)">
+    <rect x="57" y="0" width="434" height="70" fill="#ffffff" fill-opacity="0.015"/>
+    <rect x="779" y="0" width="764" height="70" fill="#ffffff" fill-opacity="0.015"/>
+    <text x="82" y="30" class="sans row-title">100% Local-First &amp; Zero Telemetry</text>
+    <text x="82" y="51" class="sans row-sub">Strict Offline / Air-Gap · Not a cloud data sub-processor</text>
+
+    <g transform="translate(514, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-lt">99.9% Local RAM / CPU</text>
+      <text x="28" y="36" class="sans val-lt-sub">Strict Offline · Zero prompt uploads</text>
+    </g>
+
+    <g transform="translate(804, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.4"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-yes">Local OS Filtering</text>
+      <text x="28" y="36" class="sans val-sub">No AI or prompt layer</text>
+    </g>
+
+    <g transform="translate(1058, 15)">
+      <circle cx="10" cy="12" r="9" fill="#450a0a" stroke="#f87171" stroke-width="1.4"/>
+      <path d="M6.5 8.5 l7 7 M13.5 8.5 l-7 7" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-no">Cloud Proxy Required</text>
+      <text x="28" y="36" class="sans val-sub">Code &amp; prompts traverse SaaS</text>
+    </g>
+
+    <g transform="translate(1312, 15)">
+      <circle cx="10" cy="12" r="9" fill="#451a03" stroke="#fbbf24" stroke-width="1.4"/>
+      <line x1="6" y1="12" x2="14" y2="12" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-part">Cloud Telemetry Heavy</text>
+      <text x="28" y="36" class="sans val-sub">Streams host telemetry to SOC</text>
+    </g>
+    <line x1="56" y1="70" x2="1544" y2="70" stroke="#ffffff" stroke-opacity="0.06"/>
+  </g>
+
+  <!-- Row 2: AI Coding Agents & MCP Protection -->
+  <g transform="translate(0, 310)">
+    <text x="82" y="30" class="sans row-title">AI Coding Agents &amp; MCP Rug-Pull Guard</text>
+    <text x="82" y="51" class="sans row-sub">9 AI harnesses · Native Pre-Execution · SHA-256 pinning</text>
+
+    <g transform="translate(514, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-lt">9 Harnesses + mcp-wrap</text>
+      <text x="28" y="36" class="sans val-lt-sub">Native Pre-Exec · ECDSA receipts</text>
+    </g>
+
+    <g transform="translate(804, 15)">
+      <circle cx="10" cy="12" r="9" fill="#450a0a" stroke="#f87171" stroke-width="1.4"/>
+      <path d="M6.5 8.5 l7 7 M13.5 8.5 l-7 7" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-no">None</text>
+      <text x="28" y="36" class="sans val-sub">Blind to MCP &amp; tool calls</text>
+    </g>
+
+    <g transform="translate(1058, 15)">
+      <circle cx="10" cy="12" r="9" fill="#451a03" stroke="#fbbf24" stroke-width="1.4"/>
+      <line x1="6" y1="12" x2="14" y2="12" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-part">API Prompts Only</text>
+      <text x="28" y="36" class="sans val-sub">Misses local stdio MCP &amp; hooks</text>
+    </g>
+
+    <g transform="translate(1312, 15)">
+      <circle cx="10" cy="12" r="9" fill="#450a0a" stroke="#f87171" stroke-width="1.4"/>
+      <path d="M6.5 8.5 l7 7 M13.5 8.5 l-7 7" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-no">Not MCP-Aware</text>
+      <text x="28" y="36" class="sans val-sub">No schema pinning or hook guard</text>
+    </g>
+    <line x1="56" y1="70" x2="1544" y2="70" stroke="#ffffff" stroke-opacity="0.06"/>
+  </g>
+
+  <!-- Row 3: Layer 13 Local Neural Behavioral AI -->
+  <g transform="translate(0, 380)">
+    <rect x="57" y="0" width="434" height="70" fill="#ffffff" fill-opacity="0.015"/>
+    <rect x="779" y="0" width="764" height="70" fill="#ffffff" fill-opacity="0.015"/>
+    <text x="82" y="30" class="sans row-title">Local Neural Behavioral AI (ONNX)</text>
+    <text x="82" y="51" class="sans row-sub">Multi-step threat chains · Zero LLM token cost</text>
+
+    <g transform="translate(514, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-lt">~2 ms Rust Sidecar</text>
+      <text x="28" y="36" class="sans val-lt-sub">~59 MB RAM · Zero-PII Edge verify</text>
+    </g>
+
+    <g transform="translate(804, 15)">
+      <circle cx="10" cy="12" r="9" fill="#450a0a" stroke="#f87171" stroke-width="1.4"/>
+      <path d="M6.5 8.5 l7 7 M13.5 8.5 l-7 7" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-no">Static Rules Only</text>
+      <text x="28" y="36" class="sans val-sub">IP / domain lists only</text>
+    </g>
+
+    <g transform="translate(1058, 15)">
+      <circle cx="10" cy="12" r="9" fill="#451a03" stroke="#fbbf24" stroke-width="1.4"/>
+      <line x1="6" y1="12" x2="14" y2="12" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-part">Cloud LLM Judge</text>
+      <text x="28" y="36" class="sans val-sub">1–3 s latency · Per-call token cost</text>
+    </g>
+
+    <g transform="translate(1312, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.4"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-yes">Kernel Behavioral ML</text>
+      <text x="28" y="36" class="sans val-sub">OS processes only (no AI prompts)</text>
+    </g>
+    <line x1="56" y1="70" x2="1544" y2="70" stroke="#ffffff" stroke-opacity="0.06"/>
+  </g>
+
+  <!-- Row 4: 2-Way Local Secret / PII DLP & Vault -->
+  <g transform="translate(0, 450)">
+    <text x="82" y="30" class="sans row-title">2-Way Local PII DLP &amp; Secret Vault</text>
+    <text x="82" y="51" class="sans row-sub">Host-pinned lt_vault_* keys · Rehydration Boundary</text>
+
+    <g transform="translate(514, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-lt">Built-In Local Gateway</text>
+      <text x="28" y="36" class="sans val-lt-sub">AES-256-GCM · Lean 4 verified</text>
+    </g>
+
+    <g transform="translate(804, 15)">
+      <circle cx="10" cy="12" r="9" fill="#450a0a" stroke="#f87171" stroke-width="1.4"/>
+      <path d="M6.5 8.5 l7 7 M13.5 8.5 l-7 7" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-no">None</text>
+      <text x="28" y="36" class="sans val-sub">Cannot inspect JSON/SSE streams</text>
+    </g>
+
+    <g transform="translate(1058, 15)">
+      <circle cx="10" cy="12" r="9" fill="#451a03" stroke="#fbbf24" stroke-width="1.4"/>
+      <line x1="6" y1="12" x2="14" y2="12" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-part">Cloud-Side DLP Only</text>
+      <text x="28" y="36" class="sans val-sub">Secrets leave PC before redaction</text>
+    </g>
+
+    <g transform="translate(1312, 15)">
+      <circle cx="10" cy="12" r="9" fill="#451a03" stroke="#fbbf24" stroke-width="1.4"/>
+      <line x1="6" y1="12" x2="14" y2="12" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-part">Add-On Module</text>
+      <text x="28" y="36" class="sans val-sub">No AI agent secret vault</text>
+    </g>
+    <line x1="56" y1="70" x2="1544" y2="70" stroke="#ffffff" stroke-opacity="0.06"/>
+  </g>
+
+  <!-- Row 5: Hybrid ClickFix, Crypto-Clipper & Payment Guard -->
+  <g transform="translate(0, 520)">
+    <rect x="57" y="0" width="434" height="70" fill="#ffffff" fill-opacity="0.015"/>
+    <rect x="779" y="0" width="764" height="70" fill="#ffffff" fill-opacity="0.015"/>
+    <text x="82" y="30" class="sans row-title">Hybrid ClickFix, Clipper &amp; Payment Guard</text>
+    <text x="82" y="51" class="sans row-sub">Win+R lures · Wallet swaps · x402 / ERC-8183 / MPP</text>
+
+    <g transform="translate(514, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-lt">Hybrid L10 + L13 + Pay</text>
+      <text x="28" y="36" class="sans val-lt-sub">Zero-key-custody spend caps</text>
+    </g>
+
+    <g transform="translate(804, 15)">
+      <circle cx="10" cy="12" r="9" fill="#450a0a" stroke="#f87171" stroke-width="1.4"/>
+      <path d="M6.5 8.5 l7 7 M13.5 8.5 l-7 7" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-no">None</text>
+      <text x="28" y="36" class="sans val-sub">No clipboard or payment shield</text>
+    </g>
+
+    <g transform="translate(1058, 15)">
+      <circle cx="10" cy="12" r="9" fill="#450a0a" stroke="#f87171" stroke-width="1.4"/>
+      <path d="M6.5 8.5 l7 7 M13.5 8.5 l-7 7" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-no">None</text>
+      <text x="28" y="36" class="sans val-sub">No workstation clipboard guard</text>
+    </g>
+
+    <g transform="translate(1312, 15)">
+      <circle cx="10" cy="12" r="9" fill="#451a03" stroke="#fbbf24" stroke-width="1.4"/>
+      <line x1="6" y1="12" x2="14" y2="12" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-part">Post-Execution Only</text>
+      <text x="28" y="36" class="sans val-sub">Triggers after user pastes lure</text>
+    </g>
+    <line x1="56" y1="70" x2="1544" y2="70" stroke="#ffffff" stroke-opacity="0.06"/>
+  </g>
+
+  <!-- Row 6: EDR & Corporate VPN Coexistence -->
+  <g transform="translate(0, 590)">
+    <text x="82" y="30" class="sans row-title">EDR &amp; Corporate VPN Coexistence</text>
+    <text x="82" y="51" class="sans row-sub">Zero kernel driver · WARP, Zscaler, AnyConnect, Tailscale</text>
+
+    <g transform="translate(514, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-lt">Zero EDR / VPN Clash</text>
+      <text x="28" y="36" class="sans val-lt-sub">Auto VPN deference · ai-only mode</text>
+    </g>
+
+    <g transform="translate(804, 15)">
+      <circle cx="10" cy="12" r="9" fill="#451a03" stroke="#fbbf24" stroke-width="1.4"/>
+      <line x1="6" y1="12" x2="14" y2="12" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-part">Can Clash With VPN</text>
+      <text x="28" y="36" class="sans val-sub">Manual DNS / split-tunnel setup</text>
+    </g>
+
+    <g transform="translate(1058, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.4"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-yes">No Endpoint Clash</text>
+      <text x="28" y="36" class="sans val-sub">Runs outside the endpoint</text>
+    </g>
+
+    <g transform="translate(1312, 15)">
+      <circle cx="10" cy="12" r="9" fill="#450a0a" stroke="#f87171" stroke-width="1.4"/>
+      <path d="M6.5 8.5 l7 7 M13.5 8.5 l-7 7" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-no">Kernel Driver Exclusive</text>
+      <text x="28" y="36" class="sans val-sub">Cannot run two EDRs side-by-side</text>
+    </g>
+    <line x1="56" y1="70" x2="1544" y2="70" stroke="#ffffff" stroke-opacity="0.06"/>
+  </g>
+
+  <!-- Row 7: Offline Compliance & SIEM Export -->
+  <g transform="translate(0, 660)">
+    <rect x="57" y="0" width="434" height="70" fill="#ffffff" fill-opacity="0.015"/>
+    <rect x="779" y="0" width="764" height="70" fill="#ffffff" fill-opacity="0.015"/>
+    <text x="82" y="30" class="sans row-title">Offline Compliance &amp; Secret-Free SIEM</text>
+    <text x="82" y="51" class="sans row-sub">EU AI Act, NIS2, DORA, UAE PDPL · OCSF v1.1 + CEF</text>
+
+    <g transform="translate(514, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-lt">ECDSA Bundles + CEF</text>
+      <text x="28" y="36" class="sans val-lt-sub">Zero-Popup MDM · Intune/Jamf/RMM</text>
+    </g>
+
+    <g transform="translate(804, 15)">
+      <circle cx="10" cy="12" r="9" fill="#450a0a" stroke="#f87171" stroke-width="1.4"/>
+      <path d="M6.5 8.5 l7 7 M13.5 8.5 l-7 7" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-no">Local Logs Only</text>
+      <text x="28" y="36" class="sans val-sub">No compliance attestation packs</text>
+    </g>
+
+    <g transform="translate(1058, 15)">
+      <circle cx="10" cy="12" r="9" fill="#451a03" stroke="#fbbf24" stroke-width="1.4"/>
+      <line x1="6" y1="12" x2="14" y2="12" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-part">Cloud Portal Logs</text>
+      <text x="28" y="36" class="sans val-sub">Vendor-hosted audit trail</text>
+    </g>
+
+    <g transform="translate(1312, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.4"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-yes">Full Enterprise SIEM</text>
+      <text x="28" y="36" class="sans val-sub">No EU AI Act / MCP evidence</text>
+    </g>
+    <line x1="56" y1="70" x2="1544" y2="70" stroke="#ffffff" stroke-opacity="0.06"/>
+  </g>
+
+  <!-- Row 8: Assurance & Open Source Transparency -->
+  <g transform="translate(0, 730)">
+    <text x="82" y="30" class="sans row-title">Open Source &amp; Formal Assurance</text>
+    <text x="82" y="51" class="sans row-sub">Auditable client code · Formal proofs · SBOM &amp; SLSA</text>
+
+    <g transform="translate(514, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-lt">GPL-3.0 + 5 Lean 4 Proofs</text>
+      <text x="28" y="36" class="sans val-lt-sub">114+ red-team rounds · SBOM/SLSA</text>
+    </g>
+
+    <g transform="translate(804, 15)">
+      <circle cx="10" cy="12" r="9" fill="#451a03" stroke="#fbbf24" stroke-width="1.4"/>
+      <line x1="6" y1="12" x2="14" y2="12" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-part">Mixed OSS / Closed</text>
+      <text x="28" y="36" class="sans val-sub">Varies by vendor</text>
+    </g>
+
+    <g transform="translate(1058, 15)">
+      <circle cx="10" cy="12" r="9" fill="#450a0a" stroke="#f87171" stroke-width="1.4"/>
+      <path d="M6.5 8.5 l7 7 M13.5 8.5 l-7 7" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-no">Closed SaaS</text>
+      <text x="28" y="36" class="sans val-sub">Opaque cloud policy engine</text>
+    </g>
+
+    <g transform="translate(1312, 15)">
+      <circle cx="10" cy="12" r="9" fill="#450a0a" stroke="#f87171" stroke-width="1.4"/>
+      <path d="M6.5 8.5 l7 7 M13.5 8.5 l-7 7" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-no">Closed Proprietary</text>
+      <text x="28" y="36" class="sans val-sub">Third-party certified (ISO/SOC 2)</text>
+    </g>
+    <line x1="56" y1="70" x2="1544" y2="70" stroke="#ffffff" stroke-opacity="0.06"/>
+  </g>
+
+  <!-- Row 9: Pricing Model -->
+  <g transform="translate(0, 800)">
+    <rect x="57" y="0" width="434" height="70" rx="0" fill="#ffffff" fill-opacity="0.015"/>
+    <rect x="779" y="0" width="764" height="70" rx="0" fill="#ffffff" fill-opacity="0.015"/>
+    <text x="82" y="30" class="sans row-title">Pricing &amp; Agent Identity Tax</text>
+    <text x="82" y="51" class="sans row-sub">Personal, SME &amp; Dev team economics</text>
+
+    <g transform="translate(514, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.5"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-lt">$0 Free · $8–$19 / human</text>
+      <text x="28" y="36" class="sans val-lt-sub">Unlimited local AI agents &amp; MCPs</text>
+    </g>
+
+    <g transform="translate(804, 15)">
+      <circle cx="10" cy="12" r="9" fill="#064e3b" stroke="#34d399" stroke-width="1.4"/>
+      <path d="M6 12 l3 3 l5.5 -6" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="28" y="16" class="sans val-yes">Free – $59 / device</text>
+      <text x="28" y="36" class="sans val-sub">One-time or bundled with OS</text>
+    </g>
+
+    <g transform="translate(1058, 15)">
+      <circle cx="10" cy="12" r="9" fill="#451a03" stroke="#fbbf24" stroke-width="1.4"/>
+      <line x1="6" y1="12" x2="14" y2="12" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-part">$20+ / agent or per-token</text>
+      <text x="28" y="36" class="sans val-sub">Usage tax scales with every run</text>
+    </g>
+
+    <g transform="translate(1312, 15)">
+      <circle cx="10" cy="12" r="9" fill="#451a03" stroke="#fbbf24" stroke-width="1.4"/>
+      <line x1="6" y1="12" x2="14" y2="12" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/>
+      <text x="28" y="16" class="sans val-part">$15–$50+ / seat + contract</text>
+      <text x="28" y="36" class="sans val-sub">Annual enterprise minimums</text>
+    </g>
+  </g>
+
+  <!-- Footer Note -->
+  <g transform="translate(56, 906)">
+    <text x="0" y="0" class="sans foot-strong">Honest Boundary:</text>
+    <text x="122" y="0" class="sans foot">LockTier runs in user-space &amp; OS service layers (no third-party kernel driver) and complements — rather than replaces — built-in OS AV / kernel EDR.</text>
+    <text x="1488" y="0" text-anchor="end" class="mono" font-size="12.5" font-weight="600" fill="#7dd3fc">github.com/a-51-50/LockTier · opendkg.org/locktier</text>
+  </g>
+</svg>

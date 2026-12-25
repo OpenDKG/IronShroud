@@ -40,7 +40,7 @@
 
 ## How LockTier Compares
 
-![How LockTier Compares — 13-Layer Local-First Endpoint & AI Agent Defense](docs/assets/locktier-comparison.jpg)
+![How LockTier Compares — 13-Layer Local-First Endpoint & AI Agent Defense](docs/assets/locktier-comparison.svg)
 
 > **Designed to complement — not replace — Windows Defender or existing kernel EDR.** Because LockTier runs 100% locally with zero default cloud data collection (and supports Strict Offline air-gapping), it acts as a **non-sub-processor** security layer for SMEs, MSPs, and regulated DevSecOps teams. See the **[2-Page Trust & Security Pack](docs/TRUST_PACK.md)**.
 
