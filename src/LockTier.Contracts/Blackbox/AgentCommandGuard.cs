@@ -4135,6 +4135,91 @@ public static class AgentCommandGuard
             escalation = _escalation_risk(command_text)
             if escalation:
                 return ("escalation", f"Blackbox blocked this call: {escalation}.")
+            if transport_depth == 0:
+                neural = _check_neural_preexec(command_text, arg_path)
+                if neural is not None:
+                    return neural
+            return None
+
+
+        def _check_neural_preexec(command_text: str, arg_path: str = ""):
+            if os.environ.get("LOCKTIER_DISABLE_NEURAL_HOOK") == "1":
+                return None
+            snippet = (command_text or arg_path or "").strip()
+            if not snippet:
+                return None
+            try:
+                import hashlib as _hl
+                import json as _json
+                import re as _re
+                import urllib.request as _ur
+                from pathlib import Path as _Path
+
+                base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") or str(_Path.home() / ".local" / "share")
+                desc_path = _Path(base) / "LockTier" / "neurald-endpoint.json"
+                if not desc_path.is_file() or desc_path.is_symlink():
+                    return None
+                if desc_path.stat().st_size > 2048:
+                    return None
+                desc = _json.loads(desc_path.read_text(encoding="utf-8"))
+                if not isinstance(desc, dict):
+                    return None
+                port = desc.get("port")
+                token = desc.get("token")
+                if not isinstance(port, int) or isinstance(port, bool) or port < 1 or port > 65535:
+                    return None
+                if not isinstance(token, str) or not _re.fullmatch(r"[0-9a-f]{64}", token):
+                    return None
+
+                fw = str(globals().get("FRAMEWORK") or "agent")[:24].lower()
+                ent_seed = f"hook:{fw}:{os.getpid()}".encode("utf-8", errors="ignore")
+                entity_id = "e:" + _hl.sha256(ent_seed).hexdigest()[:32]
+                payload = _json.dumps({
+                    "entityId": entity_id,
+                    "surface": "mcp_agent_tool",
+                    "appFamily": fw,
+                    "parentClass": "ai_agent",
+                    "text": snippet[:384],
+                    "isSignedBinary": True,
+                    "deterministicRuleHit": False,
+                    "deterministicConfidence": 0.0,
+                }).encode("utf-8")
+
+                req = _ur.Request(
+                    f"http://127.0.0.1:{port}/score",
+                    data=payload,
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-LockTier-Token": token,
+                    },
+                    method="POST",
+                )
+                opener = _ur.build_opener(_ur.ProxyHandler({}))
+                with opener.open(req, timeout=0.06) as resp:
+                    if getattr(resp, "status", 0) != 200:
+                        return None
+                    raw = resp.read(4096)
+                verdict = _json.loads(raw.decode("utf-8", errors="replace"))
+                if not isinstance(verdict, dict):
+                    return None
+                risk = verdict.get("riskScore")
+                family = verdict.get("family")
+                if (
+                    verdict.get("highConfidence") is True
+                    and isinstance(risk, (int, float))
+                    and not isinstance(risk, bool)
+                    and risk >= 0.85
+                    and isinstance(family, str)
+                    and family
+                    and family != "benign"
+                ):
+                    pct = int(round(float(risk) * 100.0))
+                    return (
+                        "neural-preexec",
+                        f"LockTier Neural Guard blocked this call before execution ({family}, {pct}% confidence).",
+                    )
+            except Exception:
+                return None
             return None
         """;
 }
