@@ -55,6 +55,12 @@ public sealed class AgentPaymentGuardEngine
         "solana_getbalance", "get_account_info", "getaccountinfo",
         "get_job", "getjob", "list_jobs", "listjobs", "get_escrow_status",
         "get_session", "getsession", "list_sessions", "listsessions",
+        "list_payment_intents", "listpaymentintents", "get_payment_intent", "getpaymentintent",
+        "list_charges", "listcharges", "list_customers", "listcustomers",
+        "get_customer", "getcustomer", "list_invoices", "listinvoices", "get_invoice", "getinvoice",
+        "list_subscriptions", "listsubscriptions", "list_products", "listproducts", "list_prices", "listprices",
+        "list_balance", "listbalance", "list_payouts", "listpayouts", "list_refunds", "listrefunds",
+        "list_disputes", "listdisputes", "get_test_clock", "gettestclock",
     };
 
     // Blind signing tool names (blocked when BlockBlindSigning=true unless structured EIP-712 preview is used).
