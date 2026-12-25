@@ -290,6 +290,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         SaveSettings();
         if (value)
         {
+            StatusBadge = "STARTING";
             _ = StartNeuralAsync();
         }
         else
@@ -673,11 +674,22 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
 
     private async Task StartNeuralAsync()
     {
-        var (started, message) = await _client.StartAsync().ConfigureAwait(true);
-        StatusBadge = started ? $"RUNNING · v{_activeModelVersion}" : "UNAVAILABLE";
-        ActionStatus = message;
-        HasActionStatus = !started;
-        await RefreshHealthAsync().ConfigureAwait(true);
+        try
+        {
+            StatusBadge = "STARTING";
+            var (started, message) = await _client.StartAsync().ConfigureAwait(true);
+            StatusBadge = started ? $"RUNNING · v{_activeModelVersion}" : "UNAVAILABLE";
+            ActionStatus = message;
+            HasActionStatus = !started;
+            await RefreshHealthAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            StatusBadge = "UNAVAILABLE";
+            ActionStatus = $"Could not start LockTier Neural: {ex.Message}";
+            HasActionStatus = true;
+            RaiseModeProperties();
+        }
     }
 
     private async Task CheckAndAutoSyncModelAsync(bool hasValidLocalBundle)
