@@ -146,10 +146,18 @@ Copy-Item $setupExe $publicSetupExe -Force
 # Keep the portable ZIP separate from LockTier-Setup.exe so the archive does not duplicate the
 # embedded Desktop and Service executables.
 $serviceNativeDlls = @(Get-ChildItem -Path $serviceOutput -Filter "*.dll" -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+$companionsDir = Join-Path $root "artifacts\publish\companions"
+$companionFiles = @()
+if (Test-Path $companionsDir) {
+    foreach ($companion in "locktier-neurald.exe", "onnxruntime.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll") {
+        $cand = Join-Path $companionsDir $companion
+        if (Test-Path $cand) { $companionFiles += $cand }
+    }
+}
 $files = @(
     $exe,
     $serviceExe
-) + $serviceNativeDlls + @(
+) + $serviceNativeDlls + $companionFiles + @(
     $communityDir,
     $licensesDir,
     (Join-Path $root "LICENSE"),

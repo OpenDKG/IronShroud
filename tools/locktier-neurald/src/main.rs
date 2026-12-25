@@ -741,6 +741,18 @@ fn main() {
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
+            "--help" | "-h" => {
+                println!(
+                    "locktier-neurald {} — Local CPU ONNX behavioral neural sidecar\n\
+                     Usage: locktier-neurald --bundle <DIR> [--port <PORT>] [--threads <1..4>] [--ort-dylib <PATH>] [--verify-golden <JSONL>]",
+                    env!("CARGO_PKG_VERSION")
+                );
+                return;
+            }
+            "--version" | "-V" => {
+                println!("locktier-neurald {}", env!("CARGO_PKG_VERSION"));
+                return;
+            }
             "--bundle" if i + 1 < args.len() => {
                 bundle_dir = PathBuf::from(&args[i + 1]);
                 i += 2;
@@ -768,10 +780,22 @@ fn main() {
     }
 
     let ort_env = if let Some(dylib_path) = ort_dylib {
-        ort::init_from(dylib_path)
-            .expect("failed to initialize ONNX Runtime from ORT_DYLIB_PATH")
-            .build()
-            .expect("failed to build ONNX Runtime environment")
+        match ort::init_from(&dylib_path) {
+            Ok(builder) => match builder.build() {
+                Ok(env) => env,
+                Err(err) => {
+                    eprintln!("[locktier-neurald] FATAL: failed to build ONNX Runtime environment: {err}");
+                    std::process::exit(4);
+                }
+            },
+            Err(err) => {
+                eprintln!(
+                    "[locktier-neurald] FATAL: failed to initialize ONNX Runtime from '{}': {err}",
+                    dylib_path
+                );
+                std::process::exit(4);
+            }
+        }
     } else {
         // Look for the bundled ONNX Runtime library next to the binary or bundle directory.
         let exe_dir = env::current_exe()
@@ -791,10 +815,22 @@ fn main() {
             exe_dir.join(lib_name)
         };
         if candidate.exists() {
-            ort::init_from(candidate)
-                .expect("failed to initialize ONNX Runtime from sibling library")
-                .build()
-                .expect("failed to build ONNX Runtime environment")
+            match ort::init_from(&candidate) {
+                Ok(builder) => match builder.build() {
+                    Ok(env) => env,
+                    Err(err) => {
+                        eprintln!("[locktier-neurald] FATAL: failed to build ONNX Runtime environment: {err}");
+                        std::process::exit(4);
+                    }
+                },
+                Err(err) => {
+                    eprintln!(
+                        "[locktier-neurald] FATAL: failed to initialize ONNX Runtime from '{}': {err}. Ensure sibling Visual C++ runtime DLLs (vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll, msvcp140_1.dll) are present.",
+                        candidate.display()
+                    );
+                    std::process::exit(4);
+                }
+            }
         } else {
             #[cfg(target_os = "windows")]
             {

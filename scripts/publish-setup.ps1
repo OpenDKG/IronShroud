@@ -78,11 +78,39 @@ Get-ChildItem -Path $serviceOut -Filter "*.dll" -File -ErrorAction SilentlyConti
 Copy-Item (Join-Path $desktopOut "community") $payloadOut -Recurse -Force
 $companionsOut = Join-Path $root "artifacts\publish\companions"
 if (Test-Path $companionsOut) {
-    foreach ($companion in "locktier-neurald.exe", "onnxruntime.dll", "LockTier.McpGuard.exe", "membridged.exe", "membridge-mcp.exe") {
+    foreach ($companion in "locktier-neurald.exe", "onnxruntime.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "LockTier.McpGuard.exe", "membridged.exe", "membridge-mcp.exe") {
         $companionPath = Join-Path $companionsOut $companion
         if (Test-Path $companionPath) {
             Copy-Item $companionPath $payloadOut -Force
             Write-Host "Bundled companion binary: $companion" -ForegroundColor Cyan
+        }
+    }
+
+    # Ensure Microsoft Visual C++ App-Local CRT DLLs are always shipped next to onnxruntime.dll
+    # so locktier-neurald runs out-of-the-box on clean Windows 10/11 systems without VC++ Redist installed.
+    if (Test-Path (Join-Path $payloadOut "onnxruntime.dll")) {
+        $vsRedistDirs = @(
+            Get-ChildItem -Path "C:\Program Files\Microsoft Visual Studio","C:\Program Files (x86)\Microsoft Visual Studio" -Recurse -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match '\\x64\\' } |
+                Sort-Object FullName -Descending |
+                Select-Object -ExpandProperty FullName
+        )
+        $crtSearchDirs = @($companionsOut) + $vsRedistDirs + @(Join-Path $env:SystemRoot "System32")
+        foreach ($crtDll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll") {
+            $dest = Join-Path $payloadOut $crtDll
+            if (Test-Path $dest) { continue }
+            $found = $null
+            foreach ($dir in $crtSearchDirs) {
+                $cand = Join-Path $dir $crtDll
+                if (Test-Path $cand) { $found = $cand; break }
+            }
+            if ($found) {
+                Copy-Item $found $dest -Force
+                Write-Host "Bundled app-local VC++ CRT runtime for ONNX Runtime: $crtDll" -ForegroundColor Cyan
+            }
+            else {
+                Write-Warning "Could not locate app-local VC++ CRT DLL '$crtDll' for onnxruntime.dll."
+            }
         }
     }
 }

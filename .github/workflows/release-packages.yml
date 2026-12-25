@@ -109,6 +109,19 @@ jobs:
           $ortDll = Get-ChildItem -Path $ortExtract -Filter 'onnxruntime.dll' -Recurse | Select-Object -First 1
           if (-not $ortDll) { throw 'onnxruntime.dll not found in official win-x64 archive' }
           Copy-Item $ortDll.FullName "$companionDir/onnxruntime.dll" -Force
+          # Bundle Microsoft Visual C++ App-Local CRT DLLs next to onnxruntime.dll so fresh Windows 10/11
+          # machines without VC++ Redistributable installed can load ONNX Runtime out-of-the-box.
+          $crtDirs = @(
+            Get-ChildItem -Path "C:\Program Files\Microsoft Visual Studio","C:\Program Files (x86)\Microsoft Visual Studio" -Recurse -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match '\\x64\\' } |
+              Sort-Object FullName -Descending |
+              Select-Object -ExpandProperty FullName
+          ) + @("$env:SystemRoot\System32")
+          foreach ($crtDll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll') {
+            $src = $crtDirs | ForEach-Object { Join-Path $_ $crtDll } | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $src) { throw "Required VC++ App-Local CRT DLL not found on runner: $crtDll" }
+            Copy-Item $src "$companionDir/$crtDll" -Force
+          }
       - name: Package Windows x64
         run: |
           ./scripts/build-release.ps1 -OutputDir "$PWD/release"
