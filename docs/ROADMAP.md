@@ -1,6 +1,6 @@
 # Roadmap
 
-This is the public milestone roadmap for **LockTier** (primary upstream [`a-51-50/LockTier`](https://github.com/a-51-50/LockTier), mirrored at [`OpenDKG/LockTier`](https://github.com/OpenDKG/LockTier)). Direction only — no fixed dates are promised.
+This is the public milestone roadmap for **LockTier** ([`OpenDKG/LockTier`](https://github.com/OpenDKG/LockTier), created by [`a-51-50`](https://github.com/a-51-50)). Direction only — no fixed dates are promised.
 
 ## Shipped (`v1.0.0 – v1.3.0`)
 

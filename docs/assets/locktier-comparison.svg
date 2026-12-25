@@ -435,6 +435,6 @@
   <g transform="translate(56, 906)">
     <text x="0" y="0" class="sans foot-strong">Honest Boundary:</text>
     <text x="122" y="0" class="sans foot">LockTier runs in user-space &amp; OS service layers (no third-party kernel driver) and complements — rather than replaces — built-in OS AV / kernel EDR.</text>
-    <text x="1488" y="0" text-anchor="end" class="mono" font-size="12.5" font-weight="600" fill="#7dd3fc">github.com/a-51-50/LockTier · opendkg.org/locktier</text>
+    <text x="1488" y="0" text-anchor="end" class="mono" font-size="12.5" font-weight="600" fill="#7dd3fc">github.com/OpenDKG/LockTier · opendkg.org/locktier</text>
   </g>
 </svg>

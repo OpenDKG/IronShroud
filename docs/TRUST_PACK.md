@@ -1,6 +1,6 @@
 # LockTier Trust & Security Architecture Pack (SME, MSP & Regulated PoC Summary)
 
-**Creator & Primary Upstream:** `a-51-50` ([github.com/a-51-50/LockTier](https://github.com/a-51-50/LockTier) · official distribution mirror [github.com/OpenDKG/LockTier](https://github.com/OpenDKG/LockTier))  
+**Project & Repository:** [github.com/OpenDKG/LockTier](https://github.com/OpenDKG/LockTier) · **Creator:** [`a-51-50`](https://github.com/a-51-50)  
 **License:** GPL-3.0-or-later (Community Core) · Commercial Enterprise Overlay (`LICENSE-COMMERCIAL.md`)  
 **Platforms:** Windows 10/11, macOS (Apple Silicon & Intel), Linux (x64 & arm64) · Desktop App + Headless CLI
 

@@ -1,8 +1,8 @@
 # LockTier Agent Shield
 
-**Local-first, zero-telemetry 13-layer endpoint & AI-agent security suite for Windows, Linux, macOS, and Headless CLI — created by [`a-51-50`](https://github.com/a-51-50/LockTier) (official mirror under [OpenDKG](https://github.com/OpenDKG/LockTier)).**
+**Local-first, zero-telemetry 13-layer endpoint & AI-agent security suite for Windows, Linux, macOS, and Headless CLI — published under [`OpenDKG/LockTier`](https://github.com/OpenDKG/LockTier) (created by [`a-51-50`](https://github.com/a-51-50)).**
 
-> *Note: **LockTier Agent Shield** (primary upstream [`a-51-50/LockTier`](https://github.com/a-51-50/LockTier) · official distribution [`OpenDKG/LockTier`](https://github.com/OpenDKG/LockTier)) is an independent open-source security project — not affiliated with `pry0cc/locktier` or `locktier.co`.*
+> *Note: **LockTier Agent Shield** ([`OpenDKG/LockTier`](https://github.com/OpenDKG/LockTier), created by [`a-51-50`](https://github.com/a-51-50)) is an independent open-source security project — not affiliated with `pry0cc/locktier` or `locktier.co`.*
 
 [Download Latest Release + SHA256SUMS](https://github.com/OpenDKG/LockTier/releases/latest)
 · [2-Page SME & Bank Trust Pack](docs/TRUST_PACK.md)
