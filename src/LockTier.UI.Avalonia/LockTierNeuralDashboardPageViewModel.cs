@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Avalonia.Threading;
@@ -88,9 +89,9 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         }
 
         var now = DateTimeOffset.UtcNow;
-        if (_observedFlows.Count > 512)
+        if (_observedFlows.Count >= 512)
         {
-            _observedFlows.Clear();
+            PruneObservedFlows(now);
         }
 
         var enqueued = 0;
@@ -101,37 +102,39 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                 break;
             }
 
-            var endpoint = row.RemoteEndpoint;
-            if (string.IsNullOrWhiteSpace(endpoint))
+            if (row is null)
             {
                 continue;
             }
 
-            var appName = string.IsNullOrWhiteSpace(row.AppDisplayName) ? "unknown" : row.AppDisplayName.Trim();
-            var appPath = row.Source.AppPath ?? string.Empty;
-            var key = $"{appName}|{endpoint}";
+            var rawEndpoint = row.RemoteEndpoint;
+            if (string.IsNullOrWhiteSpace(rawEndpoint) || rawEndpoint.Length > 256)
+            {
+                continue;
+            }
+
+            if (!TryParseObservedEndpoint(rawEndpoint, out var host, out var port, out var isLocalOrPrivate))
+            {
+                continue;
+            }
+
+            var appName = SanitizeObservedLabel(row.AppDisplayName, 128);
+            if (appName.Length == 0)
+            {
+                appName = "unknown";
+            }
+
+            var appPath = row.Source?.AppPath ?? string.Empty;
+            var key = $"{appName}|{host}:{port}";
             if (_observedFlows.TryGetValue(key, out var until) && until > now)
             {
                 continue;
             }
 
             _observedFlows[key] = now.AddMinutes(5);
-
-            var host = endpoint;
-            var port = 0;
-            var lastColon = endpoint.LastIndexOf(':');
-            if (lastColon > 0 && int.TryParse(endpoint[(lastColon + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedPort))
+            if (_observedFlows.Count > 512)
             {
-                host = endpoint[..lastColon].Trim('[', ']');
-                port = parsedPort;
-            }
-
-            if (string.IsNullOrWhiteSpace(host) ||
-                host.StartsWith("127.", StringComparison.Ordinal) ||
-                host.Equals("::1", StringComparison.Ordinal) ||
-                host.Equals("0.0.0.0", StringComparison.Ordinal))
-            {
-                continue;
+                PruneObservedFlows(now);
             }
 
             var isTempOrDownloads =
@@ -148,7 +151,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                 Text: $"outbound {appName} -> {host}:{port}",
                 IsSignedBinary: !isTempOrDownloads,
                 IsTempOrDownloads: isTempOrDownloads,
-                DestIsPublic: true,
+                DestIsPublic: !isLocalOrPrivate,
                 DestIsNewEndpoint: true,
                 DestPort: port,
                 Domain: host);
@@ -163,6 +166,201 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         {
             _lastLiveHealthRefreshUtc = now;
             _ = RefreshHealthAsync();
+        }
+    }
+
+    private static string SanitizeObservedLabel(string? raw, int maxLen)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        var sb = new System.Text.StringBuilder(Math.Min(maxLen, raw.Trim().Length));
+        foreach (var ch in raw.Trim())
+        {
+            if (sb.Length >= maxLen)
+            {
+                break;
+            }
+
+            if (!char.IsControl(ch) && ch is not ('\u2028' or '\u2029'))
+            {
+                sb.Append(ch);
+            }
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    private static bool TryParseObservedEndpoint(string endpoint, out string host, out int port, out bool isLocalOrPrivate)
+    {
+        host = string.Empty;
+        port = 0;
+        isLocalOrPrivate = false;
+        if (string.IsNullOrWhiteSpace(endpoint) || endpoint.Length > 256)
+        {
+            return false;
+        }
+
+        var ep = endpoint.Trim();
+        string hostPart;
+        string? portPart = null;
+        if (ep[0] == '[')
+        {
+            var close = ep.IndexOf(']');
+            if (close <= 1)
+            {
+                return false;
+            }
+
+            hostPart = ep[1..close];
+            if (close + 1 < ep.Length)
+            {
+                if (ep[close + 1] != ':')
+                {
+                    return false;
+                }
+
+                portPart = ep[(close + 2)..];
+            }
+        }
+        else
+        {
+            var firstColon = ep.IndexOf(':');
+            var lastColon = ep.LastIndexOf(':');
+            if (lastColon > 0 && firstColon == lastColon)
+            {
+                hostPart = ep[..lastColon];
+                portPart = ep[(lastColon + 1)..];
+            }
+            else
+            {
+                hostPart = ep;
+            }
+        }
+
+        if (hostPart.Length == 0 || hostPart.Length > 253)
+        {
+            return false;
+        }
+
+        foreach (var ch in hostPart)
+        {
+            if (char.IsControl(ch) || char.IsWhiteSpace(ch) || ch is '/' or '\\' or '@' or '?' or '#')
+            {
+                return false;
+            }
+        }
+
+        if (portPart is not null)
+        {
+            if (!int.TryParse(portPart, NumberStyles.None, CultureInfo.InvariantCulture, out port) || port is < 0 or > 65535)
+            {
+                return false;
+            }
+        }
+
+        host = hostPart.Trim('[', ']').TrimEnd('.');
+        if (host.Length == 0)
+        {
+            return false;
+        }
+
+        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+            host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) ||
+            host.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (IPAddress.TryParse(host, out var ip))
+        {
+            if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any))
+            {
+                return false;
+            }
+
+            if (ip.IsIPv4MappedToIPv6)
+            {
+                ip = ip.MapToIPv4();
+                host = ip.ToString();
+            }
+
+            isLocalOrPrivate = IsPrivateOrLocalAddress(ip);
+            return true;
+        }
+
+        if (!host.Contains('.') || host.Length > 253)
+        {
+            return false;
+        }
+
+        foreach (var ch in host)
+        {
+            if (!char.IsLetterOrDigit(ch) && ch is not ('-' or '.' or '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsPrivateOrLocalAddress(IPAddress ip)
+    {
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var b = ip.GetAddressBytes();
+            return b[0] == 10 ||
+                   (b[0] == 172 && b[1] is >= 16 and <= 31) ||
+                   (b[0] == 192 && b[1] == 168) ||
+                   (b[0] == 169 && b[1] == 254) ||
+                   (b[0] == 100 && b[1] is >= 64 and <= 127) ||
+                   b[0] == 0 ||
+                   b[0] >= 224;
+        }
+
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            var b = ip.GetAddressBytes();
+            return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || (b[0] & 0xFE) == 0xFC;
+        }
+
+        return false;
+    }
+
+    private void PruneObservedFlows(DateTimeOffset now)
+    {
+        if (_observedFlows.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var key in _observedFlows.Where(kv => kv.Value <= now).Select(kv => kv.Key).Take(128).ToArray())
+        {
+            _observedFlows.Remove(key);
+        }
+
+        while (_observedFlows.Count >= 512)
+        {
+            string? oldestKey = null;
+            var oldestValue = DateTimeOffset.MaxValue;
+            foreach (var kv in _observedFlows)
+            {
+                if (kv.Value < oldestValue)
+                {
+                    oldestValue = kv.Value;
+                    oldestKey = kv.Key;
+                }
+            }
+
+            if (oldestKey is null)
+            {
+                break;
+            }
+
+            _observedFlows.Remove(oldestKey);
         }
     }
 
