@@ -9,7 +9,7 @@ description = "100% local CPU ONNX behavioral AI sidecar for LockTier Neural Gua
 base64 = "0.22"
 hex = "0.4"
 lru = "0.12"
-ort = { version = "2.0.0-rc.10", default-features = false, features = ["std", "load-dynamic"] }
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic"] }
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

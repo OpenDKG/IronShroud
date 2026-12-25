@@ -773,7 +773,7 @@ fn main() {
             .build()
             .expect("failed to build ONNX Runtime environment")
     } else {
-        // Look for onnxruntime next to the binary or bundle directory.
+        // Look for the bundled ONNX Runtime library next to the binary or bundle directory.
         let exe_dir = env::current_exe()
             .ok()
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
@@ -796,6 +796,18 @@ fn main() {
                 .build()
                 .expect("failed to build ONNX Runtime environment")
         } else {
+            #[cfg(target_os = "windows")]
+            {
+                // Never fall back to implicit LoadLibrary("onnxruntime.dll") on Windows:
+                // Windows 11 ships an inbox System32\onnxruntime.dll stub without OrtGetApiBase.
+                eprintln!(
+                    "[locktier-neurald] FATAL: bundled {lib_name} not found in '{}' or '{}'. Reinstall LockTier or set ORT_DYLIB_PATH.",
+                    exe_dir.display(),
+                    bundle_dir.display()
+                );
+                std::process::exit(3);
+            }
+            #[cfg(not(target_os = "windows"))]
             ort::init()
                 .build()
                 .expect("failed to build ONNX Runtime environment")
