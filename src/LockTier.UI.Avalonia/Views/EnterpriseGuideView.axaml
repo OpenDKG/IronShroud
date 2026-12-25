@@ -55,6 +55,7 @@
             <StackPanel Grid.Column="2" Spacing="6">
               <CheckBox Content="Force Strict Offline (Air-Gap)" IsChecked="{Binding ForceStrictOffline, Mode=TwoWay}" FontSize="11.5" />
               <CheckBox Content="Enforce Approved MCP Allowlist" IsChecked="{Binding EnforceApprovedMcpOnly, Mode=TwoWay}" FontSize="11.5" />
+              <CheckBox Content="Zero-Popup Managed Mode (Suppress Allow/Block Prompts)" IsChecked="{Binding SuppressUserPrompts, Mode=TwoWay}" FontSize="11.5" />
             </StackPanel>
           </Grid>
         </StackPanel>

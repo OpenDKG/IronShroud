@@ -24,6 +24,7 @@ public sealed record EnterpriseManagedPolicy
     public bool LockPrivacyShieldOn { get; init; }
     public bool ForceStrictOffline { get; init; }
     public bool ForceNeuralGuardOn { get; init; }
+    public bool SuppressUserPrompts { get; init; }
     public bool EnforceCircuitBreaker { get; init; }
     public int CircuitBreakerMaxDenials { get; init; } = 5;
     public bool ForceOutboundPiiDlp { get; init; }
@@ -105,6 +106,7 @@ public sealed record EnterpriseManagedPolicy
                 !TryReadBool(props, "lockPrivacyShieldOn", out var lockPrivacy) ||
                 !TryReadBool(props, "forceStrictOffline", out var strictOffline) ||
                 !TryReadBool(props, "forceNeuralGuardOn", out var forceNeuralGuard) ||
+                !TryReadBool(props, "suppressUserPrompts", out var suppressUserPrompts) ||
                 !TryReadBool(props, "enforceCircuitBreaker", out var enforceCircuitBreaker) ||
                 !TryReadBool(props, "forceOutboundPiiDlp", out var outboundDlp) ||
                 !TryReadBool(props, "forceInboundPiiDlp", out var inboundDlp) ||
@@ -142,6 +144,7 @@ public sealed record EnterpriseManagedPolicy
                 LockPrivacyShieldOn = lockPrivacy,
                 ForceStrictOffline = strictOffline,
                 ForceNeuralGuardOn = forceNeuralGuard,
+                SuppressUserPrompts = suppressUserPrompts,
                 EnforceCircuitBreaker = enforceCircuitBreaker,
                 CircuitBreakerMaxDenials = maxDenials,
                 ForceOutboundPiiDlp = outboundDlp,
@@ -169,6 +172,7 @@ public sealed record EnterpriseManagedPolicy
         LockPrivacyShieldOn = true,
         ForceStrictOffline = true,
         ForceNeuralGuardOn = true,
+        SuppressUserPrompts = true,
         EnforceCircuitBreaker = true,
         CircuitBreakerMaxDenials = 1,
         ForceOutboundPiiDlp = true,

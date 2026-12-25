@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using LockTier.Core;
 using LockTier.Presentation;
 
 namespace LockTier.UI.Avalonia;
@@ -38,12 +39,50 @@ public static class LockTierAlertService
     private static Action<Type, IReadOnlyList<string>>? _navigate;
     private static Window? _current;
     private static Func<bool>? _fullscreenOverrideForTests;
+    private static Func<bool>? _suppressUserPromptsOverrideForTests;
+    private static long _lastPolicyCheckTicks;
+    private static bool _cachedSuppressUserPrompts;
 
     /// <summary>Test seam for deterministic fullscreen / Focus Assist suppression checks.</summary>
     internal static Func<bool>? FullscreenOverrideForTests
     {
         get => _fullscreenOverrideForTests;
         set => _fullscreenOverrideForTests = value;
+    }
+
+    /// <summary>Test seam for deterministic MDM Zero-Popup Managed Mode checks.</summary>
+    internal static Func<bool>? SuppressUserPromptsOverrideForTests
+    {
+        get => _suppressUserPromptsOverrideForTests;
+        set => _suppressUserPromptsOverrideForTests = value;
+    }
+
+    private static bool IsManagedZeroPopupActive()
+    {
+        if (_suppressUserPromptsOverrideForTests is not null)
+        {
+            return _suppressUserPromptsOverrideForTests();
+        }
+
+        var now = Environment.TickCount64;
+        if (now - _lastPolicyCheckTicks < 15_000)
+        {
+            return _cachedSuppressUserPrompts;
+        }
+
+        _lastPolicyCheckTicks = now;
+        try
+        {
+            var license = LockTierLicenseVerifier.LoadFromMachineOrEnvironment();
+            var policy = EnterpriseManagedPolicy.Load(license);
+            _cachedSuppressUserPrompts = policy.IsEnforced && policy.SuppressUserPrompts;
+        }
+        catch
+        {
+            _cachedSuppressUserPrompts = false;
+        }
+
+        return _cachedSuppressUserPrompts;
     }
 
     /// <summary>
@@ -127,6 +166,13 @@ public static class LockTierAlertService
     private static bool ShouldNotify(bool critical = false)
     {
         if (!NotificationSettingsStore.Enabled)
+        {
+            return false;
+        }
+
+        // Enterprise / SME MDM Zero-Popup Managed Mode: suppress desktop toast popups
+        // while keeping silent Alert Center history and SIEM/Fleet forwarding active.
+        if (IsManagedZeroPopupActive())
         {
             return false;
         }

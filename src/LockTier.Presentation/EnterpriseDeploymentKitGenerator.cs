@@ -14,7 +14,8 @@ public sealed record DeploymentKitOptions(
     bool ForceInboundPiiDlp,
     bool EnforceApprovedMcpOnly,
     int CircuitBreakerMaxDenials,
-    IReadOnlyList<string> ActiveDlpPacks);
+    IReadOnlyList<string> ActiveDlpPacks,
+    bool SuppressUserPrompts = false);
 
 public sealed record GeneratedDeploymentKit(
     string ManagedPolicyJson,
@@ -54,6 +55,7 @@ public static class EnterpriseDeploymentKitGenerator
             lockProtectionOn = options.LockFirewallOn,
             lockPrivacyShieldOn = options.LockPrivacyDnsOn,
             forceStrictOffline = options.ForceStrictOffline,
+            suppressUserPrompts = options.SuppressUserPrompts,
             enforceCircuitBreaker = true,
             circuitBreakerMaxDenials = maxDenials,
             forceOutboundPiiDlp = options.ForceOutboundPiiDlp,

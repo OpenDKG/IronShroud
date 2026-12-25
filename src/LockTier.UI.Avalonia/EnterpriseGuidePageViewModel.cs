@@ -43,6 +43,9 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
     private bool _enforceApprovedMcpOnly;
 
     [ObservableProperty]
+    private bool _suppressUserPrompts;
+
+    [ObservableProperty]
     private int _circuitBreakerMaxDenials = 5;
 
     [ObservableProperty]
@@ -82,6 +85,7 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
     partial void OnForceOutboundPiiDlpChanged(bool value) => RegenerateKit();
     partial void OnForceInboundPiiDlpChanged(bool value) => RegenerateKit();
     partial void OnEnforceApprovedMcpOnlyChanged(bool value) => RegenerateKit();
+    partial void OnSuppressUserPromptsChanged(bool value) => RegenerateKit();
     partial void OnCircuitBreakerMaxDenialsChanged(int value) => RegenerateKit();
 
     [RelayCommand]
@@ -94,6 +98,7 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
         ForceOutboundPiiDlp = true;
         ForceInboundPiiDlp = true;
         EnforceApprovedMcpOnly = false;
+        SuppressUserPrompts = false;
         CircuitBreakerMaxDenials = 5;
         RegenerateKit();
         FeedbackText = "Applied preset: Standard AI DevSecOps.";
@@ -109,6 +114,7 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
         ForceOutboundPiiDlp = true;
         ForceInboundPiiDlp = true;
         EnforceApprovedMcpOnly = true;
+        SuppressUserPrompts = true;
         CircuitBreakerMaxDenials = 3;
         RegenerateKit();
         FeedbackText = "Applied preset: Strict Air-Gapped (zero egress + Approved MCP Allowlist enforced).";
@@ -124,6 +130,7 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
         ForceOutboundPiiDlp = true;
         ForceInboundPiiDlp = true;
         EnforceApprovedMcpOnly = true;
+        SuppressUserPrompts = true;
         CircuitBreakerMaxDenials = 3;
         RegenerateKit();
         FeedbackText = "Applied preset: Web3 Treasury (Engineering + Web3 Treasury DLP packs + MCP Allowlist).";
@@ -204,7 +211,8 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
             ForceInboundPiiDlp: ForceInboundPiiDlp,
             EnforceApprovedMcpOnly: EnforceApprovedMcpOnly,
             CircuitBreakerMaxDenials: CircuitBreakerMaxDenials,
-            ActiveDlpPacks: packs));
+            ActiveDlpPacks: packs,
+            SuppressUserPrompts: SuppressUserPrompts));
     }
 
     private void RegenerateKit()
