@@ -241,9 +241,26 @@ public sealed class NeuralGuardClient : IDisposable
         {
             if (proc.HasExited)
             {
-                var err = await proc.StandardError.ReadToEndAsync(ct).ConfigureAwait(false);
+                var exitCode = -1;
+                try
+                {
+                    exitCode = proc.ExitCode;
+                }
+                catch
+                {
+                }
+
+                var err = string.Empty;
+                try
+                {
+                    err = await proc.StandardError.ReadToEndAsync(ct).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+
                 Stop();
-                return (false, $"locktier-neurald exited ({proc.ExitCode}): {err.Trim()}");
+                return (false, $"locktier-neurald exited ({exitCode}): {err.Trim()}");
             }
 
             var health = await GetHealthAsync(ct).ConfigureAwait(false);
