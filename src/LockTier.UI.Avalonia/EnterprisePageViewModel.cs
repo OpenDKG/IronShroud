@@ -98,7 +98,7 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     public string LicenseIdText => !string.IsNullOrWhiteSpace(_license.LicenseId) ? _license.LicenseId : "—";
     public string FeaturesSummaryText => _license.IsValid && _license.Features.Count > 0
         ? string.Join(" · ", _license.Features)
-        : "Core 12-layer host, device & AI agent protection";
+        : "Core 13-layer host, device & AI agent protection";
     public string StatusMessageText => _license.StatusMessage;
 
     public bool IsManagedPolicyEnforced => _managedPolicy.IsEnforced;

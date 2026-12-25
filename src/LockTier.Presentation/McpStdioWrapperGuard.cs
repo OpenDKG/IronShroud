@@ -673,8 +673,8 @@ public sealed class McpStdioWrapperGuard
 
     /// <summary>
     /// Evaluates a single MCP <c>tools/call</c> using deterministic guards first, followed by
-    /// the bounded synchronous Native Neural Agent Guard (~2 ms local + private Edge Judge)
-    /// when enabled. Feeds the 12-step session trajectory so Indirect Prompt Injection in
+    /// the bounded synchronous Native Neural Agent Guard (~2 ms local + optional Edge Judge)
+    /// when enabled. Feeds the session trajectory so Indirect Prompt Injection in
     /// prior tool outputs informs the Pre-Execution decision.
     /// </summary>
     public async Task<McpToolGuardDecision> EvaluateToolCallWithNeuralAsync(
@@ -695,7 +695,7 @@ public sealed class McpStdioWrapperGuard
         }
 
         // A HighConfidence poisoned tool output permanently taints this MCP server session so
-        // padding the 12-step trajectory with benign calls/outputs cannot flush the detection.
+        // padding the session trajectory with benign calls/outputs cannot flush the detection.
         if (_taintedSessions.TryGetValue(serverId ?? string.Empty, out var taintReason))
         {
             var taintDetail = $"Neural Pre-Execution Guard session is tainted by a HighConfidence poisoned tool output: {taintReason}.";
@@ -757,7 +757,7 @@ public sealed class McpStdioWrapperGuard
         if (score.HighConfidence)
         {
             var engineTag = score.EdgeVerified
-                ? $"Edge Judge {score.EdgeJudgeVersion ?? "v1.2.0-edge"}"
+                ? (string.IsNullOrWhiteSpace(score.EdgeJudgeVersion) ? "Edge Judge" : $"Edge Judge {score.EdgeJudgeVersion}")
                 : "Local ONNX";
             var detail = $"Neural Pre-Execution Guard ({engineTag}) flagged '{toolName}' as {score.Family} (risk={score.RiskScore:F2}).";
             if (string.Equals(_neuralMode, "block", StringComparison.Ordinal))
@@ -772,7 +772,7 @@ public sealed class McpStdioWrapperGuard
     }
 
     /// <summary>
-    /// Feeds a redacted MCP <c>tools/call</c> response into the same 12-step GRU session state
+    /// Feeds a redacted MCP <c>tools/call</c> response into the same session state
     /// so indirect prompt injections embedded in tool outputs are remembered on subsequent tool calls.
     /// </summary>
     public async Task FeedToolOutputToNeuralAsync(
@@ -822,7 +822,7 @@ public sealed class McpStdioWrapperGuard
         if (score.HighConfidence)
         {
             var engineTag = score.EdgeVerified
-                ? $"Edge Judge {score.EdgeJudgeVersion ?? "v1.2.0-edge"}"
+                ? (string.IsNullOrWhiteSpace(score.EdgeJudgeVersion) ? "Edge Judge" : $"Edge Judge {score.EdgeJudgeVersion}")
                 : "Local ONNX";
             var sourceLabel = NeuralBehaviorFeatureExtractor.RedactText(toolName, 64);
             _taintedSessions.TryAdd(

@@ -346,7 +346,7 @@
             <CheckBox Content="Hybrid Edge Neural Judge (zero-PII verification for ~0.1% suspicious events)"
                       IsChecked="{Binding EdgeJudgeEnabled, Mode=TwoWay}"
                       Foreground="{DynamicResource LockTier.TextPrimary}"
-                      ToolTip.Tip="99.9% of events stay 100% local on your CPU. Only suspicious sequences escalate strictly anonymized 128-dim numeric embeddings (0 text, 0 paths, 0 PII) to guard.opendkg.org/v1/neural/judge (automatically disabled in Strict Offline Mode)." />
+                      ToolTip.Tip="99.9% of events stay 100% local on your CPU. Only suspicious sequences verify via strictly anonymized, irreversible numeric signals (0 text, 0 paths, 0 PII, 0 storage) on guard.opendkg.org/v1/neural/judge (automatically disabled in Strict Offline Mode)." />
             <WrapPanel Orientation="Horizontal">
               <Button Content="Sync / Update Model" Classes="primary"
                       Command="{Binding DownloadSignedModelCommand}" Padding="11,5" Margin="0,0,0,6" FontSize="11" />

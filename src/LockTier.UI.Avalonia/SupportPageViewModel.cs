@@ -63,7 +63,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
             "Suspicious downloads are safely isolated as .quar (never deleted) in LockTier Guard — click Restore & Trust if you want to keep a tool. Use Device Shield → OS Posture to audit and fix Windows/macOS/Linux hardening checks with 1 click."),
         new(
             "7. Optional integrations & Enterprise",
-            "Everything works 100% locally and free across all 12 layers. Optional add-ons: free personal VirusTotal API key (Integrations), opt-in Community Sharing (OFF by default), and offline ECDSA Enterprise licenses (License & Fleet, Policies & Compliance, Deployment Kit)."),
+            "Everything works 100% locally and free across all 13 layers. Optional add-ons: free personal VirusTotal API key (Integrations), opt-in Community Sharing (OFF by default), and offline ECDSA Enterprise licenses (License & Fleet, Policies & Compliance, Deployment Kit)."),
     ];
 
     public IReadOnlyList<UsageStep> QuickRecipes { get; } =

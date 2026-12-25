@@ -117,7 +117,7 @@
             <controls:LockTierSelectableTextBlock Text="Enterprise Admin Controls Locked"
                                                     FontSize="14" FontWeight="SemiBold"
                                                     Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Text="All 12 Community protection layers remain 100% free and active. Activate a signed islic1. organization license above (or deploy via MDM to ProgramData\LockTier\license.key) to unlock Fleet/SIEM, Policies &amp; Compliance, and Managed Policy enforcement."
+            <controls:LockTierSelectableTextBlock Text="All 13 Community protection layers remain 100% free and active. Activate a signed islic1. organization license above (or deploy via MDM to ProgramData\LockTier\license.key) to unlock Fleet/SIEM, Policies &amp; Compliance, and Managed Policy enforcement."
                                                     FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}"
                                                     TextWrapping="Wrap" />
           </StackPanel>

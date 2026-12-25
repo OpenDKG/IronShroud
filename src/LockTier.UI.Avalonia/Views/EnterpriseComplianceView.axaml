@@ -10,7 +10,7 @@
         <StackPanel Spacing="8">
           <controls:LockTierSelectableTextBlock Text="ENTERPRISE GOVERNANCE &amp; AUDIT" Classes="kpi-label" />
           <controls:LockTierSelectableTextBlock Text="Policies &amp; Compliance" Classes="page-title" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-          <controls:LockTierSelectableTextBlock Text="Configure 2-Way PII DLP &amp; curated industry packs, govern local AI/MCP servers against an org allowlist, and export 1-click tamper-evident Compliance Evidence Bundles (SOC 2, ISO 27001, ISO 42001, HIPAA, GDPR)."
+          <controls:LockTierSelectableTextBlock Text="Configure 2-Way PII DLP &amp; curated industry packs, govern local AI/MCP servers against an org allowlist, and export 1-click tamper-evident Compliance Evidence Bundles (EU AI Act, NIS2, DORA, SOC 2, ISO 27001/42001, HIPAA, GDPR, UAE PDPL &amp; CBUAE)."
                                                   FontSize="12" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" MaxWidth="820" HorizontalAlignment="Left" />
 
           <!-- Feedback Banner -->
@@ -185,7 +185,7 @@
             <controls:LockTierSelectableTextBlock Text="AUDITOR-READY EVIDENCE EXPORT" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="1-Click Compliance Evidence Bundle (.zip)" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
           </StackPanel>
-          <controls:LockTierSelectableTextBlock Text="Packages evidence.json, COMPLIANCE_REPORT.md, mcp-receipts-status.json, and SHA256SUMS.txt mapped to SOC 2, ISO 27001, ISO 42001, HIPAA, and GDPR. Strictly excludes all secrets, bearer tokens, license blobs, and prompt text."
+          <controls:LockTierSelectableTextBlock Text="Packages evidence.json, COMPLIANCE_REPORT.md, mcp-receipts-status.json, and SHA256SUMS.txt mapped to EU AI Act, NIS2, DORA, SOC 2, ISO 27001/42001, HIPAA, GDPR, UAE PDPL, and CBUAE. Strictly excludes all secrets, bearer tokens, license blobs, and prompt text."
                                                   FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
 
           <StackPanel Orientation="Horizontal" Spacing="10">

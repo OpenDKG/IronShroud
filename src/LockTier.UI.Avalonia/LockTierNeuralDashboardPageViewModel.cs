@@ -478,8 +478,8 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             }
 
             return EdgeJudgeEnabled
-                ? $"Local Encoder v{enc} · Edge Judge v1.3.1-edge (Hybrid)"
-                : $"Local Encoder v{enc} · Local Stage-1 Only";
+                ? $"Local Engine v{enc} · Edge Judge (Hybrid)"
+                : $"Local Engine v{enc} · Local-Only";
         }
     }
 

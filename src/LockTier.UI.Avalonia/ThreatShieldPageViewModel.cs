@@ -584,7 +584,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         string.Equals(neuralScore.Family, "clickfix_lure", StringComparison.OrdinalIgnoreCase))
                     {
                         var engineLabel = neuralScore.EdgeVerified
-                            ? $"Edge Judge {neuralScore.EdgeJudgeVersion ?? "v1.2.0-edge"}"
+                            ? "Edge Neural Judge"
                             : "Local ONNX";
                         result = new ClipboardInspectionResult(
                             ClipboardVerdict.Block,

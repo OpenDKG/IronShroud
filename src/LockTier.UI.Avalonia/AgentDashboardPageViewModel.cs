@@ -48,7 +48,7 @@ public sealed class AgentDashboardPageViewModel : PageViewModel, IActivatablePag
     }
 
     public string NativeNeuralAgentGuardTooltip =>
-        "Layer 13 Native Neural Agent Guard evaluates 12-step MCP tool trajectories & Post-ToolOutput prompt injections in ~2 ms before execution (zero Python/Node required), alongside optional Blackbox & OriginTrail DKG thin relays.";
+        "Layer 13 Native Neural Agent Guard evaluates multi-step MCP & agent tool behavior in ~2–3 ms before execution (zero Python/Node required), running first alongside lightweight Blackbox & OriginTrail DKG thin-relays.";
 
     public void Activate() => AgentActivity.Activate();
 
