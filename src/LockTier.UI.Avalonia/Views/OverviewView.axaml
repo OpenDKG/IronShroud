@@ -165,7 +165,7 @@
       </Border>
 
       <Border Classes="card" Padding="14,10">
-        <TabControl Classes="monitoring-tabs" SelectedIndex="{Binding SelectedMonitoringTabIndex}" MinHeight="560">
+        <TabControl Classes="monitoring-tabs" SelectedIndex="{Binding SelectedMonitoringTabIndex}" Height="720">
           <TabItem Header="Live Connections">
             <views:ConnectionsView DataContext="{Binding ConnectionsTab}" />
           </TabItem>

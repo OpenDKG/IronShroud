@@ -188,7 +188,7 @@
       </Border>
 
       <!-- Clean Split-Pane Findings Explorer -->
-      <Grid x:Name="ResultsGrid" ColumnDefinitions="1*,12,1.5*" MinHeight="420">
+      <Grid x:Name="ResultsGrid" ColumnDefinitions="1*,12,1.5*" MinHeight="480" Height="560">
         <Border Grid.Column="0" Classes="card" Padding="12">
           <Grid RowDefinitions="Auto,*">
             <controls:LockTierSelectableTextBlock Grid.Row="0" Text="Scan findings" Classes="section-title" Margin="4,2,4,8" />
