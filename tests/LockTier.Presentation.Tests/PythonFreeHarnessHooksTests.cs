@@ -304,7 +304,8 @@ public sealed class PythonFreeHarnessHooksTests : IDisposable
                 tool_use_id = "prompt-1",
             });
             var injRes = RunHook(nodeExe, [scriptPath], injPrompt, localAppData);
-            AssertFrameworkDenied("claude", injRes.ExitCode, injRes.Stdout, injRes.Stderr);
+            Assert.Equal(0, injRes.ExitCode);
+            Assert.Contains("\"block\"", injRes.Stdout, StringComparison.OrdinalIgnoreCase);
             Assert.True(File.Exists(Path.Combine(lockTierDir, "injection-quarantine.json")));
 
             var quarantinedFollowup = JsonSerializer.Serialize(new

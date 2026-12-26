@@ -487,6 +487,14 @@ public static class AgentNativeHookScript
               }
             }
 
+            function emitPromptDeny(message) {
+              if (FRAMEWORK === "claude" || FRAMEWORK === "codex" || FRAMEWORK === "zcode" || FRAMEWORK === "deepseek") {
+                process.stdout.write(JSON.stringify({ decision: "block", reason: message }))
+              } else {
+                emitDeny(message)
+              }
+            }
+
             function parsePayload(payload) {
               if (FRAMEWORK === "windsurf") {
                 const action = String(payload.agent_action_name || "")
@@ -629,7 +637,7 @@ public static class AgentNativeHookScript
                         }
                       }
                       record("PROMPT_BLOCKED", "", "block", "quarantined", Date.now() - started, "injection-heuristic", session, call)
-                      emitDeny("LockTier blocked this prompt: prompt-injection phrasing detected.")
+                      emitPromptDeny("LockTier blocked this prompt: prompt-injection phrasing detected.")
                     }
                     return
                   }
@@ -829,6 +837,16 @@ public static class AgentNativeHookScript
                     }
                 }
                 [Console]::Out.Write(($obj | ConvertTo-Json -Compress -Depth 6))
+            }
+
+            function Emit-PromptDeny {
+                param([string]$Message)
+                if ($Framework -in @('claude','codex','zcode','deepseek')) {
+                    $obj = [ordered]@{ decision = 'block'; reason = $Message }
+                    [Console]::Out.Write(($obj | ConvertTo-Json -Compress -Depth 4))
+                } else {
+                    Emit-Deny $Message
+                }
             }
 
             function Get-Prop {
@@ -1274,7 +1292,7 @@ public static class AgentNativeHookScript
                                 } catch {}
                             }
                             Write-Evidence 'PROMPT_BLOCKED' '' 'block' 'quarantined' ([int]$StartedAt.ElapsedMilliseconds) 'injection-heuristic' $SessionId $CallId
-                            Emit-Deny 'LockTier blocked this prompt: prompt-injection phrasing detected.'
+                            Emit-PromptDeny 'LockTier blocked this prompt: prompt-injection phrasing detected.'
                         }
                         exit 0
                     }
