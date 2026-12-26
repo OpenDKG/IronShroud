@@ -722,22 +722,13 @@ public sealed class AgentHookProbe
 
     private async Task<AgentHookTestResult> TestOpenCodeAsync(string label, CancellationToken cancellationToken)
     {
-        var root = Path.Combine(_localAppData, "LockTier", "modules", "blackbox", "agent-blackbox");
-        var python = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
-        var plugin = Path.Combine(
-            _userProfile,
-            ".config",
-            "opencode",
-            "plugins",
-            "locktier-blackbox",
-            "index.ts");
-        if (!File.Exists(python) || !IsManagedScript(plugin))
+        var openCode = new OpenCodeProtection(_userProfile, _localAppData);
+        var plugin = openCode.PluginPath;
+        if (!IsManagedScript(plugin))
         {
-            return _allowSystemPython
-                ? RunNativeGuardFallback(label)
-                : new AgentHookTestResult(
-                    "FAIL",
-                    $"{label} hook is missing, not LockTier-managed, or the Blackbox Python runtime is missing.");
+            return new AgentHookTestResult(
+                "FAIL",
+                $"{label} hook plugin is missing or not LockTier-managed ({plugin}). Click 'Install / repair hooks' to install it.");
         }
 
         var temp = Path.Combine(Path.GetTempPath(), "locktier-hook-test-" + Guid.NewGuid().ToString("N"));

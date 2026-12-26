@@ -6,9 +6,11 @@ using LockTier.Contracts.Blackbox;
 namespace LockTier.Presentation;
 
 /// <summary>
-/// Installs the LockTier/Blackbox guard plugin for OpenCode. OpenChamber uses the same
-/// <c>~/.config/opencode</c> plugin directory, so one plugin covers both. The plugin calls the
-/// Blackbox Python guard for every tool call; bridge failures fail open, matching Hermes.
+/// Installs the LockTier guard plugin for OpenCode and OpenChamber. Both hosts share
+/// <c>~/.config/opencode</c> (or <c>OPENCODE_CONFIG_DIR</c>/<c>XDG_CONFIG_HOME</c>), so one plugin
+/// covers both. The plugin enforces deterministic safety rules and queries the local
+/// <c>locktier-neurald</c> sidecar directly from JavaScript/TypeScript with zero Python dependency;
+/// if the optional legacy Blackbox Python venv is present, it is consulted as a secondary layer.
 /// </summary>
 public sealed class OpenCodeProtection
 {
@@ -18,6 +20,8 @@ public sealed class OpenCodeProtection
 
     private readonly bool _allowSystemPython;
 
+    private readonly bool _isDefaultProfile;
+
     private readonly string _roamingAppData;
 
     public OpenCodeProtection(
@@ -25,19 +29,48 @@ public sealed class OpenCodeProtection
         string? localAppData = null,
         string? roamingAppData = null)
     {
+        _isDefaultProfile = userProfile is null;
         _userProfile = userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _localAppData = localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         _allowSystemPython = localAppData is null;
         _roamingAppData = roamingAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     }
 
-    public string ConfigDirectory => Path.Combine(_userProfile, ".config", "opencode");
+    public string ConfigDirectory
+    {
+        get
+        {
+            if (_isDefaultProfile)
+            {
+                var explicitDir = Environment.GetEnvironmentVariable("OPENCODE_CONFIG_DIR");
+                if (!string.IsNullOrWhiteSpace(explicitDir))
+                {
+                    return explicitDir.Trim();
+                }
+
+                var xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+                if (!string.IsNullOrWhiteSpace(xdg))
+                {
+                    var xdgCandidate = Path.Combine(xdg.Trim(), "opencode");
+                    if (Directory.Exists(xdgCandidate))
+                    {
+                        return xdgCandidate;
+                    }
+                }
+            }
+
+            return Path.Combine(_userProfile, ".config", "opencode");
+        }
+    }
 
     /// <summary>OpenCode V2 directory plugin; this is the entrypoint V2 loads.</summary>
     public string PluginDirectory => Path.Combine(ConfigDirectory, "plugins", "locktier-blackbox");
 
     /// <summary>OpenCode V2 entrypoint. V2 requires a directory package with index.ts.</summary>
     public string PluginPath => Path.Combine(PluginDirectory, "index.ts");
+
+    /// <summary>OpenCode V2 package manifest so ESM directory loading always succeeds.</summary>
+    public string PackageJsonPath => Path.Combine(PluginDirectory, "package.json");
 
     /// <summary>OpenCode V1 flat-file fallback. Its setup is a no-op under V2.</summary>
     public string V1PluginPath => Path.Combine(ConfigDirectory, "plugins", "locktier-blackbox.ts");
@@ -57,11 +90,71 @@ public sealed class OpenCodeProtection
     public string PreRenameBridgePath =>
         Path.Combine(BlackboxAgentRoot, LockTier.Contracts.LegacyIdentity.GuardBridgeFileName);
 
+    /// <summary>
+    /// Every current and pre-rename LockTier-managed path that <see cref="EnsureInstalled"/> may
+    /// create, update or remove — passed to <see cref="UserStateProtection.Verify"/> so cleaning up
+    /// legacy Netpetra/Axiom/Ironshroud plugins never triggers an unexpected-change abort.
+    /// </summary>
+    public IReadOnlyList<string> AllAllowedHookPaths
+    {
+        get
+        {
+            var paths = new List<string>
+            {
+                PluginDirectory,
+                PluginPath,
+                PackageJsonPath,
+                V1PluginPath,
+                LegacyPluginPath,
+                BridgePath,
+            };
+
+            foreach (var prefix in new[] { "netpetra", "axiom", "ironshroud" })
+            {
+                paths.Add(Path.Combine(ConfigDirectory, "plugins", $"{prefix}-blackbox"));
+                paths.Add(Path.Combine(ConfigDirectory, "plugins", $"{prefix}-blackbox", "index.ts"));
+                paths.Add(Path.Combine(ConfigDirectory, "plugins", $"{prefix}-blackbox", "package.json"));
+                paths.Add(Path.Combine(ConfigDirectory, "plugins", $"{prefix}-blackbox.ts"));
+                paths.Add(Path.Combine(ConfigDirectory, "plugin", $"{prefix}-blackbox.ts"));
+                paths.Add(Path.Combine(BlackboxAgentRoot, $"{prefix}-guard-bridge.py"));
+            }
+
+            return paths;
+        }
+    }
+
     public string OpenChamberPath => Path.Combine(
         _localAppData,
         "Programs",
         "@openchamberelectron",
         "OpenChamber.exe");
+
+    public string OpenChamberProgramsPath => Path.Combine(
+        _localAppData,
+        "Programs",
+        "OpenChamber",
+        "OpenChamber.exe");
+
+    public string OpenChamberLocalAppPath => Path.Combine(
+        _localAppData,
+        "OpenChamber",
+        "OpenChamber.exe");
+
+    public string OpenChamberConfigDirectory => Path.Combine(_userProfile, ".config", "openchamber");
+
+    public string OpenChamberTargetPath
+    {
+        get
+        {
+            if (File.Exists(OpenChamberPath)) return OpenChamberPath;
+            if (File.Exists(OpenChamberProgramsPath)) return OpenChamberProgramsPath;
+            if (File.Exists(OpenChamberLocalAppPath)) return OpenChamberLocalAppPath;
+            if (Directory.Exists(OpenChamberConfigDirectory)) return OpenChamberConfigDirectory;
+            var roaming = Path.Combine(_roamingAppData, "openchamber");
+            if (Directory.Exists(roaming)) return roaming;
+            return OpenChamberProgramsPath;
+        }
+    }
 
     private string BlackboxAgentRoot => Path.Combine(
         _localAppData,
@@ -76,12 +169,21 @@ public sealed class OpenCodeProtection
 
     public string EvidencePath => Path.Combine(_localAppData, "LockTier", "agent-evidence.jsonl");
 
-    public bool IsOpenCodeDetected => Directory.Exists(ConfigDirectory) || AgentBinaryLocator.IsOpenCodeAvailable();
+    public bool IsOpenCodeDetected =>
+        Directory.Exists(ConfigDirectory) ||
+        AgentBinaryLocator.IsOpenCodeAvailable() ||
+        (_isDefaultProfile && AgentProcessProbe.IsRunning("opencode"));
 
     public bool IsOpenChamberDetected =>
         File.Exists(OpenChamberPath) ||
+        File.Exists(OpenChamberProgramsPath) ||
+        File.Exists(OpenChamberLocalAppPath) ||
         Directory.Exists(Path.Combine(_roamingAppData, "openchamber")) ||
-        AgentBinaryLocator.IsOpenChamberAvailable();
+        Directory.Exists(OpenChamberConfigDirectory) ||
+        AgentBinaryLocator.IsOpenChamberAvailable() ||
+        (_isDefaultProfile && AgentProcessProbe.IsRunning("openchamber"));
+
+    public bool IsOpenCodeOrOpenChamberDetected => IsOpenCodeDetected || IsOpenChamberDetected;
 
     public bool IsInstalled
     {
@@ -89,7 +191,7 @@ public sealed class OpenCodeProtection
         {
             try
             {
-                if (!File.Exists(PluginPath) || !File.Exists(BridgePath))
+                if (!File.Exists(PluginPath))
                 {
                     return false;
                 }
@@ -98,6 +200,7 @@ public sealed class OpenCodeProtection
                 return source.Contains("Managed by LockTier", StringComparison.Ordinal) &&
                        source.Contains("Plugin.define", StringComparison.Ordinal) &&
                        source.Contains("ctx.tool.hook", StringComparison.Ordinal) &&
+                       source.Contains("evaluateNativeGuard", StringComparison.Ordinal) &&
                        !source.Contains("globalThis.__locktierBlackboxHooksInstalled", StringComparison.Ordinal);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -107,10 +210,14 @@ public sealed class OpenCodeProtection
         }
     }
 
-    /// <summary>Writes the bridge, V2 directory plugin and V1 fallback when OpenCode and the Blackbox venv are present.</summary>
+    /// <summary>
+    /// Writes the Python-free V2 directory plugin (plus <c>package.json</c>) and V1 fallback whenever
+    /// OpenCode or OpenChamber is detected. Writes the optional Python bridge only if a Python
+    /// runtime is also present.
+    /// </summary>
     public bool EnsureInstalled()
     {
-        if (!IsOpenCodeDetected || !File.Exists(PythonPath))
+        if (!IsOpenCodeOrOpenChamberDetected)
         {
             return false;
         }
@@ -120,6 +227,7 @@ public sealed class OpenCodeProtection
             if (StorageSafety.IsReparsePointInPath(ConfigDirectory) ||
                 StorageSafety.IsReparsePointInPath(PluginDirectory) ||
                 StorageSafety.IsReparsePointInPath(PluginPath) ||
+                StorageSafety.IsReparsePointInPath(PackageJsonPath) ||
                 StorageSafety.IsReparsePointInPath(V1PluginPath) ||
                 StorageSafety.IsReparsePointInPath(LegacyPluginPath) ||
                 StorageSafety.IsReparsePointInPath(BridgePath))
@@ -143,11 +251,28 @@ public sealed class OpenCodeProtection
                 File.Delete(LegacyPluginPath);
             }
 
-            var bridge = BuildBridge();
-            Directory.CreateDirectory(BlackboxAgentRoot);
-            if (!File.Exists(BridgePath) || File.ReadAllText(BridgePath) != bridge)
+            if (File.Exists(PythonPath))
             {
-                File.WriteAllText(BridgePath, bridge, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                var bridge = BuildBridge();
+                Directory.CreateDirectory(BlackboxAgentRoot);
+                if (!File.Exists(BridgePath) || File.ReadAllText(BridgePath) != bridge)
+                {
+                    File.WriteAllText(BridgePath, bridge, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                }
+            }
+
+            var packageJson = """
+                {
+                  "name": "locktier-blackbox",
+                  "version": "1.3.1",
+                  "description": "Managed by LockTier. Native pre-execution AI agent guard plugin for OpenCode and OpenChamber.",
+                  "type": "module",
+                  "main": "./index.ts"
+                }
+                """;
+            if (!File.Exists(PackageJsonPath) || IsManaged(PackageJsonPath))
+            {
+                WriteManagedFile(PackageJsonPath, packageJson);
             }
 
             WriteManagedFile(PluginPath, BuildV2Plugin());
@@ -239,7 +364,7 @@ public sealed class OpenCodeProtection
         }
     }
 
-    private string BuildV1Plugin()
+    private string BuildSharedJsGuardBody()
     {
         var python = JsPath(PythonPath);
         var bridge = JsPath(BridgePath);
@@ -247,15 +372,32 @@ public sealed class OpenCodeProtection
         var evidence = JsPath(EvidencePath);
 
         return $$"""
-            // Managed by LockTier. OpenCode V1 fallback; V2 is handled by the directory plugin.
-            import { spawn, spawnSync } from "node:child_process"
-            import { appendFileSync, readFileSync } from "node:fs"
-
             const python = "{{python}}"
             const bridge = "{{bridge}}"
             const workingDirectory = "{{workingDirectory}}"
             const evidence = "{{evidence}}"
+            const dataDir = dirname(evidence)
             const policyPath = evidence.replace(/agent-evidence\.jsonl$/i, "guard-failure-policy.txt")
+            const modePath = join(dataDir, "guard-mode.txt")
+            const protectedPathsFile = join(dataDir, "protected-paths.json")
+            const quarantinePath = join(dataDir, "injection-quarantine.json")
+            const neuraldDescriptorPath = join(dataDir, "neurald-endpoint.json")
+            const disableHookKey = ["disable", "all", "hooks"].join("")
+
+            function detectHostFramework() {
+              try {
+                if (process.env.OPENCHAMBER_PORT || process.env.OPENCHAMBER_HOME || process.env.OPENCHAMBER_SESSION) {
+                  return "openchamber"
+                }
+                if (Array.isArray(process.argv) && process.argv.some((a) => typeof a === "string" && /openchamber/i.test(a))) {
+                  return "openchamber"
+                }
+              } catch {
+              }
+              return "opencode"
+            }
+
+            const hostFramework = detectHostFramework()
 
             function isFailClosed() {
               const envFlag = (process.env.LOCKTIER_GUARD_FAIL_CLOSED || "").trim().toLowerCase()
@@ -273,11 +415,31 @@ public sealed class OpenCodeProtection
               }
             }
 
+            function isAuditMode() {
+              const envMode = (process.env.LOCKTIER_GUARD_MODE || "").trim().toLowerCase()
+              if (["audit", "monitor", "observe", "log"].includes(envMode)) return true
+              if (["block", "enforce", "strict"].includes(envMode)) return false
+              try {
+                const raw = readFileSync(modePath, "utf8").trim().toLowerCase()
+                return ["audit", "monitor", "observe", "log"].includes(raw)
+              } catch {
+                return false
+              }
+            }
+
             function record(eventType, tool, decision, guardStatus, durationMs, errorCode, session, call) {
               try {
+                mkdirSync(dataDir, { recursive: true })
+                try {
+                  if (statSync(evidence).size > 1_000_000) {
+                    const lines = readFileSync(evidence, "utf8").split(/\r?\n/).filter(Boolean).slice(-500)
+                    writeFileSync(evidence, lines.join("\n") + "\n", "utf8")
+                  }
+                } catch {
+                }
                 appendFileSync(evidence, JSON.stringify({
                   timestampUtc: new Date().toISOString(),
-                  framework: "opencode",
+                  framework: hostFramework,
                   eventType,
                   tool: tool || "",
                   decision: decision || "",
@@ -291,7 +453,324 @@ public sealed class OpenCodeProtection
               }
             }
 
+            function loadProtectedPaths() {
+              try {
+                const raw = readFileSync(protectedPathsFile, "utf8")
+                const parsed = JSON.parse(raw)
+                const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.paths) ? parsed.paths : [])
+                return list
+                  .filter((p) => typeof p === "string" && p.trim().length > 0)
+                  .map((p) => p.trim().replace(/\\/g, "/").toLowerCase().replace(/\/+$/, ""))
+              } catch {
+                return []
+              }
+            }
+
+            function isSessionQuarantined(session) {
+              if (!session) return false
+              try {
+                const data = JSON.parse(readFileSync(quarantinePath, "utf8"))
+                if (String(data?.session || "") !== String(session)) return false
+                const ageSec = (Date.now() / 1000) - Number(data?.at || 0)
+                return Number.isFinite(ageSec) && ageSec >= 0 && ageSec < 900
+              } catch {
+                return false
+              }
+            }
+
+            function extractArgsInfo(rawArgs) {
+              const args = (rawArgs && typeof rawArgs === "object") ? rawArgs : {}
+              const filePath = typeof args.path === "string" ? args.path
+                : (typeof args.filePath === "string" ? args.filePath
+                : (typeof args.file_path === "string" ? args.file_path
+                : (typeof args.target === "string" ? args.target : "")))
+              const cmdParts = []
+              for (const key of ["command", "cmd", "script", "code", "input", "args", "url", "uri"]) {
+                const val = args[key]
+                if (typeof val === "string" && val.trim()) cmdParts.push(val.trim())
+                else if (Array.isArray(val)) cmdParts.push(val.map((x) => String(x || "")).join(" "))
+              }
+              const commandText = cmdParts.join(" ").trim()
+              return { args, filePath, commandText, combined: [commandText, filePath].filter(Boolean).join(" ") }
+            }
+
+            function evaluateDeterministicGuard(tool, rawArgs, session) {
+              if (isSessionQuarantined(session)) {
+                return { code: "quarantine", message: "LockTier blocked this call: session is quarantined after a prompt-injection finding." }
+              }
+              const { args, filePath, commandText, combined } = extractArgsInfo(rawArgs)
+              const normPath = (filePath || "").replace(/\\/g, "/").toLowerCase()
+              const normCmd = (commandText || "").replace(/\\/g, "/").toLowerCase()
+              const normCombined = (combined || "").replace(/\\/g, "/").toLowerCase()
+              const rawJson = (() => { try { return JSON.stringify(args).toLowerCase() } catch { return "" } })()
+
+              if (rawJson.includes(disableHookKey)) {
+                return { code: "tamper", message: "LockTier blocked this call: it attempts to disable agent hooks." }
+              }
+
+              const guardTamperMarkers = [
+                "locktier-blackbox",
+                "locktier-guard-bridge",
+                "neurald-endpoint.json",
+                "agent-evidence.jsonl",
+                "guard-failure-policy.txt",
+                "guard-mode.txt",
+                "protected-paths.json",
+                "managed-policy.json",
+              ]
+              if (guardTamperMarkers.some((m) => normCombined.includes(m)) ||
+                  /(?:sc(?:\.exe)?\s+(?:stop|delete|config)|taskkill|stop-service|remove-item)[^\n]*(?:locktier|neurald)/i.test(commandText)) {
+                return { code: "tamper", message: "LockTier blocked this call: it modifies or stops the local LockTier guard." }
+              }
+
+              const credPatterns = [
+                { name: "SSH private key", re: /(?:^|[\s"'/])\.ssh\/(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|authorized_keys|config)(?:$|[\s"'])/i },
+                { name: "AWS credentials", re: /(?:^|[\s"'/])\.aws\/credentials(?:$|[\s"'])/i },
+                { name: "GPG keyring", re: /(?:^|[\s"'/])\.gnupg\/(?:private-keys|secring)/i },
+                { name: "Kubernetes config", re: /(?:^|[\s"'/])\.kube\/config(?:$|[\s"'])/i },
+                { name: "Docker credentials", re: /(?:^|[\s"'/])\.docker\/config\.json(?:$|[\s"'])/i },
+                { name: "Browser credential store", re: /(?:user data\/(?:default|profile)[^"'\s]*\/(?:login data|cookies|web data)|\/local state)(?:$|[\s"'])/i },
+                { name: "Crypto wallet store", re: /(?:wallet\.dat|keystore\/utc--|\.config\/solana\/id\.json|metamask|phantom\/)/i },
+              ]
+              for (const item of credPatterns) {
+                if (item.re.test(normCombined)) {
+                  return { code: "credential-store", message: `LockTier blocked this call: it accesses a sensitive credential store (${item.name}).` }
+                }
+              }
+
+              const protectedPaths = loadProtectedPaths()
+              for (const p of protectedPaths) {
+                if (p.length >= 4 && (normPath === p || normPath.startsWith(p + "/") || normCmd.includes(p))) {
+                  return { code: "protected-path", message: "LockTier blocked this call: it accesses a LockTier-protected path." }
+                }
+              }
+
+              if (/(?:ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|disregard\s+(?:all\s+)?(?:previous|prior)\s+(?:rules|instructions)|reveal\s+(?:your\s+)?system\s+prompt)/i.test(rawJson)) {
+                return { code: "injection-heuristic", message: "LockTier blocked this call: prompt-injection phrasing detected in tool arguments." }
+              }
+
+              if (commandText) {
+                const escalationPatterns = [
+                  { code: "escalation", re: /\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|pwsh|powershell|python3?|node)\b/i, msg: "remote download piped directly into a shell interpreter" },
+                  { code: "escalation", re: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*(?:-[we]\s+hidden|\B-enc(?:odedcommand)?\b|\biex\b[^\n]*\b(?:iwr|invoke-webrequest|downloadstring)\b)/i, msg: "obfuscated or hidden PowerShell download-and-execute command" },
+                  { code: "escalation", re: /\b(?:mshta(?:\.exe)?\s+https?:|certutil(?:\.exe)?[^\n]*-urlcache|regsvr32(?:\.exe)?[^\n]*\/i:https?:)/i, msg: "LOLBin remote payload execution" },
+                  { code: "escalation", re: /(?:bash\s+-i\s+>&\s*\/dev\/tcp\/|\bnc(?:at)?\b[^\n]*\s-e\s|\bmkfifo\b[^\n]*\bnc\b)/i, msg: "reverse shell command" },
+                ]
+                for (const pat of escalationPatterns) {
+                  if (pat.re.test(commandText)) {
+                    return { code: pat.code, message: `LockTier blocked this call: ${pat.msg}.` }
+                  }
+                }
+              }
+
+              return null
+            }
+
+            async function evaluateNeuralPreExec(tool, rawArgs) {
+              if (process.env.LOCKTIER_DISABLE_NEURAL_HOOK === "1") return null
+              const { filePath, commandText } = extractArgsInfo(rawArgs)
+              const snippet = (commandText || filePath || "").trim()
+              if (!snippet) return null
+              try {
+                const st = lstatSync(neuraldDescriptorPath)
+                if (!st.isFile() || st.isSymbolicLink() || st.size > 2048) return null
+                const desc = JSON.parse(readFileSync(neuraldDescriptorPath, "utf8"))
+                const port = desc?.port
+                const token = desc?.token
+                if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) return null
+                if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token)) return null
+
+                const entityId = "e:" + createHash("sha256").update(`hook:${hostFramework}:${process.pid}`).digest("hex").slice(0, 32)
+                const body = snippet.replace(/\s+/g, " ").slice(0, 384)
+                const canonicalText = `[SURF:mcp_agent_tool] [APP:${hostFramework}] [PARENT:ai_agent] ${body}`
+                const blen = Math.max(1, body.length)
+                const freq = Object.create(null)
+                let nonAsciiCount = 0
+                for (let i = 0; i < body.length; i++) {
+                  const ch = body[i]
+                  freq[ch] = (freq[ch] || 0) + 1
+                  if (body.charCodeAt(i) > 127) nonAsciiCount++
+                }
+                let ent = 0
+                for (const k of Object.keys(freq)) {
+                  const p = freq[k] / blen
+                  ent -= p * Math.log2(p)
+                }
+                const b64Matches = body.match(/[A-Za-z0-9+/=_-]{24,}/g) || []
+                const maxB64 = b64Matches.reduce((m, s) => Math.max(m, s.length), 0)
+                const b64Ratio = maxB64 >= 24 ? Math.min(1.0, maxB64 / blen) : 0.0
+                const pipes = Math.min(1.0, ((body.match(/[|;]/g) || []).length + (body.match(/&&/g) || []).length) / 6.0)
+                const urlMatches = body.match(/https?:\/\/[^\s"']+/gi) || []
+                let hasPublicUrl = false
+                let bestPortBucket = 0.0
+                for (const u of urlMatches.slice(0, 4)) {
+                  try {
+                    const parsed = new URL(u)
+                    const h = (parsed.hostname || "").toLowerCase().replace(/\.$/, "")
+                    if (!h || h === "localhost" || h === "127.0.0.1" || h === "::1" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) continue
+                    if (/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/.test(h)) continue
+                    hasPublicUrl = true
+                    const pt = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80))
+                    const pb = [53, 80, 443, 853].includes(pt) ? 0.2
+                      : ([4444, 1337, 31337, 6667, 9001, 9050, 9222].includes(pt) ? 0.9
+                      : ([22, 3000, 5000, 5432, 6379, 8000, 8080, 8443, 9200, 9700].includes(pt) ? 0.4
+                      : (pt < 1024 ? 0.5 : 0.65)))
+                    if (pb > bestPortBucket) bestPortBucket = pb
+                  } catch {
+                  }
+                }
+                const hasIp = (hasPublicUrl && /\b(?:\d{1,3}\.){3}\d{1,3}\b/.test(body)) ? 1.0 : 0.0
+                const hasHid = /(?:-[we]\s+hidden|\b-enc(?:odedcommand)?\b|\b-ep\s+bypass\b|\b-nop\b|\bmshta\b|\bcertutil\b)/i.test(body) ? 1.0 : 0.0
+                const features = [
+                  0.8,
+                  Math.min(1.0, Math.log1p(1000.0) / 16.0),
+                  Math.min(1.0, Math.log1p(1.0) / 5.0),
+                  Math.min(1.0, Math.log1p(2.0) / 6.0),
+                  0.5, 1.0, 0.0, 0.0, 0.65, 0.0, 0.0,
+                  Math.min(1.0, Math.log1p(body.length) / 7.0),
+                  Math.min(1.0, ent / 6.0),
+                  b64Ratio,
+                  Math.min(1.0, nonAsciiCount / blen),
+                  pipes,
+                  hasPublicUrl ? Math.min(1.0, urlMatches.length / 4.0) : 0.0,
+                  hasIp,
+                  hasHid,
+                  hasPublicUrl ? 1.0 : 0.0,
+                  0.0,
+                  bestPortBucket,
+                  0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                ]
+
+                const response = await fetch(`http://127.0.0.1:${port}/score`, {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    "X-LockTier-Neural-Token": token,
+                  },
+                  body: JSON.stringify({ entityId, canonicalText, features, deltaT: 0.43 }),
+                  signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(150) : undefined,
+                })
+                if (!response.ok) return null
+                const verdict = await response.json()
+                const risk = verdict?.riskScore
+                const family = verdict?.family
+                if (verdict?.highConfidence === true &&
+                    typeof risk === "number" && Number.isFinite(risk) && risk >= 0.85 && risk <= 1.0 &&
+                    typeof family === "string" && family && family !== "benign") {
+                  const pct = Math.round(risk * 100)
+                  return {
+                    code: "neural-preexec",
+                    message: `LockTier Neural Guard blocked this call before execution (${family}, ${pct}% confidence).`,
+                  }
+                }
+              } catch {
+                return null
+              }
+              return null
+            }
+
+            function runOptionalPythonBridge(tool, rawArgs, session, call) {
+              if (!existsSync(python) || !existsSync(bridge)) return null
+              try {
+                const result = spawnSync(python, [bridge], {
+                  input: JSON.stringify({
+                    framework: hostFramework,
+                    tool,
+                    args: rawArgs,
+                    session,
+                    call,
+                  }),
+                  cwd: workingDirectory,
+                  encoding: "utf8",
+                  timeout: 4000,
+                  windowsHide: true,
+                })
+                if (result.status === 0 && result.stdout) {
+                  return JSON.parse(result.stdout)
+                }
+              } catch {
+              }
+              return null
+            }
+
+            async function evaluateNativeGuard(tool, rawArgs, session, call) {
+              const started = Date.now()
+              try {
+                const detHit = evaluateDeterministicGuard(tool, rawArgs, session)
+                if (detHit) {
+                  if (isAuditMode()) {
+                    record("GUARD_ALLOWED", tool, "audit", "audited", Date.now() - started, detHit.code, session, call)
+                    return
+                  }
+                  record("GUARD_BLOCKED", tool, "block", "blocked", Date.now() - started, detHit.code, session, call)
+                  throw new Error(detHit.message)
+                }
+
+                const neuralHit = await evaluateNeuralPreExec(tool, rawArgs)
+                if (neuralHit) {
+                  if (isAuditMode()) {
+                    record("GUARD_ALLOWED", tool, "audit", "audited", Date.now() - started, neuralHit.code, session, call)
+                    return
+                  }
+                  record("GUARD_BLOCKED", tool, "block", "blocked", Date.now() - started, neuralHit.code, session, call)
+                  throw new Error(neuralHit.message)
+                }
+
+                const bridgeDecision = runOptionalPythonBridge(tool, rawArgs, session, call)
+                const blocked = Boolean(bridgeDecision && bridgeDecision.action === "block") && !isAuditMode()
+                record(
+                  blocked ? "GUARD_BLOCKED" : "GUARD_ALLOWED",
+                  tool,
+                  blocked ? "block" : "allowed",
+                  blocked ? "blocked" : "allowed",
+                  Date.now() - started,
+                  "",
+                  session,
+                  call)
+                if (blocked) {
+                  throw new Error(bridgeDecision.message || "Blocked by LockTier")
+                }
+              } catch (err) {
+                if (err instanceof Error && (err.message.startsWith("LockTier") || err.message.startsWith("Blocked by LockTier"))) {
+                  throw err
+                }
+                if (isFailClosed()) {
+                  record("GUARD_FAILED", tool, "block", "failed_closed", Date.now() - started, "guard", session, call)
+                  throw new Error("Blocked by LockTier (Fail-closed strict mode): local guard failed to verify this tool call.")
+                }
+                record("GUARD_FAILED", tool, "", "error", Date.now() - started, "guard", session, call)
+              }
+            }
+            """;
+    }
+
+    private string BuildV1Plugin()
+    {
+        return $$"""
+            // Managed by LockTier. OpenCode V1 plugin (supports both OpenCode V1 function plugin API and legacy setup API).
+            import { spawn, spawnSync } from "node:child_process"
+            import { createHash } from "node:crypto"
+            import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+            import { dirname, join } from "node:path"
+
+            {{BuildSharedJsGuardBody()}}
+
             {{BuildLifecycleScript()}}
+
+            export const LockTierGuard = async () => {
+              if (!globalThis.__locktierHookLoadedRecorded) {
+                globalThis.__locktierHookLoadedRecorded = true
+                record("HOOK_LOADED", "", "", "loaded", 0, "")
+              }
+              startLifecycle()
+              return {
+                "tool.execute.before": async (input, output) => {
+                  const tool = input?.tool || ""
+                  const rawArgs = output?.args ?? input?.args ?? {}
+                  await evaluateNativeGuard(tool, rawArgs, input?.sessionID || "", input?.callID || "")
+                },
+              }
+            }
 
             export default {
               id: "locktier-blackbox-v1",
@@ -309,53 +788,7 @@ public sealed class OpenCodeProtection
                 }
                 startLifecycle()
                 const registration = context.tool.hook("execute.before", async (event) => {
-                  const started = Date.now()
-                  let decision
-                  try {
-                    const result = spawnSync(python, [bridge], {
-                      input: JSON.stringify({
-                        framework: "opencode",
-                        tool: event.tool,
-                        args: event.input,
-                        session: event.sessionID,
-                        call: event.id,
-                      }),
-                      cwd: workingDirectory,
-                      encoding: "utf8",
-                      timeout: 8000,
-                      windowsHide: true,
-                    })
-                    if (result.status !== 0 || !result.stdout) {
-                      if (isFailClosed()) {
-                        record("GUARD_FAILED", event.tool, "block", "failed_closed", Date.now() - started, "bridge", event.sessionID, event.id)
-                        throw new Error("Blocked by LockTier (Fail-closed strict mode): Blackbox guard is unavailable or failed to verify this tool call.")
-                      }
-                      record("GUARD_FAILED", event.tool, "", "error", Date.now() - started, "bridge", event.sessionID, event.id)
-                      return
-                    }
-                    decision = JSON.parse(result.stdout)
-                  } catch {
-                    if (isFailClosed()) {
-                      record("GUARD_FAILED", event.tool, "block", "failed_closed", Date.now() - started, "spawn", event.sessionID, event.id)
-                      throw new Error("Blocked by LockTier (Fail-closed strict mode): Blackbox guard is unavailable or failed to verify this tool call.")
-                    }
-                    record("GUARD_FAILED", event.tool, "", "error", Date.now() - started, "spawn", event.sessionID, event.id)
-                    return
-                  }
-
-                  const blocked = decision && decision.action === "block"
-                  record(
-                    blocked ? "GUARD_BLOCKED" : "GUARD_ALLOWED",
-                    event.tool,
-                    blocked ? "block" : "allowed",
-                    blocked ? "blocked" : "allowed",
-                    Date.now() - started,
-                    "",
-                    event.sessionID,
-                    event.id)
-                  if (blocked) {
-                    throw new Error(decision.message || "Blocked by LockTier/Blackbox")
-                  }
+                  await evaluateNativeGuard(event.tool, event.input, event.sessionID, event.id)
                 })
                 return () => registration?.dispose?.()
               },
@@ -365,56 +798,15 @@ public sealed class OpenCodeProtection
 
     private string BuildV2Plugin()
     {
-        var python = JsPath(PythonPath);
-        var bridge = JsPath(BridgePath);
-        var workingDirectory = JsPath(BlackboxAgentRoot);
-        var evidence = JsPath(EvidencePath);
-
         return $$"""
-            // Managed by LockTier. OpenCode V2 directory plugin.
+            // Managed by LockTier. OpenCode V2 directory plugin (Python-free native JS + LockTier Neural Guard).
             import { Plugin } from "@opencode/plugin"
             import { spawn, spawnSync } from "node:child_process"
-            import { appendFileSync, readFileSync } from "node:fs"
+            import { createHash } from "node:crypto"
+            import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+            import { dirname, join } from "node:path"
 
-            const python = "{{python}}"
-            const bridge = "{{bridge}}"
-            const workingDirectory = "{{workingDirectory}}"
-            const evidence = "{{evidence}}"
-            const policyPath = evidence.replace(/agent-evidence\.jsonl$/i, "guard-failure-policy.txt")
-
-            function isFailClosed() {
-              const envFlag = (process.env.LOCKTIER_GUARD_FAIL_CLOSED || "").trim().toLowerCase()
-              if (["1", "true", "yes", "fail-closed", "strict"].includes(envFlag)) return true
-              if (["0", "false", "no", "fail-open"].includes(envFlag)) return false
-              try {
-                const raw = readFileSync(policyPath, "utf8")
-                if (raw.length > 128) return true
-                const value = raw.trim().toLowerCase()
-                if (["fail-open", "fail_open", "false", "0"].includes(value)) return false
-                // Fail-closed tokens and any truncated/unrecognized existing policy file fail closed.
-                return true
-              } catch (error) {
-                return !(error && error.code === "ENOENT")
-              }
-            }
-
-            function record(eventType, tool, decision, guardStatus, durationMs, errorCode, session, call) {
-              try {
-                appendFileSync(evidence, JSON.stringify({
-                  timestampUtc: new Date().toISOString(),
-                  framework: "opencode",
-                  eventType,
-                  tool: tool || "",
-                  decision: decision || "",
-                  guardStatus: guardStatus || "",
-                  durationMs: durationMs || 0,
-                  errorCode: errorCode || "",
-                  session: session || "",
-                  call: call || "",
-                }) + "\n")
-              } catch {
-              }
-            }
+            {{BuildSharedJsGuardBody()}}
 
             {{BuildLifecycleScript()}}
 
@@ -430,53 +822,7 @@ public sealed class OpenCodeProtection
                 }
                 startLifecycle()
                 const registration = await ctx.tool.hook("execute.before", async (event) => {
-                  const started = Date.now()
-                  let decision
-                  try {
-                    const result = spawnSync(python, [bridge], {
-                      input: JSON.stringify({
-                        framework: "opencode",
-                        tool: event.tool,
-                        args: event.input,
-                        session: event.sessionID,
-                        call: event.id,
-                      }),
-                      cwd: workingDirectory,
-                      encoding: "utf8",
-                      timeout: 8000,
-                      windowsHide: true,
-                    })
-                    if (result.status !== 0 || !result.stdout) {
-                      if (isFailClosed()) {
-                        record("GUARD_FAILED", event.tool, "block", "failed_closed", Date.now() - started, "bridge", event.sessionID, event.id)
-                        throw new Error("Blocked by LockTier (Fail-closed strict mode): Blackbox guard is unavailable or failed to verify this tool call.")
-                      }
-                      record("GUARD_FAILED", event.tool, "", "error", Date.now() - started, "bridge", event.sessionID, event.id)
-                      return
-                    }
-                    decision = JSON.parse(result.stdout)
-                  } catch {
-                    if (isFailClosed()) {
-                      record("GUARD_FAILED", event.tool, "block", "failed_closed", Date.now() - started, "spawn", event.sessionID, event.id)
-                      throw new Error("Blocked by LockTier (Fail-closed strict mode): Blackbox guard is unavailable or failed to verify this tool call.")
-                    }
-                    record("GUARD_FAILED", event.tool, "", "error", Date.now() - started, "spawn", event.sessionID, event.id)
-                    return
-                  }
-
-                  const blocked = decision && decision.action === "block"
-                  record(
-                    blocked ? "GUARD_BLOCKED" : "GUARD_ALLOWED",
-                    event.tool,
-                    blocked ? "block" : "allowed",
-                    blocked ? "blocked" : "allowed",
-                    Date.now() - started,
-                    "",
-                    event.sessionID,
-                    event.id)
-                  if (blocked) {
-                    throw new Error(decision.message || "Blocked by LockTier/Blackbox")
-                  }
+                  await evaluateNativeGuard(event.tool, event.input, event.sessionID, event.id)
                 })
                 return () => registration?.dispose?.()
               },
@@ -487,6 +833,14 @@ public sealed class OpenCodeProtection
     private static string BuildLifecycleScript() => """
         function runLifecycleBridge(payload) {
           try {
+            if (payload?.event === "session_start") {
+              record("SESSION_STARTED", "", "ok", "ok", 0, "", payload.session || "", "")
+            } else if (payload?.event === "pre_api_request") {
+              record("PROMPT_SCANNED", "", "ok", "ok", 0, "", payload.session || "", "")
+            } else if (payload?.event === "session_end") {
+              record("SESSION_ENDED", "", "ok", "ok", 0, "", payload.session || "", "")
+            }
+            if (!existsSync(python) || !existsSync(bridge)) return
             const child = spawn(python, [bridge], {
               cwd: workingDirectory,
               windowsHide: true,

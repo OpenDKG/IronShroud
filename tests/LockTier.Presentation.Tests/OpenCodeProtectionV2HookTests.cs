@@ -111,4 +111,32 @@ public sealed class OpenCodeProtectionV2HookTests : IDisposable
         Assert.Equal(expected, finding.DateTimeText);
         Assert.Equal(expected, evidence.DateTimeText);
     }
+
+    [Fact]
+    public void EnsureInstalled_succeeds_without_python_for_opencode_and_openchamber_only_machines()
+    {
+        // Simulate a fresh Windows laptop with OpenChamber installed and NO Python anywhere.
+        Directory.CreateDirectory(Path.Combine(_root, ".config", "openchamber"));
+
+        var protection = new OpenCodeProtection(_root, _root, _root);
+
+        Assert.True(protection.IsOpenChamberDetected);
+        Assert.True(protection.IsOpenCodeOrOpenChamberDetected);
+        Assert.True(protection.EnsureInstalled());
+        Assert.True(protection.IsInstalled);
+        Assert.True(File.Exists(protection.PluginPath));
+        Assert.True(File.Exists(protection.PackageJsonPath));
+        Assert.True(File.Exists(protection.V1PluginPath));
+        Assert.False(File.Exists(protection.BridgePath));
+
+        var v2 = File.ReadAllText(protection.PluginPath);
+        var v1 = File.ReadAllText(protection.V1PluginPath);
+        var pkg = File.ReadAllText(protection.PackageJsonPath);
+
+        Assert.Contains("\"type\": \"module\"", pkg, StringComparison.Ordinal);
+        Assert.Contains("evaluateNativeGuard", v2, StringComparison.Ordinal);
+        Assert.Contains("evaluateNeuralPreExec", v2, StringComparison.Ordinal);
+        Assert.Contains("tool.execute.before", v1, StringComparison.Ordinal);
+        Assert.Contains("export const LockTierGuard", v1, StringComparison.Ordinal);
+    }
 }
