@@ -47,12 +47,14 @@
             </StackPanel>
           </Grid>
           <WrapPanel Orientation="Horizontal">
-            <Border Classes="segmented-control" Margin="0,2,8,2" VerticalAlignment="Center" ToolTip.Tip="Switch AI Agent Guard between active Block enforcement and monitor-only Audit mode">
+            <Border Classes="segmented-control" Margin="0,2,8,2" VerticalAlignment="Center" ToolTip.Tip="Switch AI Agent Guard between active Block enforcement, monitor-only Audit mode, or Off (paused)">
               <StackPanel Orientation="Horizontal" Spacing="2">
                 <Button Content="Block (On)" Classes="segment" Classes.primary="{Binding AgentActivity.Security.BlackboxModeIsBlock}"
                         Command="{Binding AgentActivity.Security.SetBlackboxModeCommand}" CommandParameter="block" Padding="11,4" />
                 <Button Content="Audit (Monitor)" Classes="segment" Classes.primary="{Binding AgentActivity.Security.BlackboxModeIsAudit}"
                         Command="{Binding AgentActivity.Security.SetBlackboxModeCommand}" CommandParameter="audit" Padding="11,4" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding AgentActivity.Security.BlackboxModeIsOff}"
+                        Command="{Binding AgentActivity.Security.SetBlackboxModeCommand}" CommandParameter="off" Padding="10,4" />
               </StackPanel>
             </Border>
             <Border Classes="segmented-control" Margin="0,2,8,2" VerticalAlignment="Center" ToolTip.Tip="Turn LockTier desktop &amp; tray notifications On or Off">
@@ -63,7 +65,12 @@
                         Command="{Binding SetNotificationsOffCommand}" Padding="8,4" FontSize="10.5" />
               </StackPanel>
             </Border>
-            <Button Content="Test guard" Command="{Binding AgentActivity.TestProtectionCommand}" Padding="11,5" FontSize="11" Margin="0,2,0,2" />
+            <Button Content="Test guard" Command="{Binding AgentActivity.TestProtectionCommand}" Padding="11,5" FontSize="11" Margin="0,2,8,2" />
+            <Button Content="{Binding AgentActivity.GuardFailurePolicyButtonText}"
+                    Classes.primary="{Binding AgentActivity.IsFailClosedMode}"
+                    Command="{Binding AgentActivity.ToggleGuardFailurePolicyCommand}"
+                    ToolTip.Tip="{Binding AgentActivity.GuardFailurePolicyDetailText}"
+                    Padding="10,5" FontSize="10.5" Margin="0,2,0,2" />
           </WrapPanel>
           <Border IsVisible="{Binding AgentActivity.HasProtectionTestResult}"
                   Background="{DynamicResource LockTier.SurfaceAlt}"

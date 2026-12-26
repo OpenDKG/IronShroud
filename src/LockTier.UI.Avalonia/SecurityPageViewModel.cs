@@ -260,6 +260,8 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
     private bool IsAuditOnly => string.Equals(BlackboxModeText, "audit", StringComparison.OrdinalIgnoreCase);
 
+    private bool IsGuardOff => string.Equals(BlackboxModeText, "off", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>True when the DKG CLI exists and its <c>config.json</c> has been initialized.</summary>
     private bool IsDkgRuntimeReady => _installer.IsDkgAvailable && _installer.IsDkgInitialized();
 
@@ -484,13 +486,17 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     private string _blackboxModeText = "audit";
 
     /// <summary>Block is the only mode that refuses an action; the card shows it as the active one.</summary>
-    public bool BlackboxModeIsBlock => !IsAuditOnly;
+    public bool BlackboxModeIsBlock => !IsAuditOnly && !IsGuardOff;
 
     public bool BlackboxModeIsAudit => IsAuditOnly;
 
-    public string BlackboxModeExplanation => IsAuditOnly
-        ? "Audit records every guarded action but blocks nothing. Switch to Block before you rely on agent protection."
-        : "Block refuses proven prompt injection, tool escalation and protected credential/file reads. Local blocking works without the DKG node.";
+    public bool BlackboxModeIsOff => IsGuardOff;
+
+    public string BlackboxModeExplanation => IsGuardOff
+        ? "Agent Guard is paused (Off). Native hooks and Neural Pre-Exec pass tool calls through without blocking until you switch back to Block or Audit."
+        : IsAuditOnly
+            ? "Audit records every guarded action but blocks nothing. Switch to Block before you rely on agent protection."
+            : "Block refuses proven prompt injection, tool escalation and protected credential/file reads. Local blocking works without the DKG node.";
 
     public string ModuleDependencyNote =>
         "Blackbox blocks locally on its own. The DKG node adds shared-graph evidence: indicators corroborated " +
@@ -501,6 +507,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     {
         OnPropertyChanged(nameof(BlackboxModeIsBlock));
         OnPropertyChanged(nameof(BlackboxModeIsAudit));
+        OnPropertyChanged(nameof(BlackboxModeIsOff));
         OnPropertyChanged(nameof(BlackboxModeExplanation));
     }
 
@@ -2602,6 +2609,11 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     private string ResolveEffectiveGuardMode(bool legacyBlackboxConnected)
     {
         var nativeMode = LiteModuleRuntime.GetLocalGuardMode();
+        if (string.Equals(nativeMode, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            return "off";
+        }
+
         if (legacyBlackboxConnected && _blackboxMode.IsAvailable)
         {
             var legacyMode = _blackboxMode.GetMode();
@@ -2620,13 +2632,19 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     [RelayCommand]
     private async Task SetBlackboxModeAsync(string? mode)
     {
-        if (mode is not ("audit" or "block"))
+        if (mode is not ("audit" or "block" or "off"))
         {
             return;
         }
 
+        if (mode == "off" && LiteModuleRuntime.IsProtectionLockedByManagedPolicy())
+        {
+            InstallStatusText = "AI Agent Guard cannot be turned off because Managed Policy locks protection on.";
+            return;
+        }
+
         var localSaved = LiteModuleRuntime.SetLocalGuardMode(mode);
-        if (_blackboxMode.IsAvailable)
+        if (_blackboxMode.IsAvailable && mode is "audit" or "block")
         {
             var success = _blackboxMode.SetMode(mode);
             BlackboxModeText = mode;
@@ -2640,7 +2658,9 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         {
             BlackboxModeText = mode;
             InstallStatusText = localSaved
-                ? $"Native Agent Guard mode set to {mode}."
+                ? (mode == "off"
+                    ? "AI Agent Guard paused (Off). Hooks will pass tool calls through until re-enabled."
+                    : $"Native Agent Guard mode set to {mode}.")
                 : "Could not save the local Agent Guard mode.";
         }
 
@@ -2780,8 +2800,22 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         }
 
         var continuity = BlackboxLocalState.EvaluateContinuity();
-        var guardAndRulesetAvailable = blackboxConnected ||
-                                       (continuity.GuardAvailable && continuity.RulesetAvailable);
+        var nativeHooksActive = !IsGuardOff &&
+                                (_openCodeProtection.IsInstalled ||
+                                 _claudeProtection.IsInstalled ||
+                                 _codexProtection.IsInstalled ||
+                                 _cursorProtection.IsInstalled ||
+                                 _windsurfProtection.IsInstalled ||
+                                 _copilotProtection.IsInstalled ||
+                                 _geminiProtection.IsInstalled ||
+                                 _antigravityProtection.IsInstalled ||
+                                 _clineProtection.IsInstalled ||
+                                 _zCodeProtection.IsInstalled ||
+                                 _deepSeekProtection.IsConfigured);
+        var guardAndRulesetAvailable = !IsGuardOff &&
+                                       (blackboxConnected ||
+                                        nativeHooksActive ||
+                                        (continuity.GuardAvailable && continuity.RulesetAvailable));
 
         // Status refresh is read-only. Startup provisioning handles LockTier-managed hooks separately.
         AddCodexAgents(guardAndRulesetAvailable);

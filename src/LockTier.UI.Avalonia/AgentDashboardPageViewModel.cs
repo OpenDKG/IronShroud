@@ -30,12 +30,18 @@ public sealed class AgentDashboardPageViewModel : PageViewModel, IActivatablePag
 
     public AgentsPageViewModel AgentActivity { get; }
 
-    public bool IsNativeNeuralAgentGuardActive => _neural?.IsNeuralOn == true;
+    public bool IsNativeNeuralAgentGuardActive =>
+        _neural?.IsNeuralOn == true && !AgentActivity.Security.BlackboxModeIsOff;
 
     public string NativeNeuralAgentGuardBadge
     {
         get
         {
+            if (AgentActivity.Security.BlackboxModeIsOff)
+            {
+                return "AGENT GUARD: OFF";
+            }
+
             if (_neural is null || !_neural.IsNeuralOn)
             {
                 return "NEURAL PRE-EXEC: OFF";

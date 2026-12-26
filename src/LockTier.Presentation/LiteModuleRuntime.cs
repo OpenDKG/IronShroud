@@ -126,7 +126,7 @@ public static class LiteModuleRuntime
     }
 
     /// <summary>
-    /// Returns the local native Agent Guard enforcement mode (<c>block</c> or <c>audit</c>),
+    /// Returns the local native Agent Guard enforcement mode (<c>block</c>, <c>audit</c>, or <c>off</c>),
     /// defaulting to <c>block</c> when no explicit override has been saved.
     /// </summary>
     public static string GetLocalGuardMode()
@@ -136,8 +136,14 @@ public static class LiteModuleRuntime
             if (File.Exists(LocalGuardModePath))
             {
                 var value = File.ReadAllText(LocalGuardModePath).Trim().ToLowerInvariant();
-                if (value is "audit" or "block")
+                if (value is "audit" or "block" or "off")
                 {
+                    var managed = LockTier.Core.StrictOfflineManagedPolicyBridge.LoadEffectivePolicy();
+                    if (value == "off" && managed.IsEnforced && managed.LockProtectionOn)
+                    {
+                        return "block";
+                    }
+
                     return value;
                 }
             }
@@ -164,9 +170,20 @@ public static class LiteModuleRuntime
         }
     }
 
+    public static bool IsProtectionLockedByManagedPolicy()
+    {
+        var managed = LockTier.Core.StrictOfflineManagedPolicyBridge.LoadEffectivePolicy();
+        return managed.IsEnforced && managed.LockProtectionOn;
+    }
+
     public static bool SetLocalGuardMode(string mode)
     {
-        if (mode is not ("audit" or "block"))
+        if (mode is not ("audit" or "block" or "off"))
+        {
+            return false;
+        }
+
+        if (mode == "off" && IsProtectionLockedByManagedPolicy())
         {
             return false;
         }

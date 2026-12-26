@@ -269,8 +269,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         : "Enable Fail-closed (Strict)";
 
     public string GuardFailurePolicyDetailText => IsFailClosedMode
-        ? "Strict mode active: if Blackbox is offline or times out, hooks enforce LockTier's built-in local rules first and refuse unverified tool calls."
-        : "Default mode: if Blackbox is offline or times out, LockTier's built-in local rules still block protected secrets, SSH keys, crypto wallets and dangerous commands before failing open.";
+        ? "Strict Fail-Closed active: if a native hook or guard encounters an unexpected error, LockTier refuses unverified tool calls."
+        : "Default Fail-Open mode: LockTier's built-in Python-free rules run locally on every call; if an unexpected hook error occurs, tool calls pass through so your IDE never locks up.";
 
     partial void OnIsFailClosedModeChanged(bool value)
     {

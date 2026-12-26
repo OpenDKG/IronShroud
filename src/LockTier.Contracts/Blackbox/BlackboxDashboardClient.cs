@@ -135,8 +135,8 @@ public sealed record BlackboxAuditEntry(
 
     public string SecurityOutcomeDetail => SecurityOutcome switch
     {
-        "BLOCKED" => "Blackbox blocked this action.",
-        "FLAGGED" => "Blackbox flagged this action as a threat.",
+        "BLOCKED" => "LockTier Agent Guard blocked this action.",
+        "FLAGGED" => "LockTier Agent Guard flagged this action as a threat.",
         _ => "No block or threat flag was recorded for this event.",
     };
 }
