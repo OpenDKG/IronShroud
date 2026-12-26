@@ -80,6 +80,37 @@ public sealed class OsHardeningAuditorR87HardeningTests : IDisposable
     }
 
     [Fact]
+    public void Windows_cfa_check_honors_group_policy_override_audit_mode_and_fallback()
+    {
+        // Policy key enables CFA even if local Defender key is unreadable or 0.
+        var policyEnabled = OsHardeningAuditor.BuildWindowsChecks(
+            (key, value) => value == "EnableControlledFolderAccess" && key.StartsWith(@"SOFTWARE\Policies\", StringComparison.OrdinalIgnoreCase)
+                ? new WindowsRegistryRead(true, 1)
+                : new WindowsRegistryRead(false, null),
+            () => true,
+            readCfaFallback: null);
+        Assert.Equal("PASS", Check(policyEnabled, "win.defender.cfa").Status);
+
+        // Fallback resolves CFA = 1 when both registry keys are ACL-locked for non-admin users.
+        var fallbackEnabled = OsHardeningAuditor.BuildWindowsChecks(
+            (_, _) => new WindowsRegistryRead(false, null),
+            () => true,
+            readCfaFallback: () => 1);
+        Assert.Equal("PASS", Check(fallbackEnabled, "win.defender.cfa").Status);
+
+        // Audit mode (2) reports a specific non-blocking warning instead of "off".
+        var auditMode = OsHardeningAuditor.BuildWindowsChecks(
+            (_, value) => value == "EnableControlledFolderAccess"
+                ? new WindowsRegistryRead(true, 2)
+                : new WindowsRegistryRead(true, 0),
+            () => true,
+            readCfaFallback: null);
+        var auditCheck = Check(auditMode, "win.defender.cfa");
+        Assert.Equal("WARN", auditCheck.Status);
+        Assert.Contains("Audit mode", auditCheck.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Privacy_shield_check_requires_enabled_valid_bounded_json_at_active_data_directory()
     {
         var dataDir = Directory.CreateDirectory(Path.Combine(_tempDir.FullName, "data")).FullName;

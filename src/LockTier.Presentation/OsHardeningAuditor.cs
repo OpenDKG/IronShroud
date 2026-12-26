@@ -35,7 +35,8 @@ public sealed record HardeningRemediationResult(
     string CheckId,
     bool Applied,
     string Message,
-    string? RollbackCommand = null);
+    string? RollbackCommand = null,
+    string? ManualSettingsUri = null);
 
 /// <summary>
 /// Layer 12: Cross-platform (Windows, Linux, macOS, CLI) OS security posture auditor
@@ -72,12 +73,7 @@ public static class OsHardeningAuditor
             var regPath = Path.Combine(Environment.SystemDirectory, "reg.exe");
             return id switch
             {
-                "win.defender.cfa" => RunRemediationCommand(
-                    id,
-                    powershellPath,
-                    "-NoProfile -NonInteractive -Command \"Set-MpPreference -EnableControlledFolderAccess Enabled\"",
-                    "Enabled Windows Defender Controlled Folder Access.",
-                    "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\""),
+                "win.defender.cfa" => ApplyWindowsControlledFolderAccess(powershellPath, enable: true),
                 "win.lsa.ppl" => RunRemediationCommand(
                     id,
                     regPath,
@@ -87,7 +83,7 @@ public static class OsHardeningAuditor
                 "win.smb1" => RunRemediationCommand(
                     id,
                     powershellPath,
-                    "-NoProfile -NonInteractive -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force\"",
+                    "-NoProfile -NonInteractive -Command \"$ErrorActionPreference='Stop'; Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force\"",
                     "Disabled legacy SMBv1 server protocol.",
                     "powershell -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\""),
                 _ => new HardeningRemediationResult(id, false, $"Check '{id}' requires manual remediation (not auto-applied for safety)."),
@@ -154,12 +150,7 @@ public static class OsHardeningAuditor
             var regPath = Path.Combine(Environment.SystemDirectory, "reg.exe");
             return id switch
             {
-                "win.defender.cfa" => RunRemediationCommand(
-                    id,
-                    powershellPath,
-                    "-NoProfile -NonInteractive -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\"",
-                    "Reverted Windows Defender Controlled Folder Access to Disabled.",
-                    null),
+                "win.defender.cfa" => ApplyWindowsControlledFolderAccess(powershellPath, enable: false),
                 "win.lsa.ppl" => RunRemediationCommand(
                     id,
                     regPath,
@@ -169,7 +160,7 @@ public static class OsHardeningAuditor
                 "win.smb1" => RunRemediationCommand(
                     id,
                     powershellPath,
-                    "-NoProfile -NonInteractive -Command \"Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\"",
+                    "-NoProfile -NonInteractive -Command \"$ErrorActionPreference='Stop'; Set-SmbServerConfiguration -EnableSMB1Protocol $true -Force\"",
                     "Re-enabled legacy SMBv1 server protocol.",
                     null),
                 _ => new HardeningRemediationResult(id, false, $"Rollback is not available for '{id}'."),
@@ -382,14 +373,130 @@ public static class OsHardeningAuditor
     }
 
     [SupportedOSPlatform("windows")]
+    private static HardeningRemediationResult ApplyWindowsControlledFolderAccess(string powershellPath, bool enable)
+    {
+        const string checkId = "win.defender.cfa";
+        const string ransomwareUri = "windowsdefender://ransomwareprotection";
+        var targetState = enable ? "Enabled" : "Disabled";
+        var expectedCode = enable ? 1 : 0;
+        var rollback = enable
+            ? "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\""
+            : null;
+        var successMsg = enable
+            ? "Enabled Windows Defender Controlled Folder Access."
+            : "Reverted Windows Defender Controlled Folder Access to Disabled.";
+
+        var script =
+            $"$ErrorActionPreference='Stop'; Set-MpPreference -EnableControlledFolderAccess {targetState}; " +
+            $"$v=(Get-MpPreference).EnableControlledFolderAccess; if ($v -ne {expectedCode}) {{ exit 5 }}";
+
+        var result = RunRemediationCommand(
+            checkId,
+            powershellPath,
+            $"-NoProfile -NonInteractive -Command \"{script}\"",
+            successMsg,
+            rollback);
+
+        if (result.Applied)
+        {
+            var verified = ReadWindowsCfaEffectiveValue(ReadWindowsDword, ReadWindowsCfaViaPowerShell);
+            if (verified.Succeeded && verified.Value == expectedCode)
+            {
+                return result;
+            }
+
+            if (!verified.Succeeded || verified.Value != expectedCode)
+            {
+                var action = enable ? "enable" : "disable";
+                return new HardeningRemediationResult(
+                    checkId,
+                    false,
+                    $"Windows Defender Tamper Protection (or a third-party antivirus / IT policy) prevented automatic changes. " +
+                    $"Opening Windows Security -> Ransomware protection so you can {action} Controlled Folder Access directly, then click 'Re-Scan OS Posture'.",
+                    rollback,
+                    ManualSettingsUri: ransomwareUri);
+            }
+        }
+
+        // Preserve UAC cancellation message verbatim without launching Windows Security.
+        if (result.Message.Contains("UAC", StringComparison.OrdinalIgnoreCase) ||
+            result.Message.Contains("canceled", StringComparison.OrdinalIgnoreCase))
+        {
+            return result;
+        }
+
+        var manualVerb = enable ? "toggle Controlled Folder Access On" : "toggle Controlled Folder Access Off";
+        return new HardeningRemediationResult(
+            checkId,
+            false,
+            $"Windows Defender Tamper Protection (or a third-party antivirus / IT policy) blocked the PowerShell change. " +
+            $"Opening Windows Security -> Ransomware protection so you can {manualVerb} directly, then click 'Re-Scan OS Posture'.",
+            rollback,
+            ManualSettingsUri: ransomwareUri);
+    }
+
+    [SupportedOSPlatform("windows")]
     private static List<HardeningCheckItem> RunWindowsAudit() =>
         BuildWindowsChecks(
             ReadWindowsDword,
-            () => IsPrivacyShieldConfigured(Environment.GetEnvironmentVariable("LOCKTIER_DATA_DIR")));
+            () => IsPrivacyShieldConfigured(Environment.GetEnvironmentVariable("LOCKTIER_DATA_DIR")),
+            ReadWindowsCfaViaPowerShell);
 
     internal static List<HardeningCheckItem> BuildWindowsChecks(
         Func<string, string, WindowsRegistryRead> readDword,
-        Func<bool> privacyShieldActive)
+        Func<bool> privacyShieldActive) =>
+        BuildWindowsChecks(readDword, privacyShieldActive, readCfaFallback: null);
+
+    internal static WindowsRegistryRead ReadWindowsCfaEffectiveValue(
+        Func<string, string, WindowsRegistryRead> readDword,
+        Func<int?>? readCfaFallback)
+    {
+        var policyCfa = readDword(
+            @"SOFTWARE\Policies\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access",
+            "EnableControlledFolderAccess");
+        if (policyCfa.Succeeded && policyCfa.Value is not null)
+        {
+            return policyCfa;
+        }
+
+        var localCfa = readDword(
+            @"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access",
+            "EnableControlledFolderAccess");
+        if (localCfa.Succeeded && localCfa.Value is not null)
+        {
+            return localCfa;
+        }
+
+        var fallback = readCfaFallback?.Invoke();
+        if (fallback is not null)
+        {
+            return new WindowsRegistryRead(true, fallback.Value);
+        }
+
+        return localCfa;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static int? ReadWindowsCfaViaPowerShell()
+    {
+        var powershellPath = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        var output = TryRunOutput(
+            powershellPath,
+            "-NoProfile -NonInteractive -Command \"(Get-MpPreference).EnableControlledFolderAccess\"",
+            TimeSpan.FromSeconds(2));
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return null;
+        }
+
+        var token = output.Trim().Split(['\r', '\n', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return int.TryParse(token, out var value) ? value : null;
+    }
+
+    internal static List<HardeningCheckItem> BuildWindowsChecks(
+        Func<string, string, WindowsRegistryRead> readDword,
+        Func<bool> privacyShieldActive,
+        Func<int?>? readCfaFallback)
     {
         var items = new List<HardeningCheckItem>();
 
@@ -425,7 +532,7 @@ public static class OsHardeningAuditor
         }
 
         // 2. Controlled Folder Access (Ransomware Protection)
-        var cfa = readDword(@"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access", "EnableControlledFolderAccess");
+        var cfa = ReadWindowsCfaEffectiveValue(readDword, readCfaFallback);
         items.Add(cfa.Succeeded && cfa.Value == 1
             ? new HardeningCheckItem(
                 "win.defender.cfa",
@@ -440,9 +547,11 @@ public static class OsHardeningAuditor
                 "win.defender.cfa",
                 "Controlled Folder Access (Anti-Ransomware)",
                 "WARN",
-                cfa.Succeeded
-                    ? "Controlled Folder Access is off."
-                    : "Could not verify Controlled Folder Access (registry key missing or unreadable).",
+                cfa.Succeeded && cfa.Value == 2
+                    ? "Controlled Folder Access is in Audit mode (logging only, not blocking)."
+                    : cfa.Succeeded
+                        ? "Controlled Folder Access is off."
+                        : "Could not verify Controlled Folder Access (registry key missing or unreadable).",
                 "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Enabled\"",
                 CanAutoRemediate: true,
                 RollbackCommand: "powershell -Command \"Set-MpPreference -EnableControlledFolderAccess Disabled\"",

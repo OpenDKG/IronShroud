@@ -659,6 +659,18 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
                 : $"Could not apply: {result.Message}";
             HasOsPostureActionStatus = true;
 
+            if (!result.Applied && !string.IsNullOrWhiteSpace(result.ManualSettingsUri))
+            {
+                try
+                {
+                    await _ui.OpenExternalAsync(result.ManualSettingsUri, CancellationToken.None).ConfigureAwait(true);
+                }
+                catch (Exception exception) when (exception is
+                             System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                {
+                }
+            }
+
             var summary = await Task.Run(OsHardeningAuditor.RunAuditWithScore).ConfigureAwait(true);
             ApplyPostureSummary(summary);
         }
@@ -698,6 +710,18 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
                 ? $"Reverted: {result.Message}"
                 : $"Could not revert: {result.Message}";
             HasOsPostureActionStatus = true;
+
+            if (!result.Applied && !string.IsNullOrWhiteSpace(result.ManualSettingsUri))
+            {
+                try
+                {
+                    await _ui.OpenExternalAsync(result.ManualSettingsUri, CancellationToken.None).ConfigureAwait(true);
+                }
+                catch (Exception exception) when (exception is
+                             System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                {
+                }
+            }
 
             var summary = await Task.Run(OsHardeningAuditor.RunAuditWithScore).ConfigureAwait(true);
             ApplyPostureSummary(summary);
