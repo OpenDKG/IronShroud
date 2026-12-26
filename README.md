@@ -19,6 +19,34 @@
 
 ---
 
+## 1-Shot Install (Desktop App & Headless CLI)
+
+All bootstrap installers verify `SHA256SUMS.txt` from [GitHub Releases](https://github.com/OpenDKG/LockTier/releases/latest) (inspect the script source before running, or download `LockTier-Setup.exe` / `.deb` / macOS `.zip` directly below). Zero Python, Node.js, account, or heavy local servers required.
+
+**Desktop App — Windows x64 (PowerShell):**
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-from-github.ps1'))) -PublicRelease
+```
+
+**Desktop App — Ubuntu 24.04 & macOS (`arm64` / `x64`, Bash):** *(supports `--profile full|partial|slim|custom|enterprise`)*
+```bash
+installer="$(curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-from-github.sh)" && bash -c "$installer"
+```
+
+**Headless CLI Only (Zero EDR Conflict) — Windows (PowerShell) / Linux & macOS (Bash):**
+```powershell
+# Windows (add -Profile ai-only for Zero-EDR-Conflict AI DevSecOps)
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-cli.ps1')))
+```
+```bash
+# Linux & macOS (add -s -- --profile ai-only for Zero-EDR-Conflict AI DevSecOps)
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-cli.sh | bash
+```
+
+> **Direct Downloads:** **[`LockTier-Setup.exe`](https://github.com/OpenDKG/LockTier/releases/latest)** (Windows x64 — 5 profiles: `Full`, `Partial`, `Slim`, `Custom`, `Enterprise` + bundled `locktier.exe` CLI) · **`locktier-firewall_<version>_amd64.deb`** (Ubuntu 24.04) · **`LockTier-macOS-*.zip`** (Apple Silicon & Intel) · **`SHA256SUMS.txt`** + GitHub SLSA build provenance (`gh attestation verify <file> --owner OpenDKG`).
+
+---
+
 ## What LockTier Protects
 
 - **AI Coding Agents & Harnesses** — **100% Python-free** real-time hooks and policy enforcement for all 11 harnesses: Claude Code, Cursor, Codex, OpenCode/OpenChamber, Windsurf, Copilot, Gemini CLI, Cline, Antigravity, ZCode, and DeepSeek.
@@ -94,38 +122,11 @@ locktier gateway --upstream https://<your-resource>.openai.azure.com --listen ht
 
 ### 2. Cross-Platform Desktop App (`Windows`, `Linux`, `macOS`)
 
-Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/OpenDKG/LockTier/releases/latest)** and verify with `SHA256SUMS.txt`. All desktop builds include the Avalonia UI with **32 theme-aware vector icons**, top-bar **`Total Scan`** (4 tabs, red `CRITICAL` triage), **direct click-to-finding critical alerts**, local DNS/DoH Privacy Shield, **307,800+** TUF ECDSA-signed LockTier Guard (`guard.opendkg.org`) Bloom & **17** signed Runtime Shields, **Layer 13 LockTier Neural AI (`locktier-neurald` + ONNX Runtime)**, OWASP MCP 10/10 + Shadow MCP guard, 12-browser & IDE extension guard, Local 2-Way DLP, offline `GEO` country-flag attribution, and **3×2 6-card Mini Mode** — with **zero heavy local servers** (**Full Install** includes the lightweight Blackbox & OriginTrail DKG thin-relays alongside LockTier's primary Native Neural Agent Guard; **Partial/Slim** omit them and heavy local DKG/Blackbox nodes are never installed by default):
+Use the **[1-Shot Install](#1-shot-install-desktop-app--headless-cli)** commands above or download the verified installer/archive directly from **[GitHub Releases](https://github.com/OpenDKG/LockTier/releases/latest)** and verify with `SHA256SUMS.txt`. All desktop builds include the Avalonia UI with **32 theme-aware vector icons**, top-bar **`Total Scan`** (4 tabs, red `CRITICAL` triage), **direct click-to-finding critical alerts**, local DNS/DoH Privacy Shield, **328,900+** TUF ECDSA-signed LockTier Guard (`guard.opendkg.org`) Bloom & **17** signed Runtime Shields, **Layer 13 LockTier Neural AI (`locktier-neurald` + ONNX Runtime)**, 100% Python-free native hooks across all 11 AI coding harnesses, OWASP MCP 10/10 + Shadow MCP guard, 12-browser & IDE extension guard, Local 2-Way DLP, offline `GEO` country-flag attribution, and **3×2 6-card Mini Mode** — with **zero heavy local servers** (third-party Blackbox and DKG v10 nodes are never installed by default and remain strictly opt-in):
 
-- **Windows x64:** `LockTier-Setup.exe` (auto-sizing theme-aware installer with **4 profiles: `Full`, `Partial`, `Slim`, `Custom`** + dedicated **`Enterprise`** tab, custom install folder picker, bundled `locktier.exe` CLI, and silent MDM mode) or portable `.zip` — native Windows Filtering Platform (WFP) firewall + background service + `locktier-neurald`. *(Windows binaries are currently unsigned `NotSigned` — verify against `SHA256SUMS.txt` and GitHub SLSA provenance; EV Authenticode signing is on the roadmap.)*
+- **Windows x64:** `LockTier-Setup.exe` (auto-sizing theme-aware installer with **`Compact` / `Comfortable` / `Large`** text scale, **4 profiles: `Full`, `Partial`, `Slim`, `Custom`** + dedicated **`Enterprise`** tab, custom install folder picker, bundled `locktier.exe` CLI, and silent MDM mode) or portable `.zip` — native Windows Filtering Platform (WFP) firewall + background service + `locktier-neurald`. *(Windows binaries are currently unsigned `NotSigned` — verify against `SHA256SUMS.txt` and GitHub SLSA provenance; EV Authenticode signing is on the roadmap.)*
 - **Linux (Ubuntu 24.04 amd64):** `locktier-firewall_<version>_amd64.deb` — native `nftables`/eBPF firewall + desktop UI + `locktier-neurald`.
 - **macOS (Apple Silicon `arm64` & Intel `x64`):** `LockTier-macOS-*.zip` — native `pf` / Network Extension firewall + desktop UI + `locktier-neurald` (ad hoc-signed app archive; Network Extension has separate activation requirements).
-
-<details>
-<summary>Optional SHA-256 verified install scripts (PowerShell / Bash)</summary>
-
-If you prefer an automated script installer (inspect the script source before running; both verify `SHA256SUMS.txt`):
-
-**Desktop App — Windows x64 (PowerShell):**
-```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-from-github.ps1'))) -PublicRelease
-```
-
-**Desktop App — Ubuntu 24.04 & macOS (Bash):**
-```bash
-installer="$(curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-from-github.sh)" && bash -c "$installer"
-```
-
-**Headless CLI — Windows x64 (PowerShell):** (add `-Profile ai-only` for zero-EDR-conflict AI DevSecOps install)
-```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-cli.ps1')))
-```
-
-**Headless CLI — Linux x64 & macOS (Bash):** (add `-s -- --profile ai-only` for zero-EDR-conflict install)
-```bash
-curl -fsSL https://raw.githubusercontent.com/OpenDKG/LockTier/main/scripts/install-cli.sh | bash
-```
-
-</details>
 
 LockTier works **100% standalone** without an account, cloud backend, or third-party integrations. Optional OriginTrail DKG, Umanitek Agent Blackbox, and LockTier Guard Observatory integrations are documented separately in **[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)**.
 
@@ -175,16 +176,14 @@ additional information.
 > These public credits do not replace any applicable signed founder or contributor agreements.
 ![LockTier Dashboard in LockTier Glass Dark: live sockets, system-wide throughput and local-only counters](docs/assets/screenshots/locktier-glass-dark-full.png)
 
-LockTier is a local-first, cross-platform network monitor, firewall policy manager, and AI coding-agent
+LockTier is a local-first, cross-platform network monitor, firewall policy manager, behavioral AI shield, and AI coding-agent
 security suite (**Windows, Linux, macOS & Headless CLI**). It shows which applications use the network,
-which endpoints they talk to, and what happened over time, while protecting AI coding agents (Claude Code,
-Cursor, Codex, OpenCode, Windsurf, Copilot, Gemini CLI, DeepSeek) with zero cloud telemetry. It manages
+which endpoints they talk to, and what happened over time, while protecting all 11 AI coding agents (Claude Code,
+Cursor, Codex, OpenCode/OpenChamber, Windsurf, Copilot, Gemini CLI, Cline, Antigravity, ZCode, DeepSeek) with zero analytics telemetry. It manages
 only its own rules in the built-in OS firewall; the OS remains the enforcement authority. Core functions
 need no account, no cloud backend, no Python/Node runtime, and no heavy local servers; LockTier has no
-advertising or analytics telemetry. **Full Install** includes the lightweight **Blackbox** and
-**OriginTrail DKG** thin-relays (working alongside LockTier's primary Native Neural Pre-Execution Guard
-with zero heavy local servers, toggleable anytime in *Agent Dashboard*), while **Partial / Slim**
-profiles omit them and heavy local DKG/Blackbox nodes are never installed by default.
+advertising or analytics telemetry. **Full Install** ships LockTier's complete **native lightweight 13-layer stack**
+(Avalonia Desktop, local Service, `locktier-neurald` ONNX AI, `LockTier.McpGuard`, local `membridged`, bundled `locktier` CLI, and 100% Python-free native agent hooks) — heavy third-party **Blackbox** and **OriginTrail DKG v10** nodes are **never** installed by default and remain strictly opt-in.
 
 LockTier brings together **13 integrated protection layers** across **Windows, macOS (Apple Silicon & Intel), and Linux** (Desktop App + Headless CLI & AI Security Gateway) — working cleanly alongside built-in OS security (such as Windows Defender or existing EDR/VPNs via `--profile ai-only`) with zero telemetry and zero heavy local servers required in **Slim / Simple Mode**:
 
@@ -233,9 +232,10 @@ signing or network extension activation details.
 
 ## Security audit results
 
-Across **116 consecutive red-team hardening, adversarial fuzzing, autonomous adversary, Neural AI stress & zero-FP soak, and Lean 4 formal verification rounds (`R1–R116`)** completed through December 2026 (**290+ remediated findings across `v1.2.x–v1.3.0`**, **0 Critical**; **4,700+ automated regression tests** passing across Community, Enterprise, & Rust `locktier-neurald`; `0` build warnings/errors), every confirmed finding across OS firewall enforcement, corporate VPN-safe DoH DNS (`Cloudflare WARP`, `NordLayer`, `Cisco AnyConnect`, `GlobalProtect`, `FortiClient`, `Zscaler`, `WireGuard`, `Tailscale`, `Proton`, `Mullvad`), Strict Offline zero-egress (including DNS, ThreatShare, update downloads, and Enterprise SIEM channel drain), Layer 13 Neural AI & Native Pre-Execution across all 11 AI harnesses, Layer 10 Hybrid ClickFix, Setup custom-path reparse-point safety, Total Scan / Safe Quarantine hardening, CLI & Unix installer parity, Windows/Linux/macOS service & IPC isolation, installer SHA-256 payload manifest integrity, mandatory TUF Bloom verification, ARTEX/AOF webshell defense, Multi-Rail Non-Custodial Agent Payment Guard (`x402` / `ERC-8183` / `Stripe MPP`), AI Gateway 2-way DLP & SSE split-secret inspection, Agent Secret Vault boundary, fail-closed `mcp-wrap` schema pinning & anti-disk-thrashing `McpAuditLog` (25.6× faster under soak), and Enterprise fail-closed `managed-policy.json` (`ForceNeuralGuardOn`, `SuppressUserPrompts`, OCSF v1.1 & CEF SIEM) has been remediated and verified.
+Across **116 consecutive red-team hardening, adversarial fuzzing, autonomous adversary, Neural AI stress & zero-FP soak, Lean 4 formal verification rounds (`R1–R116`), and live zero-mock Windows 11 VM wire-level privacy audits** completed through December 2026 (**300+ remediated findings across `v1.2.x–v1.3.2`**, **0 Critical**; **4,700+ automated regression tests** passing across Community, Enterprise, & Rust `locktier-neurald`; `0` build warnings/errors), every confirmed finding across OS firewall enforcement, corporate VPN-safe DoH DNS (`Cloudflare WARP`, `NordLayer`, `Cisco AnyConnect`, `GlobalProtect`, `FortiClient`, `Zscaler`, `WireGuard`, `Tailscale`, `Proton`, `Mullvad`), Strict Offline zero-egress (including DNS, ThreatShare, update downloads, and Enterprise SIEM channel drain), Layer 13 Neural AI & Python-free Native Pre-Execution across all 11 AI harnesses, Layer 10 Hybrid ClickFix, Setup custom-path reparse-point safety, Total Scan / Safe Quarantine hardening, CLI & Unix installer parity, Windows/Linux/macOS service & IPC isolation, installer SHA-256 payload manifest integrity, mandatory TUF Bloom verification, ARTEX/AOF webshell defense, Multi-Rail Non-Custodial Agent Payment Guard (`x402` / `ERC-8183` / `Stripe MPP`), AI Gateway 2-way DLP & SSE split-secret inspection, Agent Secret Vault boundary, fail-closed `mcp-wrap` schema pinning & anti-disk-thrashing `McpAuditLog` (25.6× faster under soak), and Enterprise fail-closed `managed-policy.json` (`ForceNeuralGuardOn`, `SuppressUserPrompts`, OCSF v1.1 & CEF SIEM) has been remediated and verified.
 
-Key quantitative verification milestones (`v1.2.x–v1.3.0`):
+Key quantitative verification milestones (`v1.2.x–v1.3.2`):
+- **v1.3.2 Zero-Mock Windows 11 VM E2E & Wire-Level Privacy Capture:** Tested shipped binaries + live `locktier-neurald.exe` (ONNX `v1.3.4`) in a clean Windows 11 VM (`Win11-E2E`): **0 / 12** benign native-hook FP, **6 / 6** attacks blocked + `UserPromptSubmit` quarantine, **0 / 28** complex dev command ONNX FP (all `0.0%–0.2% benign`), **0 / 20** benign Clipboard Shield FP (incl. multi-paragraph audit reports) & **6 / 6** ClickFix/secret catches; raw wire capture proved **0 `POST` / 0 `X-Client-*` / 0 PII** in Default mode, **0 external TCP sockets & 0 LockTier DNS queries** in Strict Offline mode, and live **`HTTP 400` PII rejection** on `guard.opendkg.org/v1/neural/judge` and `/v1/neural/telemetry`.
 - **5 Lean 4 (`code-proof`) Formal Proofs (`R56–R60`):** Formalized invariants for `AgentPaymentGuardEngine`, `AgentSecretVault` (2 counterexamples found and fixed in `R57`), `mcp-wrap` schema pinning, DLP normalizer + `StrictOfflineGate`, and `WindowsPipeCaller`/`OsHardeningAuditor` ([docs/verification/](docs/verification/)).
 - **Zero-FP Deterministic Guards & Soak Verification (`R111–R116`):** **0.00% false positives** across 38,000+ benign sessions (SME/Bank, gaming, chat, dev, DevOps) in `ClipboardClickFixGuard`, `AgentCommandGuard`, `LocalThreatHeuristics`, `LocalDataProtectionGuard`, and 66,000+ benign MCP calls in `McpStdioWrapperGuard`; bounded RAM/disk/handle soak across 44,000+ simulated events and **25.6× faster** `McpAuditLog` hash-chain persistence.
 - **Layer 13 Behavioral AI Verification (`R110–R116`):** Verified `~2–3 ms` local CPU inference, zero memory leaks under sustained load, fail-closed ECDSA bundle integrity, **0.00% false positives** on 18,000 SME/Bank/Dev/Gaming evaluation sessions (incl. 3,000 blind OOD sessions), and **100.0% detection** (**99.3% family accuracy**) on 2,000 blind 2026 attack sessions (Python supply-chain `.pth` stealers, OWASP `MCP01–10`, Multi-Rail payment drains, and obfuscated ClickFix/LOLBin chains).
@@ -268,35 +268,16 @@ See **[docs/TRUST_PACK.md](docs/TRUST_PACK.md)** for the 2-page SME/MSP & Bank P
 - A sortable, filterable, virtualized table that stays responsive with hundreds of processes and
   thousands of rows.
 
-### Agent protection
+### Agent protection (100% Native, Zero-Python, Zero-Blackbox Required)
 
-- Detects supported coding-agent workspaces and installs only LockTier-managed hook files. Existing
-  user-authored hooks are preserved and backed up.
-- Supported harnesses (100% Python-free native hooks): **OpenCode/OpenChamber, Codex, Claude Code, Cursor, GitHub Copilot CLI,
-  Gemini CLI, Windsurf Cascade, Cline, Antigravity, ZCode and DeepSeek Harness**.
-- **Agent sessions** include Claude Code, Codex and OpenCode/OpenChamber metadata. The OpenCode
-  database is read-only; a session is **live** when its host process runs or its data changed in the
-  last five minutes, and raw session ids stay hashed.
-- Uses five lifecycle points where the host supports them: session start, user prompt, pre-tool,
-  post-tool and stop. ZCode uses its user-level `hooks.events`; DeepSeek Harness uses its Claude
-  Code-compatible bridge.
-- The **Agents** page separates `HOOKED`, `CONNECTED`, `VERIFIED`, `TRUST REQUIRED`, `AUDIT ONLY`
-  and `DEGRADED` states. An installed hook is never presented as proof of runtime blocking.
-- Agent activity is loaded from the local Blackbox audit store, with a separate bounded LockTier hook
-  evidence feed. Sessions, API steps, tool calls, package installs, file access and threats can be
-  filtered and copied from the UI.
-- The **Verified graph sync** card mirrors the local dashboard's state machine: downloaded versus
-  compiled assets, triples, verified rules and verified-answer lookup health. It draws the verified
-  threat graph natively from the same local `/api/graph` data, grouped by the dashboard's categories
-  and coloured by severity. **Sync now** triggers the dashboard's own `POST /api/sync`; LockTier does
-  not run a second DKG sync loop. **Auto-sync**, off by default, requests incremental catch-up approximately once an hour when enabled, so existing local assets stay in place and new graph entries are fetched without
-  repeating the full download. Missing values stay unknown and an offline node is never shown as a
-  clean graph.
-- Agent configuration, sessions and databases are fingerprinted during install, hook repair and
-  uninstall. Unexpected deletions or edits are reported and, where possible, restored.
-- **Codex still requires its own `/hooks` trust approval.** LockTier installs the definitions but does
-  not bypass, forge or pre-approve Codex trust. DeepSeek Harness also requires the official
-  `@deepseek-ai/dsh-hooks-claude-code` bridge package in a DSH profile.
+- **Native LockTier Agent Guard (Primary Engine):** Detects supported coding-agent workspaces and installs LockTier-managed **Python-free** hooks (Node.js `.mjs`, built-in Windows PowerShell `.ps1`, or POSIX `/bin/sh`). Existing user-authored hooks are preserved and backed up. **Works 100% standalone without Python or Blackbox.**
+- **All 11 supported harnesses:** **OpenCode/OpenChamber, Codex, Claude Code, Cursor, GitHub Copilot CLI, Gemini CLI, Windsurf Cascade, Cline, Antigravity, ZCode, and DeepSeek Harness**.
+- **Runtime enforcement controls (`Agent Dashboard`):** Switch live between **`Block`**, **`Audit`**, and **`Off`** (`agent-guard-mode.txt`), configure protected workspaces (`agent-guard-paths.json`), toggle **Strict Fail-Closed** (`guard-failure-policy.txt` / `LOCKTIER_GUARD_FAIL_CLOSED=1`), and toggle Layer 13 pre-execution scoring (`preExecutionAgentGuardEnabled` / `preExecutionMode` in `neural-guard-settings.json`).
+- **What native hooks enforce inline:** Tamper self-defense, credential-store protection, inline Secret/Seed DLP, Non-Custodial Payment / `x402` / ERC-20 / Permit2 approval guardrails, script-write escalation checks, **native `UserPromptSubmit` Prompt-Injection Quarantine** (10-minute session quarantine on injection detection), and local loopback `locktier-neurald` Layer 13 scoring (`127.0.0.1`).
+- **Local evidence & honest status:** Native hook decisions are logged locally to `%LOCALAPPDATA%\LockTier\agent-evidence.jsonl` (1–4 ms per decision). The **Agent Dashboard** separates `HOOKED`, `CONNECTED`, `VERIFIED`, `TRUST REQUIRED`, `AUDIT ONLY`, `OFF`, and `DEGRADED` states — an installed hook file is never presented as proof of runtime blocking without live probe verification (`AgentHookProbe`).
+- **Agent sessions & integrity:** Tracks Claude Code, Codex, and OpenCode/OpenChamber sessions (read-only DB; raw session IDs stay hashed). Agent configs are fingerprinted during install, hook repair, and uninstall so unexpected edits are flagged and restorable.
+- **Third-party trust boundaries:** **Codex still requires its own `/hooks` trust approval** (LockTier never bypasses or forges Codex trust). DeepSeek Harness requires the official `@deepseek-ai/dsh-hooks-claude-code` bridge package.
+- **Optional Blackbox / Verified Graph add-on:** If you separately opt into installing third-party Umanitek Blackbox, the Agents page can also display Blackbox's local audit store and `/api/graph` sync alongside LockTier's native guard — LockTier never requires Blackbox to protect your agents.
 
 ### Local history
 
@@ -316,45 +297,35 @@ See **[docs/TRUST_PACK.md](docs/TRUST_PACK.md)** for the 2-page SME/MSP & Bank P
   Group Policy remains authoritative.
 - The application never performs wildcard deletes, never resets the Windows Firewall and never
   disables Defender, BFE or another product's filters.
-- Write operations stay off until consent. A **Complete** or **Light / Partial** installation enables
+- Write operations stay off until consent. A **`Full`**, **`Partial`**, or **`Slim`** installation enables
   **LockTier Shield** during setup: it registers and starts the LockTier Windows service (one
-  administrator approval) and then may create or remove `LockTier::{id}::{OUT|IN}` rules. Only a Windows
-  **Optional** installation lets you leave Shield off. Every change is confirmed, read back and
+  administrator approval) and then may create or remove `LockTier::{id}::{OUT|IN}` rules. In a **`Custom`**
+  installation you choose whether to leave Shield off; **`Enterprise`** follows `managed-policy.json`. Every change is confirmed, read back and
   audited; disabling the shield removes every LockTier-owned rule and the saved Allow and Block decisions.
 
-### Privacy by default
+### Privacy by default (Wire-Verified)
 
-- Monitoring data is processed locally. Some network features are **on by default**: the release
-  update check and the verified-graph snapshot fetch; and, after a Complete or Light install,
-  Privacy Shield (adapter DNS pointed at `127.0.0.1`, with allowed queries sent over
-  DNS-over-HTTPS to Cloudflare and Quad9, and daily blocklist updates) and the Community Feed
-  download. The AI Analyst and automatic threat sharing are off until you set them up. See
-  [PRIVACY.md](PRIVACY.md).
-- No mandatory LockTier account, LockTier-hosted analytics, advertising or data sales. Optional DKG/Blackbox synchronization involves external peers, and optional cloud AI/reputation integrations may make network requests.
-- Local storage includes connection metadata, locally blocked DNS history, firewall audit records, AI findings and optional Blackbox-related state. Allowed DNS browsing history is not stored as blocked-event history; packet payloads and TLS contents are not captured. The optional AI evidence package includes process metadata, process command lines (passed through a pattern-based sanitiser), this computer's IP addresses, gateway addresses and DNS suffix, and a local flow baseline. See the detailed [data and egress inventory](docs/SECURITY_MODEL.md).
-- Optional intelligence modules (file reputation, threat feeds, DKG/Blackbox) are separate and never
-  sit on the per-connection enforcement path. A Complete or Light install turns on the lightweight
-  read-only LockTier Guard Bloom sync (`~368 KB`); heavy third-party modules (**Blackbox** and **DKG v10**)
-  are **never** installed automatically and remain strictly opt-in from the optional integrations panel.
+- **Zero user telemetry & zero default uploads:** LockTier collects no usage analytics, no crash telemetry, no accounts, and no persistent device IDs. In default mode, **Edge Neural Judge (`EdgeJudgeEnabled = false`), Neural Pattern Sharing (`communitySharingEnabled = false`), Community Threat Sharing (`off`), and AI Analyst are all OFF by default** — zero `POST` requests and zero `X-Client-*` presence headers leave the machine.
+- **What passive read-only `GET` requests run by default** (all stopped completely in **Strict Offline Mode**, verified `0` outbound sockets):
+  - GitHub release update check (`api.github.com/repos/OpenDKG/LockTier/releases/latest`, toggleable OFF in *Settings → Updates*).
+  - ECDSA P-256 signed LockTier Guard read-only sync (`https://guard.opendkg.org`: `~368 KB` Bloom filter, 17 Runtime Shields, and signed ONNX neural bundles when `AutoSyncModel` is on). The `guard.opendkg.org` Worker writes **zero** IP hashes or state to KV on passive `GET` requests.
+  - Signed curator Verified Graph snapshot (`github.com/a-51-50/axiom-verified-graph`, disableable via `LOCKTIER_GRAPH_SNAPSHOT_DISABLE=1`).
+  - After a **`Full`**, **`Partial`**, or **`Slim`** install: Privacy Shield DNS (local loopback `127.0.0.1:53` & `[::1]:53` forwarding allowed queries via DoH to Cloudflare `1.1.1.1` / Quad9 `9.9.9.9`, plus 24h blocklist updates — **zero** background DNS blocklist `POST`s even if Community Sharing is enabled) and the toggleable SHA-256 Community Feed.
+- **Strict Opt-In Cloud Features (OFF by default):**
+  - **Hybrid Edge Neural Judge (`POST https://guard.opendkg.org/v1/neural/judge`):** Stateless RAM verification of anonymous 128-dim quantized numeric embeddings ONLY (strict 4-key allowlist — Worker hard-rejects any unexpected/PII field with `HTTP 400`; `Cache-Control: no-store`; zero storage).
+  - **Neural Pattern Sharing (`POST https://guard.opendkg.org/v1/neural/telemetry`):** Fixed 5-field enum counts ONLY (`family`, `concepts`, `surface`, `model_version`, `confidence_bucket`; max 512 bytes; Worker hard-rejects any unexpected/PII field with `HTTP 400`).
+  - **Community Indicator Sharing (`POST https://guard.opendkg.org/v1/submit`):** Opt-in canonical threat indicators (`dep:`/`ioc:`/`skill:`/`ext:`) only; strict anonymous evidence allowlist, 3-ASN quorum, Tranco top-10k & protected-infrastructure shield, 7-day auto-decay; never posts DNS browsing history.
+- See [PRIVACY.md](PRIVACY.md) and the detailed [data and egress inventory](docs/SECURITY_MODEL.md).
 
 ## Optional modules
 
-The Standard build is the local monitor and firewall policy manager. Everything in this section is
-an optional, separately enabled module: none of it is required, none of it starts a background
-process while disabled, and none of it sits on the per-connection firewall path.
-
-The Security page probes a running Blackbox dashboard or DKG node on loopback and reports
-`CONNECTED`, `NOT RUNNING` or `UNAVAILABLE`. The Install buttons launch the official third-party
-installer only after an explicit confirmation; nothing runs silently. Setup steps are in
-[Optional integrations](docs/INTEGRATIONS.md).
+LockTier's **13 native protection layers** run 100% standalone with no external daemons required. Everything in this section describes optional components: heavy third-party integrations (**OriginTrail DKG v10** and **Umanitek Blackbox**) are **never** installed automatically and never sit on the per-connection firewall path. Setup steps are in [Optional integrations](docs/INTEGRATIONS.md).
 
 ### Privacy Shield
 
-A local DNS filter with Basic/Balanced/Strict profiles, custom allow and block lists and a loopback
-resolver. A **Complete** or **Light / Partial** installation turns it on with the Strict profile and
-all eight catalogued sources, and points the network adapters' DNS at the local resolver
-(`127.0.0.1`). In a Windows **Optional** installation you choose whether to turn it on. Adapter
-configuration and rollback are documented in [Privacy Shield](docs/PRIVACY_SHIELD.md).
+A local DNS filter with Basic/Balanced/Strict profiles, custom allow and block lists and a dual-stack loopback
+resolver (`127.0.0.1:53` and `[::1]:53`). A **`Full`**, **`Partial`**, or **`Slim`** installation turns it on with the Strict profile and
+all eight catalogued sources, and points active network adapters' DNS at the local resolver while automatically deferring to active VPN tunnels. In a **`Custom`** installation you choose whether to turn it on. Adapter configuration and rollback are documented in [Privacy Shield](docs/PRIVACY_SHIELD.md).
 Eight HTTPS sources are catalogued with their licenses: HaGeZi Multi PRO, HaGeZi Threat
 Intelligence Feeds (Mini) and OISD Big (GPL-3.0); WindowsSpyBlocker (MIT); The Block List Project Ads
 and Tracking (Unlicense); the URLhaus domain list compiled by malware-filter (CC0-1.0 / MIT); and the
@@ -415,51 +386,49 @@ LockTier's **primary AI Agent Guard** runs **100% Python-free** across all 11 su
   **It does not do this on Intel Macs**: the pinned `cryptography` release has no Intel macOS build, and
   the older releases that have one have published security advisories.
 
-### OriginTrail DKG V10
+### OriginTrail DKG V10 (Strictly Optional)
 
-OriginTrail's Decentralized Knowledge Graph (DKG) is an optional knowledge and provenance layer. It
-is not a firewall engine and is not required for local monitoring or enforcement.
+OriginTrail's Decentralized Knowledge Graph (DKG) is an optional third-party knowledge and provenance layer. It
+is not a firewall engine, is never installed by default, and is not required for any of LockTier's 13 native layers.
 
-- Core Windows Firewall policy and locally stored DNS lists do not require a wallet, TRAC, token, live DKG node or VM publication to work.
-- Heavy local DKG nodes and standalone Blackbox server daemons are **never installed by default** — **Full Install** includes only the lightweight Blackbox & OriginTrail DKG thin-relays (toggleable anytime in *Agent Dashboard*, omitted in **Partial / Slim** profiles). When connected, the dashboard exposes a locally synchronized verified graph and can request incremental sync; offline cached data is last-known evidence, not a fresh consensus check.
-- LockTier does not yet perform general verified/community graph lookups on every connection or automatically turn graph sightings into Windows Firewall rules.
-- The user may explicitly submit normalized threat reports through Blackbox, but LockTier does not directly publish paid VM assets or assume TRAC/gas costs. See [Threat intelligence](docs/THREAT_INTELLIGENCE.md).
-- For agent memory continuity across Claude Code, Codex, Cursor, OpenClaw, and Hermes, LockTier includes an opt-in loopback DKG v10 HTTP client (`DkgMemoryClient`) and 4 cross-platform stdio MCP tools in `LockTier.McpServer` (`locktier_dkg_status`, `locktier_record_threat_memory_wm`, `locktier_share_threat_memory_swm`, `locktier_query_threat_memory`).
-- All Working Memory (WM) writes and Shared Working Memory (SWM) shares scrub home paths, tokens, and private keys before generating PROV-O/RDF quads, perform zero on-chain Verifiable Memory writes, and remain strictly advisory (`EnforcesBlock = false`). See [DESIGN.md](DESIGN.md) and [DKG v10 Demo Guide](docs/DKG_V10_DEMO.md).
-- DKG is never on the per-flow Windows Firewall enforcement path.
-- Signed data is evidence, not automatic truth. Publishing to a test network is a separate,
-  explicit action with its own budget and approval.
+- Core OS firewall policy, Privacy Shield DNS, Layer 13 Neural AI, and native Python-free Agent Hooks require **no wallet, TRAC, token, live DKG node, or Blackbox daemon**.
+- Heavy local DKG nodes and standalone Blackbox server daemons are **never installed automatically** in `Full`, `Partial`, `Slim`, `Custom`, or `Enterprise` installs (`Full` includes only LockTier's lightweight local loopback `membridged` SQLite memory companion on `127.0.0.1:47192`).
+- For optional agent memory continuity across Claude Code, Codex, Cursor, OpenClaw, and other MCP clients, LockTier includes an opt-in loopback DKG v10 HTTP client (`DkgMemoryClient`) and 4 cross-platform stdio MCP tools in `LockTier.McpServer` (`locktier_dkg_status`, `locktier_record_threat_memory_wm`, `locktier_share_threat_memory_swm`, `locktier_query_threat_memory`) that scrub home paths, tokens, and private keys before generating PROV-O/RDF quads and remain strictly advisory (`EnforcesBlock = false`). See [DESIGN.md](DESIGN.md) and [DKG v10 Demo Guide](docs/DKG_V10_DEMO.md).
+- LockTier never publishes directly to paid on-chain Verifiable Memory (VM) or assumes TRAC/gas costs.
 
-**How they fit together:** Blackbox is the local **agent guard and audit trail**; DKG is the
-optional **verified knowledge layer** that can supply signed rules and threat context. They are
-independent: LockTier works with neither installed, a DKG outage does not disable the firewall, and an
-offline Blackbox does not stop local monitoring.
+**How they fit together:** LockTier's **native 13-layer stack** (Firewall + Privacy DNS + LockTier Guard + Device Shield + Python-free Agent Hooks + `locktier-neurald` Layer 13 AI) provides complete standalone protection. **Umanitek Blackbox** and **OriginTrail DKG v10** are strictly optional third-party add-ons if you want external Blackbox dashboards or decentralized graph publishing.
 
-### Threat sharing and community intelligence
+### Threat sharing and community intelligence (All Opt-In / OFF by Default)
 
-LockTier can offer suspicious public indicators for optional sharing through Blackbox. Candidates are stored locally and **are not sent until you choose Share or Send now**. Community reports do not automatically create firewall rules. LockTier can display the synchronized verified threat graph when Blackbox is available.
+LockTier's **primary native threat intelligence** runs directly through **LockTier Guard (`https://guard.opendkg.org`)** with zero Blackbox dependency:
 
-Shared Memory is intended for time-limited reports; Verifiable Memory is designed for independently verifiable, longer-lived publications. LockTier does not publish directly to paid VM or require users to pay TRAC/gas fees. Learn how reports, identity and offline caching work in [Threat intelligence](docs/THREAT_INTELLIGENCE.md).
-
-The optional community feed can display reputation evidence from a chosen HTTPS source. The bundled starter feed includes a test indicator only; it is not live threat intelligence.
+- **Read-only local protection (default):** ECDSA P-256 signed Bloom filter (`328,900+` IOCs, `~0.01 ms` local RAM checks) + 17 signed Runtime Shields + signed ONNX behavioral models.
+- **Opt-in Neural Pattern Sharing (`POST /v1/neural/telemetry`, OFF by default):** Sends only 5 schema-validated enums (`family`, `concepts`, `surface`, `model_version`, `confidence_bucket`) to strengthen community threat trends in the [LockTier Guard Observatory](https://guard.opendkg.org/?focus=neural) — zero paths, prompts, commands, or IPs (Worker hard-rejects any unexpected field with `HTTP 400`).
+- **Opt-in Community Threat Sharing (`POST /v1/submit`, OFF by default):** Submits only canonical threat indicators (`dep:`/`ioc:`/`skill:`/`ext:`) with sanitized anonymous evidence, protected by 3-ASN quorum, 7-day auto-decay, and Tranco top-10k / protected-infrastructure shields. Local DNS blocklist hits from browsing are **never** auto-posted.
+- **Optional third-party Blackbox / DKG SWM reporting:** If you explicitly install Blackbox/DKG, you may also review and manually share normalized indicators through Blackbox's local reporter queue. See [Threat intelligence](docs/THREAT_INTELLIGENCE.md).
 
 ### Privacy and safety of optional features
 
 - Optional network integrations require configuration and, where applicable, explicit consent.
-- Local Windows Firewall and DNS protection use their own stored policies rather than querying a remote service for each connection.
+- Local Windows Firewall, Privacy DNS, Native Agent Hooks, and Layer 13 `locktier-neurald` enforce using local policies and on-device ONNX weights rather than querying a remote service for each event.
 - A reputation result has a source and age; unknown does not mean safe.
 - Review the privacy terms of each third-party provider before enabling it.
 
 ## How it works
 
 ```text
-Unprivileged Avalonia UI (WPF fallback retained in source)
-   │  local Named Pipe (explicit ACL, client SID check)
+Unprivileged Avalonia Desktop UI  ◄──►  locktier-neurald (127.0.0.1 ONNX Layer 13 AI)
+   │  local Named Pipe / Unix Socket (explicit ACL, caller SID/UID check)
    ▼
-Windows Service
-   ├─ IP Helper inventory and process attribution
-   ├─ bounded aggregation and local SQLite history
-   └─ owned-rule coordinator → Windows Firewall
+Privileged LockTier Service (LockTier.Service / locktierd)
+   ├─ OS socket inventory & process attribution (IP Helper / proc / libproc)
+   ├─ Privacy Shield loopback DNS-over-HTTPS resolver (127.0.0.1:53 & [::1]:53)
+   ├─ bounded aggregation & local SQLite history (locktier.db)
+   └─ owned-rule coordinator → OS Firewall (WFP / nftables / pf)
+
+Native Python-Free Agent Hooks (11 AI harnesses) + locktier CLI / Gateway / mcp-wrap
+   └─ Deterministic DLP, Payment/x402, Tamper & Prompt-Injection Quarantine
+      + loopback locktier-neurald pre-execution scoring (0 Python, 0 Blackbox)
 ```
 
 - The UI never runs as administrator and never receives a generic shell or "execute" command.
