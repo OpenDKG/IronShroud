@@ -317,7 +317,7 @@ public static class ClipboardClickFixGuard
         }
 
         var raw = clipboardText.Trim();
-        if (raw.Length == 0)
+        if (raw.Length == 0 || IsMultiParagraphProseDocument(raw))
         {
             return false;
         }
@@ -485,100 +485,106 @@ public static class ClipboardClickFixGuard
         }
 
         // 2. ClickFix / Command-Injection detection via CommandDeobfuscator + lure heuristics.
-        // Inspect an obfuscation-folded shell view so zero-width/format/combining characters,
-        // fullwidth/mathematical compatibility forms, and Cyrillic/Greek homoglyphs cannot hide
-        // a ClickFix payload from deterministic detection. The original text is still used for
-        // crypto address and secret handling above/below.
-        var shellText = NormalizeShellInspectionText(trimmed);
-        var hasUnicodeObfuscation = !string.Equals(shellText, trimmed, StringComparison.Ordinal);
-        var normalized = CommandDeobfuscator.NormalizeAndDecode(shellText);
-        var hasObfuscation = hasUnicodeObfuscation ||
-                             CommandDeobfuscator.HasShellObfuscation(trimmed) ||
-                             CommandDeobfuscator.HasShellObfuscation(shellText);
-        var deobfMatch = CommandDeobfuscator.EvaluateNormalized(normalized, rawCommandLine: shellText);
-        if (deobfMatch is not null)
+        // Multi-paragraph natural-language documents (chat transcripts, audit reports, docs)
+        // that merely discuss attack syntax inside prose sentences are not Win+R / terminal
+        // ClickFix payloads and must never wipe the user's clipboard.
+        if (!IsMultiParagraphProseDocument(trimmed))
         {
-            // Non-privileged 2-command host diagnostics (e.g. `whoami && ipconfig`) should not wipe clipboard.
-            if (string.Equals(deobfMatch.Indicator, "ioc:script:artex-recon-chain", StringComparison.Ordinal) &&
-                !hasObfuscation)
+            // Inspect an obfuscation-folded shell view so zero-width/format/combining characters,
+            // fullwidth/mathematical compatibility forms, and Cyrillic/Greek homoglyphs cannot hide
+            // a ClickFix payload from deterministic detection. The original text is still used for
+            // crypto address and secret handling above/below.
+            var shellText = NormalizeShellInspectionText(trimmed);
+            var hasUnicodeObfuscation = !string.Equals(shellText, trimmed, StringComparison.Ordinal);
+            var normalized = CommandDeobfuscator.NormalizeAndDecode(shellText);
+            var hasObfuscation = hasUnicodeObfuscation ||
+                                 CommandDeobfuscator.HasShellObfuscation(trimmed) ||
+                                 CommandDeobfuscator.HasShellObfuscation(shellText);
+            var deobfMatch = CommandDeobfuscator.EvaluateNormalized(normalized, rawCommandLine: shellText);
+            if (deobfMatch is not null)
+            {
+                // Non-privileged 2-command host diagnostics (e.g. `whoami && ipconfig`) should not wipe clipboard.
+                if (string.Equals(deobfMatch.Indicator, "ioc:script:artex-recon-chain", StringComparison.Ordinal) &&
+                    !hasObfuscation)
+                {
+                    deobfMatch = null;
+                }
+            }
+
+            // A plain, unobfuscated HTTP PowerShell web-cmdlet pipe (`irm('http://...') | iex`) is a
+            // remote install pipe, not an obfuscated payload: let the dedicated remote-pipe rule below
+            // issue the block with the stable clipboard.clickfix.remote-pipe rule id.
+            if (deobfMatch is not null &&
+                string.Equals(deobfMatch.Indicator, "ioc:script:powershell-deobfuscated-iex", StringComparison.Ordinal) &&
+                !hasObfuscation &&
+                !IsHiddenOrEncodedPowerShell(normalized) &&
+                IsRemoteInstallPipeCommand(normalized, out var insecurePowerShellPipe) &&
+                insecurePowerShellPipe)
             {
                 deobfMatch = null;
             }
-        }
 
-        // A plain, unobfuscated HTTP PowerShell web-cmdlet pipe (`irm('http://...') | iex`) is a
-        // remote install pipe, not an obfuscated payload: let the dedicated remote-pipe rule below
-        // issue the block with the stable clipboard.clickfix.remote-pipe rule id.
-        if (deobfMatch is not null &&
-            string.Equals(deobfMatch.Indicator, "ioc:script:powershell-deobfuscated-iex", StringComparison.Ordinal) &&
-            !hasObfuscation &&
-            !IsHiddenOrEncodedPowerShell(normalized) &&
-            IsRemoteInstallPipeCommand(normalized, out var insecurePowerShellPipe) &&
-            insecurePowerShellPipe)
-        {
-            deobfMatch = null;
-        }
-
-        if (deobfMatch is not null)
-        {
-            if (string.Equals(deobfMatch.Indicator, "ioc:script:powershell-remote-iex", StringComparison.Ordinal) &&
-                !hasObfuscation &&
-                !strictRemotePipeBlock)
+            if (deobfMatch is not null)
             {
-                return new ClipboardInspectionResult(
-                    ClipboardVerdict.Warn,
-                    "security:clickfix-pipe",
-                    "clipboard.clickfix.remote-pipe",
-                    "Remote install pipe copied to clipboard (irm/iwr | iex). Verify the URL before pasting into PowerShell.",
-                    ShouldAutoClear: false,
-                    RecommendedClearSeconds: 0);
-            }
+                if (string.Equals(deobfMatch.Indicator, "ioc:script:powershell-remote-iex", StringComparison.Ordinal) &&
+                    !hasObfuscation &&
+                    !strictRemotePipeBlock)
+                {
+                    return new ClipboardInspectionResult(
+                        ClipboardVerdict.Warn,
+                        "security:clickfix-pipe",
+                        "clipboard.clickfix.remote-pipe",
+                        "Remote install pipe copied to clipboard (irm/iwr | iex). Verify the URL before pasting into PowerShell.",
+                        ShouldAutoClear: false,
+                        RecommendedClearSeconds: 0);
+                }
 
-            return new ClipboardInspectionResult(
-                ClipboardVerdict.Block,
-                "security:clickfix",
-                "clipboard.clickfix.deobfuscated",
-                $"ClickFix command payload detected in clipboard: {deobfMatch.Reason}",
-                ShouldAutoClear: true,
-                RecommendedClearSeconds: 0);
-        }
-
-        if (IsHardClickFixLureCommand(shellText, normalized))
-        {
-            return new ClipboardInspectionResult(
-                ClipboardVerdict.Block,
-                "security:clickfix",
-                "clipboard.clickfix.lure",
-                "ClickFix remote execution command detected in clipboard (hidden PowerShell, mshta, certutil, or disguised CAPTCHA lure).",
-                ShouldAutoClear: true,
-                RecommendedClearSeconds: 0);
-        }
-
-        if (IsRemoteInstallPipeCommand(normalized, out var usesInsecureHttp))
-        {
-            // Plain HTTP remote pipe, obfuscated pipe, or Strict mode -> hard BLOCK + auto-clear.
-            if (strictRemotePipeBlock || hasObfuscation || usesInsecureHttp)
-            {
                 return new ClipboardInspectionResult(
                     ClipboardVerdict.Block,
                     "security:clickfix",
-                    "clipboard.clickfix.remote-pipe",
-                    usesInsecureHttp
-                        ? "Insecure HTTP remote install pipe detected in clipboard (curl/wget | sh or irm | iex over plain HTTP)."
-                        : "Remote install pipe blocked by strict Clipboard Shield policy (curl/wget | sh or irm | iex).",
+                    "clipboard.clickfix.deobfuscated",
+                    $"ClickFix command payload detected in clipboard: {deobfMatch.Reason}",
                     ShouldAutoClear: true,
                     RecommendedClearSeconds: 0);
             }
 
-            // Default developer-friendly behavior: flag unobfuscated HTTPS installer pipes (e.g. Homebrew,
-            // Rustup, Docker, Scoop, LockTier) as amber FLAGGED without silently wiping the clipboard.
-            return new ClipboardInspectionResult(
-                ClipboardVerdict.Warn,
-                "security:clickfix-pipe",
-                "clipboard.clickfix.remote-pipe",
-                "Remote HTTPS install pipe copied to clipboard (curl/wget | bash or irm | iex). Verify the source URL before pasting.",
-                ShouldAutoClear: false,
-                RecommendedClearSeconds: 0);
+            if (IsHardClickFixLureCommand(shellText, normalized))
+            {
+                return new ClipboardInspectionResult(
+                    ClipboardVerdict.Block,
+                    "security:clickfix",
+                    "clipboard.clickfix.lure",
+                    "ClickFix remote execution command detected in clipboard (hidden PowerShell, mshta, certutil, or disguised CAPTCHA lure).",
+                    ShouldAutoClear: true,
+                    RecommendedClearSeconds: 0);
+            }
+
+            if (IsRemoteInstallPipeCommand(normalized, out var usesInsecureHttp))
+            {
+                // Plain HTTP remote pipe, obfuscated pipe, or Strict mode -> hard BLOCK + auto-clear.
+                if (strictRemotePipeBlock || hasObfuscation || usesInsecureHttp)
+                {
+                    return new ClipboardInspectionResult(
+                        ClipboardVerdict.Block,
+                        "security:clickfix",
+                        "clipboard.clickfix.remote-pipe",
+                        usesInsecureHttp
+                            ? "Insecure HTTP remote install pipe detected in clipboard (curl/wget | sh or irm | iex over plain HTTP)."
+                            : "Remote install pipe blocked by strict Clipboard Shield policy (curl/wget | sh or irm | iex).",
+                        ShouldAutoClear: true,
+                        RecommendedClearSeconds: 0);
+                }
+
+                // Default developer-friendly behavior: flag unobfuscated HTTPS installer pipes (e.g. Homebrew,
+                // Rustup, Docker, Scoop, LockTier) as amber FLAGGED without silently wiping the clipboard.
+                return new ClipboardInspectionResult(
+                    ClipboardVerdict.Warn,
+                    "security:clickfix-pipe",
+                    "clipboard.clickfix.remote-pipe",
+                    "Remote HTTPS install pipe copied to clipboard (curl/wget | bash or irm | iex). Verify the source URL before pasting.",
+                    ShouldAutoClear: false,
+                    RecommendedClearSeconds: 0);
+            }
         }
 
         // 3. High-risk secret in clipboard -> warn & recommend short auto-clear
@@ -603,6 +609,48 @@ public static class ClipboardClickFixGuard
             ShouldAutoClear: false,
             RecommendedClearSeconds: 0,
             DetectedAddressType: currentChain);
+    }
+
+    private static bool IsMultiParagraphProseDocument(string trimmed)
+    {
+        if (string.IsNullOrWhiteSpace(trimmed) || trimmed.Length < 600)
+        {
+            return false;
+        }
+
+        if (SafeIsMatch(HiddenWhitespaceLureRegex, trimmed))
+        {
+            return false;
+        }
+
+        var lines = trimmed.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        var nonEmptyCount = 0;
+        var proseLineCount = 0;
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            nonEmptyCount++;
+            // Never exempt a document if any standalone line begins with a suspicious ClickFix shell/LOLBin command.
+            var normalizedLine = NormalizeShellInspectionText(line);
+            if (SafeIsMatch(GreyCommandStartRegex, normalizedLine) && HasSuspiciousShellCandidate(normalizedLine))
+            {
+                return false;
+            }
+
+            // Natural-language prose/report/table line: multiple words with normal spacing, not a shell one-liner.
+            var wordCount = line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+            if (wordCount >= 4 && !SafeIsMatch(GreyCommandStartRegex, normalizedLine))
+            {
+                proseLineCount++;
+            }
+        }
+
+        return nonEmptyCount >= 8 && proseLineCount * 10 >= nonEmptyCount * 6;
     }
 
     private static bool IsAmbiguousBtcSolPair(string? currentChain, string? previousChain) =>
