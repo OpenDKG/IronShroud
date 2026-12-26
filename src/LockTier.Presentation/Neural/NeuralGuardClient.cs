@@ -207,6 +207,9 @@ public sealed class NeuralGuardClient : IDisposable
             return (false, "locktier-neurald sidecar binary was not found alongside LockTier or the model bundle.");
         }
 
+        // Remove any stale endpoint descriptor left behind by a previous boot or crash before starting.
+        TryDeleteStaleEndpointDescriptor();
+
         var port = AllocateLoopbackPort();
         var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 
@@ -284,8 +287,8 @@ public sealed class NeuralGuardClient : IDisposable
             _workerCts = new CancellationTokenSource();
         }
 
-        // Wait up to 4s for loopback /health readiness
-        for (var i = 0; i < 20; i++)
+        // Wait up to 20s for loopback /health readiness (cold boot + AV scan of onnxruntime.dll can exceed 4s).
+        for (var i = 0; i < 100; i++)
         {
             if (proc.HasExited)
             {
@@ -313,7 +316,10 @@ public sealed class NeuralGuardClient : IDisposable
                     }
                 }
                 _ = Task.Run(() => DrainQueueAsync(_workerCts!.Token), CancellationToken.None);
-                return (true, $"LockTier Neural running (model v{health.ModelVersion}, 99.9% local CPU · zero-PII Edge Judge on ~0.1% suspicious events).");
+                var edgeLabel = settings.EdgeJudgeEnabled
+                    ? "local CPU + opt-in zero-PII Edge Judge"
+                    : "100% local CPU · Edge Judge OFF";
+                return (true, $"LockTier Neural running (model v{health.ModelVersion}, {edgeLabel}).");
             }
 
             await Task.Delay(200, ct).ConfigureAwait(false);
@@ -1381,6 +1387,49 @@ public sealed class NeuralGuardClient : IDisposable
             }
 
             File.Delete(path);
+        }
+        catch
+        {
+        }
+    }
+
+    internal static void TryDeleteStaleEndpointDescriptor(string? descriptorPath = null)
+    {
+        try
+        {
+            var path = string.IsNullOrWhiteSpace(descriptorPath)
+                ? DefaultEndpointDescriptorPath()
+                : Path.GetFullPath(descriptorPath);
+            if (!File.Exists(path) || StorageSafety.IsReparsePointInPath(path))
+            {
+                return;
+            }
+
+            if (!TryReadBoundedUtf8File(path, EndpointDescriptorMaxBytes, out var raw) ||
+                !TryParseEndpointDescriptor(raw, out var desc) ||
+                desc is null ||
+                desc.ProcessId <= 0)
+            {
+                File.Delete(path);
+                return;
+            }
+
+            var alive = false;
+            try
+            {
+                using var existing = Process.GetProcessById(desc.ProcessId);
+                alive = !existing.HasExited &&
+                        existing.ProcessName.Contains("neurald", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                alive = false;
+            }
+
+            if (!alive)
+            {
+                File.Delete(path);
+            }
         }
         catch
         {
