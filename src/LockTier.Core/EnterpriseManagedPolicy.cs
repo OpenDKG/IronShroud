@@ -113,7 +113,16 @@ public sealed record EnterpriseManagedPolicy
                 return FailClosed("Managed policy file rejected (empty or exceeds 64 KB limit). Failing closed.");
             }
 
-            using var doc = JsonDocument.Parse(raw, ParseOptions);
+            // Strip optional UTF-8 BOM (EF BB BF) written by Windows Notepad / PowerShell Set-Content.
+            ReadOnlyMemory<byte> jsonBytes = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF
+                ? raw.AsMemory(3)
+                : raw.AsMemory();
+            if (jsonBytes.IsEmpty)
+            {
+                return FailClosed("Managed policy file rejected (empty after UTF-8 BOM). Failing closed.");
+            }
+
+            using var doc = JsonDocument.Parse(jsonBytes, ParseOptions);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !TryReadProperties(root, out var props))
             {

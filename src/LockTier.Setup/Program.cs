@@ -134,9 +134,9 @@ internal static class Program
             if (!options.AcceptRisk)
             {
                 Console.Error.WriteLine(
-                    "LockTier is a development build. Pass --accept-risk with --silent to confirm that you use it at your own risk. "
-                    + "Modes: --full (default), --partial (no hooks), --slim (personal essentials), --custom (--with-*/--no-*), --enterprise (--license-file/--license-key). "
-                    + "Blackbox threat sharing is opt-in (--enable-automatic-threat-sharing, --allow-manual-threat-sharing).");
+                    "Silent installation requires --accept-risk with --silent to confirm acceptance of local firewall/DNS changes. "
+                    + "Modes: --full (default), --partial (no hooks), --slim (personal essentials), --custom (--with-*/--no-*), --enterprise (--license-file/--license-key --policy-file --no-launch). "
+                    + "Community threat sharing is opt-in (--enable-automatic-threat-sharing, --allow-manual-threat-sharing).");
                 Environment.ExitCode = 2;
                 return;
             }

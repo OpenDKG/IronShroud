@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.IO;
 using System.Text.Json;
+using LockTier.Core;
 using LockTier.Presentation;
 using LockTier.Setup;
 using Xunit;
@@ -154,11 +155,24 @@ public sealed class SetupProfilesAndCleanUpdateTests : IDisposable
 
         var policyPath = Path.Combine(progData, "LockTier", "managed-policy.json");
         Assert.True(File.Exists(policyPath));
-        using var doc = JsonDocument.Parse(File.ReadAllText(policyPath));
+        var rawPolicyBytes = File.ReadAllBytes(policyPath);
+        Assert.True(rawPolicyBytes.Length > 2 && rawPolicyBytes[0] == (byte)'{', "managed-policy.json must be written as UTF-8 without BOM.");
+        using var doc = JsonDocument.Parse(rawPolicyBytes);
         Assert.True(doc.RootElement.GetProperty("lockProtectionOn").GetBoolean());
         Assert.True(doc.RootElement.GetProperty("lockPrivacyShieldOn").GetBoolean());
         Assert.True(doc.RootElement.GetProperty("forceNeuralGuardOn").GetBoolean());
         Assert.True(doc.RootElement.GetProperty("forceStrictOffline").GetBoolean());
+
+        // EnterpriseManagedPolicy.Load must also tolerate a UTF-8 BOM written by Windows editors/PowerShell.
+        var bomPath = Path.Combine(_tempDir.FullName, "bom-policy.json");
+        File.WriteAllBytes(bomPath, new byte[] { 0xEF, 0xBB, 0xBF }.Concat(rawPolicyBytes).ToArray());
+        var fakeEnterprise = new LockTierLicenseInfo(
+            true, "Acme", "enterprise", 10, DateTimeOffset.UtcNow.AddDays(30),
+            ["managed-policy"], "OK", "LT-TEST");
+        var loadedBom = EnterpriseManagedPolicy.Load(fakeEnterprise, bomPath);
+        Assert.True(loadedBom.IsEnforced);
+        Assert.True(loadedBom.ForceNeuralGuardOn);
+        Assert.True(loadedBom.ForceStrictOffline);
     }
 
     [Fact]

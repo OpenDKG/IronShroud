@@ -1178,10 +1178,18 @@ internal static class SetupInstaller
             }
 
             string? policyJson = null;
+            var strictOfflineInPolicy = options.ForceStrictOfflinePreset;
             if (!string.IsNullOrWhiteSpace(options.PolicyFilePath))
             {
                 var rawPolicy = File.ReadAllText(options.PolicyFilePath, Encoding.UTF8);
-                using (JsonDocument.Parse(rawPolicy)) { }
+                using var parsedDoc = JsonDocument.Parse(rawPolicy);
+                if (parsedDoc.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    return "Enterprise policy file must be a JSON object.";
+                }
+
+                strictOfflineInPolicy = parsedDoc.RootElement.TryGetProperty("forceStrictOffline", out var soEl) &&
+                                        soEl.ValueKind == JsonValueKind.True;
                 policyJson = rawPolicy;
             }
             else if (options.ApplyEnterpriseHardenedPreset)
@@ -1204,7 +1212,7 @@ internal static class SetupInstaller
             {
                 if (TryWriteAtomicText(programDataDir, "managed-policy.json", policyJson, out var policyDest))
                 {
-                    report($"Enterprise managed policy deployed to {policyDest} (Strict Offline={(options.ForceStrictOfflinePreset ? "ON" : "OFF")}).");
+                    report($"Enterprise managed policy deployed to {policyDest} (Strict Offline={(strictOfflineInPolicy ? "ON" : "OFF")}).");
                 }
                 else
                 {
@@ -1232,7 +1240,7 @@ internal static class SetupInstaller
             }
 
             var tmp = destinationPath + ".tmp-" + Guid.NewGuid().ToString("N");
-            File.WriteAllText(tmp, content, Encoding.UTF8);
+            File.WriteAllText(tmp, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             File.Move(tmp, destinationPath, overwrite: true);
             return true;
         }

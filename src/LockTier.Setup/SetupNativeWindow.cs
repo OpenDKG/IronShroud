@@ -253,7 +253,7 @@ internal sealed class SetupNativeWindow : IDisposable
         _acceptRisk = options.AcceptRisk;
         _allowManualThreatSharing = options.AllowManualThreatSharing;
         _enableAutomaticThreatSharing = options.EnableAutomaticThreatSharing;
-        _entHardenedPreset = options.ApplyEnterpriseHardenedPreset || true;
+        _entHardenedPreset = options.ApplyEnterpriseHardenedPreset;
         _entStrictOffline = options.ForceStrictOfflinePreset;
         _enterprisePolicyPath = options.PolicyFilePath;
 
