@@ -318,6 +318,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         };
         MiniHome.AttachNeural(LockTierNeural, () => NavigateContextual(LockTierNeural));
         SimpleHome.AttachNeural(LockTierNeural, () => SelectedPage = LockTierNeural);
+        ThreatShield.NeuralProcessSpawnObserver = (procName, pid, exePath, cmdLine) =>
+            LockTierNeural.ObserveProcessSpawn(procName, pid, exePath, cmdLine);
         RegisterOverviewExtensionPages(allPages, interaction);
         Pages = new ObservableCollection<PageViewModel>(allPages);
 

@@ -186,6 +186,12 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly LocalExtensionGuard _extensionGuard = new();
     private readonly PersistenceAndHostsGuard _persistenceAndHostsGuard;
     private readonly RuntimeShieldsCatalog _runtimeShields = new();
+
+    /// <summary>
+    /// Optional non-blocking observer wired by <see cref="ShellViewModel"/> to feed watched
+    /// LOLBin / script command lines into Layer 13 Neural Guard (<c>process_spawn</c> surface).
+    /// </summary>
+    internal Action<string, int, string?, string>? NeuralProcessSpawnObserver { get; set; }
     private static readonly ConcurrentDictionary<int, byte> OwnHelperPids = new();
     private static readonly SemaphoreSlim CmdLineQueryGate = new(1, 1);
     private readonly TamperSentinel _tamperSentinel;
@@ -2586,7 +2592,19 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     match = LocalDataProtectionGuard.EvaluateCommandLineForDataLeak(cmdLine, name);
                     shouldTerminate = match is not null && match.Confidence >= 0.90;
                 }
-                if (match is null || _auditStore.IsTrusted(match.Indicator))
+                if (match is null)
+                {
+                    if (NeuralProcessSpawnObserver is { } observer)
+                    {
+                        string? exePath = null;
+                        try { exePath = proc.MainModule?.FileName; } catch { }
+                        observer(name, pid, exePath, cmdLine);
+                    }
+
+                    continue;
+                }
+
+                if (_auditStore.IsTrusted(match.Indicator))
                 {
                     continue;
                 }

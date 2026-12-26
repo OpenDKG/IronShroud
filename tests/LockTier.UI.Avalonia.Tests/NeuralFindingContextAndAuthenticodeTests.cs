@@ -67,5 +67,26 @@ public sealed class NeuralFindingContextAndAuthenticodeTests
         Assert.Equal(@"C:\Users\dev\AppData\Local\Temp\vs", row.FolderPath);
         Assert.Contains("BackgroundDownload.exe", row.ProcessContextText, StringComparison.Ordinal);
         Assert.Contains("PID 4120", row.ProcessContextText, StringComparison.Ordinal);
+
+        var unixRow = row with { AppPath = "/usr/local/bin/curl" };
+        Assert.Equal("/usr/local/bin", unixRow.FolderPath);
+    }
+
+    [Fact]
+    public void BuildObservedProcessSpawnEvent_sets_process_spawn_surface_and_lolbin_flags()
+    {
+        var ev = LockTierNeuralDashboardPageViewModel.BuildObservedProcessSpawnEvent(
+            "powershell",
+            5432,
+            @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+            "powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand SQBFAFgA");
+
+        Assert.Equal("process_spawn", ev.Surface);
+        Assert.Equal("proc:powershell:5432", ev.EntityId);
+        Assert.True(ev.IsLolbin);
+        Assert.True(ev.IsSystemDir);
+        Assert.True(ev.IsSignedBinary);
+        Assert.False(ev.UserTrustedApp);
+        Assert.Contains("-EncodedCommand", ev.Text, StringComparison.Ordinal);
     }
 }

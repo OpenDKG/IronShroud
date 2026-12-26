@@ -52,16 +52,19 @@ public sealed record NeuralFindingRow(
 
     private static string ResolveFolderPath(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path)) return "—";
-        try
+        if (string.IsNullOrWhiteSpace(path))
         {
-            var dir = Path.GetDirectoryName(path.Trim());
-            return string.IsNullOrWhiteSpace(dir) ? path.Trim() : dir;
+            return "—";
         }
-        catch
+
+        var trimmed = path.Trim().TrimEnd('\\', '/');
+        var lastSep = trimmed.LastIndexOfAny(['\\', '/']);
+        if (lastSep > 0)
         {
-            return path.Trim();
+            return trimmed[..lastSep];
         }
+
+        return trimmed.Length > 0 ? trimmed : "—";
     }
 }
 
@@ -115,15 +118,14 @@ public sealed record NeuralTrackedEntityRow(
             return "—";
         }
 
-        try
+        var trimmed = appPath.Trim().TrimEnd('\\', '/');
+        var lastSep = trimmed.LastIndexOfAny(['\\', '/']);
+        if (lastSep > 0)
         {
-            var dir = Path.GetDirectoryName(appPath.Trim());
-            return string.IsNullOrWhiteSpace(dir) ? appPath.Trim() : dir;
+            return trimmed[..lastSep];
         }
-        catch
-        {
-            return appPath.Trim();
-        }
+
+        return trimmed.Length > 0 ? trimmed : "—";
     }
 }
 
@@ -421,6 +423,117 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             DestPort: port,
             Domain: isIpLiteral ? string.Empty : host,
             UserTrustedApp: userTrusted);
+    }
+
+    /// <summary>
+    /// Feeds live watched LOLBin / script process command lines from Command Guard into LockTier
+    /// Neural's <c>process_spawn</c> surface (non-blocking bounded queue, 10-minute dedupe, no-op when OFF).
+    /// </summary>
+    public void ObserveProcessSpawn(string processName, int processId, string? appPath, string commandLine)
+    {
+        if (_disposed || !NeuralEnabled || !_client.IsRunning || string.IsNullOrWhiteSpace(commandLine))
+        {
+            return;
+        }
+
+        var trimmedCmd = commandLine.Trim();
+        if (trimmedCmd.Length < 12)
+        {
+            return;
+        }
+
+        var normalizedApp = NormalizeProcessFamily(SanitizeObservedLabel(processName, 128));
+        if (normalizedApp.Length == 0)
+        {
+            normalizedApp = "unknown";
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var key = $"proc:{normalizedApp}:{trimmedCmd.GetHashCode(StringComparison.OrdinalIgnoreCase):x8}";
+        if (_observedFlows.TryGetValue(key, out var until) && until > now)
+        {
+            return;
+        }
+
+        _observedFlows[key] = now.AddMinutes(10);
+        if (_observedFlows.Count > 512)
+        {
+            PruneObservedFlows(now);
+        }
+
+        var ev = BuildObservedProcessSpawnEvent(processName, processId, appPath, trimmedCmd);
+        if (_entityAppPaths is not null && !string.IsNullOrWhiteSpace(appPath))
+        {
+            if (_entityAppPaths.Count >= 512)
+            {
+                _entityAppPaths.Clear();
+            }
+
+            _entityAppPaths[ev.EntityId] = appPath.Trim();
+        }
+
+        if (_entityProcessIds is not null && processId > 0)
+        {
+            if (_entityProcessIds.Count >= 512)
+            {
+                _entityProcessIds.Clear();
+            }
+
+            _entityProcessIds[ev.EntityId] = processId;
+        }
+
+        _ = _client.TryEnqueue(ev);
+    }
+
+    internal static NormalizedBehaviorEvent BuildObservedProcessSpawnEvent(
+        string processName,
+        int processId,
+        string? appPath,
+        string commandLine)
+    {
+        var normalizedApp = NormalizeProcessFamily(SanitizeObservedLabel(processName, 128));
+        if (normalizedApp.Length == 0)
+        {
+            normalizedApp = "unknown";
+        }
+
+        var path = (appPath ?? string.Empty).Trim();
+        var isTempOrDownloads =
+            path.Contains(@"\Temp\", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains(@"\Tmp\", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains(@"\Downloads\", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains(@"\Users\Public\", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/tmp/", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/var/tmp/", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/Downloads/", StringComparison.OrdinalIgnoreCase);
+
+        var isSystemDir =
+            path.Contains(@"\Windows\", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/System/", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/usr/", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/bin/", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/sbin/", StringComparison.OrdinalIgnoreCase);
+
+        var isLolbin = LolbinProcessNames.Contains(normalizedApp);
+        var hasValidTempSignature = isTempOrDownloads && !isLolbin && HasTrustedAuthenticodeSignature(path);
+        var isSigned = isSystemDir || !isTempOrDownloads || hasValidTempSignature;
+        var snippet = commandLine.Trim();
+        if (snippet.Length > 384)
+        {
+            snippet = snippet[..384];
+        }
+
+        return new NormalizedBehaviorEvent(
+            EntityId: processId > 0 ? $"proc:{normalizedApp}:{processId}" : $"proc:{normalizedApp}",
+            Surface: "process_spawn",
+            AppFamily: normalizedApp,
+            ParentClass: isLolbin ? "shell" : "system",
+            Text: snippet,
+            IsSignedBinary: isSigned,
+            IsSystemDir: isSystemDir,
+            IsTempOrDownloads: isTempOrDownloads && !hasValidTempSignature,
+            IsLolbin: isLolbin,
+            UserTrustedApp: !isLolbin && isSigned && !isTempOrDownloads);
     }
 
     internal static bool HasTrustedAuthenticodeSignature(string? filePath)
