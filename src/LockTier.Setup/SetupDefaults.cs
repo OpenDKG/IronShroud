@@ -360,6 +360,11 @@ internal static class SetupDefaults
                 enableAutostartAndFeed: options.EffectiveAutostartAndFeed,
                 marker,
                 report);
+            if (!blackboxInstalled)
+            {
+                TryDisableStaleBlackboxAutoSync();
+            }
+            TryCleanupStaleUpdateDownloads();
             marker["appliedUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             WriteProfile(marker);
 
@@ -451,6 +456,7 @@ internal static class SetupDefaults
         try
         {
             var neuralStore = new NeuralGuardSettingsStore(baseLocalAppData);
+            var edgeMigrationMarker = Path.Combine(lockTierDataDir, "edge-judge-optin-migrated-v131.marker");
             if (!File.Exists(neuralStore.SettingsPath) && !StorageSafety.IsReparsePointInPath(neuralStore.SettingsPath))
             {
                 var neuralSettings = new NeuralGuardSettings(
@@ -461,6 +467,21 @@ internal static class SetupDefaults
                     AutoSyncModel: options.EffectiveNeuralGuard && !options.ForceStrictOfflinePreset,
                     EdgeJudgeEnabled: false);
                 neuralStore.Save(neuralSettings);
+                TryWriteMigrationMarker(edgeMigrationMarker);
+            }
+            else if (!File.Exists(edgeMigrationMarker) &&
+                     !StorageSafety.IsReparsePointInPath(neuralStore.SettingsPath) &&
+                     !StorageSafety.IsReparsePointInPath(edgeMigrationMarker))
+            {
+                // One-time upgrade migration from <= v1.3.0 where EdgeJudgeEnabled defaulted to true:
+                // switch existing installations to opt-in false unless they re-enable it afterward.
+                var existing = neuralStore.Load();
+                if (existing.EdgeJudgeEnabled)
+                {
+                    neuralStore.Save(existing with { EdgeJudgeEnabled = false });
+                }
+
+                TryWriteMigrationMarker(edgeMigrationMarker);
             }
 
             report(options.EffectiveNeuralGuard
@@ -485,6 +506,83 @@ internal static class SetupDefaults
             catch
             {
             }
+        }
+    }
+
+    internal static void TryDisableStaleBlackboxAutoSync(string? localAppDataOverride = null)
+    {
+        try
+        {
+            var baseDir = string.IsNullOrWhiteSpace(localAppDataOverride)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+                : localAppDataOverride;
+            var path = Path.Combine(baseDir, "LockTier", "blackbox-auto-sync.json");
+            if (!File.Exists(path) || StorageSafety.IsReparsePointInPath(path))
+            {
+                return;
+            }
+
+            var store = new BlackboxAutoSyncStore(path);
+            var existing = store.Load();
+            if (existing.Enabled)
+            {
+                store.Save(existing with
+                {
+                    Enabled = false,
+                    LastStatus = "Auto-sync disabled (optional Blackbox module not installed).",
+                });
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    internal static void TryCleanupStaleUpdateDownloads(string? localAppDataOverride = null)
+    {
+        try
+        {
+            var baseDir = string.IsNullOrWhiteSpace(localAppDataOverride)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+                : localAppDataOverride;
+            var updatesDir = Path.Combine(baseDir, "LockTier", "updates");
+            if (!Directory.Exists(updatesDir) || StorageSafety.IsReparsePointInPath(updatesDir))
+            {
+                return;
+            }
+
+            var currentExe = Environment.ProcessPath;
+            foreach (var file in Directory.EnumerateFiles(updatesDir))
+            {
+                if (StorageSafety.IsReparsePointInPath(file))
+                {
+                    continue;
+                }
+
+                var name = Path.GetFileName(file);
+                if (!string.Equals(name, "LockTier-Setup.exe", StringComparison.OrdinalIgnoreCase) &&
+                    !name.EndsWith(".partial", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(currentExe) &&
+                    string.Equals(Path.GetFullPath(file), Path.GetFullPath(currentExe), StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 
@@ -821,6 +919,23 @@ internal static class SetupDefaults
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // The install itself succeeded; the marker is diagnostic only.
+        }
+    }
+
+    private static void TryWriteMigrationMarker(string path)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            File.WriteAllText(path, DateTimeOffset.UtcNow.ToString("O"));
+        }
+        catch
+        {
         }
     }
 }

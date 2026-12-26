@@ -460,6 +460,7 @@ public sealed class UpdateCheckService : IDisposable
         if (!IsNewerVersion(remoteVersion, _currentVersion))
         {
             ClearAvailableState();
+            TryCleanupStaleDownloadedInstallers();
             return false;
         }
 
@@ -550,6 +551,7 @@ public sealed class UpdateCheckService : IDisposable
         if (!IsNewerVersion(remoteVersion, _currentVersion))
         {
             ClearAvailableState();
+            TryCleanupStaleDownloadedInstallers();
             return false;
         }
 
@@ -566,6 +568,62 @@ public sealed class UpdateCheckService : IDisposable
 
         Changed?.Invoke(this, EventArgs.Empty);
         return _isUpdateAvailable;
+    }
+
+    private void TryCleanupStaleDownloadedInstallers()
+    {
+        try
+        {
+            var settingsDirectory = Path.GetDirectoryName(Path.GetFullPath(_settingsStore.SettingsPath));
+            if (string.IsNullOrWhiteSpace(settingsDirectory))
+            {
+                return;
+            }
+
+            var updatesDirectory = Path.Combine(settingsDirectory, "updates");
+            if (!Directory.Exists(updatesDirectory) || StorageSafety.IsReparsePointInPath(updatesDirectory))
+            {
+                return;
+            }
+
+            var currentExe = Environment.ProcessPath;
+            foreach (var file in Directory.EnumerateFiles(updatesDirectory))
+            {
+                if (StorageSafety.IsReparsePointInPath(file))
+                {
+                    continue;
+                }
+
+                var name = Path.GetFileName(file);
+                var isStalePackage =
+                    string.Equals(name, WindowsInstallerName, StringComparison.OrdinalIgnoreCase) ||
+                    name.EndsWith(".partial", StringComparison.OrdinalIgnoreCase) ||
+                    (name.StartsWith("LockTier-", StringComparison.OrdinalIgnoreCase) &&
+                     (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+                      name.EndsWith(".deb", StringComparison.OrdinalIgnoreCase)));
+                if (!isStalePackage)
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(currentExe) &&
+                    string.Equals(Path.GetFullPath(file), Path.GetFullPath(currentExe), StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private async Task<InstallerAsset?> TryReadPlatformInstallerFromChecksumsAsync(
