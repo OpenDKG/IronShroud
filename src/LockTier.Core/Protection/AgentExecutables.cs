@@ -10,6 +10,8 @@ public static class AgentExecutables
     private static readonly string[] Names =
     [
         "opencode",
+        "opencode-cli",
+        "openchamber",
         "codex",
         "claude",
         "cursor",

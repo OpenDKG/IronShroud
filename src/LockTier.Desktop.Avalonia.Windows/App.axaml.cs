@@ -17,6 +17,7 @@ using LockTier.Contracts.NetworkRecovery;
 using LockTier.Infrastructure.Windows;
 using LockTier.Infrastructure.Windows.IpHelper;
 using LockTier.Infrastructure.Windows.Modules;
+using LockTier.Persistence;
 using LockTier.Presentation;
 using LockTier.UI.Avalonia;
 
@@ -132,6 +133,18 @@ public partial class App : Application
             // and prove it with the self-test. Runs off the UI thread so startup stays responsive.
             _ = Task.Run(() =>
             {
+                // Migrate legacy user-profile data (Netpetra / Axiom / Ironshroud -> LockTier) in the
+                // interactive user session before hook maintenance runs, because LockTier.Service runs as
+                // LocalSystem and cannot migrate %LOCALAPPDATA% for the signed-in desktop user.
+                try
+                {
+                    LegacyDataMigration.Migrate(stopLegacyProcesses: false);
+                }
+                catch
+                {
+                    // Legacy data migration is best-effort and must never block startup.
+                }
+
                 // LockTier-managed hooks for detected harnesses, off the UI thread so the window is not held
                 // back. User-authored hooks are preserved. It still finishes before protection is provisioned.
                 AgentHookMaintenance.RunInBackground(

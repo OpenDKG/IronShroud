@@ -82,7 +82,7 @@ public static class LegacyHookIdentity
 
     public static bool IsLegacyManagedText(string? text) =>
         text is not null &&
-        (text.Contains(LegacyIdentity.HookMarker, StringComparison.Ordinal) ||
-         text.Contains("Managed by Axiom", StringComparison.Ordinal) ||
-         text.Contains("Managed by IronShroud", StringComparison.Ordinal));
+        (text.Contains(LegacyIdentity.HookMarker, StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("Managed by Axiom", StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("Managed by IronShroud", StringComparison.OrdinalIgnoreCase));
 }

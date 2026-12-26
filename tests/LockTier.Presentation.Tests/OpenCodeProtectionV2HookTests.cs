@@ -139,4 +139,27 @@ public sealed class OpenCodeProtectionV2HookTests : IDisposable
         Assert.Contains("tool.execute.before", v1, StringComparison.Ordinal);
         Assert.Contains("export const LockTierGuard", v1, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void EnsureInstalled_removes_lowercase_ironshroud_plugins_and_passes_user_state_verify()
+    {
+        var configDir = Path.Combine(_root, ".config", "opencode");
+        var legacyDir = Path.Combine(configDir, "plugins", "ironshroud-blackbox");
+        Directory.CreateDirectory(legacyDir);
+        File.WriteAllText(Path.Combine(legacyDir, "index.ts"), "// Managed by Ironshroud.\nexport default {};");
+        File.WriteAllText(Path.Combine(configDir, "plugins", "ironshroud-blackbox.ts"), "// Managed by Ironshroud.\nexport default {};");
+
+        var protection = new OpenCodeProtection(_root, _root, _root);
+        var userState = new UserStateProtection(_root, _root, _root);
+        var snapshot = userState.Capture(includeDirectories: true);
+
+        Assert.True(protection.EnsureInstalled());
+        Assert.False(Directory.Exists(legacyDir));
+        Assert.False(File.Exists(Path.Combine(configDir, "plugins", "ironshroud-blackbox.ts")));
+
+        var unexpected = userState.Verify(snapshot, protection.AllAllowedHookPaths);
+        Assert.Empty(unexpected);
+        Assert.True(LockTier.Core.Protection.AgentExecutables.IsAgentPath(@"C:\Users\dev\AppData\Local\OpenCode\opencode-cli.exe"));
+        Assert.True(LockTier.Core.Protection.AgentExecutables.IsAgentPath(@"C:\Users\dev\AppData\Local\Programs\OpenChamber\OpenChamber.exe"));
+    }
 }

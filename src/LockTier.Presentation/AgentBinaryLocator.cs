@@ -102,15 +102,25 @@ public static class AgentBinaryLocator
 
     public static bool IsOpenCodeAvailable() =>
         OnPath("opencode") ||
+        OnPath("opencode-cli") ||
         Exists(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "opencode.cmd"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenCode", "OpenCode.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenCode", "opencode-cli.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "opencode", "opencode.exe"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "@opencode-aidesktop", "opencode.exe")) ||
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "OpenCode", "OpenCode.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "@opencode-aidesktop", "opencode.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".opencode", "bin", "opencode.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".opencode", "bin", "opencode")) ||
         MacTools("opencode") || MacExists(Home(".opencode", "bin", "opencode")) || MacApp("OpenCode");
 
     public static bool IsOpenChamberAvailable() =>
         OnPath("openchamber") ||
         Exists(
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "@openchamberelectron", "OpenChamber.exe")) ||
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "openchamber.cmd"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "@openchamberelectron", "OpenChamber.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "OpenChamber", "OpenChamber.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenChamber", "OpenChamber.exe")) ||
         MacTools("openchamber") || MacApp("OpenChamber");
 
     public static bool IsHermesAvailable() => OnPath("hermes") ||

@@ -2558,38 +2558,32 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         var zCode = _zCodeProtection.EnsureInstalled();
         var deepSeek = _deepSeekProtection.EnsureInstalled();
 
-        var allowedHookChanges = new[]
-        {
-            _openCodeProtection.PluginPath,
-            _openCodeProtection.V1PluginPath,
-            _openCodeProtection.LegacyPluginPath,
-            _openCodeProtection.BridgePath,
-            _openCodeProtection.PreRenamePluginDirectory,
-            _openCodeProtection.PreRenameV1PluginPath,
-            _openCodeProtection.PreRenameSingularPluginPath,
-            _openCodeProtection.PreRenameBridgePath,
-            _codexProtection.HooksPath,
-            _codexProtection.HookScriptPath,
-            _claudeProtection.SettingsPath,
-            _claudeProtection.HookScriptPath,
-            _antigravityProtection.HooksPath,
-            _antigravityProtection.HookScriptPath,
-            _cursorProtection.HooksPath,
-            _cursorProtection.HookScriptPath,
-            _copilotProtection.HooksPath,
-            _copilotProtection.HookScriptPath,
-            _copilotProtection.PreRenameHooksPath,
-            _geminiProtection.SettingsPath,
-            _geminiProtection.HookScriptPath,
-            _windsurfProtection.HooksPath,
-            _windsurfProtection.HookScriptPath,
-            _clineProtection.HookPath,
-            _zCodeProtection.ConfigPath,
-            _zCodeProtection.HookScriptPath,
-            _deepSeekProtection.HooksPath,
-            _deepSeekProtection.PatchPath,
-            _deepSeekProtection.HookScriptPath,
-        };
+        var allowedHookChanges = _openCodeProtection.AllAllowedHookPaths
+            .Concat(
+            [
+                _codexProtection.HooksPath,
+                _codexProtection.HookScriptPath,
+                _claudeProtection.SettingsPath,
+                _claudeProtection.HookScriptPath,
+                _antigravityProtection.HooksPath,
+                _antigravityProtection.HookScriptPath,
+                _cursorProtection.HooksPath,
+                _cursorProtection.HookScriptPath,
+                _copilotProtection.HooksPath,
+                _copilotProtection.HookScriptPath,
+                _copilotProtection.PreRenameHooksPath,
+                _geminiProtection.SettingsPath,
+                _geminiProtection.HookScriptPath,
+                _windsurfProtection.HooksPath,
+                _windsurfProtection.HookScriptPath,
+                _clineProtection.HookPath,
+                _zCodeProtection.ConfigPath,
+                _zCodeProtection.HookScriptPath,
+                _deepSeekProtection.HooksPath,
+                _deepSeekProtection.PatchPath,
+                _deepSeekProtection.HookScriptPath,
+            ])
+            .ToArray();
         var unexpectedChanges = await Task.Run(
             () => _userStateProtection.Verify(snapshot, allowedHookChanges)).ConfigureAwait(true);
         if (unexpectedChanges.Count > 0)
@@ -2905,47 +2899,83 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
     private void AddOpenCodeAgents(bool blackboxConnected)
     {
-        if (!_openCodeProtection.IsOpenCodeDetected)
+        if (!_openCodeProtection.IsOpenCodeOrOpenChamberDetected)
         {
             return;
         }
 
         var installed = _openCodeProtection.IsInstalled;
-        var evidence = _agentEvidence.Latest("opencode", EvidenceLifetime);
-        var status = AgentProtectionClassifier.Classify(
-            detected: true,
-            hookConfigured: installed,
-            runtimeObserved: evidence is not null,
-            failureObserved: evidence?.IsFailure == true,
-            blackboxAvailable: blackboxConnected, auditOnly: IsAuditOnly);
-        var detail = !installed
-            ? "OpenCode config detected; guard plugin not installed or a user plugin occupies the path."
-            : evidence is null
-                ? "Guard plugin installed; no hook invocation has been observed yet."
-                : evidence.IsFailure
-                    ? FormatHookFailureDetail(evidence)
-                    : $"Runtime observed: {evidence.EventType} · {evidence.Tool} · {evidence.Timestamp.ToLocalTime():HH:mm:ss}. End-to-end blocking is not verified.";
+        var openCodeRunning = AgentProcessProbe.IsRunning("opencode");
+        var openChamberRunning = AgentProcessProbe.IsRunning("openchamber");
+        var openCodeEvidence = _agentEvidence.Latest("opencode", EvidenceLifetime);
+        var openChamberEvidence = _agentEvidence.Latest("openchamber", EvidenceLifetime);
 
-        ProtectedAgents.Add(new ProtectedAgent(
-            "opencode",
-            _openCodeProtection.ConfigDirectory,
-            status,
-            detail));
+        if (_openCodeProtection.IsOpenCodeDetected)
+        {
+            var effectiveEvidence = openCodeEvidence ?? openChamberEvidence;
+            var status = AgentProtectionClassifier.Classify(
+                detected: true,
+                hookConfigured: installed,
+                runtimeObserved: effectiveEvidence is not null,
+                failureObserved: effectiveEvidence?.IsFailure == true,
+                blackboxAvailable: blackboxConnected,
+                auditOnly: IsAuditOnly,
+                verifiedBlocking: _verifiedBlockingAgents.Contains("opencode"));
+            var detail = !installed
+                ? "OpenCode detected; guard plugin not installed or a user plugin occupies the path. Click 'Install / repair hooks'."
+                : _verifiedBlockingAgents.Contains("opencode")
+                    ? "Guard-level canary test blocked the benign read. The real OpenCode process was not exercised."
+                    : effectiveEvidence is null
+                        ? (openCodeRunning
+                            ? "OpenCode is running; LockTier native plugin is installed (restart OpenCode if it was already open before install)."
+                            : "LockTier native guard plugin installed; start OpenCode to observe runtime hook calls.")
+                        : effectiveEvidence.IsFailure
+                            ? FormatHookFailureDetail(effectiveEvidence)
+                            : $"Runtime observed: {effectiveEvidence.EventType} · {effectiveEvidence.Tool} · {effectiveEvidence.Timestamp.ToLocalTime():HH:mm:ss}.";
+
+            ProtectedAgents.Add(new ProtectedAgent(
+                "opencode",
+                _openCodeProtection.ConfigDirectory,
+                status,
+                detail)
+            {
+                ProcessRunning = openCodeRunning,
+            });
+        }
 
         if (_openCodeProtection.IsOpenChamberDetected)
         {
+            var effectiveChamberEvidence = openChamberEvidence ?? openCodeEvidence;
             var openChamberStatus = AgentProtectionClassifier.Classify(
                 detected: true,
                 hookConfigured: installed,
-                runtimeObserved: false,
-                failureObserved: false,
-                blackboxAvailable: blackboxConnected, auditOnly: IsAuditOnly);
+                runtimeObserved: effectiveChamberEvidence is not null,
+                failureObserved: effectiveChamberEvidence?.IsFailure == true,
+                blackboxAvailable: blackboxConnected,
+                auditOnly: IsAuditOnly,
+                verifiedBlocking: _verifiedBlockingAgents.Contains("openchamber"));
+            var chamberDetail = !installed
+                ? "OpenChamber detected; LockTier OpenCode/OpenChamber guard plugin is not installed. Click 'Install / repair hooks'."
+                : _verifiedBlockingAgents.Contains("openchamber")
+                    ? "Guard-level canary test blocked the benign read via the shared OpenCode/OpenChamber plugin."
+                    : openChamberEvidence is not null
+                        ? (openChamberEvidence.IsFailure
+                            ? FormatHookFailureDetail(openChamberEvidence)
+                            : $"Runtime observed: {openChamberEvidence.EventType} · {openChamberEvidence.Tool} · {openChamberEvidence.Timestamp.ToLocalTime():HH:mm:ss}.")
+                        : openCodeEvidence is not null
+                            ? $"Shared OpenCode engine runtime observed ({openCodeEvidence.EventType} · {openCodeEvidence.Timestamp.ToLocalTime():HH:mm:ss})."
+                            : (openChamberRunning || openCodeRunning
+                                ? "OpenChamber is running; LockTier native plugin is installed (restart OpenChamber if it started before LockTier installed hooks)."
+                                : "OpenChamber detected; shared LockTier OpenCode plugin is installed and ready.");
+
             ProtectedAgents.Add(new ProtectedAgent(
                 "openchamber",
-                _openCodeProtection.OpenChamberPath,
+                _openCodeProtection.OpenChamberTargetPath,
                 openChamberStatus,
-                "OpenChamber detected, but no OpenChamber-specific runtime evidence exists. " +
-                "It shares the OpenCode backend; protection is not verified until a test runs in OpenChamber itself."));
+                chamberDetail)
+            {
+                ProcessRunning = openChamberRunning || openCodeRunning,
+            });
         }
     }
 

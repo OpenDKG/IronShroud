@@ -22,7 +22,7 @@ public static class AgentProcessProbe
             "windsurf" => Running("windsurf"),
             "antigravity" => Running("antigravity"),
             "cline" => Running("cline") || Running("Code"),
-            "opencode" => Running("opencode"),
+            "opencode" => Running("opencode") || Running("opencode-cli"),
             "openchamber" => Running("openchamber"),
             "hermes" => Running("hermes"),
             "openclaw" => Running("openclaw"),

@@ -820,37 +820,32 @@ internal static class SetupInstaller
                     var unexpectedChanges = await Task.Run(
                         () => protection.Verify(
                             protectedBefore,
-                            [
-                                openCodeProtection.PluginPath,
-                                openCodeProtection.V1PluginPath,
-                                openCodeProtection.LegacyPluginPath,
-                                openCodeProtection.BridgePath,
-                                openCodeProtection.PreRenamePluginDirectory,
-                                openCodeProtection.PreRenameV1PluginPath,
-                                openCodeProtection.PreRenameSingularPluginPath,
-                                openCodeProtection.PreRenameBridgePath,
-                                codexProtection.HooksPath,
-                                codexProtection.HookScriptPath,
-                                claudeProtection.SettingsPath,
-                                claudeProtection.HookScriptPath,
-                                antigravityProtection.HooksPath,
-                                antigravityProtection.HookScriptPath,
-                                cursorProtection.HooksPath,
-                                cursorProtection.HookScriptPath,
-                                copilotProtection.HooksPath,
-                                copilotProtection.HookScriptPath,
-                                copilotProtection.PreRenameHooksPath,
-                                geminiProtection.SettingsPath,
-                                geminiProtection.HookScriptPath,
-                                windsurfProtection.HooksPath,
-                                windsurfProtection.HookScriptPath,
-                                clineProtection.HookPath,
-                                zCodeProtection.ConfigPath,
-                                zCodeProtection.HookScriptPath,
-                                deepSeekProtection.HooksPath,
-                                deepSeekProtection.PatchPath,
-                                deepSeekProtection.HookScriptPath,
-                            ]),
+                            openCodeProtection.AllAllowedHookPaths
+                                .Concat(
+                                [
+                                    codexProtection.HooksPath,
+                                    codexProtection.HookScriptPath,
+                                    claudeProtection.SettingsPath,
+                                    claudeProtection.HookScriptPath,
+                                    antigravityProtection.HooksPath,
+                                    antigravityProtection.HookScriptPath,
+                                    cursorProtection.HooksPath,
+                                    cursorProtection.HookScriptPath,
+                                    copilotProtection.HooksPath,
+                                    copilotProtection.HookScriptPath,
+                                    copilotProtection.PreRenameHooksPath,
+                                    geminiProtection.SettingsPath,
+                                    geminiProtection.HookScriptPath,
+                                    windsurfProtection.HooksPath,
+                                    windsurfProtection.HookScriptPath,
+                                    clineProtection.HookPath,
+                                    zCodeProtection.ConfigPath,
+                                    zCodeProtection.HookScriptPath,
+                                    deepSeekProtection.HooksPath,
+                                    deepSeekProtection.PatchPath,
+                                    deepSeekProtection.HookScriptPath,
+                                ])
+                                .ToArray()),
                         cancellationToken).ConfigureAwait(false);
                     if (unexpectedChanges.Count > 0)
                     {
@@ -2146,35 +2141,45 @@ internal static class SetupInstaller
     {
         try
         {
-            var legacyDir = Path.Combine(
+            var localPrograms = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Programs",
-                "Netpetra");
-            if (Directory.Exists(legacyDir) && !StorageSafety.IsReparsePointInPath(legacyDir))
+                "Programs");
+            foreach (var legacyName in new[] { "Netpetra", "Axiom", "Ironshroud", "IronShroud" })
             {
-                foreach (var file in new[] { "Netpetra.Desktop.exe", "Netpetra.Service.exe", "install.json", "LockTier.Desktop.exe", "LockTier.Service.exe" })
+                var legacyDir = Path.Combine(localPrograms, legacyName);
+                if (Directory.Exists(legacyDir) && !StorageSafety.IsReparsePointInPath(legacyDir))
                 {
-                    var path = Path.Combine(legacyDir, file);
-                    if (File.Exists(path) && !StorageSafety.IsReparsePointInPath(path))
+                    foreach (var file in new[]
+                             {
+                                 "Netpetra.Desktop.exe", "Netpetra.Service.exe",
+                                 "Axiom.Desktop.exe", "Axiom.Service.exe",
+                                 "Ironshroud.Desktop.exe", "Ironshroud.Service.exe",
+                                 "IronShroud.Desktop.exe", "IronShroud.Service.exe",
+                                 "install.json", "LockTier.Desktop.exe", "LockTier.Service.exe",
+                             })
                     {
-                        File.Delete(path);
+                        var path = Path.Combine(legacyDir, file);
+                        if (File.Exists(path) && !StorageSafety.IsReparsePointInPath(path))
+                        {
+                            File.Delete(path);
+                        }
                     }
-                }
 
-                var community = Path.Combine(legacyDir, "community");
-                if (Directory.Exists(community) && !StorageSafety.IsReparsePointInPath(community))
-                {
-                    var entries = Directory.EnumerateFileSystemEntries(community).ToArray();
-                    if (entries.Length == 0 ||
-                        (entries.Length == 1 && string.Equals(Path.GetFileName(entries[0]), "feed.json", StringComparison.OrdinalIgnoreCase)))
+                    var community = Path.Combine(legacyDir, "community");
+                    if (Directory.Exists(community) && !StorageSafety.IsReparsePointInPath(community))
                     {
-                        Directory.Delete(community, recursive: true);
+                        var entries = Directory.EnumerateFileSystemEntries(community).ToArray();
+                        if (entries.Length == 0 ||
+                            (entries.Length == 1 && string.Equals(Path.GetFileName(entries[0]), "feed.json", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            Directory.Delete(community, recursive: true);
+                        }
                     }
-                }
 
-                if (!Directory.EnumerateFileSystemEntries(legacyDir).Any())
-                {
-                    Directory.Delete(legacyDir);
+                    if (!Directory.EnumerateFileSystemEntries(legacyDir).Any())
+                    {
+                        Directory.Delete(legacyDir);
+                    }
                 }
             }
 
@@ -2184,16 +2189,22 @@ internal static class SetupInstaller
                 "Windows",
                 "Start Menu",
                 "Programs");
-            var legacyShortcut = Path.Combine(shortcuts, "Netpetra.lnk");
-            if (File.Exists(legacyShortcut))
+            foreach (var shortcutName in new[] { "Netpetra.lnk", "Axiom.lnk", "Ironshroud.lnk", "IronShroud.lnk" })
             {
-                File.Delete(legacyShortcut);
+                var legacyShortcut = Path.Combine(shortcuts, shortcutName);
+                if (File.Exists(legacyShortcut))
+                {
+                    File.Delete(legacyShortcut);
+                }
             }
 
             using var run = Registry.CurrentUser.OpenSubKey(
                 @"Software\Microsoft\Windows\CurrentVersion\Run",
                 writable: true);
-            run?.DeleteValue("Netpetra", throwOnMissingValue: false);
+            foreach (var runValue in new[] { "Netpetra", "Axiom", "Ironshroud", "IronShroud" })
+            {
+                run?.DeleteValue(runValue, throwOnMissingValue: false);
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

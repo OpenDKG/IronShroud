@@ -36,7 +36,7 @@ public static class LegacyDataMigration
 
         var local = LockTierPaths.UserBaseDirectory;
         var common = LockTierPaths.MachineBaseDirectory;
-        foreach (var legacyDir in new[] { LegacyIdentity.DataDirectoryName, "Ironshroud" })
+        foreach (var legacyDir in new[] { LegacyIdentity.DataDirectoryName, "Axiom", "Ironshroud" })
         {
             MigrateDirectory(
                 Path.Combine(local, legacyDir),
