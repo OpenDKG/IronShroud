@@ -693,6 +693,9 @@ public sealed class OpenCodeProtection
                 if (verdict?.highConfidence === true &&
                     typeof risk === "number" && Number.isFinite(risk) && risk >= 0.85 && risk <= 1.0 &&
                     typeof family === "string" && family && family !== "benign") {
+                  if (/^(?:bash\s+-(?:l?c|c)\s+['"])?\s*(?:command\s+-v|which|type\s+-a|where(?:\.exe)?)\s+[A-Za-z0-9._-]+(?:\s*>\s*\/dev\/null(?:\s+2>&1)?)?(?:\s*&&\s*echo\s+[A-Za-z0-9._-]+)?\s*['"]?$/i.test(body)) {
+                    return null
+                  }
                   const pct = Math.round(risk * 100)
                   return {
                     code: "neural-preexec",

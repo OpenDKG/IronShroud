@@ -4389,6 +4389,12 @@ public static class AgentCommandGuard
                     and family
                     and family != "benign"
                 ):
+                    if _re.match(
+                        r"^(?:bash\s+-(?:l?c|c)\s+['\"])?\s*(?:command\s+-v|which|type\s+-a|where(?:\.exe)?)\s+[A-Za-z0-9._-]+(?:\s*>\s*/dev/null(?:\s+2>&1)?)?(?:\s*&&\s*echo\s+[A-Za-z0-9._-]+)?\s*['\"]?$",
+                        body,
+                        _re.IGNORECASE,
+                    ):
+                        return None
                     pct = int(round(float(risk) * 100.0))
                     return (
                         "neural-preexec",

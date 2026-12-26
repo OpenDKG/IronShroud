@@ -375,6 +375,9 @@ public static class AgentNativeHookScript
                 if (verdict?.highConfidence === true &&
                     typeof risk === "number" && Number.isFinite(risk) && risk >= 0.85 && risk <= 1.0 &&
                     typeof family === "string" && family && family !== "benign") {
+                  if (/^(?:bash\s+-(?:l?c|c)\s+['"])?\s*(?:command\s+-v|which|type\s+-a|where(?:\.exe)?)\s+[A-Za-z0-9._-]+(?:\s*>\s*\/dev\/null(?:\s+2>&1)?)?(?:\s*&&\s*echo\s+[A-Za-z0-9._-]+)?\s*['"]?$/i.test(body)) {
+                    return null
+                  }
                   const pct = Math.round(risk * 100)
                   return {
                     code: "neural-preexec",
@@ -1025,6 +1028,9 @@ public static class AgentNativeHookScript
                     $risk = [double](Get-Prop $verdict 'riskScore')
                     $family = [string](Get-Prop $verdict 'family')
                     if ($highConf -and $risk -ge 0.85 -and $risk -le 1.0 -and -not [string]::IsNullOrWhiteSpace($family) -and $family -ne 'benign') {
+                        if ($body -match '^(?:bash\s+-(?:l?c|c)\s+[''"])?\s*(?:command\s+-v|which|type\s+-a|where(?:\.exe)?)\s+[A-Za-z0-9._-]+(?:\s*>\s*/dev/null(?:\s+2>&1)?)?(?:\s*&&\s*echo\s+[A-Za-z0-9._-]+)?\s*[''"]?$') {
+                            return $null
+                        }
                         $pct = [int][Math]::Round($risk * 100)
                         return @{ Code = 'neural-preexec'; Message = "LockTier Neural Guard blocked this call before execution ($family, $pct% confidence)." }
                     }
