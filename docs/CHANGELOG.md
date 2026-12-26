@@ -1,3 +1,18 @@
+## What's in 1.3.2
+
+- **Native Agent Hook Parity, Zero-FP Neural Pre-Execution & Native Prompt-Injection Quarantine:**
+  - Synchronized all 11 Python-free native agent hooks (`OpenCode`/`OpenChamber`, `Claude Code`, `Codex`, `Cursor`, `Windsurf`, `GitHub Copilot`, `Gemini CLI`, `Antigravity`, `Cline`, `ZCode`, `DeepSeek`) with UI-persisted `agent-guard-mode.txt` (`block` / `audit` / `off`), `agent-guard-paths.json`, `guard-failure-policy.txt`, and `neural-guard-settings.json` (`preExecutionAgentGuardEnabled`, `preExecutionMode`).
+  - Added an explicit **`Off`** option alongside `Block` and `Audit` plus a **Strict Fail-Closed** toggle in *Agent Dashboard*, updated status labels for native Python-free hooks, and fixed `AgentHookProbe` Node/Bun runtime resolution with live evidence fallback.
+  - Fixed synthetic Neural pre-execution feature-vector bias (`[0.8, 0.5, 1.0, ...]`) that caused false positives on benign commands (`echo`, `read`, `Get-Process`, `webfetch`) and tightened the `/local state` credential-store regex so benign registry/DoH checks are no longer falsely flagged (verified live against real `locktier-neurald.exe` ONNX `v1.3.4`: **0 / 12** benign hook FP, **0 / 28** complex dev command FP, **6 / 6** real attacks blocked).
+  - Implemented native zero-Python **Prompt-Injection Quarantine** (10-minute session quarantine file on injection detection) with proper Claude `UserPromptSubmit` `{"decision":"block"}` schema output, plus `write`/`edit` content scanning and deeper `x402`/ERC-20/Permit2 payment guard patterns in native hooks.
+- **Clipboard Shield Prose Exemption (Zero Developer Copy/Paste Friction):**
+  - Exempted multi-paragraph prose documents (audit reports, chat transcripts, documentation snippets mentioning security commands in explanation rather than executable shell pipelines) from ClickFix clipboard wiping while keeping live ClickFix one-liners, `mshta`/`certutil`/encoded PowerShell lures, crypto clippers, and pasted secret tokens strictly blocked/auto-cleared (verified **0 / 20** benign FP, **6 / 6** malicious caught).
+- **Wire-Level Privacy Hardening & Upgrade Hygiene:**
+  - Migrated legacy `EdgeJudgeEnabled: true` to opt-in `false` on upgrade from `v1.3.0`/`v1.3.1`, automatically cleaned stale `updates\LockTier-Setup.exe` downloads after setup, and disabled unused `blackbox-auto-sync.json` when Blackbox is not installed.
+  - Gated CLI `X-Client-App: locktier-cli` strictly on opt-in Community Sharing (matching Desktop), cleared `X-Client-*` headers immediately on toggle off, removed automatic background DNS blocklist `POST /v1/submit` (preserving zero-browsing-history guarantees even when Community Sharing is enabled), and documented the exact `/v1/neural/telemetry` 5-field enum schema in `docs/SECURITY_MODEL.md`.
+  - Extended cold-boot `locktier-neurald.exe` readiness wait to 20s with automatic stale `neurald-endpoint.json` cleanup and fixed Edge Judge status badge wording.
+  - Hardened `guard.opendkg.org` Worker to require explicit opt-in `X-Client-App` for node presence (zero KV writes on passive read-only `GET`), enforce a strict 4-key allowlist (`HTTP 400` on unexpected fields) on `POST /v1/neural/judge`, and sanitize `POST /v1/submit` evidence fields.
+
 ## What's in 1.3.1
 
 - **Zero-Python Native AI Agent Hooks Across All 11 Harnesses + Out-of-the-Box Secret DLP & Payment Guard:**
