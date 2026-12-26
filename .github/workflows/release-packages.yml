@@ -331,8 +331,17 @@ jobs:
             tar -xzf "$RUNNER_TEMP/onnxruntime-osx-arm64-1.32.0.tgz" -C "$RUNNER_TEMP/ort-macos"
             find "$RUNNER_TEMP/ort-macos" -name 'libonnxruntime*.dylib' -exec cp -a {} artifacts/publish/companions/ \;
           else
-            brew install onnxruntime
-            cp -a "$(brew --prefix onnxruntime)"/lib/libonnxruntime*.dylib artifacts/publish/companions/
+            # Homebrew dropped macOS Intel bottles (Sept 2026), causing brew install onnxruntime to
+            # compile protobuf + onnxruntime from source and hit the 45-minute CI timeout. Download
+            # Microsoft's official prebuilt SHA-256-verified osx-x86_64 archive directly instead.
+            curl --fail --silent --show-error --location \
+              https://github.com/microsoft/onnxruntime/releases/download/v1.23.2/onnxruntime-osx-x86_64-1.23.2.tgz \
+              -o "$RUNNER_TEMP/onnxruntime-osx-x86_64-1.23.2.tgz"
+            printf '%s  %s\n' d10359e16347b57d9959f7e80a225a5b4a66ed7d7e007274a15cae86836485a6 \
+              "$RUNNER_TEMP/onnxruntime-osx-x86_64-1.23.2.tgz" | shasum -a 256 --check
+            mkdir -p "$RUNNER_TEMP/ort-macos-x64"
+            tar -xzf "$RUNNER_TEMP/onnxruntime-osx-x86_64-1.23.2.tgz" -C "$RUNNER_TEMP/ort-macos-x64"
+            find "$RUNNER_TEMP/ort-macos-x64" -name 'libonnxruntime*.dylib' -exec cp -a {} artifacts/publish/companions/ \;
           fi
           ls -la artifacts/publish/companions/libonnxruntime*.dylib
       - name: Package, sign and verify ${{ matrix.rid }}
