@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Text.Json;
+using LockTier.Contracts;
 using LockTier.Contracts.NetworkRecovery;
 using LockTier.Core.Firewall;
 using LockTier.Core.Protection;
@@ -75,7 +77,76 @@ builder.Services.AddSingleton<PipeServerWorker>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<PipeServerWorker>());
 
 // Establish the persisted consent before the first request can read the capabilities.
-ProtectionWriteConsent.Set(new ProtectionSettingsStore().Load().Enabled);
+var initialProtectionSettings = new ProtectionSettingsStore().Load();
+ProtectionWriteConsent.Set(initialProtectionSettings.Enabled);
+
+// Ensure the background SYSTEM/root service honors both machine-wide service-offline-mode.json
+// and the interactive desktop owner's Strict Offline Mode toggle (locktierguard-mode.json).
+StrictOfflineGate.RegisterServiceOfflineCheck(() =>
+{
+    static bool TryReadFlag(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) || MachineStateSecurity.IsReparsePointInPath(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            var info = new FileInfo(path);
+            if (info.Length <= 0 || info.Length > 8192)
+            {
+                return false;
+            }
+
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var doc = JsonDocument.Parse(stream);
+            return doc.RootElement.ValueKind == JsonValueKind.Object &&
+                   doc.RootElement.TryGetProperty("offlineMode", out var prop) &&
+                   prop.ValueKind == JsonValueKind.True;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // Fail closed if an existing offline-mode file is unreadable/corrupted.
+            return true;
+        }
+    }
+
+    var machineRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "LockTier");
+    var machineOfflinePath = Path.Combine(machineRoot, "service-offline-mode.json");
+    if (TryReadFlag(machineOfflinePath))
+    {
+        return true;
+    }
+
+#if WINDOWS
+    try
+    {
+        var sid = new ProtectionSettingsStore().Load().AllowedSid;
+        if (!string.IsNullOrWhiteSpace(sid))
+        {
+            using var profileKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                $@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\{sid}", writable: false);
+            var profileDir = profileKey?.GetValue("ProfileImagePath") as string;
+            if (!string.IsNullOrWhiteSpace(profileDir) && Directory.Exists(profileDir))
+            {
+                var userModePath = Path.Combine(profileDir, "AppData", "Local", "LockTier", "locktierguard-mode.json");
+                if (TryReadFlag(userModePath))
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    catch
+    {
+    }
+#endif
+
+    return false;
+});
 
 var host = builder.Build();
 try

@@ -18,6 +18,8 @@ public static class StrictOfflineGate
 
     private static volatile Func<bool>? _managedPolicyOfflineCheck;
 
+    private static volatile Func<bool>? _serviceOfflineCheck;
+
     /// <summary>
     /// Test-only seam for redirecting the default <c>locktierguard-mode.json</c> lookup so tests can
     /// verify override-to-default fallback without touching the real user profile.
@@ -31,6 +33,14 @@ public static class StrictOfflineGate
     /// </summary>
     public static void RegisterManagedPolicyOfflineCheck(Func<bool>? check) =>
         _managedPolicyOfflineCheck = check;
+
+    /// <summary>
+    /// Registers an optional service-side offline check (wired by <c>LockTier.Service</c>) so a
+    /// background SYSTEM/root daemon honors the interactive user's Strict Offline Mode toggle and
+    /// machine-wide <c>service-offline-mode.json</c>.
+    /// </summary>
+    public static void RegisterServiceOfflineCheck(Func<bool>? check) =>
+        _serviceOfflineCheck = check;
 
     public static bool IsActive()
     {
@@ -52,6 +62,22 @@ public static class StrictOfflineGate
             catch
             {
                 // Fail closed if the managed-policy probe fails unexpectedly.
+                return true;
+            }
+        }
+
+        var serviceCheck = _serviceOfflineCheck;
+        if (serviceCheck is not null)
+        {
+            try
+            {
+                if (serviceCheck())
+                {
+                    return true;
+                }
+            }
+            catch
+            {
                 return true;
             }
         }
