@@ -17,7 +17,8 @@ public sealed class RansomwareContainmentTests
         Assert.True(RansomwareContainment.IsProtectedFromTermination(3333, "devenv.exe", @"C:\Program Files\Microsoft Visual Studio\devenv.exe"));
         Assert.True(RansomwareContainment.IsProtectedFromTermination(4444, "svchost.exe", @"C:\Windows\System32\svchost.exe"));
 
-        Assert.False(RansomwareContainment.IsProtectedFromTermination(9876, "cryptolocker.exe", @"C:\Users\alice\Downloads\cryptolocker.exe"));
+        var attackerPath = Path.Combine(Path.GetTempPath(), "cryptolocker.exe");
+        Assert.False(RansomwareContainment.IsProtectedFromTermination(9876, "cryptolocker.exe", attackerPath));
     }
 
     [Fact]
@@ -26,10 +27,11 @@ public sealed class RansomwareContainmentTests
         var prevResolver = RansomwareContainment.LockingProcessResolverForTests;
         var prevKill = RansomwareContainment.ProcessTerminatorForTests;
         var killedPids = new List<int>();
+        var evilEncryptorPath = Path.Combine(Path.GetTempPath(), "evil_encryptor.exe");
         RansomwareContainment.LockingProcessResolverForTests = _ =>
         [
             (1000, "explorer.exe", @"C:\Windows\explorer.exe"),
-            (9999, "evil_encryptor.exe", @"C:\Users\alice\AppData\Local\Temp\evil_encryptor.exe"),
+            (9999, "evil_encryptor.exe", evilEncryptorPath),
         ];
         RansomwareContainment.ProcessTerminatorForTests = pid =>
         {

@@ -159,7 +159,7 @@ public sealed class OpenCodeProtectionV2HookTests : IDisposable
 
         var unexpected = userState.Verify(snapshot, protection.AllAllowedHookPaths);
         Assert.Empty(unexpected);
-        Assert.True(LockTier.Core.Protection.AgentExecutables.IsAgentPath(@"C:\Users\dev\AppData\Local\OpenCode\opencode-cli.exe"));
-        Assert.True(LockTier.Core.Protection.AgentExecutables.IsAgentPath(@"C:\Users\dev\AppData\Local\Programs\OpenChamber\OpenChamber.exe"));
+        Assert.True(LockTier.Core.Protection.AgentExecutables.IsAgentPath(Path.Combine(_root, "OpenCode", "opencode-cli.exe")));
+        Assert.True(LockTier.Core.Protection.AgentExecutables.IsAgentPath(Path.Combine(_root, "OpenChamber", "OpenChamber.exe")));
     }
 }
