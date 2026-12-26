@@ -534,7 +534,8 @@
                         <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
                           <controls:LockTierSelectableTextBlock Text="{Binding AppFamily}" FontSize="11.5" FontWeight="SemiBold"
                                                                   Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                          <controls:LockTierSelectableTextBlock Text="{Binding LastSurfaceLabel, StringFormat=Last surface: {0}}" FontSize="10"
+                          <controls:LockTierSelectableTextBlock Text="{Binding SubtitleSummaryText}" FontSize="10"
+                                                                  ToolTip.Tip="{Binding AppPath}"
                                                                   Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding EventsCountText}" Classes="mono" FontSize="10.5"
@@ -601,6 +602,13 @@
                                                                 Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
                       </StackPanel>
                     </Grid>
+
+                    <StackPanel IsVisible="{Binding SelectedTrackedEntity.HasAppPath}" Spacing="2">
+                      <controls:LockTierSelectableTextBlock Text="APP FOLDER (LOCAL ONLY)" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      <controls:LockTierSelectableTextBlock Text="{Binding SelectedTrackedEntity.FolderPath}" Classes="mono" FontSize="10"
+                                                              ToolTip.Tip="{Binding SelectedTrackedEntity.AppPath}"
+                                                              Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                    </StackPanel>
 
                     <StackPanel Spacing="2">
                       <controls:LockTierSelectableTextBlock Text="WHAT THIS MEANS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource LockTier.TextMuted}" />

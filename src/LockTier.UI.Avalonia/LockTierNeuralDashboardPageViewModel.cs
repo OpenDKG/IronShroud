@@ -70,7 +70,8 @@ public sealed record NeuralTrackedEntityRow(
     string LastSurfaceLabel,
     float MaxRiskScore,
     bool HasAlert,
-    DateTimeOffset LastSeenUtc)
+    DateTimeOffset LastSeenUtc,
+    string? AppPath = null)
 {
     public string LastSeenLabel => LastSeenUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     public string LastSeenDateTimeLabel => LastSeenUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
@@ -79,6 +80,29 @@ public sealed record NeuralTrackedEntityRow(
     public string StatusLabel => HasAlert ? "ALERTED" : "CLEAR";
     public string StatusBadge => $"{MaxScoreText} · {StatusLabel}";
     public bool IsClear => !HasAlert;
+    public bool HasAppPath => !string.IsNullOrWhiteSpace(AppPath);
+    public string FolderPath => ResolveFolderPath(AppPath);
+    public string SubtitleSummaryText => HasAppPath
+        ? $"{LastSurfaceLabel} · {FolderPath}"
+        : $"Last surface: {LastSurfaceLabel}";
+
+    private static string ResolveFolderPath(string? appPath)
+    {
+        if (string.IsNullOrWhiteSpace(appPath))
+        {
+            return "—";
+        }
+
+        try
+        {
+            var dir = Path.GetDirectoryName(appPath.Trim());
+            return string.IsNullOrWhiteSpace(dir) ? appPath.Trim() : dir;
+        }
+        catch
+        {
+            return appPath.Trim();
+        }
+    }
 }
 
 /// <summary>
@@ -116,6 +140,8 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     private readonly Dictionary<string, DateTimeOffset> _observedFlows = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> _recentFindingDedupe = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, NeuralTrackedEntityRow> _trackedEntityMap = new(StringComparer.OrdinalIgnoreCase);
+    // Strictly UI-local app-path map for Tracked Entities folder display (never sent to neurald or cloud).
+    private readonly ConcurrentDictionary<string, string> _entityAppPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<(NormalizedBehaviorEvent Ev, NeuralScoreResult Score, DateTimeOffset NowUtc)> _pendingScoredEvents = new();
     private int _scoredFlushScheduled;
     private const int MaxRecentScoredEvents = 100;
@@ -205,6 +231,18 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                 continue;
             }
 
+            // Skip Windows kernel unowned / closing TIME_WAIT sockets (PID 0) unless touching a
+            // high-risk C2 port — they have no owning process and otherwise flood Tracked Entities
+            // with noisy "system · unowned (pid 0)" entries.
+            var isKernelUnownedOrTimeWait =
+                row.ProcessId <= 0 ||
+                string.Equals(row.State, "TimeWait", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(row.State, "TIME_WAIT", StringComparison.OrdinalIgnoreCase);
+            if (isKernelUnownedOrTimeWait && !HighRiskC2Ports.Contains(port))
+            {
+                continue;
+            }
+
             var appName = SanitizeObservedLabel(row.AppDisplayName, 128);
             if (appName.Length == 0)
             {
@@ -225,6 +263,15 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             }
 
             var ev = BuildObservedNetworkFlowEvent(appName, appPath, host, port, isLocalOrPrivate);
+            if (!string.IsNullOrWhiteSpace(appPath))
+            {
+                if (_entityAppPaths.Count >= 512)
+                {
+                    _entityAppPaths.Clear();
+                }
+
+                _entityAppPaths[ev.EntityId] = appPath.Trim();
+            }
 
             if (_client.TryEnqueue(ev))
             {
@@ -1426,7 +1473,8 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     {
         var row = rowParam ?? SelectedTrackedEntity;
         if (row is null) return;
-        var summary = $"[{row.LastSeenDateTimeLabel}] {row.StatusLabel} (Max {row.MaxScoreText}) | {row.AppFamily} | {row.EventsCountText} | Last surface: {row.LastSurfaceLabel}";
+        var folderSegment = row.HasAppPath ? $" | Folder: {row.FolderPath}" : string.Empty;
+        var summary = $"[{row.LastSeenDateTimeLabel}] {row.StatusLabel} (Max {row.MaxScoreText}) | {row.AppFamily}{folderSegment} | {row.EventsCountText} | Last surface: {row.LastSurfaceLabel}";
         await _ui.CopyTextAsync(summary, CancellationToken.None).ConfigureAwait(true);
         CopyStatusText = "Copied entity summary to clipboard.";
         HasCopyStatus = true;
@@ -1441,6 +1489,8 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         {
             entity_id = row.EntityId,
             app_family = row.AppFamily,
+            app_folder = row.HasAppPath ? row.FolderPath : null,
+            app_path = row.HasAppPath ? row.AppPath : null,
             status = row.StatusLabel,
             events_scored = row.EventsCount,
             max_risk_score = Math.Round(row.MaxRiskScore, 4),
@@ -1851,6 +1901,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             SelectedScoredEvent ??= eventRow;
 
             var entityKey = string.IsNullOrWhiteSpace(ev.EntityId) ? appFamily : ev.EntityId;
+            _entityAppPaths.TryGetValue(entityKey, out var knownAppPath);
             if (_trackedEntityMap.TryGetValue(entityKey, out var existing))
             {
                 var updated = existing with
@@ -1860,6 +1911,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                     MaxRiskScore = Math.Max(existing.MaxRiskScore, score.RiskScore),
                     HasAlert = existing.HasAlert || score.Advisory || score.HighConfidence,
                     LastSeenUtc = nowUtc,
+                    AppPath = !string.IsNullOrWhiteSpace(knownAppPath) ? knownAppPath : existing.AppPath,
                 };
                 _trackedEntityMap[entityKey] = updated;
                 var idx = TrackedEntities.IndexOf(existing);
@@ -1891,7 +1943,8 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                     LastSurfaceLabel: surfaceLabel,
                     MaxRiskScore: score.RiskScore,
                     HasAlert: score.Advisory || score.HighConfidence,
-                    LastSeenUtc: nowUtc);
+                    LastSeenUtc: nowUtc,
+                    AppPath: knownAppPath);
                 _trackedEntityMap[entityKey] = created;
                 TrackedEntities.Insert(0, created);
                 SelectedTrackedEntity ??= created;
@@ -1900,6 +1953,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                     var dropped = TrackedEntities[^1];
                     TrackedEntities.RemoveAt(TrackedEntities.Count - 1);
                     _trackedEntityMap.Remove(dropped.EntityId);
+                    _entityAppPaths.TryRemove(dropped.EntityId, out _);
                 }
             }
         }
