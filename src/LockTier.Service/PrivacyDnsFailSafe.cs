@@ -132,8 +132,8 @@ public static class PrivacyDnsFailSafe
         }
 
         var currentIps = adapter.GetIPProperties().DnsAddresses;
-        var firstV4 = currentIps.FirstOrDefault(address => address.AddressFamily == AddressFamily.InterNetwork);
-        if (firstV4 is not null && IPAddress.IsLoopback(firstV4))
+        var (needsV4, needsV6) = NeedsDnsPointing(currentIps);
+        if (!needsV4 && !needsV6)
         {
             LastError = null;
             return false;
@@ -154,26 +154,43 @@ public static class PrivacyDnsFailSafe
         var ipv4Plan = DnsAdapterPlan.Build(
             resolverAddress,
             previous.Where(text => IPAddress.TryParse(text, out var addr) && !addr.IsIPv6SiteLocal));
-        if (!DnsAdapterPlan.HasFallback(ipv4Plan))
-        {
-            LastError = $"Adapter '{adapter.Name}' has no valid IPv4 fallback DNS/gateway yet.";
-            return false;
-        }
-
         var ipv6Plan = DnsAdapterPlan.Build(
             IPAddress.IPv6Loopback.ToString(),
             previous.Where(text => IPAddress.TryParse(text, out var addr) && !addr.IsIPv6SiteLocal));
 
+        var applyV4 = needsV4 && DnsAdapterPlan.HasFallback(ipv4Plan);
+        var applyV6 = needsV6 && DnsAdapterPlan.HasFallback(ipv6Plan);
+        if (!applyV4 && !applyV6)
+        {
+            LastError = needsV4
+                ? $"Adapter '{adapter.Name}' has no valid IPv4 fallback DNS/gateway yet."
+                : $"Adapter '{adapter.Name}' has no valid IPv6 fallback DNS/gateway yet.";
+            return false;
+        }
+
         var aliasLiteral = EscapePowerShellSingleQuoted(adapter.Name);
         var backupLiteral = EscapePowerShellSingleQuoted(BackupPath);
-        var setV4 = $"Set-DnsClientServerAddress -InterfaceAlias $alias -ServerAddresses @('" +
-                    string.Join("','", ipv4Plan.Select(EscapePowerShellSingleQuoted)) + "')";
-        var netshPrimary = $"netsh interface ipv4 set dnsservers name=\"$alias\" static '{EscapePowerShellSingleQuoted(ipv4Plan[0])}' validate=no | Out-Null";
-        var netshSecondary = string.Join("\n", ipv4Plan.Skip(1).Select((addr, i) =>
-            $"netsh interface ipv4 add dnsservers name=\"$alias\" '{EscapePowerShellSingleQuoted(addr)}' index={i + 2} validate=no | Out-Null"));
-        var setV6 = DnsAdapterPlan.HasFallback(ipv6Plan)
-            ? "try { Set-DnsClientServerAddress -InterfaceAlias $alias -ServerAddresses @('" +
-              string.Join("','", ipv6Plan.Select(EscapePowerShellSingleQuoted)) + "') } catch { }"
+        var setV4Block = applyV4
+            ? $$"""
+                try {
+                  Set-DnsClientServerAddress -InterfaceAlias $alias -ServerAddresses @('{{string.Join("','", ipv4Plan.Select(EscapePowerShellSingleQuoted))}}')
+                } catch {
+                  netsh interface ipv4 set dnsservers name="$alias" static '{{EscapePowerShellSingleQuoted(ipv4Plan[0])}}' validate=no | Out-Null
+                  {{string.Join("\n  ", ipv4Plan.Skip(1).Select((addr, i) => $"netsh interface ipv4 add dnsservers name=\"$alias\" '{EscapePowerShellSingleQuoted(addr)}' index={i + 2} validate=no | Out-Null"))}}
+                }
+                """
+            : string.Empty;
+        var setV6Block = applyV6
+            ? $$"""
+                try {
+                  Set-DnsClientServerAddress -InterfaceAlias $alias -ServerAddresses @('{{string.Join("','", ipv6Plan.Select(EscapePowerShellSingleQuoted))}}')
+                } catch {
+                  try {
+                    netsh interface ipv6 set dnsservers name="$alias" static '{{EscapePowerShellSingleQuoted(ipv6Plan[0])}}' validate=no | Out-Null
+                    {{string.Join("\n    ", ipv6Plan.Skip(1).Select((addr, i) => $"netsh interface ipv6 add dnsservers name=\"$alias\" '{EscapePowerShellSingleQuoted(addr)}' index={i + 2} validate=no | Out-Null"))}}
+                  } catch { }
+                }
+                """
             : string.Empty;
 
         var script = $$"""
@@ -198,18 +215,31 @@ public static class PrivacyDnsFailSafe
                 interfaces = $entries
               } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $backup -Encoding UTF8
             }
-            try {
-              {{setV4}}
-            } catch {
-              {{netshPrimary}}
-              {{netshSecondary}}
-            }
-            {{setV6}}
+            {{setV4Block}}
+            {{setV6Block}}
             ipconfig /flushdns | Out-Null
             Write-Host "Privacy Shield DNS automatically pointed '$alias' at the loopback resolver."
             """;
 
         return RunHiddenPowerShell(script);
+    }
+
+    internal static (bool NeedsV4, bool NeedsV6) NeedsDnsPointing(IEnumerable<IPAddress> currentIps)
+    {
+        var list = currentIps as IList<IPAddress> ?? currentIps.ToArray();
+        var firstV4 = list.FirstOrDefault(address => address.AddressFamily == AddressFamily.InterNetwork);
+        var needsV4 = firstV4 is null || !IPAddress.IsLoopback(firstV4);
+
+        var validV6 = list
+            .Where(address => address.AddressFamily == AddressFamily.InterNetworkV6 &&
+                              !address.IsIPv6SiteLocal &&
+                              !address.IsIPv6Multicast &&
+                              !IPAddress.IPv6Any.Equals(address))
+            .ToArray();
+        var hasNonLoopbackV6 = validV6.Any(address => !IPAddress.IsLoopback(address));
+        var needsV6 = hasNonLoopbackV6 && !IPAddress.IsLoopback(validV6[0]);
+
+        return (needsV4, needsV6);
     }
 
     /// <summary>
@@ -299,7 +329,8 @@ public static class PrivacyDnsFailSafe
 
     /// <summary>
     /// Selects candidate fallback DNS servers from saved backup entries, current adapter entries,
-    /// and gateway/DHCP addresses, ignoring loopback-only entries until a valid IPv4 fallback is found.
+    /// and gateway/DHCP addresses, preserving both IPv4 and IPv6 fallbacks independently so a saved
+    /// IPv4-only backup never drops live IPv6 router DNS servers needed to configure <c>::1</c>.
     /// </summary>
     public static IReadOnlyList<string> BuildFallbackCandidates(
         IEnumerable<string>? savedAddresses,
@@ -307,21 +338,23 @@ public static class PrivacyDnsFailSafe
         IEnumerable<string>? gatewayAndDhcpAddresses)
     {
         var savedValid = FilterNonLoopbackAddresses(savedAddresses);
-        if (HasValidIpv4(savedValid))
-        {
-            return savedValid;
-        }
-
         var currentValid = FilterNonLoopbackAddresses(currentAddresses);
-        if (HasValidIpv4(currentValid))
-        {
-            return currentValid.Concat(savedValid).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        }
-
         var fallbackValid = FilterNonLoopbackAddresses(gatewayAndDhcpAddresses);
-        return savedValid
-            .Concat(currentValid)
-            .Concat(fallbackValid)
+
+        var ipv4 = HasValidFamily(savedValid, AddressFamily.InterNetwork)
+            ? FilterFamily(savedValid, AddressFamily.InterNetwork)
+            : HasValidFamily(currentValid, AddressFamily.InterNetwork)
+                ? FilterFamily(currentValid, AddressFamily.InterNetwork)
+                : FilterFamily(fallbackValid, AddressFamily.InterNetwork);
+
+        var ipv6 = HasValidFamily(savedValid, AddressFamily.InterNetworkV6)
+            ? FilterFamily(savedValid, AddressFamily.InterNetworkV6)
+            : HasValidFamily(currentValid, AddressFamily.InterNetworkV6)
+                ? FilterFamily(currentValid, AddressFamily.InterNetworkV6)
+                : FilterFamily(fallbackValid, AddressFamily.InterNetworkV6);
+
+        return ipv4
+            .Concat(ipv6)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
@@ -375,9 +408,13 @@ public static class PrivacyDnsFailSafe
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .ToArray();
 
-    private static bool HasValidIpv4(IEnumerable<string> addresses) =>
+    private static bool HasValidFamily(IEnumerable<string> addresses, AddressFamily family) =>
         addresses.Any(text => IPAddress.TryParse(text, out var addr) &&
-                              addr.AddressFamily == AddressFamily.InterNetwork);
+                              addr.AddressFamily == family);
+
+    private static IEnumerable<string> FilterFamily(IEnumerable<string> addresses, AddressFamily family) =>
+        addresses.Where(text => IPAddress.TryParse(text, out var addr) &&
+                                addr.AddressFamily == family);
 
     private static NetworkInterface? SelectTargetAdapter(string? preferredAdapterAlias)
     {
