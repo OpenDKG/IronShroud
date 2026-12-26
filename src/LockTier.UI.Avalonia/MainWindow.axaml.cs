@@ -57,6 +57,7 @@ public partial class MainWindow : Window
 
         UpdateCaptionGlyph();
         Controls.ScrollWheelChaining.Attach(this);
+        SizeChanged += OnWindowSizeChanged;
         AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
@@ -215,10 +216,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private double _activeUiScaleFactor = 1.0;
+
     private void OnUiScaleChanged(object? sender, double factor) => ApplyUiScale(factor);
+
+    private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e) => UpdateResponsiveChrome();
 
     private void ApplyUiScale(double factor)
     {
+        _activeUiScaleFactor = factor > 0.1 ? factor : 1.0;
         if (ScaleHost is null)
         {
             return;
@@ -227,6 +233,48 @@ public partial class MainWindow : Window
         ScaleHost.LayoutTransform = Math.Abs(factor - 1.0) < 0.005
             ? null
             : new ScaleTransform(factor, factor);
+        UpdateResponsiveChrome();
+    }
+
+    private void UpdateResponsiveChrome()
+    {
+        var width = Bounds.Width > 0 ? Bounds.Width : Width;
+        if (double.IsNaN(width) || width <= 0)
+        {
+            return;
+        }
+
+        var logicalWidth = width / Math.Max(0.5, _activeUiScaleFactor);
+        var isMini = _shell?.IsMiniMode == true;
+
+        if (TitleBarSubtitle is not null)
+        {
+            TitleBarSubtitle.IsVisible = !isMini && logicalWidth >= 1140;
+        }
+
+        if (HeaderSelectorsPanel is not null)
+        {
+            var stackHeaderControls = logicalWidth < 1160;
+            if (stackHeaderControls)
+            {
+                Grid.SetRow(HeaderSelectorsPanel, 1);
+                Grid.SetColumn(HeaderSelectorsPanel, 0);
+                Grid.SetColumnSpan(HeaderSelectorsPanel, 3);
+                HeaderSelectorsPanel.Margin = new Thickness(0, 6, 0, 0);
+            }
+            else
+            {
+                Grid.SetRow(HeaderSelectorsPanel, 0);
+                Grid.SetColumn(HeaderSelectorsPanel, 2);
+                Grid.SetColumnSpan(HeaderSelectorsPanel, 1);
+                HeaderSelectorsPanel.Margin = new Thickness(0);
+            }
+        }
+
+        if (HeaderStatusPill is not null && _shell is not null)
+        {
+            HeaderStatusPill.IsVisible = _shell.IsAdvancedMode && logicalWidth >= 1080;
+        }
     }
 
     private CancellationTokenSource? _pageAnimCts;
@@ -345,6 +393,7 @@ public partial class MainWindow : Window
 
         if (_appliedWindowMode == mode)
         {
+            UpdateResponsiveChrome();
             return;
         }
 
@@ -388,6 +437,7 @@ public partial class MainWindow : Window
 
         // Fit cleanly inside the active monitor's working area so nothing clips or needs manual resizing.
         FitToWorkingArea();
+        UpdateResponsiveChrome();
     }
 
     private void OnVisualEffectsChanged(object? sender, EventArgs e) => ApplyBackdrop();

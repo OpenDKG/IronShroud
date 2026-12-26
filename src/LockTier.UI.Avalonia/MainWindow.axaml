@@ -182,20 +182,22 @@
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource LockTier.AmbientWash}" IsHitTestVisible="False" />
     <Border Classes="glass-chrome" Grid.Row="0" Grid.ColumnSpan="2" Background="{DynamicResource LockTier.Nav}" BorderBrush="{DynamicResource LockTier.Border}"
             BorderThickness="0,0,0,1" chrome:WindowDecorationProperties.ElementRole="TitleBar">
-      <Grid ColumnDefinitions="*,Auto" Margin="18,0,4,0">
-        <StackPanel x:Name="TitleContent" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Image Source="avares://LockTier.UI.Avalonia/Assets/locktier-icon.png"
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="16,0,4,0">
+        <Grid x:Name="TitleContent" Grid.Column="0" ColumnDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" VerticalAlignment="Center" ClipToBounds="True">
+          <Image Grid.Column="0" Source="avares://LockTier.UI.Avalonia/Assets/locktier-icon.png"
                  Width="22" Height="22" Stretch="Uniform"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
-          <TextBlock Text="LockTier" Classes="brand-wordmark" FontSize="12.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Center" />
-          <TextBlock Text="Endpoint, Network &amp; AI Agent Security" FontSize="10" LetterSpacing="1.1"
+          <TextBlock Grid.Column="1" Text="LockTier" Classes="brand-wordmark" FontSize="12.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Center" />
+          <TextBlock x:Name="TitleBarSubtitle" Grid.Column="2" Text="Endpoint, Network &amp; AI Agent Security" FontSize="10" LetterSpacing="1.0"
                      IsVisible="{Binding !IsMiniMode}"
+                     TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="Endpoint, Network &amp; AI Agent Security"
                      Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-          <Button Command="{Binding OpenLicenseTabCommand}"
+          <Button Grid.Column="3" Command="{Binding OpenLicenseTabCommand}"
                   IsVisible="{Binding !IsMiniMode}"
                   ToolTip.Tip="{Binding HeaderLicenseTooltip}"
                   AutomationProperties.Name="Open License and Plans"
-                  Padding="0" Margin="4,0,0,0" Background="Transparent" BorderThickness="0"
+                  Padding="0" Margin="2,0,0,0" Background="Transparent" BorderThickness="0"
                   VerticalAlignment="Center" Cursor="Hand"
                   chrome:WindowDecorationProperties.ElementRole="User">
             <Border Background="{DynamicResource LockTier.SurfaceAlt}"
@@ -211,7 +213,7 @@
               </StackPanel>
             </Border>
           </Button>
-        </StackPanel>
+        </Grid>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="0" VerticalAlignment="Stretch">
           <Button x:Name="TotalScanButton"
                   Click="OnTotalScanClicked"
@@ -374,7 +376,7 @@
       <Border Classes="floating-card"
               Classes.sovereign="{Binding IsSovereignPlatinumTheme}"
               Classes.sovereignlight="{Binding IsSovereignLightTheme}"
-              Width="560" MaxHeight="560" Padding="16">
+              MinWidth="340" MaxWidth="560" MaxHeight="560" Padding="16">
         <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="10">
           <!-- Header -->
           <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
@@ -430,28 +432,28 @@
           <!-- 4 Compact Category Tabs (eliminates long vertical scrolling) -->
           <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <Border Grid.Column="0" Classes="segmented-control" HorizontalAlignment="Left">
-              <StackPanel Orientation="Horizontal" Spacing="2">
+              <WrapPanel Orientation="Horizontal">
                 <Button x:Name="TotalScanThreatsTabButton"
                         Content="{Binding TotalScanThreatsTabLabel}"
                         Command="{Binding SelectTotalScanTabCommand}" CommandParameter="threats"
                         Classes="segment" Classes.primary="{Binding IsTotalScanThreatsTab}"
-                        Padding="10,4" FontSize="10" />
+                        Padding="9,4" Margin="1" FontSize="10" />
                 <Button x:Name="TotalScanProtectionsTabButton"
                         Content="{Binding TotalScanProtectionsTabLabel}"
                         Command="{Binding SelectTotalScanTabCommand}" CommandParameter="protections"
                         Classes="segment" Classes.primary="{Binding IsTotalScanProtectionsTab}"
-                        Padding="10,4" FontSize="10" />
+                        Padding="9,4" Margin="1" FontSize="10" />
                 <Button x:Name="TotalScanHardeningTabButton"
                         Content="{Binding TotalScanHardeningTabLabel}"
                         Command="{Binding SelectTotalScanTabCommand}" CommandParameter="hardening"
                         Classes="segment" Classes.primary="{Binding IsTotalScanHardeningTab}"
-                        Padding="10,4" FontSize="10" />
+                        Padding="9,4" Margin="1" FontSize="10" />
                 <Button x:Name="TotalScanReviewTabButton"
                         Content="{Binding TotalScanReviewTabLabel}"
                         Command="{Binding SelectTotalScanTabCommand}" CommandParameter="review"
                         Classes="segment" Classes.primary="{Binding IsTotalScanReviewTab}"
-                        Padding="10,4" FontSize="10" />
-              </StackPanel>
+                        Padding="9,4" Margin="1" FontSize="10" />
+              </WrapPanel>
             </Border>
             <Button Grid.Column="1" Content="Enable All" Classes="primary"
                     IsVisible="{Binding CanEnableAllTotalScanShields}"
@@ -542,9 +544,9 @@
           </ScrollViewer>
 
           <!-- Footer -->
-          <Grid Grid.Row="4" ColumnDefinitions="*,Auto">
+          <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <TextBlock Grid.Column="0" Text="Nothing is deleted or quarantined without your explicit confirmation."
-                       FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+                       FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="Close" Click="OnTotalScanCloseClicked" Padding="12,4" FontSize="10.5" />
           </Grid>
         </Grid>
@@ -559,7 +561,7 @@
       <Border Classes="floating-card"
               Classes.sovereign="{Binding IsSovereignPlatinumTheme}"
               Classes.sovereignlight="{Binding IsSovereignLightTheme}"
-              Width="440" Padding="18,16">
+              MinWidth="320" MaxWidth="440" Padding="18,16">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Grid.Column="0" Text="New version available" FontSize="14" FontWeight="SemiBold"
@@ -624,7 +626,7 @@
       <Border Classes="floating-card"
               Classes.sovereign="{Binding IsSovereignPlatinumTheme}"
               Classes.sovereignlight="{Binding IsSovereignLightTheme}"
-              Width="430" MaxHeight="470" Padding="12">
+              MinWidth="320" MaxWidth="430" MaxHeight="470" Padding="12">
         <Grid RowDefinitions="Auto,*,Auto">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -702,6 +704,7 @@
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Grid.Column="0" Classes="nav-group" Text="{Binding GroupLabel}"
                                FontSize="9.5" FontWeight="SemiBold" LetterSpacing="0.9"
+                               TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding GroupChevron}"
                                FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
@@ -737,8 +740,10 @@
               </Grid>
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
                 <TextBlock Text="LockTier Security" FontWeight="SemiBold" FontSize="11.5"
+                           TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource LockTier.TextPrimary}" />
                 <TextBlock Text="{Binding VersionText}" FontSize="9.5"
+                           TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource LockTier.TextMuted}" />
               </StackPanel>
               <Border Grid.Column="2" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="5" Padding="6,2" VerticalAlignment="Center">
@@ -746,32 +751,32 @@
               </Border>
             </Grid>
           </Button>
-          <UniformGrid Columns="3" HorizontalAlignment="Stretch">
-            <Button Content="GitHub" Command="{Binding OpenGitHubCommand}" Padding="6,4" FontSize="10.5" Margin="0,0,4,0" HorizontalAlignment="Stretch" />
-            <Button Command="{Binding OpenSupportCommand}" Padding="6,4" FontSize="10.5" Margin="2,0,2,0" HorizontalAlignment="Stretch"
+          <Grid ColumnDefinitions="*,4,1.25*,4,*" HorizontalAlignment="Stretch">
+            <Button Grid.Column="0" Content="GitHub" Command="{Binding OpenGitHubCommand}" Padding="4,4" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            <Button Grid.Column="2" Command="{Binding OpenSupportCommand}" Padding="4,4" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                     AutomationProperties.Name="Support"
                     ToolTip.Tip="Back free, open-source development">
               <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
-                <PathIcon Width="11" Height="11" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.Heart}" />
-                <TextBlock Text="Support" FontSize="10.5" VerticalAlignment="Center" />
+                <PathIcon Width="10" Height="10" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.Heart}" />
+                <TextBlock Text="Support" FontSize="10" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Content="Contact" Command="{Binding OpenContactCommand}" Padding="6,4" FontSize="10.5" Margin="4,0,0,0" HorizontalAlignment="Stretch"
+            <Button Grid.Column="4" Content="Contact" Command="{Binding OpenContactCommand}" Padding="4,4" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                     AutomationProperties.Name="Contact LockTier"
                     ToolTip.Tip="Email contact@opendkg.org" />
-          </UniformGrid>
+          </Grid>
         </StackPanel>
       </Grid>
     </Border>
 
     <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*,Auto">
-      <Border Classes="glass-chrome" Grid.Row="0" IsVisible="{Binding !IsMiniMode}" Height="66" Background="{DynamicResource LockTier.Header}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="0,0,0,1">
-        <Grid Margin="22,8,18,8" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-          <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+      <Border Classes="glass-chrome" Grid.Row="0" IsVisible="{Binding !IsMiniMode}" MinHeight="62" Background="{DynamicResource LockTier.Header}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="0,0,0,1">
+        <Grid x:Name="HeaderGrid" Margin="20,8,18,8" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Spacing="2">
             <controls:LockTierSelectableTextBlock x:Name="HeaderPageTitle" Text="{Binding SelectedPage.Title}" Classes="page-title" TextTrimming="CharacterEllipsis" />
             <controls:LockTierSelectableTextBlock x:Name="HeaderPageSubtitle" Text="{Binding SelectedPage.Subtitle}" Classes="page-subtitle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedPage.Subtitle}" />
           </StackPanel>
-          <Border Grid.Column="1" IsVisible="{Binding IsAdvancedMode}"
+          <Border x:Name="HeaderStatusPill" Grid.Row="0" Grid.Column="1" IsVisible="{Binding IsAdvancedMode}"
                   Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}"
                   BorderThickness="1" CornerRadius="16" Padding="10,4" VerticalAlignment="Center" MaxWidth="140"
                   ToolTip.Tip="{Binding Overview.StatusText}">
@@ -783,14 +788,14 @@
                          MaxWidth="105" VerticalAlignment="Center" />
             </StackPanel>
           </Border>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <ComboBox Width="136" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
+          <WrapPanel x:Name="HeaderSelectorsPanel" Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <ComboBox Width="124" Margin="0,2,6,2" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
                       ToolTip.Tip="Switch LockTier surface theme" />
-            <ComboBox Width="136" ItemsSource="{Binding FontPresets}" SelectedItem="{Binding SelectedFontPreset, Mode=TwoWay}"
+            <ComboBox Width="124" Margin="0,2,6,2" ItemsSource="{Binding FontPresets}" SelectedItem="{Binding SelectedFontPreset, Mode=TwoWay}"
                       ToolTip.Tip="Switch interface font (7 free bundled OFL fonts · saved across updates)" />
-            <ComboBox Width="102" ItemsSource="{Binding UiScales}" SelectedItem="{Binding SelectedUiScale, Mode=TwoWay}"
+            <ComboBox Width="96" Margin="0,2,0,2" ItemsSource="{Binding UiScales}" SelectedItem="{Binding SelectedUiScale, Mode=TwoWay}"
                       ToolTip.Tip="Switch interface scale (Compact / Comfortable / Large · saved across updates)" />
-          </StackPanel>
+          </WrapPanel>
         </Grid>
       </Border>
 
@@ -801,29 +806,28 @@
         <ContentControl x:Name="PageHost" Grid.Row="1" Content="{Binding SelectedPage}" />
       </Grid>
 
-      <Border Classes="glass-chrome" Grid.Row="2" IsVisible="{Binding !IsMiniMode}" MinHeight="32" Background="{DynamicResource LockTier.StatusBar}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="0,1,0,0">
-        <Grid Margin="24,0,20,0" ColumnDefinitions="*,Auto">
-          <WrapPanel VerticalAlignment="Center" ItemHeight="13"
-                     ClipToBounds="False">
-            <controls:LockTierSelectableTextBlock Text="{Binding StatusMonitoringText}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="10" Margin="0,0,16,0" />
-            <controls:LockTierSelectableTextBlock Text="{Binding StatusStorageText}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="10" Margin="0,0,16,0" IsVisible="{Binding IsAdvancedMode}" />
-            <controls:LockTierSelectableTextBlock Text="{Binding StatusFirewallText}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="10" Margin="0,0,16,0" />
-            <controls:LockTierSelectableTextBlock Text="{Binding StatusSourceText}" Foreground="{DynamicResource LockTier.Accent}" FontSize="10" IsVisible="{Binding IsAdvancedMode}" />
+      <Border Classes="glass-chrome" Grid.Row="2" IsVisible="{Binding !IsMiniMode}" MinHeight="32" Background="{DynamicResource LockTier.StatusBar}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="0,1,0,0" ClipToBounds="True">
+        <Grid Margin="20,5,18,5" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" ClipToBounds="True">
+            <controls:LockTierSelectableTextBlock Text="{Binding StatusMonitoringText}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="10" Margin="0,1,14,1" MaxWidth="260" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusMonitoringText}" />
+            <controls:LockTierSelectableTextBlock Text="{Binding StatusStorageText}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="10" Margin="0,1,14,1" MaxWidth="220" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusStorageText}" IsVisible="{Binding IsAdvancedMode}" />
+            <controls:LockTierSelectableTextBlock Text="{Binding StatusFirewallText}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="10" Margin="0,1,14,1" MaxWidth="260" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusFirewallText}" />
+            <controls:LockTierSelectableTextBlock Text="{Binding StatusSourceText}" Foreground="{DynamicResource LockTier.Accent}" FontSize="10" Margin="0,1,8,1" MaxWidth="240" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusSourceText}" IsVisible="{Binding IsAdvancedMode}" />
           </WrapPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="10" Padding="8,2" IsVisible="{Binding IsAdvancedMode}">
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="10" Padding="7,2" IsVisible="{Binding IsAdvancedMode}">
               <StackPanel Orientation="Horizontal" Spacing="5">
                 <Ellipse Width="6" Height="6" Fill="{DynamicResource LockTier.Accent}" VerticalAlignment="Center" />
                 <controls:LockTierSelectableTextBlock Text="{Binding StatusModeText}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="9.5" />
               </StackPanel>
             </Border>
-            <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="10" Padding="8,2">
+            <Border Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="10" Padding="7,2">
               <StackPanel Orientation="Horizontal" Spacing="5">
                 <Ellipse Width="6" Height="6" Fill="{Binding StatusFirewallBadgeBrush}" VerticalAlignment="Center" />
                 <controls:LockTierSelectableTextBlock Text="{Binding StatusFirewallBadgeText}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="9.5" />
               </StackPanel>
             </Border>
-            <controls:LockTierSelectableTextBlock Text="{Binding StatusIpcText}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsAdvancedMode}" />
+            <controls:LockTierSelectableTextBlock Text="{Binding StatusIpcText}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="10" MaxWidth="160" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusIpcText}" VerticalAlignment="Center" IsVisible="{Binding IsAdvancedMode}" />
           </StackPanel>
         </Grid>
       </Border>
