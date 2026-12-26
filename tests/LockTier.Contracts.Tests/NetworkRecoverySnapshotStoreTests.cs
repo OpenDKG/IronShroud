@@ -114,6 +114,27 @@ public sealed class NetworkRecoverySnapshotStoreTests
     }
 
     [Theory]
+    [InlineData("ironshroud-network-recovery=2")]
+    [InlineData("axiom-network-recovery=2")]
+    [InlineData("netpetra-network-recovery=2")]
+    public void Legacy_pre_rename_headers_with_valid_checksum_are_accepted_and_re_serialized_to_locktier(string legacyHeader)
+    {
+        var canonical = NetworkRecoverySnapshotStore.Serialize(Snapshot());
+        var lines = canonical.TrimEnd('\n').Split('\n').ToList();
+        lines[0] = legacyHeader;
+        var body = string.Join('\n', lines.Take(lines.Count - 1)) + "\n";
+        var checksum = Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body)))
+            .ToLowerInvariant();
+        var legacyText = body + "checksum=" + checksum + "\n";
+
+        var read = NetworkRecoverySnapshotStore.Parse(legacyText);
+        Assert.Equal(NetworkRecoverySnapshotReadStatus.Valid, read.Status);
+        Assert.NotNull(read.Snapshot);
+        Assert.StartsWith("locktier-network-recovery=2\n", NetworkRecoverySnapshotStore.Serialize(read.Snapshot), StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(NetworkDnsMode.Automatic, new[] { "1.1.1.1" })]
     [InlineData(NetworkDnsMode.Static, new string[0])]
     public void Automatic_and_static_server_lists_must_match_their_mode(

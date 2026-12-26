@@ -6,6 +6,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using Microsoft.Win32;
 using LockTier.Contracts;
+using LockTier.Contracts.NetworkRecovery;
 
 namespace LockTier.Persistence;
 
@@ -97,6 +98,35 @@ public static class LegacyDataMigration
 
         RenameDatabaseFiles(newDirectory);
         MigrateStarterFeed(newDirectory);
+        UpgradeLegacyNetworkRecoveryHeader(newDirectory);
+    }
+
+    private static void UpgradeLegacyNetworkRecoveryHeader(string directory)
+    {
+        var path = Path.Combine(directory, NetworkRecoverySnapshotStore.FileName);
+        if (!File.Exists(path) || IsReparsePoint(path))
+        {
+            return;
+        }
+
+        try
+        {
+            var raw = File.ReadAllText(path);
+            if (raw.StartsWith("locktier-network-recovery=2", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var read = NetworkRecoverySnapshotStore.Read(path);
+            if (read.Status == NetworkRecoverySnapshotReadStatus.Valid && read.Snapshot is not null)
+            {
+                _ = NetworkRecoverySnapshotStore.TryWrite(path, read.Snapshot, out _);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            TryLog(directory, exception);
+        }
     }
 
     private static void MergeDirectory(string source, string destination, bool requireTrustedOwner = false)

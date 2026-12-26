@@ -20,6 +20,13 @@ public static class NetworkRecoverySnapshotStore
 
     private const string Header = "locktier-network-recovery=2";
 
+    private static readonly string[] LegacyCompatibleHeaders =
+    [
+        "ironshroud-network-recovery=2",
+        "axiom-network-recovery=2",
+        "netpetra-network-recovery=2",
+    ];
+
     private const int MaxFileBytes = 64 * 1024;
 
     private const int MaxAdapters = 64;
@@ -196,7 +203,9 @@ public static class NetworkRecoverySnapshotStore
                 "The recovery snapshot checksum does not match; the file was changed or damaged.");
         }
 
-        if (!string.Equals(bodyLines[0], Header, StringComparison.Ordinal))
+        var isSupportedHeader = string.Equals(bodyLines[0], Header, StringComparison.Ordinal) ||
+            LegacyCompatibleHeaders.Any(h => string.Equals(bodyLines[0], h, StringComparison.OrdinalIgnoreCase));
+        if (!isSupportedHeader)
         {
             return NetworkRecoverySnapshotRead.Corrupt("The recovery snapshot header is not supported.");
         }
