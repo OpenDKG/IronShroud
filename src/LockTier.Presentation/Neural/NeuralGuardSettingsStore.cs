@@ -14,6 +14,7 @@ namespace LockTier.Presentation;
 /// </summary>
 public sealed class NeuralGuardSettingsStore
 {
+    private static readonly object FileIoGate = new();
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -62,12 +63,17 @@ public sealed class NeuralGuardSettingsStore
         var settings = new NeuralGuardSettings();
         try
         {
-            if (File.Exists(_path) && !StorageSafety.IsReparsePointInPath(_path))
+            lock (FileIoGate)
             {
-                var loaded = JsonSerializer.Deserialize<NeuralGuardSettings>(File.ReadAllText(_path, Encoding.UTF8), JsonOptions);
-                if (loaded is not null)
+                if (File.Exists(_path) && !StorageSafety.IsReparsePointInPath(_path))
                 {
-                    settings = loaded;
+                    using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(stream, Encoding.UTF8);
+                    var loaded = JsonSerializer.Deserialize<NeuralGuardSettings>(reader.ReadToEnd(), JsonOptions);
+                    if (loaded is not null)
+                    {
+                        settings = loaded;
+                    }
                 }
             }
         }
@@ -87,32 +93,66 @@ public sealed class NeuralGuardSettingsStore
     public bool Save(NeuralGuardSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        string? tmp = null;
         try
         {
-            var dir = Path.GetDirectoryName(_path);
-            if (!string.IsNullOrWhiteSpace(dir))
+            lock (FileIoGate)
             {
-                if (StorageSafety.IsReparsePointInPath(dir))
+                var dir = Path.GetDirectoryName(_path);
+                if (!string.IsNullOrWhiteSpace(dir))
+                {
+                    if (StorageSafety.IsReparsePointInPath(dir))
+                    {
+                        return false;
+                    }
+
+                    Directory.CreateDirectory(dir);
+                }
+
+                if (StorageSafety.IsReparsePointInPath(_path))
                 {
                     return false;
                 }
 
-                Directory.CreateDirectory(dir);
-            }
+                var tmpFile = $"{_path}.{Guid.NewGuid():N}.tmp";
+                tmp = tmpFile;
+                File.WriteAllText(tmpFile, JsonSerializer.Serialize(settings, JsonOptions), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    try
+                    {
+                        File.Move(tmpFile, _path, overwrite: true);
+                        tmp = null;
+                        return true;
+                    }
+                    catch (Exception ex) when (attempt < 4 && (ex is IOException or UnauthorizedAccessException))
+                    {
+                        Thread.Sleep(20 * (attempt + 1));
+                    }
+                }
 
-            if (StorageSafety.IsReparsePointInPath(_path))
-            {
                 return false;
             }
-
-            var tmp = $"{_path}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(settings, JsonOptions), Encoding.UTF8);
-            File.Move(tmp, _path, overwrite: true);
-            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             return false;
+        }
+        finally
+        {
+            if (tmp is not null)
+            {
+                try
+                {
+                    if (File.Exists(tmp))
+                    {
+                        File.Delete(tmp);
+                    }
+                }
+                catch
+                {
+                }
+            }
         }
     }
 }

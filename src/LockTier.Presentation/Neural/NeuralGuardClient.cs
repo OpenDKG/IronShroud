@@ -48,6 +48,7 @@ public sealed class NeuralGuardClient : IDisposable
     private readonly Channel<NormalizedBehaviorEvent> _queue;
     private readonly HashSet<string> _benignAllowlist = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private Process? _sidecar;
     private int? _ownedEndpointPid;
     private nint _windowsJobHandle;
@@ -168,6 +169,30 @@ public sealed class NeuralGuardClient : IDisposable
             return (true, "Local AI Behavioral Guard is already running.");
         }
 
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_disposed)
+            {
+                return (false, "Neural Guard client is disposed.");
+            }
+
+            if (IsRunning)
+            {
+                return (true, "Local AI Behavioral Guard is already running.");
+            }
+
+            return await StartCoreAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    private async Task<(bool Started, string Message)> StartCoreAsync(CancellationToken ct)
+    {
+
         var settings = _settingsStore.Load();
         var modelDir = ResolveModelDirectory(settings);
         var verification = NeuralModelVerifier.VerifyBundle(modelDir);
@@ -220,6 +245,26 @@ public sealed class NeuralGuardClient : IDisposable
             {
             }
 
+            // Drain stdout/stderr asynchronously from launch so OS pipe buffers (~4 KB on Windows)
+            // can never stall locktier-neurald while keeping the last stderr lines for startup diagnostics.
+            var startupStderr = new StringBuilder();
+            proc.OutputDataReceived += (_, _) => { };
+            proc.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data is not null)
+                {
+                    lock (startupStderr)
+                    {
+                        if (startupStderr.Length < 2048)
+                        {
+                            startupStderr.AppendLine(e.Data);
+                        }
+                    }
+                }
+            };
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+
             jobHandle = TryBindWindowsKillOnCloseJob(proc);
         }
         catch (Exception ex)
@@ -253,17 +298,8 @@ public sealed class NeuralGuardClient : IDisposable
                 {
                 }
 
-                var err = string.Empty;
-                try
-                {
-                    err = await proc.StandardError.ReadToEndAsync(ct).ConfigureAwait(false);
-                }
-                catch
-                {
-                }
-
                 Stop();
-                return (false, $"locktier-neurald exited ({exitCode}): {err.Trim()}");
+                return (false, $"locktier-neurald exited ({exitCode}).");
             }
 
             var health = await GetHealthAsync(ct).ConfigureAwait(false);
@@ -587,7 +623,9 @@ public sealed class NeuralGuardClient : IDisposable
             var body = await ReadBoundedResponseTextAsync(resp.Content, EndpointScoreResponseMaxBytes, linked.Token).ConfigureAwait(false);
             if (body is null || !TryParseLocalScoreResult(body, out var localScore) || localScore is null) return null;
 
-            if (localScore.EscalationPayload is not null)
+            // In a tight local pre-execution budget (<= 150ms), return localScore directly rather than
+            // allocating a cold client and blocking on a remote TLS handshake to guard.opendkg.org.
+            if (localScore.EscalationPayload is not null && timeoutMs >= 300)
             {
                 using var helperClient = new NeuralGuardClient();
                 return await helperClient.TryEscalateToEdgeJudgeAsync(localScore, ct: linked.Token).ConfigureAwait(false);
@@ -1151,8 +1189,10 @@ public sealed class NeuralGuardClient : IDisposable
             return false;
         }
 
+        // Reject future-dated descriptors; live process StartTime binding below prevents PID reuse
+        // without artificially expiring long-running desktop sessions after 24 hours.
         var age = nowUtc - startedUtc;
-        if (age < -EndpointFutureSkewTolerance || age > EndpointDescriptorMaxAge)
+        if (age < -EndpointFutureSkewTolerance)
         {
             return false;
         }
@@ -1249,6 +1289,7 @@ public sealed class NeuralGuardClient : IDisposable
 
     private bool TryWriteEndpointDescriptor(int port, string token, int pid)
     {
+        string? tmp = null;
         try
         {
             var path = DefaultEndpointDescriptorPath();
@@ -1267,25 +1308,55 @@ public sealed class NeuralGuardClient : IDisposable
             var json = JsonSerializer.Serialize(
                 new NeuralEndpointDescriptor(port, token, pid, DateTimeOffset.UtcNow.ToString("O")),
                 JsonOptions);
-            var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllText(tmp, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            var tmpFile = $"{path}.{Guid.NewGuid():N}.tmp";
+            tmp = tmpFile;
+            File.WriteAllText(tmpFile, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             if (!OperatingSystem.IsWindows())
             {
                 try
                 {
-                    File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                    File.SetUnixFileMode(tmpFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 }
                 catch
                 {
                 }
             }
 
-            File.Move(tmp, path, overwrite: true);
-            return true;
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    File.Move(tmpFile, path, overwrite: true);
+                    tmp = null;
+                    return true;
+                }
+                catch (Exception ex) when (attempt < 4 && (ex is IOException or UnauthorizedAccessException))
+                {
+                    Thread.Sleep(20 * (attempt + 1));
+                }
+            }
+
+            return false;
         }
         catch
         {
             return false;
+        }
+        finally
+        {
+            if (tmp is not null)
+            {
+                try
+                {
+                    if (File.Exists(tmp))
+                    {
+                        File.Delete(tmp);
+                    }
+                }
+                catch
+                {
+                }
+            }
         }
     }
 
@@ -1591,7 +1662,11 @@ public sealed class NeuralGuardClient : IDisposable
                 return (false, null, null);
             }
 
-            var isNewer = !string.Equals(latest, (currentVersion ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
+            var curClean = (currentVersion ?? string.Empty).Trim().Split('-', '+')[0];
+            var latClean = latest.Split('-', '+')[0];
+            var isNewer = Version.TryParse(latClean, out var latVer) && Version.TryParse(curClean, out var curVer)
+                ? latVer > curVer
+                : !string.Equals(latest, (currentVersion ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
             return (isNewer, latest, baseUrl);
         }
         catch
@@ -1801,6 +1876,14 @@ public sealed class NeuralGuardClient : IDisposable
                 return (false, "Refused symlinked or junctioned model destination directory.", null);
             }
 
+            // Stop the live sidecar before promoting verified artifacts so Windows mmap/file locks
+            // on onnx/weights files never abort the update mid-copy.
+            var wasRunning = IsRunning;
+            if (wasRunning)
+            {
+                Stop();
+            }
+
             foreach (var fileName in SignedBundleArtifacts)
             {
                 File.Copy(Path.Combine(stagingDir, fileName), Path.Combine(targetDir, fileName), overwrite: true);
@@ -1835,14 +1918,25 @@ public sealed class NeuralGuardClient : IDisposable
         {
             await foreach (var ev in _queue.Reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
-                var score = await ScoreAsync(ev, ct).ConfigureAwait(false);
-                if (score is not null && (score.Advisory || score.HighConfidence))
+                try
                 {
-                    FindingRaised?.Invoke(ev, score);
-                    if (score.HighConfidence)
+                    var score = await ScoreAsync(ev, ct).ConfigureAwait(false);
+                    if (score is not null && (score.Advisory || score.HighConfidence))
                     {
-                        _ = TryShareAnonymousFindingAsync(ev, score, "1.1.0", ct: CancellationToken.None);
+                        FindingRaised?.Invoke(ev, score);
+                        if (score.HighConfidence)
+                        {
+                            _ = TryShareAnonymousFindingAsync(ev, score, "1.1.0", ct: CancellationToken.None);
+                        }
                     }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch
+                {
+                    // Keep the background reader alive on transient per-event scoring or handler errors.
                 }
             }
         }
