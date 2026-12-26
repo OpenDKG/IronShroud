@@ -10,8 +10,8 @@
 
 LockTier is a **13-layer, local-first endpoint and AI-agent security suite** combining an OS-native outbound firewall (`WFP` / `nftables` / `pf`), VPN-safe DoH Privacy DNS, local 2-Way DLP, AES-256-GCM Agent Secret Vault, fail-closed MCP schema pinning, Hybrid ClickFix/FileFix clipboard protection, non-custodial multi-rail AI payment controls (`x402` / `ERC-8183` / `Stripe MPP`), and Layer 13 Local-First Behavioral AI.
 
-> **Key Compliance Shortcut for SMEs & Regulated Teams (GDPR / UAE PDPL / DORA):**  
-> Because LockTier executes **100% locally on the endpoint** with zero default cloud data collection—and supports hardware/MDM-enforced **Strict Offline (Air-Gap) Mode** (`0` outbound bytes)—LockTier does **not** ingest, store, or process customer prompts, source code, DNS history, or internal hostnames on third-party servers. In local and air-gapped deployments, LockTier does **not** act as a cloud data sub-processor.
+> **Key Global Compliance Shortcut (GDPR · UK GDPR · US CCPA/CPRA · HIPAA · UAE/Saudi PDPL · PIPEDA · LGPD · PDPA · APPI · DPDP):**  
+> Because LockTier executes **100% locally on the endpoint** with zero default cloud data collection—and supports hardware/MDM-enforced **Strict Offline (Air-Gap) Mode** (`0` outbound bytes)—LockTier and M3VC FZE do **not** ingest, store, or process customer prompts, source code, PHI, DNS history, or internal hostnames on third-party servers. In local and air-gapped deployments, M3VC FZE does **not** act as a cloud data sub-processor (no GDPR DPA/SCCs, no HIPAA BAA, and no cross-border data transfer approvals required).
 
 ---
 
