@@ -10,6 +10,7 @@ using Xunit;
 
 namespace LockTier.Presentation.Tests;
 
+[Collection("R95StrictOffline")]
 public sealed class UpdateCheckServiceTests : IDisposable
 {
     private readonly DirectoryInfo _tempDir =
