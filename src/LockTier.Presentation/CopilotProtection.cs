@@ -174,11 +174,22 @@ public sealed class CopilotProtection
     {
         try
         {
-            if (File.Exists(PreRenameHooksPath) &&
-                LegacyHookIdentity.IsLegacyManagedText(File.ReadAllText(PreRenameHooksPath)))
+            var dir = Path.GetDirectoryName(PreRenameHooksPath);
+            var legacyFiles = new List<string> { PreRenameHooksPath };
+            if (!string.IsNullOrWhiteSpace(dir))
             {
-                StorageSafety.BackupFile(PreRenameHooksPath);
-                File.Delete(PreRenameHooksPath);
+                legacyFiles.Add(Path.Combine(dir, "axiom.json"));
+                legacyFiles.Add(Path.Combine(dir, "ironshroud.json"));
+            }
+
+            foreach (var path in legacyFiles.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (File.Exists(path) &&
+                    LegacyHookIdentity.IsLegacyManagedText(File.ReadAllText(path)))
+                {
+                    StorageSafety.BackupFile(path);
+                    File.Delete(path);
+                }
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

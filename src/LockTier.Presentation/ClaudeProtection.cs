@@ -236,6 +236,15 @@ public sealed class ClaudeProtection
             return true;
         }
 
+        if (handler["args"] is JsonArray legacyArgs &&
+            legacyArgs.Count >= 1 &&
+            legacyArgs[0] is JsonValue legacyScriptVal &&
+            legacyScriptVal.TryGetValue<string>(out var legacyScript) &&
+            LegacyHookIdentity.IsLegacyCommand(legacyScript))
+        {
+            return true;
+        }
+
         if (!string.Equals(command, PythonPath, StringComparison.OrdinalIgnoreCase))
         {
             return false;
@@ -338,17 +347,23 @@ public sealed class ClaudeProtection
 
     private void DeleteLegacyScripts()
     {
-        foreach (var path in new[]
-                 {
-                     Path.Combine(BlackboxAgentRoot, LegacyHookIdentity.ScriptName(Marker)),
-                     Path.Combine(
-                         _localAppData,
-                         LegacyHookIdentity.DataDirectoryName,
-                         "modules",
-                         "blackbox",
-                         "agent-blackbox",
-                         LegacyHookIdentity.ScriptName(Marker)),
-                 })
+        var candidates = new List<string>();
+        foreach (var legacyName in LegacyHookIdentity.LegacyScriptNames(Marker))
+        {
+            candidates.Add(Path.Combine(BlackboxAgentRoot, legacyName));
+            foreach (var legacyDir in LegacyHookIdentity.AllLegacyDataDirectories)
+            {
+                candidates.Add(Path.Combine(
+                    _localAppData,
+                    legacyDir,
+                    "modules",
+                    "blackbox",
+                    "agent-blackbox",
+                    legacyName));
+            }
+        }
+
+        foreach (var path in candidates)
         {
             try
             {

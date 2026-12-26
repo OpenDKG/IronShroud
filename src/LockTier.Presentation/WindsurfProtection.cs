@@ -183,16 +183,24 @@ public sealed class WindsurfProtection
                 return false;
             }
 
+            var hasCurrent = false;
             foreach (var eventName in Events)
             {
-                if (hooks[eventName] is JsonArray handlers &&
-                    handlers.OfType<JsonObject>().Any(IsOwnedHandler))
+                if (hooks[eventName] is JsonArray handlers)
                 {
-                    return true;
+                    if (handlers.OfType<JsonObject>().Any(IsLegacyHandler))
+                    {
+                        return false;
+                    }
+
+                    if (handlers.OfType<JsonObject>().Any(IsCurrentHandler))
+                    {
+                        hasCurrent = true;
+                    }
                 }
             }
 
-            return false;
+            return hasCurrent;
         }
         catch (Exception exception) when (exception is
                      IOException or UnauthorizedAccessException or JsonException)
@@ -201,11 +209,18 @@ public sealed class WindsurfProtection
         }
     }
 
-    private bool IsOwnedHandler(JsonObject handler) =>
+    private bool IsCurrentHandler(JsonObject handler) =>
         handler[CommandKey] is JsonValue value &&
         value.TryGetValue<string>(out var command) &&
-        (string.Equals(command, ManagedCommand, StringComparison.OrdinalIgnoreCase) ||
-         LegacyHookIdentity.IsLegacyCommand(command));
+        string.Equals(command, ManagedCommand, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLegacyHandler(JsonObject handler) =>
+        handler[CommandKey] is JsonValue value &&
+        value.TryGetValue<string>(out var command) &&
+        LegacyHookIdentity.IsLegacyCommand(command);
+
+    private bool IsOwnedHandler(JsonObject handler) =>
+        IsCurrentHandler(handler) || IsLegacyHandler(handler);
 
     private bool MergeHookEntries()
     {
@@ -241,7 +256,15 @@ public sealed class WindsurfProtection
                 hooks[eventName] = handlers;
             }
 
-            if (handlers.OfType<JsonObject>().Any(IsOwnedHandler))
+            for (var i = handlers.Count - 1; i >= 0; i--)
+            {
+                if (handlers[i] is JsonObject existingHandler && IsLegacyHandler(existingHandler))
+                {
+                    handlers.RemoveAt(i);
+                }
+            }
+
+            if (handlers.OfType<JsonObject>().Any(IsCurrentHandler))
             {
                 continue;
             }

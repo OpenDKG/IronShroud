@@ -66,10 +66,18 @@ public static class LegacyHookIdentity
             }
         }
 
-        return command.Contains("\\" + LegacyIdentity.DataDirectoryName + "\\", StringComparison.OrdinalIgnoreCase) ||
-               command.Contains("/" + LegacyIdentity.DataDirectoryName + "/", StringComparison.OrdinalIgnoreCase) ||
-               command.Contains(LegacyIdentity.CopilotHookFileName, StringComparison.OrdinalIgnoreCase) ||
-               command.Contains("ironshroud.json", StringComparison.OrdinalIgnoreCase);
+        foreach (var dir in LegacyDataDirectories)
+        {
+            if (command.Contains("\\" + dir + "\\", StringComparison.OrdinalIgnoreCase) ||
+                command.Contains("/" + dir + "/", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return command.Contains(LegacyIdentity.CopilotHookFileName, StringComparison.OrdinalIgnoreCase) ||
+               command.Contains("ironshroud.json", StringComparison.OrdinalIgnoreCase) ||
+               command.Contains("axiom.json", StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool IsLegacyManagedText(string? text) =>

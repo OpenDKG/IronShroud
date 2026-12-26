@@ -124,7 +124,8 @@ public sealed class GeminiProtection
                 for (var handlerIndex = handlers.Count - 1; handlerIndex >= 0; handlerIndex--)
                 {
                     if (handlers[handlerIndex] is JsonObject handler &&
-                        handler["command"]?.ToString().Contains(Marker, StringComparison.Ordinal) == true)
+                        (IsOwnedHandler(handler) ||
+                         handler["command"]?.ToString().Contains(Marker, StringComparison.Ordinal) == true))
                     {
                         handlers.RemoveAt(handlerIndex);
                         removed = true;
@@ -174,11 +175,20 @@ public sealed class GeminiProtection
             }
 
             var root = JsonNode.Parse(File.ReadAllText(SettingsPath)) as JsonObject;
-            return root?["hooks"] is JsonObject hooks &&
-                   hooks["BeforeTool"] is JsonArray groups &&
-                   groups.OfType<JsonObject>().Any(group =>
-                       group["hooks"] is JsonArray handlers &&
-                       handlers.OfType<JsonObject>().Any(IsOwnedHandler));
+            if (root?["hooks"] is not JsonObject hooks || hooks["BeforeTool"] is not JsonArray groups)
+            {
+                return false;
+            }
+
+            var hasCurrent = false;
+            foreach (var group in groups.OfType<JsonObject>())
+            {
+                if (group["hooks"] is not JsonArray handlers) continue;
+                if (handlers.OfType<JsonObject>().Any(IsLegacyHandler)) return false;
+                if (handlers.OfType<JsonObject>().Any(IsCurrentHandler)) hasCurrent = true;
+            }
+
+            return hasCurrent;
         }
         catch (Exception exception) when (exception is
                      IOException or UnauthorizedAccessException or JsonException)
@@ -187,11 +197,18 @@ public sealed class GeminiProtection
         }
     }
 
-    private bool IsOwnedHandler(JsonObject handler) =>
+    private bool IsCurrentHandler(JsonObject handler) =>
         handler["command"] is JsonValue value &&
         value.TryGetValue<string>(out var command) &&
-        (string.Equals(command, ManagedCommand, StringComparison.OrdinalIgnoreCase) ||
-         LegacyHookIdentity.IsLegacyCommand(command));
+        string.Equals(command, ManagedCommand, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLegacyHandler(JsonObject handler) =>
+        handler["command"] is JsonValue value &&
+        value.TryGetValue<string>(out var command) &&
+        LegacyHookIdentity.IsLegacyCommand(command);
+
+    private bool IsOwnedHandler(JsonObject handler) =>
+        IsCurrentHandler(handler) || IsLegacyHandler(handler);
 
     private bool MergeHookEntry()
     {
@@ -228,6 +245,27 @@ public sealed class GeminiProtection
         if (HasHookEntry())
         {
             return true;
+        }
+
+        for (var gi = groups.Count - 1; gi >= 0; gi--)
+        {
+            if (groups[gi] is not JsonObject group || group["hooks"] is not JsonArray handlers)
+            {
+                continue;
+            }
+
+            for (var hi = handlers.Count - 1; hi >= 0; hi--)
+            {
+                if (handlers[hi] is JsonObject existingHandler && IsOwnedHandler(existingHandler))
+                {
+                    handlers.RemoveAt(hi);
+                }
+            }
+
+            if (handlers.Count == 0)
+            {
+                groups.RemoveAt(gi);
+            }
         }
 
         groups.Add(new JsonObject

@@ -160,7 +160,8 @@ public sealed class CursorProtection
             var root = JsonNode.Parse(File.ReadAllText(HooksPath)) as JsonObject;
             return root?["hooks"] is JsonObject hooks &&
                    hooks["preToolUse"] is JsonArray handlers &&
-                   handlers.OfType<JsonObject>().Any(IsOwnedHandler);
+                   handlers.OfType<JsonObject>().Any(IsCurrentHandler) &&
+                   !handlers.OfType<JsonObject>().Any(IsLegacyHandler);
         }
         catch (Exception exception) when (exception is
                      IOException or UnauthorizedAccessException or JsonException)
@@ -169,11 +170,18 @@ public sealed class CursorProtection
         }
     }
 
-    private bool IsOwnedHandler(JsonObject handler) =>
+    private bool IsCurrentHandler(JsonObject handler) =>
         handler["command"] is JsonValue value &&
         value.TryGetValue<string>(out var command) &&
-        (string.Equals(command, ManagedCommand, StringComparison.OrdinalIgnoreCase) ||
-         LegacyHookIdentity.IsLegacyCommand(command));
+        string.Equals(command, ManagedCommand, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLegacyHandler(JsonObject handler) =>
+        handler["command"] is JsonValue value &&
+        value.TryGetValue<string>(out var command) &&
+        LegacyHookIdentity.IsLegacyCommand(command);
+
+    private bool IsOwnedHandler(JsonObject handler) =>
+        IsCurrentHandler(handler) || IsLegacyHandler(handler);
 
     private bool MergeHookEntry()
     {
@@ -225,6 +233,14 @@ public sealed class CursorProtection
         if (HasHookEntry())
         {
             return true;
+        }
+
+        for (var i = handlers.Count - 1; i >= 0; i--)
+        {
+            if (handlers[i] is JsonObject existingHandler && IsOwnedHandler(existingHandler))
+            {
+                handlers.RemoveAt(i);
+            }
         }
 
         root["version"] = 1;

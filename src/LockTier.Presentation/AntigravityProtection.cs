@@ -145,7 +145,16 @@ public sealed class AntigravityProtection
             }
 
             var root = JsonNode.Parse(File.ReadAllText(HooksPath)) as JsonObject;
-            if (root?.Remove(HookName) == true)
+            var changed = false;
+            if (root is not null)
+            {
+                changed |= root.Remove(HookName);
+                changed |= root.Remove("ironshroud-guard");
+                changed |= root.Remove("axiom-guard");
+                changed |= root.Remove("netpetra-guard");
+            }
+
+            if (changed && root is not null)
             {
                 File.WriteAllText(
                     HooksPath,
@@ -184,6 +193,8 @@ public sealed class AntigravityProtection
         // spaces or cmd metacharacters, invoke a local .cmd wrapper via caret escaping.
         var command = BuildHookCommand();
         root.Remove("axiom-guard");
+        root.Remove("ironshroud-guard");
+        root.Remove("netpetra-guard");
         root[HookName] = new JsonObject
         {
             ["PreToolUse"] = new JsonArray
@@ -310,7 +321,7 @@ public sealed class AntigravityProtection
                prefix[2] == 0xBF;
     }
 
-    private static string BuildScript() => """
+    private static string BuildScript() => AgentPlatform.AdaptHookScript("""
         # Managed by LockTier. Antigravity PreToolUse hook: asks the Blackbox guard and
         # translates its decision into Antigravity's {"decision": ...} shape.
         import contextlib
@@ -457,5 +468,5 @@ public sealed class AntigravityProtection
 
         if __name__ == "__main__":
             main()
-        """.Replace("# <<LOCKTIER_COMMAND_GUARD>>", AgentCommandGuard.PythonHelpers, StringComparison.Ordinal);
+        """.Replace("# <<LOCKTIER_COMMAND_GUARD>>", AgentCommandGuard.PythonHelpers, StringComparison.Ordinal));
 }

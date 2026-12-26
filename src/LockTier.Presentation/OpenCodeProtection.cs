@@ -190,18 +190,35 @@ public sealed class OpenCodeProtection
     {
         try
         {
-            if (Directory.Exists(PreRenamePluginDirectory) &&
-                Directory.EnumerateFiles(PreRenamePluginDirectory, "*", SearchOption.AllDirectories)
-                    .Any(file => LegacyHookIdentity.IsLegacyManagedText(SafeRead(file))))
-            {
-                Directory.Delete(PreRenamePluginDirectory, recursive: true);
-            }
+            var pluginBase = Path.GetDirectoryName(PreRenamePluginDirectory);
+            var v1Base = Path.GetDirectoryName(PreRenameV1PluginPath);
+            var singularBase = Path.GetDirectoryName(PreRenameSingularPluginPath);
+            var bridgeBase = Path.GetDirectoryName(PreRenameBridgePath);
 
-            foreach (var path in new[] { PreRenameV1PluginPath, PreRenameSingularPluginPath, PreRenameBridgePath })
+            foreach (var prefix in new[] { "netpetra", "axiom", "ironshroud" })
             {
-                if (File.Exists(path) && LegacyHookIdentity.IsLegacyManagedText(SafeRead(path)))
+                if (!string.IsNullOrWhiteSpace(pluginBase))
                 {
-                    File.Delete(path);
+                    var legacyDir = Path.Combine(pluginBase, $"{prefix}-blackbox");
+                    if (Directory.Exists(legacyDir) &&
+                        Directory.EnumerateFiles(legacyDir, "*", SearchOption.AllDirectories)
+                            .Any(file => LegacyHookIdentity.IsLegacyManagedText(SafeRead(file))))
+                    {
+                        Directory.Delete(legacyDir, recursive: true);
+                    }
+                }
+
+                var legacyFiles = new List<string>();
+                if (!string.IsNullOrWhiteSpace(v1Base)) legacyFiles.Add(Path.Combine(v1Base, $"{prefix}-blackbox.ts"));
+                if (!string.IsNullOrWhiteSpace(singularBase)) legacyFiles.Add(Path.Combine(singularBase, $"{prefix}-blackbox.ts"));
+                if (!string.IsNullOrWhiteSpace(bridgeBase)) legacyFiles.Add(Path.Combine(bridgeBase, $"{prefix}-guard-bridge.py"));
+
+                foreach (var path in legacyFiles)
+                {
+                    if (File.Exists(path) && LegacyHookIdentity.IsLegacyManagedText(SafeRead(path)))
+                    {
+                        File.Delete(path);
+                    }
                 }
             }
         }
@@ -877,7 +894,7 @@ public sealed class OpenCodeProtection
                     int((time.monotonic() - started) * 1000),
                     session=session,
                     call=call)
-                print(json.dumps(decision or {}))
+                print(json.dumps(decision if blocked else {"action": "allow"}))
             except Exception as exc:
                 duration_ms = int((time.monotonic() - started) * 1000)
                 if event not in ("session_start", "pre_api_request", "session_end") and _is_fail_closed():
