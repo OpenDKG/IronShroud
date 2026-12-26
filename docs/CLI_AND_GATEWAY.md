@@ -1,4 +1,4 @@
-# LockTier CLI & AI Security Gateway (`v1.3.0`)
+# LockTier CLI & AI Security Gateway (`v1.3.1+`)
 
 > For a transparent breakdown of what LockTier deterministically blocks vs. warns on vs. requires an OS/kernel sandbox, see [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md).
 
@@ -170,13 +170,13 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 - **Unicode & encoding normalization (`K91`/`K92`):** inspects both raw wire payloads and normalized projections (JSON `\uXXXX` unescape, zero-width stripping, NFKC) plus Luhn cards (dotted/spaced/hyphenated), ISO-7064 mod-97 IBANs (compact/spaced/lowercase), SSNs, and 1-char local emails.
 - **Bounded secret-free SIEM telemetry (`K95–K97`):** emits structured JSON across outbound & inbound findings via a 16-slot non-blocking concurrency gate (`5s` timeout) with all query strings stripped from `path`.
 - **Automatic gzip / deflate / brotli decompression** + **`LocalSemanticPromptGuard`** offline intent scoring on both requests and responses.
-- **Zero telemetry:** Prompts, responses, and raw secrets are never logged to disk or emitted to SIEM/LockTier Guard (`https://guard.opendkg.org`).
+- **No analytics telemetry:** Prompts, responses, and raw secrets are never logged to disk or sent to LockTier (`https://guard.opendkg.org`). Note that `locktier gateway` runs deterministic DLP, Vault, and Payment Guard engines (Layer 13 Neural inspects MCP responses and native agent hooks).
 
 ---
 
-### Multi-Agent Repo & Workstation Risk Check (`scan-org` · `LT-AI-001`–`LT-AI-004`)
+### Multi-Agent Repo & Workstation Risk Check (`scan-org` · `LT-AI-001`–`LT-AI-008`)
 
-Run a 10-second, zero-telemetry audit across any repository and developer workstation (exit code `2` on findings):
+Run a 10-second, 100% local audit across any repository and developer workstation (exit code `2` on findings; `0 bytes uploaded` unless `--verify-registries` is explicitly passed):
 
 ```bash
 # Audit a repo + workstation Downloads/Desktop + listening AI/MCP ports, and export a Markdown report
@@ -186,20 +186,26 @@ locktier scan-org . --local-audit --format md
 locktier scan-org . --verify-registries --format md
 ```
 
-- **`LT-AI-001` — Malicious Hooks & Cross-Tool Configs:** Detects shell/network/base64 execution hooks across Claude Code (`.claude/settings*.json`), Cursor (`.cursor/mcp.json`), Codex (`.codex/config.toml`), OpenCode (`opencode.json`), Windsurf, Cline, Copilot, Gemini CLI, DeepSeek, and VS Code `.vscode/tasks.json`, plus tracked `settings.local.json`.
-- **`LT-AI-002` — Hidden Unicode / Bidi & ToxicSkills:** Flags Unicode Tag characters (`U+E0000–U+E007F`), Bidi overrides, zero-width runs, and exfiltration instructions in `.cursorrules`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`, and `skills/**`.
+- **`LT-AI-001` — Malicious Hooks & Cross-Tool Configs:** Detects shell/network/base64 execution hooks across Claude Code (`.claude/settings*.json`), Cursor (`.cursor/mcp.json`), Codex (`.codex/config.toml`), OpenCode (`opencode.json`), Windsurf, Cline, Copilot, Gemini CLI, Antigravity, DeepSeek, and VS Code `.vscode/tasks.json`, plus inline secrets inside `.claude/settings.local.json`.
+- **`LT-AI-002` — Hidden Unicode / Bidi & ToxicSkills / MemoryTrap:** Flags Unicode Tag characters (`U+E0000–U+E007F`), Bidi overrides, zero-width runs, ToxicSkills exfil instructions, and poisoned persistent memory (`MEMORY.md` / `~/.claude/projects/*/memory/*.md`).
 - **`LT-AI-003` — Skill Rotsquatting & Unpinned Packages:** Extracts `npx`/`uvx`/`pip`/`npm` package references from skill/MCP files, flags unpinned versions and LockTier Guard Bloom hits offline, and checks for unclaimed `404` package names when `--verify-registries` is passed.
-- **`LT-AI-004` — Workstation Hygiene (`--local-audit`):** Flags drive-by `AGENTS.md`/`CLAUDE.md`/`.claude`/`.cursor` files in `~/Downloads` or `~/Desktop` and unauthenticated local AI/MCP HTTP bridge ports bound to `0.0.0.0`.
+- **`LT-AI-004` — Workstation Hygiene (`--local-audit`):** Flags drive-by `AGENTS.md`/`CLAUDE.md`/`.claude`/`.cursor` files in `~/Downloads` or `~/Desktop`, open Chrome CDP port `9222`, and unauthenticated local AI/MCP/Vite/Ollama ports bound to `0.0.0.0`.
+- **`LT-AI-005` — Git Config RCE & Nested Bare Repos:** Detects malicious `core.fsmonitor`, `core.hookspath`, `filter.*.clean/smudge`, `diff.external`, `core.sshCommand`, and nested bare `.git` repositories.
+- **`LT-AI-006` — DevContainer Host Execution:** Flags `.devcontainer/devcontainer.json` `initializeCommand` host payloads and `--privileged` / `SYS_ADMIN` container escapes.
+- **`LT-AI-007` — CI Workflow Secret Exfiltration (GhostAction):** Flags suspicious `.github/workflows/*.yml` exfiltration steps referencing `${{ secrets.* }}`.
+- **`LT-AI-008` — IDE Extension Auditing (`--local-audit`):** Audits VS Code, VS Code Insiders, Cursor, and Windsurf extensions for malicious `postinstall` hooks and AI/Web3 publisher impersonation.
 
 ---
 
 ## Commercial & Enterprise Tiers (Offline ECDSA License Key)
 
-Community (`GPL-3.0`) is free forever. Commercial teams can unlock modular offline capabilities via a single cryptographically signed `LOCKTIER_LICENSE_KEY` (`islic1.`, 0 phone-home):
+**Free / Community (`GPL-3.0`, `$0` forever for personal use)** already includes all 13 local layers: outbound secret redaction (`--redact`), Host-Pinned Agent Secret Vault (`locktier vault`), `locktier mcp-wrap`, `locktier scan-org`, Layer 10 ClickFix & Crypto-Clipper guard, 12-browser wallet extension auditing, Multi-Rail Payment Guard (`x402`, `ERC-8183`, `Stripe MPP`), unlimited local CPU Neural AI, and `60 optional cloud AI checks/hr` (opt-in, OFF by default).
 
-- **AI DevSecOps (`ai-devsecops`):** Zero-EDR-conflict local AI Gateway (`--redact`, `--pii-dlp`, `--dlp-rules`), Agent Secret Vault, multi-agent `scan-org` CI enforcement, and SIEM webhook export.
-- **Web3 Shield (`web3-shield`):** ClickFix & Crypto-Clipper guard, 12-browser wallet extension auditing, Agent Secret Vault, and LockTier Guard IOC feed for crypto teams & trading desks.
-- **Enterprise (`enterprise`):** All 13 layers (incl. MDM `ForceNeuralGuardOn` lock + secret-free OCSF v1.1 `class_uid 2004` Neural SIEM events) + self-hosted Fleet Console, MDM `--silent` deployment, custom org policies, and SLA.
+Commercial teams unlock paid capabilities via a single offline signed `LOCKTIER_LICENSE_KEY` (0 phone-home):
+
+- **Pro (`pro` · `$8/mo` or `$80/yr`):** Unlocks **2-Way PII DLP (`--pii-dlp`)**, `1,000 optional cloud AI checks/hr`, and commercial-use rights for signed Neural AI weights & threat feeds.
+- **Team (`team` · `$15/human seat/mo` or `$150/seat/yr`):** Everything in Pro + **custom org DLP rules (`--dlp-rules`)**, **CEF & OCSF v1.1 SIEM webhook export (`--siem-webhook`)**, **Self-Hosted Fleet Console**, Approved MCP Allowlist, `5,000 optional cloud AI checks/hr`, and 1 multi-seat offline key (unlimited local AI agents & MCP servers).
+- **Enterprise (`enterprise` · Custom SLA):** Everything in Team + unattended MDM fail-closed locks (`ForceNeuralGuardOn`, `ForceStrictOffline`, `SuppressUserPrompts`), Private VPC LockTier Guard relay, and offline ECDSA-attested EU AI Act / NIS2 / DORA / UAE PDPL compliance bundles.
 
 ```bash
 # Verify your offline Enterprise license key

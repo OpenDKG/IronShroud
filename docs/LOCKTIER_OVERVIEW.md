@@ -22,22 +22,22 @@ Both directions share one decision path: an observed action, a local rule or mod
 decision, and a UI that says honestly whether the action was blocked by the agent hook, blocked at
 the OS boundary, or only flagged.
 
-## The 13 Protection Layers (`v1.3.0`)
+## The 13 Protection Layers (`v1.3.1+`)
 
 | Layers | What they do | Where they run |
 |---|---|---|
 | **01–02: OS Outbound Firewall & Privacy Shield DNS** | Native per-app outbound rules (`WFP`, `nftables`/eBPF, `pf`) with offline GEO flags, plus local DNS-over-HTTPS ad/tracker/malware filtering that automatically defers to active VPNs. | OS Firewall & local `127.0.0.1:53` resolver |
 | **03: LockTier Guard Cloud Intelligence** | Compact `~368 KB` ECDSA P-256 signed Bloom filter (`307,800+` IOCs) + 17 signed Runtime Shields synced from `guard.opendkg.org` (`~0.01 ms` RAM lookup, full Strict Offline support). | Local RAM + optional edge relay sync |
 | **04–05: 2-Way DLP, `scan-org` & AI Gateway (`x402` / `ERC-8183` / `Stripe MPP`)** | Local secret/PII redaction across requests/SSE streams, `LT-AI-001..008` repo/workstation scanning, loopback AI reverse proxy, and Multi-Rail Non-Custodial Agent Payment Guard (`x402`, `ERC-8183` escrow evaluator/hook/expiry checks, `Stripe MPP` session caps). | Local CLI (`locktier gateway`) & Desktop |
-| **06–07: Anti-Ransomware, ARTEX/AOF & Safe Quarantine** | Mass-rename & canary detection, shell deobfuscation, web-server child-shell blocking, and SHA-256 Downloads watcher with reversible `.quar` quarantine. | Local LockTier service & Desktop |
-| **08–09: AI Agent Hooks, `mcp-wrap`, Extensions & Persistence** | Hooks across 11 AI coding harnesses, fail-closed stdio `locktier mcp-wrap` with SHA-256 Schema Pinning & ECDSA receipts, 12-browser + IDE extension audits, and startup/`hosts` tamper defense. | Agent harnesses, CLI & LockTier service |
+| **06–07: Anti-Ransomware, ARTEX/AOF & Safe Quarantine** | Mass-rename & canary detection with Block-mode Windows Restart Manager encryptor termination & ransom-note quarantine (complements Defender CFA), shell deobfuscation, web-server child-shell blocking, and SHA-256 Downloads watcher with reversible `.quar` quarantine. | Local LockTier service & Desktop |
+| **08–09: AI Agent Hooks, `mcp-wrap`, Extensions & Persistence** | 100% Python-free native hooks across 11 AI coding harnesses, fail-closed stdio `locktier mcp-wrap` with SHA-256 Schema Pinning & ECDSA receipts, 12-browser + IDE extension audits, and startup/`hosts` tamper defense. | Agent harnesses, CLI & LockTier service |
 | **10–12: Device Shield (ClickFix, Secret Vault, OS Hardening)** | Fake-CAPTCHA ClickFix & Crypto-Clipper guard, AES-256-GCM host-pinned Agent Secret Vault (`lt_vault_*`), and cross-platform OS Security Posture with 1-click fixes & rollback. | Local Desktop (`Device Shield`) & CLI |
-| **13: LockTier Neural Behavioral AI (`locktier-neurald` + Hybrid Edge Judge)** | Hybrid behavioral AI: open-source Rust ONNX Runtime sidecar (`127.0.0.1`) resolves 99.9% of events locally (`~2–3 ms`, `~59 MB` RAM, fail-closed in-memory ECDSA bundle verification) across all 11 AI harnesses, `mcp-wrap`, Layer 10 Hybrid ClickFix, and live flows; only ~0.1% suspicious sequences optionally verify via irreversible anonymized numeric signals (0 text/paths/PII/storage) on the stateless Edge Neural Judge (`60 checks/hr` Free · `1,000 checks/hr` Pro · `5,000 checks/hr` Team & Enterprise; silenced in Strict Offline), with user-confirmed Safe Quarantine, opt-in 8th Observatory cluster sharing, and Enterprise MDM + OCSF v1.1 / CEF SIEM. | Local `127.0.0.1` sidecar + optional stateless Edge Judge |
+| **13: LockTier Neural Behavioral AI (`locktier-neurald` + Opt-In Edge Judge)** | 100% local by default: open-source Rust ONNX Runtime sidecar (`127.0.0.1`, `~2–3 ms`, `~59 MB` RAM, fail-closed in-memory ECDSA bundle verification) scores 5 live surfaces (`mcp_agent_tool`, MCP-response `gateway_dlp`, `clipboard_event`, `process_spawn`, `network_flow`). **Hybrid Edge Neural Judge is OFF by default** (`EdgeJudgeEnabled = false`); when opted in, local scores `>= 0.35` verify via anonymous numeric embeddings (no raw text/paths/PII/storage; `60 checks/hr` Free · `1,000 checks/hr` Pro · `5,000 checks/hr` Team & Enterprise; silenced in Strict Offline), with user-confirmed Safe Quarantine, opt-in 8th Observatory cluster sharing, and Enterprise MDM + OCSF v1.1 / CEF SIEM. | Local `127.0.0.1` sidecar + opt-in stateless Edge Judge |
 
 LockTier deliberately does **not** install a kernel driver and does **not** rewrite the user's ACLs.
-File protection for an agent that runs as the signed-in user is enforced at the hook layer
-(`HOST_DENY_VERIFIED`); the network boundary is enforced by the OS (`OS_DENY_VERIFIED`). The UI names
-the difference instead of claiming a boundary that does not exist.
+File protection for an agent that runs as the signed-in user is enforced cooperatively at the hook layer,
+while network rules are enforced by the OS firewall (`WFP`/`nftables`/`pf`). The UI names
+the difference instead of claiming a kernel boundary that does not exist (see [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md)).
 
 **Scope of the command check:** the guard inspects local shell text; it is not a sandbox. Remote
 commands, script files and interpreters fed from files are out of scope. The check judges a command
@@ -53,7 +53,7 @@ and services, are not detected.
 
 ## Optional Blackbox and OriginTrail DKG integrations
 
-LockTier works **100% standalone** with its native 13-layer stack (including Native Neural Pre-Execution Agent Guard). **Full Install** includes the lightweight **Blackbox** and **OriginTrail DKG** thin-relays by default (toggleable anytime in *Agent Dashboard*, with zero heavy local servers), while **Partial / Slim** profiles omit them and heavy local DKG/Blackbox nodes are never installed by default. When active:
+LockTier works **100% standalone** with its native 13-layer stack (including 100% Python-free Native Agent Guard hooks). Heavy third-party **Blackbox** and **OriginTrail DKG** nodes are **never installed by default** (`blackboxInstalled: false`, `dkgInstalled: false` across `Full`, `Partial`, `Slim`, and `Enterprise` profiles; Full Install bundles only the lightweight local `membridged` SQLite loopback companion). When explicitly installed by the user:
 
 - **Agent Blackbox** adds optional external audit/dashboard visibility (`127.0.0.1:9700`) and community reporting;
 - **OriginTrail DKG v10** adds optional decentralized Working Memory (WM) / Shared Working Memory (SWM) knowledge graph provenance.

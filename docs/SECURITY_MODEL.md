@@ -1,6 +1,6 @@
 # LockTier security and privacy model
 
-**Applies to:** LockTier `v1.3.0` (Windows, Linux, macOS & Headless CLI). LockTier is a user-space local-first security suite with OS firewall/DNS adapters and cannot guarantee prevention of every threat. For the detailed three-tier boundary table, see [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md).
+**Applies to:** LockTier `v1.3.1+` (Windows, Linux, macOS & Headless CLI). LockTier is a user-space local-first security suite with OS firewall/DNS adapters and cannot guarantee prevention of every threat. For the detailed three-tier boundary table, see [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md).
 
 ## Trust boundaries and responsibilities
 
@@ -8,11 +8,11 @@
 |---|---|---|---|
 | Avalonia desktop | Signed-in OS user | UI, local display, Total Scan, explicit user actions | No silent elevation; no generic remote control |
 | LockTier service (`LockTier.Service` / `locktierd`) | Local host (Shield service: LocalSystem/root; portable: per-user) | Observations, bounded stores, and privileged LockTier rule coordinator | Service validates typed IPC; OS firewall (`WFP`/`nftables`/`pf`) enforces packets |
-| LockTier Neural sidecar (`locktier-neurald`) | Local loopback (`127.0.0.1`) per-user Rust ONNX process | Local Stage-1 behavioral encoding & sequence scoring (99.9% of events stay local; Layer 13) | Air-gapped on loopback; verifies ECDSA P-256 + SHA-256 model manifests fail-closed; never uploads files/prompts; user confirms Safe Quarantine |
+| LockTier Neural sidecar (`locktier-neurald`) | Local loopback (`127.0.0.1`) per-user Rust ONNX process | 100% local behavioral encoding & sequence scoring by default (Layer 13 across 5 live surfaces: `mcp_agent_tool`, MCP-response `gateway_dlp`, `clipboard_event`, `process_spawn`, `network_flow`) | Air-gapped on loopback; verifies ECDSA P-256 + SHA-256 model manifests fail-closed; never uploads files/prompts; user confirms Safe Quarantine; Hybrid Edge Judge is OFF by default |
 | OS Firewall (`WFP` / `nftables` / `pf`) | Operating System | Applies persistent rules | LockTier manages only its own named rules |
-| Privacy Shield | Local LockTier service | Loopback DNS resolution (`127.0.0.1:53`) and blocklists + DoH | DNS filtering only; automatically defers to active VPN tunnels |
-| LockTier Guard Thin Relay & Edge Neural Judge (`guard.opendkg.org`) | Public edge relay (or private VPC relay) | Publishes ECDSA-signed Bloom filter (`~368 KB`), 17 Runtime Shields, signed Neural ONNX packages, and stateless Edge Neural Judge (`POST /v1/neural/judge`; `60 checks/hr` Free · `1,000 checks/hr` Pro · `5,000 checks/hr` Team & Enterprise) | Read-only sync & stateless anonymized numeric-signal verdict (~0.1% suspicious events only, 0 text/paths/PII, 0 server storage, 1-click toggleable); disabled completely in Strict Offline Mode; opt-in sharing is OFF by default |
-| Blackbox / OriginTrail DKG thin-relays | Lightweight thin-relays included in **Full Install** (omitted in **Partial / Slim**; heavy local nodes never installed by default) | Optional additional agent audit & graph provenance alongside LockTier's primary Native Neural Agent Guard | Toggleable ON/OFF anytime in *Agent Dashboard*; disabled in Strict Offline Mode |
+| Privacy Shield | Local LockTier service | Loopback DNS resolution (`127.0.0.1:53` & `[::1]:53`) and blocklists + DoH | DNS filtering only; automatically defers to active VPN tunnels; does not force-block browser DoH/DoT on ports 443/853 |
+| LockTier Guard Thin Relay & Edge Neural Judge (`guard.opendkg.org`) | Public edge relay (or private VPC relay) | Publishes ECDSA-signed Bloom filter (`~368 KB`), 17 Runtime Shields, signed Neural ONNX packages, and opt-in stateless Edge Neural Judge (`POST /v1/neural/judge`; `60 checks/hr` Free · `1,000 checks/hr` Pro · `5,000 checks/hr` Team & Enterprise) | Read-only signed sync (`AutoSyncModel` ON by default, toggleable); **Hybrid Edge Neural Judge is OFF by default** (when opted in, escalates local scores `>= 0.35` via anonymous numeric embeddings with no raw text/paths/PII or server storage); disabled completely in Strict Offline Mode; opt-in sharing is OFF by default |
+| Blackbox / OriginTrail DKG integrations | Strictly optional / off by default (`blackboxInstalled: false`, `dkgInstalled: false` in `Full`/`Partial`/`Slim`/`Enterprise` installs; lightweight `membridged` local SQLite loopback companion included) | Optional external agent audit & graph provenance alongside LockTier's primary Python-free Native Agent Guard | Toggleable ON/OFF anytime; disabled in Strict Offline Mode |
 | AI provider / VirusTotal | Opt-in third-party endpoints | External inference or hash-only reputation evidence | May transmit bounded data only upon explicit user configuration/action; VirusTotal sends SHA-256 hashes only |
 | Read-only MCP adapter | Local stdio process | Read-only queries through LockTier pipe | No arbitrary file, shell, process kill, OS-rule write or generic execution tool |
 
@@ -47,13 +47,14 @@ LockTier's own database is not generally encrypted at rest. File ACLs, restricte
 |---|---|---|---|
 | Core monitoring, local firewall | Local, no account needed | None required | Continues without DKG, Blackbox or internet |
 | Release update check | Enabled by default (*Settings -> Updates*) | HTTPS GET to `api.github.com/repos/OpenDKG/LockTier/releases/latest` on startup & every 6 h while the app runs | Toggleable in Settings; no device/install ID sent |
-| Verified Graph snapshot | Default Threat Intelligence initialization | Read-only HTTPS GET for signed snapshot (`github.com/a-51-50/locktier-verified-graph`) | ECDSA P-256 verified; disable via `LOCKTIER_GRAPH_SNAPSHOT_DISABLE=1` |
+| Verified Graph snapshot | Default Threat Intelligence initialization | Read-only HTTPS GET for signed snapshot (`github.com/a-51-50/axiom-verified-graph`) | ECDSA P-256 verified; disable via `LOCKTIER_GRAPH_SNAPSHOT_DISABLE=1` |
 | DNS resolution with Privacy Shield | **On after a Complete or Light install, which also points adapter DNS at `127.0.0.1`**; otherwise when the user enables it | Allowed DNS questions to the upstream DoH resolvers, by default both Cloudflare `1.1.1.1` and Quad9 `9.9.9.9` | Local blocked names receive NXDOMAIN; bypass/fallback can alter filtering |
 | Blocklist update | With Privacy Shield on: at install and automatically every 24 h; also when the user updates sources | HTTPS source requests | Existing local rules retained on failed source update |
 | AI Analyst | Explicitly configured and invoked; automatic analysis optional and off by default; no provider endpoint or model configured by default | Evidence about current connections, including process command lines, local IP addresses and subnets, gateway addresses and the DNS suffix (full list in [PRIVACY.md](../PRIVACY.md)) | Remote provider sees the evidence. Path redaction covers the program path field only; command-line sanitising is pattern-based |
 | VirusTotal hash lookup | Opt-in API key and user checks hash | File SHA-256, not the file bytes | Provider can correlate lookups |
-| Community feed | **Enabled by a Complete or Light install** with the recommended bundle; fetched when the desktop app starts, and on *Refresh feed* | HTTPS fetch from each list host; optional bearer token for a configured feed | The bundle holds an offline starter list plus remote lists (`botvrij.eu` and a personal GitHub repository) |
-| LockTier Guard Bloom, Runtime Shields, Neural ONNX sync & Hybrid Edge Judge | Read-only HTTPS sync + optional stateless Edge Judge (`POST /v1/neural/judge`) when Strict Offline is inactive (`AutoSyncModel` & `EdgeJudgeEnabled` toggleable) | Read-only HTTPS GET for ECDSA P-256 signed packages; for ~0.1% suspicious events, POST of irreversible anonymized numeric signals (0 text/paths/PII, optional `X-LockTier-License`) | Zero server-side storage or logging; fails safe to local scoring on offline/429; blocked completely in Strict Offline Mode (`LOCKTIER_OFFLINE=1` or MDM `ForceStrictOffline`). See [NEURAL_MODEL_LICENSE.md](NEURAL_MODEL_LICENSE.md) |
+| Community feed | **Enabled by a Complete or Light install** with the recommended bundle; fetched when the desktop app starts, and on *Refresh feed* | HTTPS fetch from each list host; optional bearer token for a configured feed | Hash-only SHA-256 starter list plus optional remote lists (`botvrij.eu` and a third-party GitHub repo) outside the TUF manifest; toggleable OFF in Integrations |
+| LockTier Guard Bloom, Runtime Shields & Neural ONNX model sync | Read-only HTTPS GET enabled by default when Strict Offline is inactive (`AutoSyncModel` toggleable OFF anytime) | Read-only HTTPS GET for ECDSA P-256 signed Bloom, Runtime Shields, and ONNX packages | Fails closed on invalid signature/hash; blocked completely in Strict Offline Mode (`LOCKTIER_OFFLINE=1` or MDM `ForceStrictOffline`). See [NEURAL_MODEL_LICENSE.md](NEURAL_MODEL_LICENSE.md) |
+| Hybrid Edge Neural Judge (`POST /v1/neural/judge`) | **Strict opt-in (`EdgeJudgeEnabled = false` by default)** | When explicitly enabled, POST of anonymous numeric embeddings (no raw text/paths/PII; optional `X-LockTier-License`) for local scores `>= 0.35` | Zero server-side storage or logging; fails safe to local scoring on offline/429; blocked completely in Strict Offline Mode |
 | Neural Pattern Sharing (Layer 13) | **Strict opt-in (`off` by default)** | Fixed schema-validated enums only (attack family, confidence bucket, OS class, model version) to `guard.opendkg.org/v1/neural/observations` | Strictly zero file names, paths, command lines, process names, usernames, or IP addresses |
 | DKG/Blackbox installation and sync | **Strict opt-in (`off` by default — never installed automatically in `Full`, `Partial`, `Slim`, or `Enterprise`)** | Network package downloads, DKG peer traffic and sync metadata only if explicitly installed | Localhost API reads are local, but the underlying third-party node is networked when enabled |
 | Community IOC report | Explicit **opt-in** consent (`off` by default) and manual or approved sharing | Signed, normalized threat indicator and reporter identity | Automatic sharing starts unchecked in Setup and First-Run setup |
@@ -80,7 +81,7 @@ The normalized IOC sharing path excludes loopback, private/local/special-use des
 | Threat-graph poisoning / false positives | User-reviewed IOC reporting and independent upstream curation | Signed and consensus-endorsed claims are not automatically factual |
 | Leaking sensitive agent/user data | Local-first collection, sanitized indicator pipeline, explicit submission | Optional cloud/Blackbox/DKG components have their own processing/privacy terms |
 | Misleading status LEDs | Distinct health/sync/hook/canary states | A hook file or localhost listener alone does not prove active protection |
-| Tampered binaries / supply chain | Pinned dependencies and installer hash verification | Portable public binaries are not yet Authenticode-signed; hashes alone are not publisher identity |
+| Tampered binaries / supply chain | Pinned dependencies, TUF/ECDSA feed & model signatures, SLSA provenance, and `SHA256SUMS.txt` verification | **Windows binaries (`LockTier-Setup.exe` & portable) are currently unsigned (`NotSigned`), and macOS builds ship as ad-hoc signed `.zip` archives** (EV Authenticode & Apple Developer ID notarization are on the roadmap); hashes alone are not OS publisher identity |
 | Unexpected changes to agent configuration | Marker-owned hooks, backups, user-state fingerprinting and restoration attempts | Some third-party agent hook APIs/versions remain unstable |
 
 ## Supported packaging modes
@@ -95,12 +96,8 @@ Use [SECURITY.md](../SECURITY.md) and the repository's private GitHub security a
 
 ## Enforcement status in the Agents page
 
-The Agents page opens with an enforcement card that separates detector health from enforcement
-strength:
+The Agents page separates installed hook presence from verified runtime enforcement:
 
-- **COOPERATIVE - NOT VERIFIED** is the only state this build may show. A Blackbox guard verdict,
-  an installed hook file or a passing unit test does not prove that a host refused an operation.
-- The card states that the managed runner and file broker are not implemented (ADR 0010) and that
-  the offline policy engine exists in the library but is not wired to hooks.
-- `VERIFIED BLOCKING` can only appear after a live host canary proves the deny and the absent side
-  effect, or after an OS boundary is demonstrated.
+- Native Python-free hooks (Node.js / PowerShell / POSIX sh) run locally on `PreToolUse` / `execute.before` and `UserPromptSubmit`, honoring `Block`, `Audit`, and `Off` modes (`agent-guard-mode.txt`) as well as protected workspaces (`agent-guard-paths.json`).
+- **Cooperative hook boundary:** An installed hook file or unit test alone does not prove a host cannot bypass it outside the hook path; `AgentHookProbe` verifies live hook execution and records explicit `HOOKED`, `CONNECTED`, `VERIFIED`, `AUDIT ONLY`, or `DEGRADED` states.
+- `VERIFIED BLOCKING` requires live evidence of a deny verdict; OS kernel sandboxing (AppContainer/seccomp) remains an OS responsibility rather than a user-space hook guarantee.

@@ -1,6 +1,6 @@
 # LockTier Agent Shield
 
-**Local-first, zero-telemetry 13-layer endpoint & AI-agent security suite for Windows, Linux, macOS, and Headless CLI — published under [`OpenDKG/LockTier`](https://github.com/OpenDKG/LockTier) (created by [`a-51-50`](https://github.com/a-51-50)).**
+**Local-first, privacy-first 13-layer endpoint & AI-agent security suite (no analytics telemetry; optional cloud sharing & Edge Judge OFF by default) for Windows, Linux, macOS, and Headless CLI — published under [`OpenDKG/LockTier`](https://github.com/OpenDKG/LockTier) (created by [`a-51-50`](https://github.com/a-51-50)).**
 
 > *Note: **LockTier Agent Shield** ([`OpenDKG/LockTier`](https://github.com/OpenDKG/LockTier), created by [`a-51-50`](https://github.com/a-51-50)) is an independent open-source security project — not affiliated with `pry0cc/locktier` or `locktier.co`.*
 
@@ -21,7 +21,7 @@
 
 ## What LockTier Protects
 
-- **AI Coding Agents & Harnesses** — real-time hooks and policy enforcement for Claude Code, Cursor, Codex, OpenCode, Windsurf, Copilot, Gemini CLI, and DeepSeek.
+- **AI Coding Agents & Harnesses** — **100% Python-free** real-time hooks and policy enforcement for all 11 harnesses: Claude Code, Cursor, Codex, OpenCode/OpenChamber, Windsurf, Copilot, Gemini CLI, Cline, Antigravity, ZCode, and DeepSeek.
 - **MCP Servers & Tool Calls (`mcp-wrap`)** — fail-closed stdio wrapper with SHA-256 Schema Pinning (blocks tool rug pulls & schema drift), prompt-smuggling & tool-poisoning detection, and ECDSA-signed action receipts.
 - **LLM Traffic & Secrets (2-Way DLP AI Gateway)** — local reverse proxy that blocks or redacts API keys, private keys, PII, and `.env` leaks across requests, multi-vendor SSE streams, and responses.
 - **Agent Secret Vault (Layer 11)** — encrypted local vault (`lt_vault_<alias>`) so AI agents never see raw API keys or credentials; swapped only at the outbound HTTPS boundary and scrubbed on echo.
@@ -29,12 +29,12 @@
 - **OS Outbound Firewall** — per-app TCP/UDP visibility, offline GEO country attribution, and native OS firewall rules (`WFP` on Windows, `nftables`/eBPF on Linux, `pf` on macOS).
 - **DNS Privacy & Ad/Tracker Blocking** — local DNS-over-HTTPS (`DoH`) filtering that blocks ads, trackers, phishing, and malware domains while automatically deferring to active VPN tunnels.
 - **Offline Threat Intelligence (LockTier Guard)** — ECDSA-signed `~368 KB` Bloom filter (`307,800+` IOCs) and 17 signed Runtime Shields with `~0.01 ms` local lookups and full Strict Offline mode.
-- **Anti-Ransomware & Webshell / AOF Defense** — mass-rename & canary detection, shadow-copy/LOLBin command deobfuscation, and ARTEX/AOF web-server → child-shell blocking.
+- **Anti-Ransomware & Webshell / AOF Defense** — mass-rename & canary detection with Block-mode Windows Restart Manager process-tree termination & ransom-note quarantine (complements Defender CFA), shadow-copy/LOLBin command deobfuscation, and ARTEX/AOF web-server → child-shell blocking.
 - **Downloads & Safe Quarantine** — real-time SHA-256 checks on new downloads and Temp/Downloads binaries with reversible `.quar` isolation.
 - **Repositories, Configs & Extensions (`scan-org`, `scan-mcp`, `scan-extensions`, `scan-secrets`)** — zero-privilege audits for leaked secrets, AI-config attacks (`LT-AI-001..008`), Shadow MCP, 12 browsers, and VS Code / Cursor / Windsurf extensions.
 - **Clipboard, Hybrid ClickFix / FileFix & Crypto-Clippers (Layer 10)** — stops fake-CAPTCHA ClickFix/FileFix command lures (with narrow grey-zone Neural AI verification for obfuscated payloads and 0% benign false positives), silent wallet-address swaps, and accidentally copied tokens.
 - **OS Security Posture & Persistence (Layer 12 + Self-Defense)** — interactive OS hardening checks with safe 1-click fixes/rollback, startup & `hosts` tamper monitoring, and service auto-recovery.
-- **LockTier Neural Behavioral AI & Native Pre-Execution Agent Guard (Layer 13)** — hybrid behavioral AI engine: open-source Rust ONNX sidecar (`locktier-neurald`, ~2–3 ms local CPU, ~59 MB RAM, `$0` tokens) handles **99.9% of events 100% locally**—protecting all **11 AI coding harnesses** (`Claude Code`, `Cursor`, `OpenAI Codex`, `OpenCode`, `Windsurf`, `GitHub Copilot`, `Gemini CLI`, `Cline`, `Antigravity`, `ZCode`, `DeepSeek DSH`) and `mcp-wrap` *before* tool execution, plus Layer 10 Hybrid ClickFix and live outbound flows. Only ~0.1% suspicious sequences optionally verify via irreversible anonymized numeric signals (0 text, 0 paths, 0 PII, 0 server storage) on the stateless Edge Neural Judge (`guard.opendkg.org/v1/neural/judge`, 1-click toggle & automatically disabled in Strict Offline), with ECDSA P-256 signed packages, user-confirmed Safe Quarantine, opt-in zero-PII Pattern Sharing, and Enterprise MDM (`ForceNeuralGuardOn` + `SuppressUserPrompts`) + OCSF v1.1 / CEF SIEM support. See [docs/NEURAL_MODEL_LICENSE.md](docs/NEURAL_MODEL_LICENSE.md).
+- **LockTier Neural Behavioral AI & Native Pre-Execution Agent Guard (Layer 13)** — **100% local by default**: open-source Rust ONNX sidecar (`locktier-neurald`, ~2–3 ms local CPU, ~59 MB RAM, `$0` tokens) scores **5 live surfaces** (`mcp_agent_tool` across all 11 Python-free AI harnesses, MCP-response `gateway_dlp`, `clipboard_event`, `process_spawn`, and `network_flow`). The optional stateless Edge Neural Judge (`guard.opendkg.org/v1/neural/judge`) is **OFF by default** (`EdgeJudgeEnabled = false`); when explicitly opted in, suspicious sequences (`>= 0.35`) verify via anonymous numeric embeddings (no raw text, paths, PII, or server storage; silenced in Strict Offline). Includes ECDSA P-256 signed packages, user-confirmed Safe Quarantine, opt-in zero-PII Pattern Sharing (OFF by default), and Enterprise MDM (`ForceNeuralGuardOn` + `SuppressUserPrompts`) + OCSF v1.1 / CEF SIEM support. See [docs/NEURAL_MODEL_LICENSE.md](docs/NEURAL_MODEL_LICENSE.md).
 
 ---
 
@@ -42,7 +42,7 @@
 
 ![How LockTier Compares — 13-Layer Local-First Endpoint & AI Agent Defense](docs/assets/locktier-comparison.svg)
 
-> **Designed to complement — not replace — Windows Defender or existing kernel EDR.** Because LockTier runs 100% locally with zero default cloud data collection (and supports Strict Offline air-gapping), it acts as a **non-sub-processor** security layer for SMEs, MSPs, and regulated DevSecOps teams. See the **[2-Page Trust & Security Pack](docs/TRUST_PACK.md)**.
+> **Designed to complement — not replace — Windows Defender or existing kernel EDR.** Because LockTier runs locally with no analytics telemetry, all optional sharing & Edge Judge features OFF by default, and Strict Offline air-gapping, endpoint processing stays on-device (typically out of cloud sub-processor scope, subject to customer legal review). See the **[2-Page Trust & Security Pack](docs/TRUST_PACK.md)**.
 
 ---
 
@@ -96,7 +96,7 @@ locktier gateway --upstream https://<your-resource>.openai.azure.com --listen ht
 
 Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/OpenDKG/LockTier/releases/latest)** and verify with `SHA256SUMS.txt`. All desktop builds include the Avalonia UI with **32 theme-aware vector icons**, top-bar **`Total Scan`** (4 tabs, red `CRITICAL` triage), **direct click-to-finding critical alerts**, local DNS/DoH Privacy Shield, **307,800+** TUF ECDSA-signed LockTier Guard (`guard.opendkg.org`) Bloom & **17** signed Runtime Shields, **Layer 13 LockTier Neural AI (`locktier-neurald` + ONNX Runtime)**, OWASP MCP 10/10 + Shadow MCP guard, 12-browser & IDE extension guard, Local 2-Way DLP, offline `GEO` country-flag attribution, and **3×2 6-card Mini Mode** — with **zero heavy local servers** (**Full Install** includes the lightweight Blackbox & OriginTrail DKG thin-relays alongside LockTier's primary Native Neural Agent Guard; **Partial/Slim** omit them and heavy local DKG/Blackbox nodes are never installed by default):
 
-- **Windows x64:** `LockTier-Setup.exe` (auto-sizing theme-aware installer with **4 profiles: `Full`, `Partial`, `Slim`, `Custom`** + dedicated **`Enterprise`** tab, custom install folder picker, and silent MDM mode) or portable `.zip` — native Windows Filtering Platform (WFP) firewall + background service + `locktier-neurald`.
+- **Windows x64:** `LockTier-Setup.exe` (auto-sizing theme-aware installer with **4 profiles: `Full`, `Partial`, `Slim`, `Custom`** + dedicated **`Enterprise`** tab, custom install folder picker, bundled `locktier.exe` CLI, and silent MDM mode) or portable `.zip` — native Windows Filtering Platform (WFP) firewall + background service + `locktier-neurald`. *(Windows binaries are currently unsigned `NotSigned` — verify against `SHA256SUMS.txt` and GitHub SLSA provenance; EV Authenticode signing is on the roadmap.)*
 - **Linux (Ubuntu 24.04 amd64):** `locktier-firewall_<version>_amd64.deb` — native `nftables`/eBPF firewall + desktop UI + `locktier-neurald`.
 - **macOS (Apple Silicon `arm64` & Intel `x64`):** `LockTier-macOS-*.zip` — native `pf` / Network Extension firewall + desktop UI + `locktier-neurald` (ad hoc-signed app archive; Network Extension has separate activation requirements).
 
@@ -189,18 +189,18 @@ profiles omit them and heavy local DKG/Blackbox nodes are never installed by def
 LockTier brings together **13 integrated protection layers** across **Windows, macOS (Apple Silicon & Intel), and Linux** (Desktop App + Headless CLI & AI Security Gateway) — working cleanly alongside built-in OS security (such as Windows Defender or existing EDR/VPNs via `--profile ai-only`) with zero telemetry and zero heavy local servers required in **Slim / Simple Mode**:
 
 - **OS-Level Outbound Firewall Shield** — real-time visibility for TCP/UDP IPv4/IPv6 sockets and applications, enforcing LockTier-owned firewall rules (`WFP`, `nftables`/`eBPF`, `pf`) with automatic outbound blocking for verified critical threats in **Block** mode.
-- **Privacy Shield (Local DNS Blocker + DoH)** — blocks ads, trackers, telemetry, and malicious domains locally before connections open, encrypts DNS via DNS-over-HTTPS (`1.1.1.1` / `9.9.9.9` or system DNS), and **automatically defers to active VPN tunnels** (Proton VPN, Mullvad, WireGuard, OpenVPN, Tailscale) so your VPN's DNS routing is never hijacked.
+- **Privacy Shield (Local DNS Blocker + DoH)** — blocks ads, trackers, telemetry, and malicious domains locally over IPv4 (`127.0.0.1:53`) & IPv6 (`::1:53`) before connections open, encrypts DNS via DNS-over-HTTPS (`1.1.1.1` / `9.9.9.9` or system DNS), and **automatically defers to 11 active VPN clients** (Cloudflare WARP, NordLayer, Cisco AnyConnect, Palo Alto GlobalProtect, FortiClient, Zscaler, Proton VPN, Mullvad, WireGuard, OpenVPN, Tailscale) so your VPN's DNS routing is never hijacked.
 - **LockTier Guard Cloud Intelligence (Thin Relay — `https://guard.opendkg.org`)** — read-only sync of a compact `~368 KB` SHA-256 & ECDSA-verified Bloom filter (**`307,800+`** open-license indicators) plus **17 embedded ECDSA P-256 signed Runtime Shields** so 99.9% of clean lookups resolve locally in `~0.01 ms` — with **zero persistent device/node ID**, **zero auto-uploads by default** (community sharing is strictly opt-in), and full **Strict Offline Mode** (`LOCKTIER_OFFLINE=1` or `"offlineMode": true`).
 - **Local Data Protection (2-Way DLP, Secret Guard & `LT-AI-001..008` Organization Scanner)** — detects leaked API keys, PEM private keys, Luhn/IBAN/SSN/GDPR PII, and cloud/AI tokens in local MCP configs, `.claude/settings.local.json`, command-line exfiltration attempts, custom org JSON regex packs (`NonBacktracking`, fail-closed), and full repo/workstation audits via **`locktier scan-org`** (`LT-AI-001`–`LT-AI-008`: multi-agent hooks, MemoryTrap `MEMORY.md`, Skill Rotsquatting, Chrome CDP `9222`, `0.0.0.0` Vite/Ollama/MCP ports, Git config RCE & nested bare repos, `.devcontainer/devcontainer.json` host execution, `.github/workflows/*.yml` GhostAction secret exfil, and IDE extensions) — plus anonymous HIBP `k-anonymity` password breach checks.
 - **Headless CLI, AI Security Gateway (`locktier gateway`), Fail-Closed MCP Wrapper (`locktier mcp-wrap`) & Non-Custodial Payment / `x402` Guard** — single-file cross-platform CLI (`Windows`, `Linux`, `macOS`) with `--profile ai-only` (**Zero EDR Conflict**): HTTP reverse proxy with strict **Anti-DNS-Rebinding**, 2-Way DLP (`--redact`), **Vault Rehydration Boundary** (never injects secrets into `tool_use`/URL/Markdown contexts), **Non-Custodial Agent Payment & `x402` Guard** (blocks unlimited ERC-20 `approve`/`permit`, `setApprovalForAll`, blind signing, `HTTP 402` loop drains, and unknown assets — with zero private-key custody), plus user-space stdio **`locktier mcp-wrap`** with **SHA-256 Schema Pinning** (blocks MCP rug pulls), deterministic `PreToolUse` exfil/OAuth guards, and **ECDSA P-256 hash-chained Signed Action Receipts**.
-- **Anti-Ransomware Shield, Command-Line Deobfuscator & ARTEX/AOF Webshell Guard** — watches `Documents` & `Desktop` for 48+ known ransomware extensions, ransom note drops, and rapid mass-rename bursts; monitors high-risk binaries (`vssadmin`, `wbadmin`, `wmic`, `bcdedit`, `powershell`, `mshta`, `certutil`, `curl`, `wget`) for shadow-copy deletion, ClickFix, and credential exfiltration; and blocks web/CMS server parents (`w3wp`, `nginx`, `httpd`, `apache2`, `caddy`, `php-fpm`, `tomcat`, `uvicorn`, `gunicorn`) from spawning interactive shells or chained AOF webshell recon while keeping developer workflows unblocked.
+- **Anti-Ransomware Shield, Command-Line Deobfuscator & ARTEX/AOF Webshell Guard** — watches `Documents` & `Desktop` for 48+ known ransomware extensions, ransom note drops, and rapid mass-rename bursts (actively terminating non-allowlisted user-mode encryptor process trees via Windows Restart Manager and quarantining ransom notes in **Block** mode while complementing Defender CFA); monitors high-risk binaries (`vssadmin`, `wbadmin`, `wmic`, `bcdedit`, `powershell`, `mshta`, `certutil`, `curl`, `wget`) for shadow-copy deletion, ClickFix, and credential exfiltration; and blocks web/CMS server parents (`w3wp`, `nginx`, `httpd`, `apache2`, `caddy`, `php-fpm`, `tomcat`, `uvicorn`, `gunicorn`) from spawning interactive shells or chained AOF webshell recon while keeping developer workflows unblocked.
 - **Real-Time Downloads Watcher & Safe Quarantine Vault** — checks newly downloaded executables/scripts and Temp/Downloads outbound binaries via SHA-256; isolates confirmed threats into `.quar` (never auto-deleted) with one-click **Restore & Trust** (`SHA-256` local allowlist) and **Revoke**.
 - **Standalone Offline AI Agent, MCP & Browser/IDE Extension Guard** — scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for Hidden Unicode prompt smuggling (`U+E0000–E007F`, BiDi overrides), tool poisoning, silent `SHA-256` rug-pull tampering, and malicious `npx`/`uvx`/`pip` packages, plus scans installed browser extensions (**Chrome, Edge, Brave, Vivaldi, Opera / Opera GX, Chromium, Arc, Firefox, LibreWolf, Waterfox, Zen**) and IDE extensions (**VS Code, Cursor, Windsurf**) — with optional **OriginTrail DKG v10 (WM/SWM)** and **Umanitek Blackbox** integration.
 - **Persistence, `hosts` File & Self-Defense (Tamper Protection)** — monitors startup persistence entries, system `hosts` file `SHA-256` baselines, and OS service auto-recovery (`1s/2s/5s`) with unclean-termination alerts.
 - **Layer 10: Clipboard & ClickFix / Crypto-Clipper Shield (`locktier clipboard-check`)** — catches fake-CAPTCHA ClickFix shell injections (`powershell -w hidden`, `mshta`, `certutil`), silent EVM/BTC/SOL/TRON wallet address swaps, and accidentally copied API tokens.
 - **Layer 11: Agent Secret Vault (`locktier vault`)** — AES-256-GCM local secret vault where AI coding agents hold only opaque placeholders (`lt_vault_<alias>`) swapped strictly at the outbound HTTPS gateway boundary and scrubbed on echo.
 - **Layer 12: OS Security Posture & 1-Click Hardening (`locktier harden` + `Device Shield` tab)** — cross-platform posture scoring (Windows Defender/CFA/LSA, Linux UFW/nftables/SSH, macOS Gatekeeper/SIP/FileVault) with plain-English explanations, UAC Admin `Apply Fix` & `Undo`, and a dedicated **`Device Shield`** tab uniting Layers 10, 11, and 12 (live Clipboard Shield detections, inline `+ Add Secret` Vault UI, and OS Hardening).
-- **Layer 13: LockTier Neural Behavioral AI (`locktier neural` + `Neural Dashboard`)** — hybrid 2-stage behavioral AI: local Rust ONNX Runtime sidecar (`locktier-neurald` on `127.0.0.1`) resolves **99.9% of events locally** across 7 attack families, while ~0.1% suspicious sequences optionally verify via stateless zero-PII numeric embeddings on `guard.opendkg.org/v1/neural/judge` (zero files/paths/text/server storage; 1-click toggle & silenced in Strict Offline). Includes ECDSA P-256 signed model bundles, `AutoSyncModel`, Inspector explanations + user-confirmed Safe Quarantine (`.quar`), opt-in zero-PII Pattern Sharing feeding the **8th Observatory cluster** (`guard.opendkg.org/?focus=neural`), and Enterprise MDM (`ForceNeuralGuardOn`) + secret-free OCSF v1.1 (`class_uid 2004`) SIEM export. Open-Core client code is GPL-3.0; signed model weights are governed by [docs/NEURAL_MODEL_LICENSE.md](docs/NEURAL_MODEL_LICENSE.md).
+- **Layer 13: LockTier Neural Behavioral AI (`locktier neural` + `Neural Dashboard`)** — **100% local by default**: local Rust ONNX Runtime sidecar (`locktier-neurald` on `127.0.0.1`) scores **5 live surfaces** (`mcp_agent_tool`, MCP-response `gateway_dlp`, `clipboard_event`, `process_spawn`, `network_flow`) across 7 attack families, while the optional stateless Hybrid Edge Neural Judge (`guard.opendkg.org/v1/neural/judge`) is **OFF by default** (`EdgeJudgeEnabled = false`; when explicitly enabled, local scores `>= 0.35` verify via anonymous numeric embeddings with zero raw text/paths/server storage; silenced in Strict Offline). Includes ECDSA P-256 signed model bundles, `AutoSyncModel`, Inspector explanations + user-confirmed Safe Quarantine (`.quar`), opt-in zero-PII Pattern Sharing (OFF by default) feeding the **8th Observatory cluster** (`guard.opendkg.org/?focus=neural`), and Enterprise MDM (`ForceNeuralGuardOn`) + secret-free OCSF v1.1 (`class_uid 2004`) SIEM export. Open-Core client code is GPL-3.0; signed model weights are governed by [docs/NEURAL_MODEL_LICENSE.md](docs/NEURAL_MODEL_LICENSE.md).
 
 Blackbox and OriginTrail DKG are optional. LockTier works without either; when present, they add
 agent-level guardrails and signed threat-intelligence context respectively.
@@ -272,8 +272,8 @@ See **[docs/TRUST_PACK.md](docs/TRUST_PACK.md)** for the 2-page SME/MSP & Bank P
 
 - Detects supported coding-agent workspaces and installs only LockTier-managed hook files. Existing
   user-authored hooks are preserved and backed up.
-- Supported harnesses: **OpenCode/OpenChamber, Codex, Claude Code, Cursor, GitHub Copilot CLI,
-  Gemini CLI, Windsurf Cascade, Cline, ZCode and DeepSeek Harness**.
+- Supported harnesses (100% Python-free native hooks): **OpenCode/OpenChamber, Codex, Claude Code, Cursor, GitHub Copilot CLI,
+  Gemini CLI, Windsurf Cascade, Cline, Antigravity, ZCode and DeepSeek Harness**.
 - **Agent sessions** include Claude Code, Codex and OpenCode/OpenChamber metadata. The OpenCode
   database is read-only; a session is **live** when its host process runs or its data changed in the
   last five minutes, and raw session ids stay hashed.
@@ -399,26 +399,19 @@ cannot change firewall rules, execute commands or read arbitrary files. See
   respect the published rate limits, cache results and never auto-upload files.
 - A VirusTotal result is one source with a timestamp, not a verdict.
 
-### Blackbox (Umanitek Guardian Agent Blackbox)
+### Native AI Agent Guard & Optional Blackbox Integration
 
-Blackbox is an optional local agent-safety layer. LockTier does not reimplement it: LockTier installs thin
-adapters and calls the guard that Blackbox exposes from its Hermes plugin environment.
+LockTier's **primary AI Agent Guard** runs **100% Python-free** across all 11 supported harnesses (Node.js / PowerShell / POSIX sh hooks installed directly by LockTier) and enforces `Block`, `Audit`, or `Off` mode (`agent-guard-mode.txt`), protected workspaces (`agent-guard-paths.json`), inline secret DLP, Permit2/ERC-20/blind-sign guardrails, executable script-write escalation checks, native `UserPromptSubmit` prompt-injection quarantine, and optional local Layer 13 Neural pre-execution without requiring Python or Blackbox.
+
+**Umanitek Guardian Agent Blackbox** is a strictly optional third-party local agent-safety layer (never installed automatically in `Full`, `Partial`, `Slim`, or `Enterprise` profiles). If you explicitly install Blackbox:
 
 - The Blackbox dashboard and guard stay on loopback (`127.0.0.1:9700`); LockTier never opens it to the
-  network. LockTier does not run Hermes, OpenClaw, Node or Docker in the background. A short-lived
-  Python adapter runs only when a supported agent hook fires; if Blackbox is absent, it fails open.
-- LockTier's OpenCode/Codex/Claude/ZCode/DeepSeek and other adapters send **tool and lifecycle events**
-  to the local Blackbox guard. Blackbox evaluates the policy and records locally redacted audit
-  events; LockTier shows those events on the Agents and Overview pages.
-- In **Audit** mode Blackbox records findings without blocking. In **Block** mode it rejects
-  confirmed threats according to its configured severity and policy. LockTier can switch the mode in
-  `~/.hermes/config.yaml` without reinstalling.
-- Agent hooks are **fail-open**: if the guard, Python runtime or hook process fails, the agent is not
-  made unusable. That is a deliberate availability trade-off and is shown as `DEGRADED`, not
-  "protected".
+  network and does not run Hermes, OpenClaw, Node or Docker in the background.
+- When Blackbox is installed alongside LockTier's native hooks, optional bridge forwarding can also record audit events in Blackbox's local dashboard.
+- Agent hooks are **fail-open by default** (an availability trade-off so a crashed hook or stopped sidecar never bricks your IDE; strict fail-closed is opt-in via `LOCKTIER_GUARD_FAIL_CLOSED=1` or `guard-failure-policy.txt`).
 - Blackbox is third-party software. No official partnership or endorsement is implied. Codex trust
   remains a Codex-owned decision.
-- When the dashboard's Python packages go missing, LockTier reinstalls them from a hash-locked list.
+- When the optional Blackbox dashboard's Python packages go missing, LockTier reinstalls them from a hash-locked list.
   **It does not do this on Intel Macs**: the pinned `cryptography` release has no Intel macOS build, and
   the older releases that have one have published security advisories.
 
