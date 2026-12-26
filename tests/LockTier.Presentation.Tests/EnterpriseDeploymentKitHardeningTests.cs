@@ -125,7 +125,9 @@ public sealed class EnterpriseDeploymentKitHardeningTests
         Assert.Contains("gh release download", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
         Assert.Contains("sha256sum --ignore-missing -c SHA256SUMS.txt", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
         Assert.Contains("$GITHUB_PATH", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
-        Assert.Contains("LOCKTIER_VERSION: v1.3.1", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
+        Assert.Contains("LOCKTIER_VERSION: v1.3.0", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
+        Assert.Contains("locktier-cli-linux-x64.tar.gz", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
+        Assert.Contains("127.0.0.1:8443:8443", kit.FleetDockerCompose, StringComparison.Ordinal);
         Assert.Contains("--accept-risk --no-launch --enterprise", kit.IntunePowerShellScript, StringComparison.Ordinal);
 
         Assert.DoesNotContain("-e LOCKTIER_FLEET_TOKEN=", kit.FleetDockerCompose, StringComparison.Ordinal);

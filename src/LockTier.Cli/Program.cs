@@ -958,11 +958,11 @@ internal static class Program
         var siemRaw = GetOptionValue(args, "--siem-webhook");
         if (!string.IsNullOrWhiteSpace(siemRaw))
         {
-            if (license.HasFeature("siem-export") && Uri.TryCreate(siemRaw, UriKind.Absolute, out var parsedSiem))
+            if (license.HasSiemExportEntitlement && Uri.TryCreate(siemRaw, UriKind.Absolute, out var parsedSiem))
             {
-                if (!string.Equals(parsedSiem.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) && !parsedSiem.IsLoopback)
+                if (!EnterpriseAdminConfigStore.IsSafeSiemWebhookUri(parsedSiem))
                 {
-                    Console.Error.WriteLine("[ERROR] --siem-webhook must use HTTPS (or loopback for local collectors). SIEM export disabled.");
+                    Console.Error.WriteLine("[ERROR] --siem-webhook must use HTTPS (or loopback for local collectors) and cannot target cloud metadata/link-local addresses. SIEM export disabled.");
                 }
                 else
                 {
@@ -970,7 +970,7 @@ internal static class Program
                     Console.Error.WriteLine($"[LockTier Enterprise] SIEM webhook export active -> {siemUri.Host}");
                 }
             }
-            else if (!license.HasFeature("siem-export"))
+            else if (!license.HasSiemExportEntitlement)
             {
                 Console.Error.WriteLine("[LockTier Enterprise] --siem-webhook requires a valid Team/Enterprise license key (LOCKTIER_LICENSE_KEY or license.key). SIEM export disabled.");
             }

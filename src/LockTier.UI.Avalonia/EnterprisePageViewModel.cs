@@ -4,6 +4,7 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -114,8 +115,7 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
     public bool HasCustomDlpRules => _license.IsValid &&
         (_license.HasFeature("custom-rules") || _license.HasModule("custom-rules") || IsEnterpriseTier);
 
-    public bool HasSiemExport => _license.IsValid &&
-        (_license.HasFeature("siem-export") || IsEnterpriseTier);
+    public bool HasSiemExport => _license.HasSiemExportEntitlement;
 
     public bool HasFleetAccess => _license.IsValid &&
         (_license.HasFeature("fleet") || _license.HasModule("fleet") || IsEnterpriseTier);
@@ -123,7 +123,7 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
     public bool HasFleetOrSiemAccess => HasFleetAccess || HasSiemExport;
 
     public bool HasManagedPolicy => _license.IsValid &&
-        (_license.HasFeature("managed-policy") || _license.HasFeature("mdm-policy") || IsEnterpriseTier);
+        (_license.HasFeature("managed-policy") || _license.HasFeature("mdm-policy"));
 
     public bool HasComplianceBundles => _license.IsValid &&
         (_license.HasFeature("compliance-bundles") || _license.HasFeature("managed-policy") || _license.HasFeature("mdm-policy") || IsEnterpriseTier);
@@ -316,32 +316,61 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
             return;
         }
 
+        string? tmpPath = null;
         try
         {
             var path = GetUserLicensePath();
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrWhiteSpace(dir))
             {
+                if (StorageSafety.IsReparsePointInPath(dir))
+                {
+                    SetFeedback("Refused to write license.key into a symlinked directory.", isError: true);
+                    return;
+                }
+
                 Directory.CreateDirectory(dir);
             }
 
-            if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            if (StorageSafety.IsReparsePointInPath(path))
             {
                 SetFeedback("Refused to overwrite symlinked license.key path.", isError: true);
                 return;
             }
 
-            File.WriteAllText(path, raw, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            tmpPath = $"{path}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tmpPath, raw, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            if (StorageSafety.IsReparsePointInPath(path))
+            {
+                SetFeedback("Refused to overwrite symlinked license.key path.", isError: true);
+                return;
+            }
+
+            File.Move(tmpPath, path, overwrite: true);
+            tmpPath = null;
             LicenseKeyInput = string.Empty;
             // Commercial privacy default: disable outbound community threat sharing automatically
             // when a valid commercial key is activated (admins can still toggle it manually on ThreatShield).
             _ = ThreatSharingConsent.TrySetCommunitySharing(false);
             ReloadLicenseState();
-            SetFeedback($"{TierText} license activated offline for {verified.Organization} ({verified.Seats} seat{(verified.Seats == 1 ? string.Empty : "s")}, valid until {verified.ExpiresUtc:yyyy-MM-dd}). Community threat sharing set to OFF by default for commercial privacy.", isError: false);
+
+            var machineOverride = !string.IsNullOrWhiteSpace(verified.LicenseId) &&
+                                  !string.Equals(_license.LicenseId, verified.LicenseId, StringComparison.Ordinal);
+            var overrideNote = machineOverride
+                ? $" Note: a machine-wide MDM/GPO key at {MachineLicensePathText} takes precedence over this per-user key."
+                : string.Empty;
+            SetFeedback($"{TierText} license activated offline for {verified.Organization} ({verified.Seats} seat{(verified.Seats == 1 ? string.Empty : "s")}, valid until {verified.ExpiresUtc:yyyy-MM-dd}). Community threat sharing set to OFF by default for commercial privacy.{overrideNote}", isError: false);
         }
         catch (Exception ex)
         {
             SetFeedback($"Could not save license key: {ex.Message}", isError: true);
+        }
+        finally
+        {
+            if (tmpPath is not null)
+            {
+                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+            }
         }
     }
 
@@ -422,9 +451,10 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
             var posture = _getLivePosture?.Invoke() ?? (FirewallOn: false, PrivacyOn: false, ThreatBlockOn: false, Blocks24h: 0);
             var appVersion = typeof(EnterprisePageViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.3.1";
             var neuralOn = new NeuralGuardSettingsStore().Load().Enabled || _managedPolicy.ForceNeuralGuardOn;
+            var userHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.UserName ?? string.Empty)))[..8];
             var payload = new
             {
-                nodeId = $"{Environment.MachineName.ToLowerInvariant()}-{Environment.UserName.ToLowerInvariant()}",
+                nodeId = $"{Environment.MachineName.ToLowerInvariant()}-{userHash}",
                 hostname = Environment.MachineName,
                 os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
                 version = appVersion,
@@ -481,9 +511,9 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
 
         var rawUrl = (SiemWebhookUrl ?? string.Empty).Trim();
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var siemUri) ||
-            !(siemUri.Scheme == Uri.UriSchemeHttps || (siemUri.Scheme == Uri.UriSchemeHttp && siemUri.IsLoopback)))
+            !EnterpriseAdminConfigStore.IsSafeSiemWebhookUri(siemUri))
         {
-            SetFeedback("Enter a valid HTTPS (or loopback HTTP) SIEM Webhook URL first.", isError: true);
+            SetFeedback("Enter a valid HTTPS (or loopback HTTP) SIEM Webhook URL (cloud metadata/link-local addresses are blocked).", isError: true);
             return;
         }
 
@@ -586,9 +616,9 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
 
         if (!string.IsNullOrWhiteSpace(SiemWebhookUrl) &&
             (!Uri.TryCreate(SiemWebhookUrl.Trim(), UriKind.Absolute, out var siemUri) ||
-             !(siemUri.Scheme == Uri.UriSchemeHttps || (siemUri.Scheme == Uri.UriSchemeHttp && siemUri.IsLoopback))))
+             !EnterpriseAdminConfigStore.IsSafeSiemWebhookUri(siemUri)))
         {
-            SetFeedback("SIEM Webhook URL must be HTTPS (or loopback HTTP for local testing).", isError: true);
+            SetFeedback("SIEM Webhook URL must be HTTPS (or loopback HTTP for local testing) and cannot target cloud metadata/link-local addresses.", isError: true);
             return;
         }
 
@@ -604,9 +634,21 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
         CircuitBreakerMaxDenials = clampedDenials;
 
         var existing = EnterpriseAdminConfigStore.Load();
-        var protectedToken = string.IsNullOrWhiteSpace(FleetBearerToken)
-            ? null
-            : EnterpriseAdminConfigStore.TryProtectToken(FleetBearerToken, _apiKeyProtector) ?? existing.ProtectedFleetToken;
+        string? protectedToken;
+        var tokenProtectFailed = false;
+        if (string.IsNullOrWhiteSpace(FleetBearerToken))
+        {
+            protectedToken = null;
+        }
+        else
+        {
+            protectedToken = EnterpriseAdminConfigStore.TryProtectToken(FleetBearerToken, _apiKeyProtector);
+            if (protectedToken is null)
+            {
+                tokenProtectFailed = true;
+                protectedToken = existing.ProtectedFleetToken;
+            }
+        }
 
         var payload = new EnterpriseAdminConfig(
             SiemWebhookUrl: SiemWebhookUrl.Trim(),
@@ -620,10 +662,12 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
         var (saved, pathOrError) = EnterpriseAdminConfigStore.Save(payload);
         if (saved)
         {
-            var tokenNote = !string.IsNullOrWhiteSpace(FleetBearerToken) && protectedToken is not null
-                ? " Fleet Bearer Token encrypted via OS keystore."
-                : string.Empty;
-            SetFeedback($"Fleet & SIEM configuration saved to {pathOrError}.{tokenNote}", isError: false);
+            var tokenNote = tokenProtectFailed
+                ? " Warning: OS keystore encryption was unavailable so the entered Fleet Bearer Token was not persisted."
+                : !string.IsNullOrWhiteSpace(FleetBearerToken) && protectedToken is not null
+                    ? " Fleet Bearer Token encrypted via OS keystore."
+                    : string.Empty;
+            SetFeedback($"Fleet & SIEM configuration saved to {pathOrError}.{tokenNote}", isError: tokenProtectFailed);
         }
         else
         {
@@ -727,18 +771,15 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
 
     private string ResolveEffectiveFleetToken()
     {
-        var local = (FleetBearerToken ?? string.Empty).Trim();
-        if (local.Length >= 16)
-        {
-            return local;
-        }
-
+        // Prefer MDM-deployed FleetToken first so central MDM token rotations take effect immediately
+        // instead of being shadowed by an older locally persisted token in enterprise-admin.json.
         if (_managedPolicy.IsEnforced && !string.IsNullOrWhiteSpace(_managedPolicy.FleetToken))
         {
             return _managedPolicy.FleetToken.Trim();
         }
 
-        return string.Empty;
+        var local = (FleetBearerToken ?? string.Empty).Trim();
+        return local.Length >= 16 ? local : string.Empty;
     }
 
     private void ReloadLicenseState()
@@ -753,10 +794,6 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
             if (!string.IsNullOrWhiteSpace(_managedPolicy.FleetEndpoint))
             {
                 FleetConsoleUrl = _managedPolicy.FleetEndpoint;
-            }
-            if (!string.IsNullOrWhiteSpace(_managedPolicy.FleetToken) && string.IsNullOrWhiteSpace(FleetBearerToken))
-            {
-                FleetBearerToken = _managedPolicy.FleetToken;
             }
             if (_managedPolicy.ForceOutboundPiiDlp) EnforceOutboundDlp = true;
             if (_managedPolicy.ForceInboundPiiDlp) EnforceInboundDlp = true;

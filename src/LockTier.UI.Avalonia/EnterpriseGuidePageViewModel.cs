@@ -192,6 +192,12 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
         try
         {
             var dir = Path.Combine(ComplianceEvidencePackBuilder.DefaultOutputDirectory(), "deployment-kit");
+            if (StorageSafety.IsReparsePointInPath(dir))
+            {
+                FeedbackText = "Refused to export deployment kit into a symlinked directory.";
+                return;
+            }
+
             Directory.CreateDirectory(dir);
             if (StorageSafety.IsReparsePointInPath(dir))
             {
@@ -211,8 +217,21 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
             }
 
             var path = Path.Combine(dir, "managed-policy.json");
+            if (StorageSafety.IsReparsePointInPath(path))
+            {
+                FeedbackText = "Refused to overwrite symlinked managed-policy.json path.";
+                return;
+            }
+
             var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
             File.WriteAllText(tmp, jsonToSave, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            if (StorageSafety.IsReparsePointInPath(path))
+            {
+                try { File.Delete(tmp); } catch { }
+                FeedbackText = "Refused to overwrite symlinked managed-policy.json path.";
+                return;
+            }
+
             File.Move(tmp, path, overwrite: true);
             FeedbackText = $"Saved managed-policy.json to {path}";
         }

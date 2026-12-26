@@ -33,6 +33,13 @@ public static class ApprovedMcpAllowlistStore
 
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
     private static readonly JsonDocumentOptions ParseOptions = new() { MaxDepth = 64 };
+    // Third-party IDE configs (VS Code, Cursor, Claude) commonly contain JSONC comments and trailing commas.
+    private static readonly JsonDocumentOptions ThirdPartyConfigParseOptions = new()
+    {
+        MaxDepth = 64,
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
 
     public static string DefaultAllowlistPath()
     {
@@ -263,7 +270,7 @@ public static class ApprovedMcpAllowlistStore
 
                 var raw = File.ReadAllText(cfgPath);
                 var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16];
-                using var doc = JsonDocument.Parse(raw, ParseOptions);
+                using var doc = JsonDocument.Parse(raw, ThirdPartyConfigParseOptions);
                 if (doc.RootElement.ValueKind != JsonValueKind.Object || HasDuplicateProperties(doc.RootElement))
                 {
                     continue;
@@ -329,8 +336,20 @@ public static class ApprovedMcpAllowlistStore
                         }
 
                         var inner = trimmed["[mcp_servers.".Length..^1].Trim();
-                        var dotIdx = inner.IndexOf('.');
-                        var serverKey = (dotIdx > 0 ? inner[..dotIdx] : inner).Trim('"', '\'', ' ');
+                        string serverKey;
+                        if (inner.Length >= 2 && (inner[0] == '"' || inner[0] == '\''))
+                        {
+                            var quote = inner[0];
+                            var closeIdx = inner.IndexOf(quote, 1);
+                            serverKey = closeIdx > 1
+                                ? inner[1..closeIdx].Trim()
+                                : inner.Trim('"', '\'', ' ');
+                        }
+                        else
+                        {
+                            var dotIdx = inner.IndexOf('.');
+                            serverKey = (dotIdx > 0 ? inner[..dotIdx] : inner).Trim('"', '\'', ' ');
+                        }
                         if (string.IsNullOrWhiteSpace(serverKey) || !seenCodex.Add(serverKey))
                         {
                             continue;

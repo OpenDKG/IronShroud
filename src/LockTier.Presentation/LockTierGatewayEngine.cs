@@ -190,7 +190,7 @@ public sealed class LockTierGatewayEngine : IDisposable
         _customDlpRules = _license.HasFeature("custom-rules") && customDlpRules is not null
             ? customDlpRules
             : Array.Empty<CustomDlpRule>();
-        _siemWebhookUri = _license.HasFeature("siem-export") ? siemWebhookUri : null;
+        _siemWebhookUri = _license.HasSiemExportEntitlement ? siemWebhookUri : null;
         _gatewayAuthToken = string.IsNullOrWhiteSpace(gatewayAuthToken) ? null : gatewayAuthToken.Trim();
         _secretVault = secretVault;
         _paymentGuard = paymentGuard ?? new AgentPaymentGuardEngine(

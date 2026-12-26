@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.IO;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using LockTier.Core;
@@ -217,9 +218,65 @@ public static class EnterpriseAdminConfigStore
         }
     }
 
+    public static bool IsSafeSiemWebhookUri(Uri? uri)
+    {
+        if (uri is null || !uri.IsAbsoluteUri || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return false;
+        }
+
+        var isHttps = string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+        var isHttp = string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);
+        if (!isHttps && !(isHttp && uri.IsLoopback))
+        {
+            return false;
+        }
+
+        var host = uri.DnsSafeHost.Trim().TrimEnd('.').ToLowerInvariant();
+        if (string.IsNullOrEmpty(host) ||
+            host is "metadata.google.internal" or "metadata" or "metadata.goog" or "instance-data")
+        {
+            return false;
+        }
+
+        if (IPAddress.TryParse(host, out var ip))
+        {
+            return !IsBlockedMetadataOrLinkLocalAddress(ip);
+        }
+
+        return true;
+    }
+
+    private static bool IsBlockedMetadataOrLinkLocalAddress(IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        if (IPAddress.Any.Equals(ip) || IPAddress.IPv6Any.Equals(ip))
+        {
+            return true;
+        }
+
+        if (IPAddress.IsLoopback(ip))
+        {
+            return false;
+        }
+
+        var bytes = ip.GetAddressBytes();
+        if (bytes.Length == 4)
+        {
+            // Block 0.0.0.0/8 and 169.254.0.0/16 (AWS/Azure/GCP IMDS & link-local)
+            return bytes[0] == 0 || (bytes[0] == 169 && bytes[1] == 254);
+        }
+
+        return ip.IsIPv6LinkLocal || ip.IsIPv6Multicast;
+    }
+
     public static Uri? TryResolveSiemWebhookUri(LockTierLicenseInfo license, string? configPath = null)
     {
-        if (license is null || !license.IsValid || !license.HasFeature("siem-export"))
+        if (license is null || !license.HasSiemExportEntitlement)
         {
             return null;
         }
@@ -231,7 +288,7 @@ public static class EnterpriseAdminConfigStore
         }
 
         if (Uri.TryCreate(cfg.SiemWebhookUrl, UriKind.Absolute, out var uri) &&
-            (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)))
+            IsSafeSiemWebhookUri(uri))
         {
             return uri;
         }

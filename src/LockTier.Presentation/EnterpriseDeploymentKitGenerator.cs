@@ -105,13 +105,13 @@ public static class EnterpriseDeploymentKitGenerator
             #!/bin/bash
             set -euo pipefail
             # LockTier Enterprise — macOS Jamf / Kandji / Mosyle Silent MDM Deployment Script
-            # Use LockTier-macos-apple-silicon.zip on M1-M4 Macs (or LockTier-macos-intel.zip on x86_64 Macs)
+            # Download matching release archive from https://github.com/OpenDKG/LockTier/releases/tag/v1.3.0
             install -d -m 0755 /etc/locktier
             install -m 0644 ./license.key /etc/locktier/license.key
             install -m 0644 ./managed-policy.json /etc/locktier/managed-policy.json
-            ARCHIVE="./LockTier-macos-apple-silicon.zip"
-            if [ "$(uname -m)" = "x86_64" ] && [ -f "./LockTier-macos-intel.zip" ]; then
-              ARCHIVE="./LockTier-macos-intel.zip"
+            ARCHIVE="./LockTier-1.3.0-26-osx-arm64-adhoc.zip"
+            if [ "$(uname -m)" = "x86_64" ] && [ -f "./LockTier-1.3.0-26-osx-x64-adhoc.zip" ]; then
+              ARCHIVE="./LockTier-1.3.0-26-osx-x64-adhoc.zip"
             fi
             ditto -x -k "$ARCHIVE" /Applications/
             echo "LockTier Enterprise provisioned under /etc/locktier/"
@@ -146,8 +146,8 @@ public static class EnterpriseDeploymentKitGenerator
                     mode: '0700'
                 - name: Stage LockTier Debian package (checksum verified; pass -e locktier_firewall_deb_sha256=<sha256>)
                   ansible.builtin.copy:
-                    src: locktier-linux-amd64.deb
-                    dest: /var/lib/locktier-staging/locktier-linux-amd64.deb
+                    src: locktier-firewall_1.3.0_amd64.deb
+                    dest: /var/lib/locktier-staging/locktier-firewall_1.3.0_amd64.deb
                     owner: root
                     group: root
                     mode: '0600'
@@ -164,12 +164,13 @@ public static class EnterpriseDeploymentKitGenerator
             # Create ./locktier-fleet.env (chmod 600) containing separate least-privilege tokens:
             #   LOCKTIER_FLEET_ADMIN_TOKEN=<32-char-random-admin-token>
             #   LOCKTIER_FLEET_INGEST_TOKEN=<32-char-random-endpoint-heartbeat-token>
+            # Bind to loopback (127.0.0.1:8443) and terminate HTTPS/TLS in front with Nginx, Caddy, or Envoy.
             docker run -d --name locktier-fleet --restart unless-stopped \
-              -p 8443:8443 \
+              -p 127.0.0.1:8443:8443 \
               --env-file ./locktier-fleet.env \
               -v locktier-fleet-data:/data \
               locktier-fleet:latest
-            # Configure endpoints to report to: {safeFleetUrl}
+            # Configure endpoints to report to your TLS reverse proxy at: {safeFleetUrl}
             """;
 
         var ciYaml =
@@ -184,14 +185,14 @@ public static class EnterpriseDeploymentKitGenerator
                   - uses: actions/checkout@v4
                   - name: Download & verify pinned LockTier CLI from GitHub Release
                     env:
-                      LOCKTIER_VERSION: v1.3.1
+                      LOCKTIER_VERSION: v1.3.0
                       GH_TOKEN: ${{ github.token }}
                     run: |
                       mkdir -p "$HOME/.local/bin" /tmp/locktier-ci
                       gh release download "$LOCKTIER_VERSION" -R OpenDKG/LockTier \
-                        -p "locktier-linux-amd64*.tar.gz" -p "SHA256SUMS.txt" -D /tmp/locktier-ci
+                        -p "locktier-cli-linux-x64.tar.gz" -p "SHA256SUMS.txt" -D /tmp/locktier-ci
                       (cd /tmp/locktier-ci && sha256sum --ignore-missing -c SHA256SUMS.txt)
-                      tar -xzf /tmp/locktier-ci/locktier-linux-amd64*.tar.gz -C /tmp/locktier-ci
+                      tar -xzf /tmp/locktier-ci/locktier-cli-linux-x64.tar.gz -C /tmp/locktier-ci
                       install -m 0755 "$(find /tmp/locktier-ci -type f -name locktier | head -n 1)" "$HOME/.local/bin/locktier"
                       echo "$HOME/.local/bin" >> "$GITHUB_PATH"
                   - name: Run LT-AI-001..008 & Secret Audit

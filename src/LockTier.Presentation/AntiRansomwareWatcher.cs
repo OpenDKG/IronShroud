@@ -182,16 +182,17 @@ public sealed class AntiRansomwareWatcher : IDisposable
         ".inc", ".play", ".fog", ".stop", ".vice", ".royal", ".cactus", ".enc", ".locked",
     };
 
-    private static bool IsLikelyBenignPlaintextDevFile(string fullPath, string ext)
+    private bool IsLikelyBenignPlaintextDevFile(string fullPath, string ext)
     {
         if (!AmbiguousDevExtensions.Contains(ext))
         {
             return false;
         }
 
-        // Only suppress when it's a single-file create/rename of a known source/doc extension
-        // without an active rename burst, and either the file doesn't exist yet or looks like plaintext.
-        if (_renameTimestampsCountSafe(fullPath))
+        // Only suppress when it's a single-file create or atomic editor rename of an ambiguous
+        // extension without an active rename burst, and the file either doesn't exist yet or
+        // starts with non-binary plaintext (0-byte or UTF-8/ASCII text without NUL bytes).
+        if (_renameTimestamps.Count >= 3)
         {
             return false;
         }
@@ -204,9 +205,9 @@ public sealed class AntiRansomwareWatcher : IDisposable
             }
 
             var info = new FileInfo(fullPath);
-            if (info.Length == 0 || info.Length > 256 * 1024)
+            if (info.Length == 0)
             {
-                return false;
+                return true;
             }
 
             Span<byte> probe = stackalloc byte[(int)Math.Min(info.Length, 256)];
@@ -228,8 +229,6 @@ public sealed class AntiRansomwareWatcher : IDisposable
         }
     }
 
-    private static bool _renameTimestampsCountSafe(string _) => false;
-
     public IReadOnlyList<RansomwareAlert> EvaluateFileEvents(string fullPath, bool isRename, DateTimeOffset? nowUtc = null)
     {
         if (string.IsNullOrWhiteSpace(fullPath))
@@ -243,7 +242,7 @@ public sealed class AntiRansomwareWatcher : IDisposable
         if (IsKnownRansomwareExtension(fullPath))
         {
             var ext = Path.GetExtension(fullPath).ToLowerInvariant();
-            if (!(!isRename && IsLikelyBenignPlaintextDevFile(fullPath, ext)))
+            if (!IsLikelyBenignPlaintextDevFile(fullPath, ext))
             {
                 alerts.Add(new RansomwareAlert(
                     $"ioc:behavior:ransomware-ext:{ext.TrimStart('.')}",

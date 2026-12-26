@@ -22,6 +22,12 @@ public sealed record LockTierLicenseInfo(
     public bool HasModule(string module) =>
         IsValid && EffectiveModules.Contains(module, StringComparer.OrdinalIgnoreCase);
 
+    public bool HasSiemExportEntitlement =>
+        IsValid &&
+        (HasFeature("siem-export") ||
+         HasModule("siem-export") ||
+         string.Equals(Tier, "enterprise", StringComparison.OrdinalIgnoreCase));
+
     public static LockTierLicenseInfo Community(string reason = "Community (GPL-3.0) — no Enterprise license key supplied.") =>
         new(false, "Community", "community", 1, DateTimeOffset.MinValue, Array.Empty<string>(), reason, string.Empty, Array.Empty<string>());
 }

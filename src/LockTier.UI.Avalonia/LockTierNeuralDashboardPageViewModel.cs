@@ -1560,28 +1560,30 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
 
     private void TryEmitOcsfToSiemWebhook(NeuralFindingRow row)
     {
-        if (!HasEnterpriseOcsf || _enterpriseOcsfFormatter is null)
+        var formatter = _enterpriseOcsfFormatter;
+        if (!HasEnterpriseOcsf || formatter is null)
         {
             return;
         }
 
-        if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
-        {
-            return;
-        }
-
-        var license = LockTier.Core.LockTierLicenseVerifier.LoadFromMachineOrEnvironment();
-        var siemUri = EnterpriseAdminConfigStore.TryResolveSiemWebhookUri(license);
-        if (siemUri is null)
-        {
-            return;
-        }
-
-        var ocsfJson = _enterpriseOcsfFormatter(row, _activeModelVersion);
+        var modelVersion = _activeModelVersion;
         _ = Task.Run(async () =>
         {
             try
             {
+                if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
+                {
+                    return;
+                }
+
+                var license = LockTier.Core.LockTierLicenseVerifier.LoadFromMachineOrEnvironment();
+                var siemUri = EnterpriseAdminConfigStore.TryResolveSiemWebhookUri(license);
+                if (siemUri is null || !EnterpriseAdminConfigStore.IsSafeSiemWebhookUri(siemUri))
+                {
+                    return;
+                }
+
+                var ocsfJson = formatter(row, modelVersion);
                 using var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, siemUri);
                 req.Content = new System.Net.Http.StringContent(ocsfJson, System.Text.Encoding.UTF8, "application/json");
                 using var resp = await SiemWebhookHttp.SendAsync(req).ConfigureAwait(false);
