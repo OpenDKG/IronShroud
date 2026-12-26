@@ -124,15 +124,18 @@ jobs:
           }
       - name: Package Windows x64
         run: |
+          $companionDir = "$PWD/artifacts/publish/companions"
+          New-Item -ItemType Directory -Force -Path $companionDir | Out-Null
+          dotnet publish src/LockTier.Cli/LockTier.Cli.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
+            -p:RestoreLockedMode=false -o "$env:RUNNER_TEMP/locktier-cli-win-x64"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to publish LockTier.Cli (win-x64)' }
+          Copy-Item "$env:RUNNER_TEMP/locktier-cli-win-x64/locktier.exe" "$companionDir/locktier.exe" -Force
           ./scripts/build-release.ps1 -OutputDir "$PWD/release"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = ([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.Version
           $setup = Get-Item -LiteralPath release/LockTier-Setup.exe
           if ($setup.VersionInfo.ProductVersion -ne $version) { throw 'Windows setup version does not match source' }
-          dotnet publish src/LockTier.Cli/LockTier.Cli.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
-            -p:RestoreLockedMode=false -o "$env:RUNNER_TEMP/locktier-cli-win-x64"
-          if ($LASTEXITCODE -ne 0) { throw 'Failed to publish LockTier.Cli (win-x64)' }
           Compress-Archive -Path "$env:RUNNER_TEMP/locktier-cli-win-x64/locktier.exe" -DestinationPath "$PWD/release/locktier-cli-win-x64.zip" -Force
           git rev-parse HEAD | Set-Content release/SOURCE-COMMIT.txt -Encoding ascii
       - name: Generate CycloneDX SBOM (locktier-sbom.cdx.json)

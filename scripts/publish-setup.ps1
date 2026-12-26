@@ -78,7 +78,7 @@ Get-ChildItem -Path $serviceOut -Filter "*.dll" -File -ErrorAction SilentlyConti
 Copy-Item (Join-Path $desktopOut "community") $payloadOut -Recurse -Force
 $companionsOut = Join-Path $root "artifacts\publish\companions"
 if (Test-Path $companionsOut) {
-    foreach ($companion in "locktier-neurald.exe", "onnxruntime.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "LockTier.McpGuard.exe", "membridged.exe", "membridge-mcp.exe") {
+    foreach ($companion in "locktier-neurald.exe", "locktier.exe", "onnxruntime.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "LockTier.McpGuard.exe", "membridged.exe", "membridge-mcp.exe") {
         $companionPath = Join-Path $companionsOut $companion
         if (Test-Path $companionPath) {
             Copy-Item $companionPath $payloadOut -Force

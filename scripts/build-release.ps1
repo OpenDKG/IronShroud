@@ -149,7 +149,7 @@ $serviceNativeDlls = @(Get-ChildItem -Path $serviceOutput -Filter "*.dll" -File 
 $companionsDir = Join-Path $root "artifacts\publish\companions"
 $companionFiles = @()
 if (Test-Path $companionsDir) {
-    foreach ($companion in "locktier-neurald.exe", "onnxruntime.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll") {
+    foreach ($companion in "locktier-neurald.exe", "locktier.exe", "onnxruntime.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll") {
         $cand = Join-Path $companionsDir $companion
         if (Test-Path $cand) { $companionFiles += $cand }
     }
