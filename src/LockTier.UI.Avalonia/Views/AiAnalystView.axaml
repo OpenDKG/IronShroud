@@ -39,23 +39,23 @@
       <Border Classes="card" Padding="18">
         <StackPanel Spacing="10">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-              <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource LockTier.AccentSoft}">
+            <Grid Grid.Column="0" ColumnDefinitions="Auto,*" ColumnSpacing="12" VerticalAlignment="Center">
+              <Border Grid.Column="0" Width="34" Height="34" CornerRadius="9" Background="{DynamicResource LockTier.AccentSoft}" VerticalAlignment="Top">
                 <PathIcon Width="17" Height="17" Foreground="{DynamicResource LockTier.Accent}" Data="{DynamicResource LockTier.Icon.AiAnalyst}" />
               </Border>
-              <StackPanel Spacing="3" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                  <controls:LockTierSelectableTextBlock Text="AI Security Analyst" Classes="section-title" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                <WrapPanel Orientation="Horizontal">
+                  <controls:LockTierSelectableTextBlock Text="AI Security Analyst" Classes="section-title" Margin="0,0,10,0" VerticalAlignment="Center" />
                   <CheckBox Content="Enabled" IsChecked="{Binding Enabled}" Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Center" />
-                </StackPanel>
+                </WrapPanel>
                 <controls:LockTierSelectableTextBlock Text="{Binding StatusText}" Foreground="{DynamicResource LockTier.TextSecondary}" FontSize="11.5" TextWrapping="Wrap" />
               </StackPanel>
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            </Grid>
+            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
               <Button Content="Run Security Scan" Command="{Binding AnalyzeCommand}" IsEnabled="{Binding CanAnalyze}"
-                      Classes="primary" Padding="16,7" FontSize="12" />
-              <Button Content="Clear" Command="{Binding ClearHistoryCommand}" Padding="12,7" />
-            </StackPanel>
+                      Classes="primary" Padding="14,7" FontSize="12" Margin="0,2,8,2" />
+              <Button Content="Clear" Command="{Binding ClearHistoryCommand}" Padding="12,7" Margin="0,2,0,2" />
+            </WrapPanel>
           </Grid>
 
           <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsBusy}" VerticalAlignment="Center">
@@ -188,7 +188,7 @@
       </Border>
 
       <!-- Clean Split-Pane Findings Explorer -->
-      <Grid x:Name="ResultsGrid" ColumnDefinitions="330,12,*" MinHeight="460" Height="560">
+      <Grid x:Name="ResultsGrid" ColumnDefinitions="1*,12,1.5*" MinHeight="420">
         <Border Grid.Column="0" Classes="card" Padding="12">
           <Grid RowDefinitions="Auto,*">
             <controls:LockTierSelectableTextBlock Grid.Row="0" Text="Scan findings" Classes="section-title" Margin="4,2,4,8" />
