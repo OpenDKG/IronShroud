@@ -144,7 +144,9 @@ public sealed class LockTierGatewayEngine : IDisposable
     private readonly RuntimeShieldsCatalog _runtimeShields;
     private readonly LockTierGuardBloomFilter? _bloom;
     private readonly LockTierLicenseInfo _license;
-    private readonly bool _enablePiiDlp;
+    private readonly bool _enableOutboundPiiDlp;
+    private readonly bool _enableInboundPiiDlp;
+    private readonly bool _enableSemanticShield;
     private readonly IReadOnlyList<CustomDlpRule> _customDlpRules;
     private readonly Uri? _siemWebhookUri;
     private readonly string? _gatewayAuthToken;
@@ -172,7 +174,9 @@ public sealed class LockTierGatewayEngine : IDisposable
         Uri? siemWebhookUri = null,
         string? gatewayAuthToken = null,
         AgentSecretVault? secretVault = null,
-        AgentPaymentGuardEngine? paymentGuard = null)
+        AgentPaymentGuardEngine? paymentGuard = null,
+        bool? enableInboundPiiDlp = null,
+        bool enableSemanticShield = true)
     {
         _upstreamBaseUri = upstreamBaseUri ?? throw new ArgumentNullException(nameof(upstreamBaseUri));
         _mode = string.Equals(mode, "audit", StringComparison.OrdinalIgnoreCase) ? "audit" : "block";
@@ -180,7 +184,9 @@ public sealed class LockTierGatewayEngine : IDisposable
         _runtimeShields = runtimeShields ?? new RuntimeShieldsCatalog();
         _bloom = bloom;
         _license = license ?? LockTierLicenseInfo.Community();
-        _enablePiiDlp = enablePiiDlp && _license.HasFeature("pii-dlp");
+        _enableOutboundPiiDlp = enablePiiDlp && _license.HasFeature("pii-dlp");
+        _enableInboundPiiDlp = (enableInboundPiiDlp ?? enablePiiDlp) && _license.HasFeature("pii-dlp");
+        _enableSemanticShield = enableSemanticShield;
         _customDlpRules = _license.HasFeature("custom-rules") && customDlpRules is not null
             ? customDlpRules
             : Array.Empty<CustomDlpRule>();
@@ -213,7 +219,13 @@ public sealed class LockTierGatewayEngine : IDisposable
 
     public LockTierLicenseInfo License => _license;
 
-    public bool IsPiiDlpActive => _enablePiiDlp;
+    public bool IsPiiDlpActive => _enableOutboundPiiDlp || _enableInboundPiiDlp;
+
+    public bool IsOutboundPiiDlpActive => _enableOutboundPiiDlp;
+
+    public bool IsInboundPiiDlpActive => _enableInboundPiiDlp;
+
+    public bool IsSemanticShieldActive => _enableSemanticShield;
 
     public int ActiveCustomRuleCount => _customDlpRules.Count;
 
@@ -852,9 +864,9 @@ public sealed class LockTierGatewayEngine : IDisposable
         }
 
         // 1b. Enterprise PII / GDPR / HIPAA DLP & Custom Organization Rules (requires valid signed license)
-        if (_enablePiiDlp || _customDlpRules.Count > 0)
+        if (_enableOutboundPiiDlp || _customDlpRules.Count > 0)
         {
-            var ent = EnterpriseDlpEngine.Inspect(processed, _enablePiiDlp, _customDlpRules, _redactSecrets);
+            var ent = EnterpriseDlpEngine.Inspect(processed, _enableOutboundPiiDlp, _customDlpRules, _redactSecrets);
             if (ent.Findings.Count > 0)
             {
                 findings.AddRange(ent.Findings);
@@ -871,10 +883,15 @@ public sealed class LockTierGatewayEngine : IDisposable
         }
 
         // 2b. Zero-bloat local semantic prompt-injection scorer (multilingual / paraphrased intent detection)
-        var semanticHit = LocalSemanticPromptGuard.Evaluate(decodedForScan);
-        if (semanticHit.Flagged)
+        var semanticFlagged = false;
+        if (_enableSemanticShield)
         {
-            findings.Add(semanticHit.Reason);
+            var semanticHit = LocalSemanticPromptGuard.Evaluate(decodedForScan);
+            if (semanticHit.Flagged)
+            {
+                semanticFlagged = true;
+                findings.Add(semanticHit.Reason);
+            }
         }
 
         if (findings.Count == 0)
@@ -884,7 +901,7 @@ public sealed class LockTierGatewayEngine : IDisposable
 
         // K101: Post-redaction fail-closed verification — if any \uXXXX/URL/Base64/Hex-encoded copy
         // still survives after in-place redaction, refuse to return "redacted" and block fail-closed.
-        if (redactedCount > 0 && shieldHit is null && !semanticHit.Flagged && !HasResidualSecretOrPii(processed, $"gateway:{pathLabel}"))
+        if (redactedCount > 0 && shieldHit is null && !semanticFlagged && !HasResidualSecretOrPii(processed, $"gateway:{pathLabel}", _enableOutboundPiiDlp))
         {
             return new GatewayInspectionResult(false, "redacted", processed, redactedCount, findings);
         }
@@ -936,9 +953,9 @@ public sealed class LockTierGatewayEngine : IDisposable
 
         // 0b. Enterprise PII DLP & Custom Org Rules on inbound AI responses (K34)
         var enterpriseHitsCount = 0;
-        if (_enablePiiDlp || _customDlpRules.Count > 0)
+        if (_enableInboundPiiDlp || _customDlpRules.Count > 0)
         {
-            var ent = EnterpriseDlpEngine.Inspect(processed, _enablePiiDlp, _customDlpRules, _redactSecrets);
+            var ent = EnterpriseDlpEngine.Inspect(processed, _enableInboundPiiDlp, _customDlpRules, _redactSecrets);
             if (ent.Findings.Count > 0)
             {
                 processed = ent.ProcessedText;
@@ -958,10 +975,15 @@ public sealed class LockTierGatewayEngine : IDisposable
             findings.Add($"Response Shield: {shieldHit.Reason}");
         }
 
-        var semanticRespHit = LocalSemanticPromptGuard.Evaluate(decodedResponseForScan);
-        if (semanticRespHit.Flagged)
+        var semanticRespFlagged = false;
+        if (_enableSemanticShield)
         {
-            findings.Add($"Response {semanticRespHit.Reason}");
+            var semanticRespHit = LocalSemanticPromptGuard.Evaluate(decodedResponseForScan);
+            if (semanticRespHit.Flagged)
+            {
+                semanticRespFlagged = true;
+                findings.Add($"Response {semanticRespHit.Reason}");
+            }
         }
 
         // 2. K139, K140, K141: Check URLs returned by the AI model across ALL normalized views
@@ -978,9 +1000,9 @@ public sealed class LockTierGatewayEngine : IDisposable
         // cannot leak under HTTP 200 redacted — fail-closed to blocked (502) if any residual finding remains.
         if (redactedCount > 0 &&
             shieldHit is null &&
-            !semanticRespHit.Flagged &&
+            !semanticRespFlagged &&
             findings.Count == dlpHits.Count + enterpriseHitsCount &&
-            !HasResidualSecretOrPii(processed, $"response:{pathLabel}"))
+            !HasResidualSecretOrPii(processed, $"response:{pathLabel}", _enableInboundPiiDlp))
         {
             return new GatewayInspectionResult(false, "redacted", processed, redactedCount, findings);
         }
@@ -1078,7 +1100,7 @@ public sealed class LockTierGatewayEngine : IDisposable
         }
     }
 
-    private bool HasResidualSecretOrPii(string redactedPayload, string sourceLabel)
+    private bool HasResidualSecretOrPii(string redactedPayload, string sourceLabel, bool piiDlpEnabled)
     {
         var postScanView = BuildNormalizedDlpView(redactedPayload);
         if (LocalDataProtectionGuard.ScanText(postScanView, sourceLabel).Count > 0)
@@ -1086,9 +1108,9 @@ public sealed class LockTierGatewayEngine : IDisposable
             return true;
         }
 
-        if (_enablePiiDlp || _customDlpRules.Count > 0)
+        if (piiDlpEnabled || _customDlpRules.Count > 0)
         {
-            var residualEnt = EnterpriseDlpEngine.Inspect(redactedPayload, _enablePiiDlp, _customDlpRules, redact: false);
+            var residualEnt = EnterpriseDlpEngine.Inspect(redactedPayload, piiDlpEnabled, _customDlpRules, redact: false);
             if (residualEnt.Findings.Count > 0)
             {
                 return true;
@@ -1124,7 +1146,7 @@ public sealed class LockTierGatewayEngine : IDisposable
         listener.Start();
 
         await logOutput.WriteLineAsync(
-            $"[LockTier Gateway] Listening on {listenPrefix} -> {_upstreamBaseUri} (mode={_mode}, redact={_redactSecrets}, tier={_license.Tier}, pii_dlp={_enablePiiDlp}, custom_rules={_customDlpRules.Count}, siem={_siemWebhookUri is not null}, shields={_runtimeShields.ActiveCount}, bloom={_bloom?.Count ?? 0UL})")
+            $"[LockTier Gateway] Listening on {listenPrefix} -> {_upstreamBaseUri} (mode={_mode}, redact={_redactSecrets}, tier={_license.Tier}, pii_dlp_out={_enableOutboundPiiDlp}, pii_dlp_in={_enableInboundPiiDlp}, semantic={_enableSemanticShield}, custom_rules={_customDlpRules.Count}, siem={_siemWebhookUri is not null}, shields={_runtimeShields.ActiveCount}, bloom={_bloom?.Count ?? 0UL})")
             .ConfigureAwait(false);
 
         using var reg = ct.Register(() =>
@@ -1446,9 +1468,9 @@ public sealed class LockTierGatewayEngine : IDisposable
                 }
 
                 // K136: Also inspect outbound request headers with Enterprise PII/Custom DLP rules.
-                if (_enablePiiDlp || _customDlpRules.Count > 0)
+                if (_enableOutboundPiiDlp || _customDlpRules.Count > 0)
                 {
-                    var entHdr = EnterpriseDlpEngine.Inspect(val, _enablePiiDlp, _customDlpRules, _redactSecrets);
+                    var entHdr = EnterpriseDlpEngine.Inspect(val, _enableOutboundPiiDlp, _customDlpRules, _redactSecrets);
                     if (entHdr.Findings.Count > 0)
                     {
                         foreach (var ef in entHdr.Findings)
@@ -1478,8 +1500,8 @@ public sealed class LockTierGatewayEngine : IDisposable
                     headerResidualFinding = true;
                 }
 
-                if ((_enablePiiDlp || _customDlpRules.Count > 0) &&
-                    EnterpriseDlpEngine.Inspect(val, _enablePiiDlp, _customDlpRules, redact: false).Findings.Count > 0)
+                if ((_enableOutboundPiiDlp || _customDlpRules.Count > 0) &&
+                    EnterpriseDlpEngine.Inspect(val, _enableOutboundPiiDlp, _customDlpRules, redact: false).Findings.Count > 0)
                 {
                     headerResidualFinding = true;
                 }
@@ -2407,9 +2429,9 @@ public sealed class LockTierGatewayEngine : IDisposable
                 }
 
                 // K137: Also inspect response headers (including Content-*) with Enterprise PII/Custom DLP rules.
-                if (_enablePiiDlp || _customDlpRules.Count > 0)
+                if (_enableInboundPiiDlp || _customDlpRules.Count > 0)
                 {
-                    var entHdr = EnterpriseDlpEngine.Inspect(currentVal, _enablePiiDlp, _customDlpRules, _redactSecrets);
+                    var entHdr = EnterpriseDlpEngine.Inspect(currentVal, _enableInboundPiiDlp, _customDlpRules, _redactSecrets);
                     if (entHdr.Findings.Count > 0)
                     {
                         foreach (var ef in entHdr.Findings)
@@ -2437,8 +2459,8 @@ public sealed class LockTierGatewayEngine : IDisposable
                     residual = true;
                 }
 
-                if ((_enablePiiDlp || _customDlpRules.Count > 0) &&
-                    EnterpriseDlpEngine.Inspect(finalVal, _enablePiiDlp, _customDlpRules, redact: false).Findings.Count > 0)
+                if ((_enableInboundPiiDlp || _customDlpRules.Count > 0) &&
+                    EnterpriseDlpEngine.Inspect(finalVal, _enableInboundPiiDlp, _customDlpRules, redact: false).Findings.Count > 0)
                 {
                     residual = true;
                 }
@@ -2727,9 +2749,12 @@ public sealed class LockTierGatewayEngine : IDisposable
                 findings.Add($"{surface} DLP ({headerName}): {hit.SecretType} ({hit.MaskedPreview})");
             }
 
-            if (_enablePiiDlp || _customDlpRules.Count > 0)
+            var headerPiiActive = surface.Contains("Response", StringComparison.OrdinalIgnoreCase)
+                ? _enableInboundPiiDlp
+                : _enableOutboundPiiDlp;
+            if (headerPiiActive || _customDlpRules.Count > 0)
             {
-                var enterprise = EnterpriseDlpEngine.Inspect(headerName, _enablePiiDlp, _customDlpRules, redact: false);
+                var enterprise = EnterpriseDlpEngine.Inspect(headerName, headerPiiActive, _customDlpRules, redact: false);
                 foreach (var finding in enterprise.Findings)
                 {
                     findings.Add($"{surface} {finding} ({headerName})");

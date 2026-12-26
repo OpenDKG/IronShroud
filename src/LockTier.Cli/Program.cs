@@ -849,33 +849,84 @@ internal static class Program
             }
         }
 
-        var wantPiiDlp = args.Contains("--pii-dlp", StringComparer.OrdinalIgnoreCase)
-            || (managedPolicy.IsEnforced && (managedPolicy.ForceOutboundPiiDlp || managedPolicy.ForceInboundPiiDlp));
-        if (wantPiiDlp && !license.HasFeature("pii-dlp"))
+        var adminConfig = EnterpriseAdminConfigStore.Load();
+        if (managedPolicy.IsEnforced && !string.IsNullOrWhiteSpace(managedPolicy.AllowedRelayHost))
         {
-            Console.Error.WriteLine("[LockTier Enterprise] --pii-dlp requires a valid Enterprise/Pro license key (LOCKTIER_LICENSE_KEY or license.key). Running in Community mode.");
+            relay = $"https://{managedPolicy.AllowedRelayHost}";
+            Console.Error.WriteLine($"[LockTier Enterprise] MDM pinned private Guard relay host -> {managedPolicy.AllowedRelayHost}");
+        }
+
+        var hasPiiFlag = args.Contains("--pii-dlp", StringComparer.OrdinalIgnoreCase);
+        var wantOutboundPiiDlp = hasPiiFlag
+            || (managedPolicy.IsEnforced && managedPolicy.ForceOutboundPiiDlp)
+            || (license.HasFeature("pii-dlp") && adminConfig.EnforceOutboundDlp);
+        var wantInboundPiiDlp = hasPiiFlag
+            || (managedPolicy.IsEnforced && managedPolicy.ForceInboundPiiDlp)
+            || (license.HasFeature("pii-dlp") && adminConfig.EnforceInboundDlp);
+        var enableSemanticShield = adminConfig.EnforceSemanticShield;
+        if ((wantOutboundPiiDlp || wantInboundPiiDlp) && !license.HasFeature("pii-dlp"))
+        {
+            Console.Error.WriteLine("[LockTier Enterprise] --pii-dlp requires a valid Pro/Team/Enterprise license key (LOCKTIER_LICENSE_KEY or license.key). Running in Community mode.");
         }
 
         var customRulesPath = GetOptionValue(args, "--dlp-rules");
-        IReadOnlyList<CustomDlpRule> customRules = Array.Empty<CustomDlpRule>();
+        var customRulesList = new List<CustomDlpRule>();
         if (!string.IsNullOrWhiteSpace(customRulesPath))
         {
             if (license.HasFeature("custom-rules"))
             {
-                customRules = EnterpriseDlpEngine.LoadCustomRulesFromFile(customRulesPath, out var rulesError);
+                var loaded = EnterpriseDlpEngine.LoadCustomRulesFromFile(customRulesPath, out var rulesError);
                 if (!string.IsNullOrWhiteSpace(rulesError))
                 {
                     // K126: Fail-closed on missing, malformed, invalid-regex, or >64 custom DLP rules.
                     Console.Error.WriteLine($"[ERROR] Failed to load --dlp-rules '{customRulesPath}': {rulesError}");
                     return 1;
                 }
-                Console.Error.WriteLine($"[LockTier Enterprise] Loaded {customRules.Count} custom DLP rule(s) from '{customRulesPath}'.");
+                customRulesList.AddRange(loaded);
+                Console.Error.WriteLine($"[LockTier Enterprise] Loaded {loaded.Count} custom DLP rule(s) from '{customRulesPath}'.");
             }
             else
             {
-                Console.Error.WriteLine("[LockTier Enterprise] --dlp-rules requires a valid Enterprise/Pro license key (LOCKTIER_LICENSE_KEY or license.key). Ignoring custom rules.");
+                Console.Error.WriteLine("[LockTier Enterprise] --dlp-rules requires a valid Team/Enterprise license key (LOCKTIER_LICENSE_KEY or license.key). Ignoring custom rules.");
             }
         }
+        else if (license.HasFeature("custom-rules"))
+        {
+            var defaultRulesPath = EnterpriseDlpPacks.DefaultDlpRulesPath();
+            if (File.Exists(defaultRulesPath))
+            {
+                var loaded = EnterpriseDlpEngine.LoadCustomRulesFromFile(defaultRulesPath, out var rulesError);
+                if (string.IsNullOrWhiteSpace(rulesError) && loaded.Count > 0)
+                {
+                    customRulesList.AddRange(loaded);
+                    Console.Error.WriteLine($"[LockTier Enterprise] Auto-loaded {loaded.Count} custom DLP rule(s) from '{defaultRulesPath}'.");
+                }
+            }
+        }
+
+        if (license.HasFeature("custom-rules") && managedPolicy.IsEnforced && managedPolicy.ActiveDlpPacks.Count > 0)
+        {
+            var packJson = EnterpriseDlpPacks.BuildRulesJson(managedPolicy.ActiveDlpPacks);
+            var mdmRules = EnterpriseDlpEngine.ParseCustomRulesJson(packJson, out var mdmRulesErr);
+            if (string.IsNullOrWhiteSpace(mdmRulesErr) && mdmRules.Count > 0)
+            {
+                var existingNames = new HashSet<string>(customRulesList.Select(r => r.Name), StringComparer.OrdinalIgnoreCase);
+                var added = 0;
+                foreach (var r in mdmRules)
+                {
+                    if (customRulesList.Count < EnterpriseDlpEngine.MaxCustomRules && existingNames.Add(r.Name))
+                    {
+                        customRulesList.Add(r);
+                        added++;
+                    }
+                }
+                if (added > 0)
+                {
+                    Console.Error.WriteLine($"[LockTier Enterprise] Enforced {added} MDM ActiveDlpPacks rule(s) ({string.Join(", ", managedPolicy.ActiveDlpPacks)}).");
+                }
+            }
+        }
+        IReadOnlyList<CustomDlpRule> customRules = customRulesList;
 
         Uri? siemUri = null;
         var siemRaw = GetOptionValue(args, "--siem-webhook");
@@ -895,7 +946,15 @@ internal static class Program
             }
             else if (!license.HasFeature("siem-export"))
             {
-                Console.Error.WriteLine("[LockTier Enterprise] --siem-webhook requires a valid Enterprise/Pro license key (LOCKTIER_LICENSE_KEY or license.key). SIEM export disabled.");
+                Console.Error.WriteLine("[LockTier Enterprise] --siem-webhook requires a valid Team/Enterprise license key (LOCKTIER_LICENSE_KEY or license.key). SIEM export disabled.");
+            }
+        }
+        else
+        {
+            siemUri = EnterpriseAdminConfigStore.TryResolveSiemWebhookUri(license);
+            if (siemUri is not null)
+            {
+                Console.Error.WriteLine($"[LockTier Enterprise] Auto-loaded SIEM webhook from enterprise-admin.json -> {siemUri.Host}");
             }
         }
 
@@ -964,12 +1023,14 @@ internal static class Program
             shields,
             bloom,
             license: license,
-            enablePiiDlp: wantPiiDlp,
+            enablePiiDlp: wantOutboundPiiDlp,
             customDlpRules: customRules,
             siemWebhookUri: siemUri,
             gatewayAuthToken: authToken,
             secretVault: secretVault,
-            paymentGuard: paymentGuard);
+            paymentGuard: paymentGuard,
+            enableInboundPiiDlp: wantInboundPiiDlp,
+            enableSemanticShield: enableSemanticShield);
         await gateway.RunHttpListenerAsync(listen, Console.Error, cts.Token);
         return 0;
     }

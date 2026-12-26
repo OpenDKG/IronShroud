@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using LockTier.Contracts.Threat;
+using LockTier.Core;
 
 namespace LockTier.Service;
 
@@ -44,11 +45,25 @@ public sealed class LockTierGuardRelayClient : IDisposable
         LockTierGuardBloomFilter? initialBloom = null,
         HttpClient? httpClient = null)
     {
+        string? enforcedAllowedRelayHost = null;
+        try
+        {
+            var managed = EnterpriseManagedPolicy.Load(LockTierLicenseVerifier.LoadFromMachineOrEnvironment());
+            if (managed.IsEnforced && !string.IsNullOrWhiteSpace(managed.AllowedRelayHost))
+            {
+                enforcedAllowedRelayHost = managed.AllowedRelayHost.Trim();
+            }
+        }
+        catch
+        {
+        }
+
         var raw = (relayUrl
+            ?? (!string.IsNullOrWhiteSpace(enforcedAllowedRelayHost) ? $"https://{enforcedAllowedRelayHost}" : null)
             ?? Environment.GetEnvironmentVariable("LOCKTIER_GUARD_URL")
             ?? Environment.GetEnvironmentVariable("LOCKTIER_GUARD_RELAY_URL")
             ?? LockTierGuardPushClient.DefaultBaseUrl).Trim();
-        _baseUri = TryParseAllowedUri(raw);
+        _baseUri = TryParseAllowedUri(raw, enforcedAllowedRelayHost);
         _token = string.IsNullOrWhiteSpace(token)
             ? Environment.GetEnvironmentVariable("LOCKTIER_GUARD_API_TOKEN")
             : token;
@@ -438,7 +453,7 @@ public sealed class LockTierGuardRelayClient : IDisposable
         return req;
     }
 
-    internal static Uri? TryParseAllowedUri(string raw)
+    internal static Uri? TryParseAllowedUri(string raw, string? enforcedAllowedRelayHost = null)
     {
         if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri))
         {
@@ -450,14 +465,22 @@ public sealed class LockTierGuardRelayClient : IDisposable
             return uri.Scheme is "http" or "https" ? uri : null;
         }
 
-        // H18: Remote Thin Relay MUST be HTTPS AND pinned to official OpenDKG hosts unless
-        // LOCKTIER_GUARD_ALLOW_CUSTOM_HOST=1 is explicitly set by the operator.
+        // H18: Remote Thin Relay MUST be HTTPS AND pinned to official OpenDKG hosts (or MDM allowedRelayHost)
+        // unless LOCKTIER_GUARD_ALLOW_CUSTOM_HOST=1 is explicitly set by the operator.
         if (uri.Scheme != "https")
         {
             return null;
         }
 
         var host = uri.Host;
+        if (!string.IsNullOrWhiteSpace(enforcedAllowedRelayHost))
+        {
+            // When MDM pins a private VPC relay host, strictly allow ONLY that host (reject even public OpenDKG).
+            return host.Equals(enforcedAllowedRelayHost.Trim(), StringComparison.OrdinalIgnoreCase)
+                ? uri
+                : null;
+        }
+
         var isPinnedOfficialHost =
             host.Equals("locktierguard-thin-relay.opendkg.workers.dev", StringComparison.OrdinalIgnoreCase) ||
             host.Equals("opendkg.org", StringComparison.OrdinalIgnoreCase) ||

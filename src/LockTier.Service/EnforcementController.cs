@@ -2,6 +2,7 @@
 using System.Text.Json;
 using LockTier.Contracts.Enforcement;
 using LockTier.Contracts.Ipc;
+using LockTier.Core;
 using LockTier.Core.Enforcement;
 
 namespace LockTier.Service;
@@ -31,8 +32,26 @@ public sealed class EnforcementController
     private CachedPolicy? _cached;
 
     public EnforcementController()
-        : this(DefaultPolicyPath(), provisionDefaultIfMissing: true)
+        : this(DefaultPolicyPath(), provisionDefaultIfMissing: true, denialBudgetThreshold: ResolveEffectiveCircuitBreakerThreshold())
     {
+    }
+
+    internal static int ResolveEffectiveCircuitBreakerThreshold()
+    {
+        try
+        {
+            var license = LockTierLicenseVerifier.LoadFromMachineOrEnvironment();
+            var managed = EnterpriseManagedPolicy.Load(license);
+            if (managed.IsEnforced && managed.EnforceCircuitBreaker)
+            {
+                return Math.Clamp(managed.CircuitBreakerMaxDenials, 1, 100);
+            }
+        }
+        catch
+        {
+        }
+
+        return AgentDenialBudgetTracker.DefaultMaxDenials;
     }
 
     public EnforcementController(

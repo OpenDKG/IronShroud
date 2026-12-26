@@ -121,7 +121,6 @@ public static class EnterpriseDlpEngine
 
             if (array.GetArrayLength() == 0)
             {
-                error = "Custom DLP rules JSON contains no rules.";
                 return Array.Empty<CustomDlpRule>();
             }
 
@@ -166,10 +165,21 @@ public static class EnterpriseDlpEngine
 
                 try
                 {
-                    var regex = new Regex(
-                        pattern,
-                        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
-                        CustomRuleTimeout);
+                    Regex regex;
+                    try
+                    {
+                        regex = new Regex(
+                            pattern,
+                            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking,
+                            CustomRuleTimeout);
+                    }
+                    catch (NotSupportedException)
+                    {
+                        regex = new Regex(
+                            pattern,
+                            RegexOptions.Compiled | RegexOptions.CultureInvariant,
+                            CustomRuleTimeout);
+                    }
                     rules.Add(new CustomDlpRule(name, severity, regex));
                 }
                 catch (Exception exception) when (exception is ArgumentException or NotSupportedException)
