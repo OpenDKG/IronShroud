@@ -300,7 +300,8 @@ jobs:
           key: ${{ runner.os }}-cargo-membridge-${{ hashFiles('**/Directory.Build.props') }}
           restore-keys: |
             ${{ runner.os }}-cargo-membridge-
-      - name: Full portable and macOS test suites
+      - name: Full portable and macOS test suites (Apple Silicon)
+        if: ${{ matrix.rid == 'osx-arm64' }}
         run: |
           dotnet restore LockTier.Portable.slnx --locked-mode
           dotnet build LockTier.Portable.slnx -c Release --no-restore
@@ -309,6 +310,12 @@ jobs:
           export TMPDIR=/private/tmp/locktier-ci
           bash macos/build.sh test
           dotnet test tests/LockTier.UI.Avalonia.Tests -c Release --filter 'FullyQualifiedName~AgentsViewLogoTests|FullyQualifiedName~UpdateIndicatorAndContactTests'
+      - name: Native Swift filter tests (Intel x64 — portable .NET suite already verified on Apple Silicon, Linux & Windows)
+        if: ${{ matrix.rid == 'osx-x64' }}
+        run: |
+          mkdir -p /private/tmp/locktier-ci
+          export TMPDIR=/private/tmp/locktier-ci
+          bash macos/build.sh test
       - name: Build bundled locktier-neurald sidecar (${{ matrix.rid }})
         run: |
           mkdir -p artifacts/publish/companions
