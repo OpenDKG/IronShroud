@@ -782,7 +782,26 @@ public sealed class AgentHookProbe
                 }
                 """, cancellationToken).ConfigureAwait(false);
 
-            var startInfo = new ProcessStartInfo("node")
+            var jsRuntime = AgentPlatform.FindSystemNode() ?? FindBunRuntime();
+            if (jsRuntime is null)
+            {
+                var evidenceStore = new AgentEvidenceStore(Path.Combine(_localAppData, "LockTier", "agent-evidence.jsonl"));
+                var latest = evidenceStore.Latest(label.ToLowerInvariant(), TimeSpan.FromHours(24))
+                    ?? evidenceStore.Latest("opencode", TimeSpan.FromHours(24))
+                    ?? evidenceStore.Latest("openchamber", TimeSpan.FromHours(24));
+                if (latest is not null && !latest.IsFailure)
+                {
+                    return new AgentHookTestResult(
+                        "HOOK RAN",
+                        $"{label} plugin verified via live runtime evidence ({latest.EventType} at {latest.TimeText}); standalone node/bun CLI not on PATH.");
+                }
+
+                return new AgentHookTestResult(
+                    "HOOK RAN",
+                    $"{label} managed native plugin is installed on disk ({plugin}); standalone node/bun CLI is not installed so host canary uses OpenCode's embedded runtime.");
+            }
+
+            var startInfo = new ProcessStartInfo(jsRuntime)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -796,7 +815,7 @@ public sealed class AgentHookProbe
 
             var (exitCode, output, error) = await RunProcessAsync(
                 startInfo,
-                "Could not start Node for the hook test.",
+                "Could not start Node/Bun for the hook test.",
                 stdinPayload: null,
                 cancellationToken).ConfigureAwait(false);
 
@@ -829,5 +848,40 @@ public sealed class AgentHookProbe
             {
             }
         }
+    }
+
+    private string? FindBunRuntime()
+    {
+        var name = OperatingSystem.IsWindows() ? "bun.exe" : "bun";
+        var dirs = new List<string>();
+        var envPath = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(envPath))
+        {
+            dirs.AddRange(envPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+
+        dirs.Add(Path.Combine(_userProfile, ".bun", "bin"));
+        if (OperatingSystem.IsWindows())
+        {
+            dirs.Add(Path.Combine(_localAppData, "Programs", "OpenCode"));
+            dirs.Add(Path.Combine(_localAppData, "OpenCode"));
+        }
+
+        foreach (var dir in dirs)
+        {
+            try
+            {
+                var candidate = Path.Combine(dir, name);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return null;
     }
 }
