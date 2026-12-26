@@ -62,6 +62,111 @@ public sealed class DeviceDashboardSwitcherTests
         });
     }
 
+    [Fact]
+    public void Guard_and_device_dashboards_are_strictly_disjoint_for_command_guard_clickfix_vs_clipboard_shield()
+    {
+        var commandGuardClickFix = new ThreatShieldHitRecord(
+            DateTimeOffset.UtcNow,
+            "ioc:script:clickfix-powershell-encoded",
+            "Malware",
+            "FLAGGED",
+            "Command Guard (powershell)",
+            "Encoded or in-memory PowerShell download/execution (ClickFix pattern)");
+
+        var clipboardClickFix = new ThreatShieldHitRecord(
+            DateTimeOffset.UtcNow,
+            "clipboard.clickfix.lure",
+            "Clickfix",
+            "BLOCKED",
+            "LockTier Clipboard Shield (Layer 10)",
+            "ClickFix remote execution command detected in clipboard.");
+
+        var clipboardPipe = new ThreatShieldHitRecord(
+            DateTimeOffset.UtcNow,
+            "clipboard.clickfix.remote-pipe",
+            "Clickfix pipe",
+            "FLAGGED",
+            "LockTier Clipboard Shield (Layer 10)",
+            "Remote install pipe detected.");
+
+        var cryptoClipper = new ThreatShieldHitRecord(
+            DateTimeOffset.UtcNow,
+            "clipboard.crypto-clipper",
+            "Crypto clipper",
+            "BLOCKED",
+            "LockTier Clipboard Shield (Layer 10)",
+            "Wallet swap detected.");
+
+        var copiedSecret = new ThreatShieldHitRecord(
+            DateTimeOffset.UtcNow,
+            "clipboard.secret.api-key",
+            "Clipboard secret",
+            "FLAGGED",
+            "LockTier Clipboard Shield (Layer 10)",
+            "Copied API key detected.");
+
+        Assert.False(ThreatShieldPageViewModel.IsClipboardShieldHit(commandGuardClickFix));
+        Assert.True(ThreatShieldPageViewModel.IsClipboardShieldHit(clipboardClickFix));
+        Assert.True(ThreatShieldPageViewModel.IsClipboardShieldHit(clipboardPipe));
+        Assert.True(ThreatShieldPageViewModel.IsClipboardShieldHit(cryptoClipper));
+        Assert.True(ThreatShieldPageViewModel.IsClipboardShieldHit(copiedSecret));
+
+        TestAppBuilder.RunOnUiThread(() =>
+        {
+            var tempRoot = Path.Combine(Path.GetTempPath(), $"lt-disjoint-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(tempRoot);
+            try
+            {
+                var auditStore = new ThreatShieldAuditStore(tempRoot);
+                using var threatShield = new ThreatShieldPageViewModel(
+                    modeStore: new LockTierGuardModeStore(tempRoot),
+                    auditStore: auditStore,
+                    enableDownloadsWatcher: false,
+                    quarantineStore: new LocalQuarantineStore(tempRoot),
+                    clipboardSettingsStore: new ClipboardShieldSettingsStore(tempRoot));
+                using var deviceShield = new DeviceShieldPageViewModel(
+                    new NullUserInteraction(),
+                    threatShield);
+
+                auditStore.RecordHit(
+                    "ioc:script:clickfix-powershell-encoded",
+                    "Malware",
+                    "FLAGGED",
+                    "Command Guard (powershell)",
+                    "Encoded PowerShell ClickFix execution");
+                auditStore.RecordHit(
+                    "clipboard.clickfix.lure",
+                    "security:clickfix",
+                    "BLOCKED",
+                    "LockTier Clipboard Shield (Layer 10)",
+                    "Clipboard ClickFix lure");
+                auditStore.RecordHit(
+                    "clipboard-test:clickfix",
+                    "Malware",
+                    "BLOCKED",
+                    "LockTier Clipboard Shield (Layer 10)",
+                    "Legacy self-test row with Malware category");
+
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.Single(threatShield.LiveHits);
+                Assert.Equal("ioc:script:clickfix-powershell-encoded", threatShield.LiveHits[0].Indicator);
+                var malwareBar = Assert.Single(threatShield.HitCategoryBars);
+                Assert.Equal("Malware", malwareBar.Label);
+                Assert.Equal(1, malwareBar.Count);
+
+                Assert.Equal(2, deviceShield.ClipboardEvents.Count);
+                Assert.DoesNotContain(
+                    deviceShield.ClipboardEvents,
+                    e => string.Equals(e.Indicator, "ioc:script:clickfix-powershell-encoded", StringComparison.OrdinalIgnoreCase));
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        });
+    }
+
     private sealed class FakeSource : IConnectionSnapshotSource
     {
         public string Name => "test";

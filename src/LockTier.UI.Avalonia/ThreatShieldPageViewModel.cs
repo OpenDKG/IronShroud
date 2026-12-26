@@ -357,10 +357,14 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     internal static bool IsClipboardShieldHit(ThreatShieldHitRecord hit) =>
         hit.Indicator.StartsWith("clipboard.", StringComparison.OrdinalIgnoreCase) ||
+        hit.Indicator.StartsWith("clipboard:", StringComparison.OrdinalIgnoreCase) ||
         hit.Indicator.StartsWith("clipboard-test:", StringComparison.OrdinalIgnoreCase) ||
         hit.ProcessOrSource.Contains("Clipboard Shield", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(hit.Category, "Clickfix", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(hit.Category, "Clickfix pipe", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(hit.Category, "Crypto clipper", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(hit.Category, "Crypto-Clipper", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(hit.Category, "Clipboard secret", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(hit.Category, "Clipboard", StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsRelayVerifiableIndicator(string? indicator)
@@ -1582,10 +1586,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         _lastSnapshotHitCount = guardHits.Count;
         _lastSnapshotTopTimestamp = topTs;
 
-        HitCategoryBars = snap.CategoryBars
-            .Where(b => !string.Equals(b.Label, "Clickfix", StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(b.Label, "Crypto-Clipper", StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(b.Label, "Clipboard", StringComparison.OrdinalIgnoreCase))
+        HitCategoryBars = guardHits
+            .GroupBy(h => h.Category, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new AgentBlockBar(g.Key, g.Count()))
+            .OrderByDescending(b => b.Count)
+            .ThenBy(b => b.Label, StringComparer.OrdinalIgnoreCase)
             .ToList();
         HitSummaryText = guardHits.Count > 0
             ? $"{guardBlocked} blocked · {guardAudited} audited · {guardFlagged} flagged (Clipboard Shield alerts appear in Device Dashboard)"

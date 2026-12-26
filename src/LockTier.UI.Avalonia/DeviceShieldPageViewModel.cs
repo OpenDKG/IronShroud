@@ -292,7 +292,7 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
     public int ClipboardPassedCount => ClipboardEvents.Count(e => e.IsPassed);
 
     public string ClipboardSummaryText => ClipboardEvents.Count == 0
-        ? "No clipboard detections recorded yet. Live findings appear in Device Dashboard and LockTier Guard."
+        ? "No clipboard detections recorded yet. Live Layer 10 findings appear in Device Dashboard."
         : $"{ClipboardBlockedCount} blocked · {ClipboardFlaggedCount} flagged · {ClipboardPassedCount} passed. Inspect full history and copy details in Device Dashboard.";
 
     public bool HasClipboardEvents => ClipboardEvents.Count > 0;
@@ -318,12 +318,12 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
         var result = ClipboardClickFixGuard.Inspect(syntheticClickFix);
         _auditStore.RecordHit(
             indicator: $"clipboard-test:{result.RuleId ?? "clickfix"}",
-            category: "Malware",
+            category: "security:clickfix",
             decision: "BLOCKED",
             processOrSource: "LockTier Clipboard Shield (Layer 10)",
-            detail: $"[Self-Test] {result.Summary} Verified ClickFix detection & LockTier Guard logging.");
+            detail: $"[Self-Test] {result.Summary} Verified ClickFix detection & Device Dashboard logging.");
 
-        ClipboardActionStatus = $"Self-test passed: caught synthetic ClickFix payload ({result.RuleId ?? "clickfix"}) and recorded it below and in LockTier Guard.";
+        ClipboardActionStatus = $"Self-test passed: caught synthetic ClickFix payload ({result.RuleId ?? "clickfix"}) and recorded it in Device Dashboard.";
         HasClipboardActionStatus = true;
         RefreshClipboardEvents();
     }
@@ -371,11 +371,7 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
 
         var snapshot = _auditStore.GetSnapshot();
         var layer10Hits = snapshot.RecentHits
-            .Where(h =>
-                h.ProcessOrSource.Contains("Clipboard Shield", StringComparison.OrdinalIgnoreCase) ||
-                h.Indicator.StartsWith("clipboard:", StringComparison.OrdinalIgnoreCase) ||
-                h.Indicator.StartsWith("clipboard-test:", StringComparison.OrdinalIgnoreCase) ||
-                h.Indicator.Contains("clickfix", StringComparison.OrdinalIgnoreCase))
+            .Where(ThreatShieldPageViewModel.IsClipboardShieldHit)
             .Take(50)
             .ToList();
 
