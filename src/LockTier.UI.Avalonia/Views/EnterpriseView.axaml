@@ -34,10 +34,16 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-              <Button Content="Open Fleet Console" Command="{Binding OpenFleetConsoleCommand}" Classes="primary" Padding="14,6" FontSize="11" />
-              <Button Content="Refresh" Command="{Binding RefreshStatusCommand}" Padding="12,6" FontSize="11" />
+              <Button Content="Upgrade / Buy Pro ↗" Command="{Binding OpenPricingPageCommand}"
+                      IsVisible="{Binding IsCommunityMode}" Classes="primary" Padding="13,6" FontSize="11"
+                      ToolTip.Tip="Compare Free, Pro ($8/mo) and Enterprise plans on opendkg.org/locktier/enterprise" />
+              <Button Content="Renew / Upgrade ↗" Command="{Binding OpenPricingPageCommand}"
+                      IsVisible="{Binding IsEnterpriseUnlocked}" Padding="13,6" FontSize="11"
+                      ToolTip.Tip="Renew or upgrade your license on opendkg.org/locktier/enterprise" />
+              <Button Content="Open Fleet Console" Command="{Binding OpenFleetConsoleCommand}" Padding="13,6" FontSize="11" />
+              <Button Content="Refresh" Command="{Binding RefreshStatusCommand}" Padding="11,6" FontSize="11" />
               <Button Content="Remove Key" Command="{Binding RemoveLicenseCommand}"
-                      IsVisible="{Binding IsEnterpriseUnlocked}" Padding="12,6" FontSize="11" />
+                      IsVisible="{Binding IsEnterpriseUnlocked}" Padding="11,6" FontSize="11" />
             </StackPanel>
           </Grid>
 
@@ -60,15 +66,18 @@
               </StackPanel>
             </Border>
             <Border Grid.Column="4" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="12,10">
-              <StackPanel Spacing="3">
-                <controls:LockTierSelectableTextBlock Text="VALID UNTIL (UTC)" Classes="kpi-label" />
-                <controls:LockTierSelectableTextBlock Text="{Binding ExpiresText}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              <StackPanel Spacing="2">
+                <controls:LockTierSelectableTextBlock Text="VALID UNTIL &amp; DAYS LEFT" Classes="kpi-label" />
+                <controls:LockTierSelectableTextBlock Text="{Binding DaysRemainingText}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                <controls:LockTierSelectableTextBlock Text="{Binding ExpiresText, StringFormat=Expires (UTC): {0}}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}"
+                                                        IsVisible="{Binding IsEnterpriseUnlocked}" />
               </StackPanel>
             </Border>
             <Border Grid.Column="6" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="12,10">
-              <StackPanel Spacing="3">
-                <controls:LockTierSelectableTextBlock Text="MANAGED POLICY" Classes="kpi-label" />
-                <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyBadgeText}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+              <StackPanel Spacing="2">
+                <controls:LockTierSelectableTextBlock Text="NEURAL &amp; POLICY QUOTA" Classes="kpi-label" />
+                <controls:LockTierSelectableTextBlock Text="{Binding EdgeJudgeQuotaText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+                <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyBadgeText, StringFormat=MDM Policy: {0}}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
               </StackPanel>
             </Border>
           </Grid>
@@ -105,23 +114,45 @@
         </StackPanel>
       </Border>
 
-      <!-- Locked Notice when in Community Mode -->
+      <!-- Plans & Offline License Activation Guide (Free · Pro · Enterprise) -->
       <Border IsVisible="{Binding IsCommunityMode}"
               Classes="card" Padding="18,16">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-          <PathIcon Grid.Column="0" Width="18" Height="18"
-                    Foreground="{DynamicResource LockTier.Warning}"
-                    Data="{DynamicResource LockTier.Icon.ShieldCheck}"
-                    VerticalAlignment="Center" />
-          <StackPanel Grid.Column="1" Spacing="3">
-            <controls:LockTierSelectableTextBlock Text="Enterprise Admin Controls Locked"
-                                                    FontSize="14" FontWeight="SemiBold"
-                                                    Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Text="All 13 Community protection layers remain 100% free and active. Activate a signed islic1. organization license above (or deploy via MDM to ProgramData\LockTier\license.key) to unlock Fleet/SIEM, Policies &amp; Compliance, and Managed Policy enforcement."
-                                                    FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}"
-                                                    TextWrapping="Wrap" />
-          </StackPanel>
-        </Grid>
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+            <StackPanel Grid.Column="0" Spacing="3">
+              <controls:LockTierSelectableTextBlock Text="Free · Pro ($8/mo) · Enterprise — Zero-Keygen Offline Licensing"
+                                                      FontSize="14" FontWeight="SemiBold"
+                                                      Foreground="{DynamicResource LockTier.TextPrimary}" />
+              <controls:LockTierSelectableTextBlock Text="All 13 local layers (including unlimited CPU Neural AI + 60/h Edge Judge) stay 100% free. Choose a plan on opendkg.org/locktier/enterprise → receive your signed islic1. key by email → paste above for 100% offline activation."
+                                                      FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}"
+                                                      TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button Content="Get Pro ($8/mo) ↗" Command="{Binding OpenPricingPageCommand}" Classes="primary" Padding="13,6" FontSize="11" />
+              <Button Content="Enterprise Plans ↗" Command="{Binding OpenPricingPageCommand}" Padding="13,6" FontSize="11" />
+            </StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="*,12,*,12,*">
+            <Border Grid.Column="0" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="4" Padding="12,10">
+              <StackPanel Spacing="3">
+                <controls:LockTierSelectableTextBlock Text="FREE (COMMUNITY)" Classes="kpi-label" Foreground="{DynamicResource LockTier.Success}" />
+                <controls:LockTierSelectableTextBlock Text="All 13 local layers · Unlimited CPU Neural · 60/h Edge Judge · Zero telemetry" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="4" Padding="12,10">
+              <StackPanel Spacing="3">
+                <controls:LockTierSelectableTextBlock Text="PRO ($8 / MO)" Classes="kpi-label" Foreground="{DynamicResource LockTier.Accent}" />
+                <controls:LockTierSelectableTextBlock Text="1,000/h Edge Judge · 2-Way PII DLP · AI Security Gateway · Host-Pinned Vault · Offline ECDSA key" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="4" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="4" Padding="12,10">
+              <StackPanel Spacing="3">
+                <controls:LockTierSelectableTextBlock Text="ENTERPRISE (TEAMS / BANKS)" Classes="kpi-label" Foreground="{DynamicResource LockTier.Warning}" />
+                <controls:LockTierSelectableTextBlock Text="5,000/h Edge Judge · Self-Hosted Fleet · SIEM Webhook · MDM/GPO Policy Lock · SOC 2 / ISO 27001 / EU AI Act bundles" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </StackPanel>
       </Border>
 
       <!-- Two-Column Workspace: Fleet/SIEM + Managed Policy Lock Status -->

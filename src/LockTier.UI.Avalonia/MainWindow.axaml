@@ -5,7 +5,7 @@
         xmlns:controls="using:LockTier.UI.Avalonia.Controls"
         xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="LockTier.UI.Avalonia.MainWindow"
-        Title="LockTier — Free Open-Source Network &amp; AI Agent Security"
+        Title="LockTier — Free Open-Source Endpoint, Network &amp; AI Agent Security"
         Width="1460" Height="900" MinWidth="900" MinHeight="600"
         Background="Transparent" TransparencyBackgroundFallback="Transparent"
         Foreground="{DynamicResource LockTier.TextPrimary}"
@@ -188,9 +188,29 @@
                  Width="22" Height="22" Stretch="Uniform"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
           <TextBlock Text="LockTier" Classes="brand-wordmark" FontSize="12.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Center" />
-          <TextBlock Text="Network &amp; AI Agent Security" FontSize="10" LetterSpacing="1.2"
+          <TextBlock Text="Endpoint, Network &amp; AI Agent Security" FontSize="10" LetterSpacing="1.1"
                      IsVisible="{Binding !IsMiniMode}"
                      Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
+          <Button Command="{Binding OpenLicenseTabCommand}"
+                  IsVisible="{Binding !IsMiniMode}"
+                  ToolTip.Tip="{Binding HeaderLicenseTooltip}"
+                  AutomationProperties.Name="Open License and Plans"
+                  Padding="0" Margin="4,0,0,0" Background="Transparent" BorderThickness="0"
+                  VerticalAlignment="Center" Cursor="Hand"
+                  chrome:WindowDecorationProperties.ElementRole="User">
+            <Border Background="{DynamicResource LockTier.SurfaceAlt}"
+                    BorderBrush="{DynamicResource LockTier.BorderStrong}"
+                    CornerRadius="10" Padding="8,2" BorderThickness="1">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <Ellipse Width="5" Height="5" Fill="{DynamicResource LockTier.Success}"
+                         IsVisible="{Binding IsHeaderLicensePaid}" VerticalAlignment="Center" />
+                <Ellipse Width="5" Height="5" Fill="{DynamicResource LockTier.Warning}"
+                         IsVisible="{Binding IsHeaderLicenseWarning}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding HeaderLicenseBadgeText}" FontSize="9" FontWeight="SemiBold" LetterSpacing="1.0"
+                           Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Border>
+          </Button>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="0" VerticalAlignment="Stretch">
           <Button x:Name="TotalScanButton"

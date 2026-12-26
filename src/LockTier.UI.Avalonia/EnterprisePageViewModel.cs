@@ -85,11 +85,86 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     public bool IsCommunityMode => !_license.IsValid;
     public bool HasFeedback => !string.IsNullOrWhiteSpace(FeedbackText);
 
+    public const string PricingPageUrl = "https://opendkg.org/locktier/enterprise";
+
     public string LicenseBadgeText => _license.IsValid
         ? $"{_license.Tier.ToUpperInvariant()} ACTIVE"
         : "FREE EDITION (NO KEY)";
 
-    public string OrganizationText => _license.IsValid ? _license.Organization : "No Enterprise key activated";
+    public int? DaysRemaining => _license.IsValid && _license.ExpiresUtc > DateTimeOffset.MinValue
+        ? (int)Math.Ceiling((_license.ExpiresUtc - DateTimeOffset.UtcNow).TotalDays)
+        : null;
+
+    public bool IsExpiringSoon => DaysRemaining is <= 14;
+
+    public string DaysRemainingText
+    {
+        get
+        {
+            if (!_license.IsValid || DaysRemaining is not { } days)
+            {
+                return "Unlimited (Free)";
+            }
+
+            if (days < 0)
+            {
+                return $"Expired {Math.Abs(days)}d ago";
+            }
+
+            if (days == 0)
+            {
+                return "Expires today";
+            }
+
+            return days <= 14
+                ? $"{days} day{(days == 1 ? string.Empty : "s")} left — renew soon"
+                : $"{days:N0} days remaining";
+        }
+    }
+
+    public string EdgeJudgeQuotaText
+    {
+        get
+        {
+            if (!_license.IsValid)
+            {
+                return "60/h Edge Judge · Unlimited Local CPU";
+            }
+
+            return string.Equals(_license.Tier, "pro", StringComparison.OrdinalIgnoreCase)
+                ? "1,000/h Edge Judge · Unlimited Local CPU"
+                : "5,000/h Edge Judge · Unlimited Local CPU";
+        }
+    }
+
+    public string HeaderLicenseBadgeText
+    {
+        get
+        {
+            if (!_license.IsValid)
+            {
+                return "FREE";
+            }
+
+            var tierLabel = string.Equals(_license.Tier, "pro", StringComparison.OrdinalIgnoreCase)
+                ? "PRO"
+                : "ENTERPRISE";
+            if (DaysRemaining is { } days)
+            {
+                if (days <= 0) return "EXPIRED";
+                if (days <= 14) return $"RENEW · {days}d";
+                return $"{tierLabel} · {days}d";
+            }
+
+            return tierLabel;
+        }
+    }
+
+    public string HeaderLicenseTooltip => _license.IsValid
+        ? $"{TierText} license for {_license.Organization} · {DaysRemainingText} (valid until {ExpiresText} UTC) · {EdgeJudgeQuotaText}. Click to manage or renew."
+        : "LockTier Free Edition (all 13 local layers unlimited · 60/h Edge Judge). Click to activate a Pro or Enterprise key or compare plans.";
+
+    public string OrganizationText => _license.IsValid ? _license.Organization : "No Pro / Enterprise key activated";
     public string TierText => _license.IsValid ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(_license.Tier) : "Community";
     public string SeatsText => _license.IsValid ? _license.Seats.ToString(CultureInfo.InvariantCulture) : "1 (Personal)";
     public string ExpiresText => _license.IsValid && _license.ExpiresUtc > DateTimeOffset.MinValue
@@ -130,6 +205,22 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         "locktier scan-org C:\\repos --json";
 
     partial void OnFeedbackTextChanged(string value) => OnPropertyChanged(nameof(HasFeedback));
+
+    [RelayCommand]
+    private void OpenPricingPage()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PricingPageUrl)
+            {
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            SetFeedback($"Could not open browser: {ex.Message} — visit {PricingPageUrl}", isError: true);
+        }
+    }
 
     [RelayCommand]
     private void ActivateLicense()
@@ -463,6 +554,12 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         OnPropertyChanged(nameof(IsEnterpriseUnlocked));
         OnPropertyChanged(nameof(IsCommunityMode));
         OnPropertyChanged(nameof(LicenseBadgeText));
+        OnPropertyChanged(nameof(DaysRemaining));
+        OnPropertyChanged(nameof(IsExpiringSoon));
+        OnPropertyChanged(nameof(DaysRemainingText));
+        OnPropertyChanged(nameof(EdgeJudgeQuotaText));
+        OnPropertyChanged(nameof(HeaderLicenseBadgeText));
+        OnPropertyChanged(nameof(HeaderLicenseTooltip));
         OnPropertyChanged(nameof(OrganizationText));
         OnPropertyChanged(nameof(TierText));
         OnPropertyChanged(nameof(SeatsText));

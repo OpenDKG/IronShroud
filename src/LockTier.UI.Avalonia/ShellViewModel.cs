@@ -187,6 +187,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         DeviceDashboard = new DeviceDashboardPageViewModel(
             DeviceShield,
             openDeviceShield: () => SelectedPage = DeviceShield);
+        ThreatShield.OnClipboardAlertSelected = ruleId => DeviceDashboard.SelectLatestMatchingClipboardEvent(ruleId);
         LockTierNeural = new LockTierNeuralDashboardPageViewModel(interaction);
         Agents = new AgentsPageViewModel(
             Security,
@@ -430,8 +431,37 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
     }
 
+    public string HeaderLicenseBadgeText => Enterprise.HeaderLicenseBadgeText;
+
+    public string HeaderLicenseTooltip => Enterprise.HeaderLicenseTooltip;
+
+    public bool IsHeaderLicensePaid => Enterprise.IsEnterpriseUnlocked && !Enterprise.IsExpiringSoon;
+
+    public bool IsHeaderLicenseWarning => Enterprise.IsEnterpriseUnlocked && Enterprise.IsExpiringSoon;
+
+    [RelayCommand]
+    private void OpenLicenseTab()
+    {
+        if (IsMiniMode || IsSimpleMode)
+        {
+            _uiMode.Apply(UiMode.Advanced);
+        }
+
+        if (!Enterprise.IsGroupExpanded)
+        {
+            ToggleNavGroup("ENTERPRISE");
+        }
+
+        SelectedPage = Enterprise;
+    }
+
     private void OnEnterpriseStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        OnPropertyChanged(nameof(HeaderLicenseBadgeText));
+        OnPropertyChanged(nameof(HeaderLicenseTooltip));
+        OnPropertyChanged(nameof(IsHeaderLicensePaid));
+        OnPropertyChanged(nameof(IsHeaderLicenseWarning));
+
         if (e.PropertyName is null or nameof(EnterprisePageViewModel.IsEnterpriseUnlocked))
         {
             if (Enterprise.IsEnterpriseUnlocked && !Enterprise.IsGroupExpanded)
@@ -1396,7 +1426,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Firewall.Dispose();
         PrivacyShield.Dispose();
         Security.Dispose();
+        AgentDashboard.Dispose();
         Agents.Dispose();
+        DeviceDashboard.Dispose();
+        DeviceShield.Dispose();
+        ThreatShield.Dispose();
         AiAnalyst.Dispose();
         Settings.Dispose();
         EnterpriseCompliance.Dispose();
