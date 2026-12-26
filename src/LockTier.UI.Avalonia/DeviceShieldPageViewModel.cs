@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -64,6 +66,9 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
     private readonly ThreatShieldAuditStore _auditStore;
     private readonly AgentSecretVault _vault;
     private readonly Action? _openDeviceDashboard;
+    private LockTierGatewayEngine? _gatewayEngine;
+    private CancellationTokenSource? _gatewayCts;
+    private Task? _gatewayTask;
     private bool _disposed;
 
     public DeviceShieldPageViewModel(
@@ -769,6 +774,184 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
             : $"{summary.PassedCount} of {summary.TotalCount} checks protected · {summary.WarningCount} recommended fix{(summary.WarningCount == 1 ? string.Empty : "es")} available below.";
     }
 
+    // -------------------------------------------------------------------------
+    // Layers 04–05 · 1-Click Local AI Security Gateway (127.0.0.1:8787)
+    // -------------------------------------------------------------------------
+
+    [ObservableProperty]
+    private bool _isGatewayRunning;
+
+    [ObservableProperty]
+    private string _gatewayUpstreamUrl = "https://api.openai.com";
+
+    [ObservableProperty]
+    private string _gatewayListenUrl = "http://127.0.0.1:8787/";
+
+    [ObservableProperty]
+    private string _gatewayStatusMessage =
+        "Stopped (optional) — AI agent hooks already enforce local Secret DLP and Payment Guard directly.";
+
+    [ObservableProperty]
+    private string _gatewayAuthToken = string.Empty;
+
+    public string GatewayStatusBadge => IsGatewayRunning ? "ACTIVE · 127.0.0.1:8787" : "STOPPED (OPTIONAL)";
+
+    public string GatewayToggleLabel => IsGatewayRunning ? "Stop AI Gateway" : "Start AI Gateway";
+
+    public bool HasGatewayAuthToken => !string.IsNullOrWhiteSpace(GatewayAuthToken);
+
+    public IReadOnlyList<string> GatewayUpstreamPresets { get; } =
+    [
+        "https://api.openai.com",
+        "https://api.anthropic.com",
+        "https://generativelanguage.googleapis.com",
+    ];
+
+    partial void OnIsGatewayRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(GatewayStatusBadge));
+        OnPropertyChanged(nameof(GatewayToggleLabel));
+    }
+
+    partial void OnGatewayAuthTokenChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasGatewayAuthToken));
+    }
+
+    [RelayCommand]
+    private void ToggleLocalGateway()
+    {
+        if (IsGatewayRunning)
+        {
+            StopLocalGateway();
+            return;
+        }
+
+        if (!Uri.TryCreate(GatewayUpstreamUrl?.Trim(), UriKind.Absolute, out var upstreamUri) ||
+            !string.Equals(upstreamUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            GatewayStatusMessage = "Upstream URL must be a valid https:// endpoint (e.g. https://api.openai.com).";
+            return;
+        }
+
+        var listen = string.IsNullOrWhiteSpace(GatewayListenUrl)
+            ? "http://127.0.0.1:8787/"
+            : GatewayListenUrl.Trim();
+        if (!listen.EndsWith('/'))
+        {
+            listen += "/";
+        }
+
+        if (!Uri.TryCreate(listen, UriKind.Absolute, out var listenUri) || !listenUri.IsLoopback)
+        {
+            GatewayStatusMessage = "Desktop Gateway only binds to loopback (http://127.0.0.1:8787/).";
+            return;
+        }
+
+        try
+        {
+            var license = LockTierLicenseStore.LoadCurrent();
+            var shields = new RuntimeShieldsCatalog();
+            var paymentGuard = AgentPaymentGuardEngine.CreateFromStore();
+            var token = _vault.ListSecrets().Count > 0
+                ? "ltgw_" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))
+                : string.Empty;
+
+            var engine = new LockTierGatewayEngine(
+                upstreamUri,
+                mode: "block",
+                redactSecrets: true,
+                shields: shields,
+                bloom: null,
+                license: license,
+                enablePiiDlp: license.HasPiiDlpEntitlement,
+                gatewayAuthToken: string.IsNullOrWhiteSpace(token) ? null : token,
+                secretVault: _vault,
+                paymentGuard: paymentGuard,
+                enableInboundPiiDlp: license.HasPiiDlpEntitlement,
+                enableSemanticShield: true);
+
+            var cts = new CancellationTokenSource();
+            _gatewayEngine = engine;
+            _gatewayCts = cts;
+            GatewayAuthToken = token;
+            IsGatewayRunning = true;
+            GatewayStatusMessage =
+                $"Running on {listen} → {upstreamUri.Host} (DLP, Secret Vault, Payment Guard & Runtime Shields active).";
+
+            _gatewayTask = Task.Run(async () =>
+            {
+                try
+                {
+                    await engine.RunHttpListenerAsync(listen, TextWriter.Null, cts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (_disposed) return;
+                        IsGatewayRunning = false;
+                        GatewayStatusMessage = $"Gateway stopped: {ex.Message}";
+                    });
+                }
+            }, cts.Token);
+        }
+        catch (Exception ex)
+        {
+            StopLocalGateway();
+            GatewayStatusMessage = $"Could not start local AI Gateway: {ex.Message}";
+        }
+    }
+
+    private void StopLocalGateway()
+    {
+        try
+        {
+            _gatewayCts?.Cancel();
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            _gatewayEngine?.Dispose();
+        }
+        catch
+        {
+        }
+
+        try
+        {
+            _gatewayCts?.Dispose();
+        }
+        catch
+        {
+        }
+
+        _gatewayEngine = null;
+        _gatewayCts = null;
+        _gatewayTask = null;
+        GatewayAuthToken = string.Empty;
+        IsGatewayRunning = false;
+        GatewayStatusMessage =
+            "Stopped (optional) — AI agent hooks still enforce local Secret DLP and Payment Guard directly.";
+    }
+
+    [RelayCommand]
+    private async Task CopyGatewayEnvAsync()
+    {
+        var baseUrl = (GatewayListenUrl ?? "http://127.0.0.1:8787/").TrimEnd('/');
+        var snippet = HasGatewayAuthToken
+            ? $"OPENAI_BASE_URL={baseUrl}/v1\nANTHROPIC_BASE_URL={baseUrl}\nLOCKTIER_GATEWAY_TOKEN={GatewayAuthToken}"
+            : $"OPENAI_BASE_URL={baseUrl}/v1\nANTHROPIC_BASE_URL={baseUrl}";
+        await _ui.CopyTextAsync(snippet, CancellationToken.None).ConfigureAwait(true);
+        GatewayStatusMessage = "Copied local AI Gateway environment variables to clipboard.";
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -777,6 +960,7 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
         }
 
         _disposed = true;
+        StopLocalGateway();
         _auditStore.HitsUpdated -= OnAuditStoreUpdated;
         _threatShield.ClipboardRestoreStateChanged -= OnClipboardRestoreStateChanged;
     }

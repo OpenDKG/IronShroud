@@ -397,7 +397,7 @@ internal static class SetupInstaller
                     installedRelativeFiles.Add(name);
                 }
 
-                foreach (var companionName in new[] { "locktier-neurald.exe", "LockTier.McpGuard.exe", "membridged.exe", "membridge-mcp.exe" })
+                foreach (var companionName in new[] { "locktier-neurald.exe", "locktier.exe", "LockTier.McpGuard.exe", "membridged.exe", "membridge-mcp.exe" })
                 {
                     if (!options.EffectiveIncludeDeveloperTools &&
                         !string.Equals(companionName, "locktier-neurald.exe", StringComparison.OrdinalIgnoreCase))

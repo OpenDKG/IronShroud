@@ -164,10 +164,45 @@
           </TabItem>
 
           <!-- =============================================================== -->
-          <!-- TAB 2: LAYER 11 · AGENT SECRET VAULT                            -->
+          <!-- TAB 2: LAYERS 04–05 & 11 · SECRET VAULT & LOCAL AI GATEWAY      -->
           <!-- =============================================================== -->
-          <TabItem Header="Agent Secret Vault (Layer 11)">
+          <TabItem Header="Vault &amp; AI Gateway (Layers 04–05, 11)">
             <StackPanel Spacing="12" Margin="0,14,0,0">
+              <!-- 1-Click Local AI Security Gateway (Layers 04-05) -->
+              <Border Classes="inset-card" Padding="12,10">
+                <StackPanel Spacing="8">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                      <WrapPanel Orientation="Horizontal">
+                        <controls:LockTierSelectableTextBlock Text="Local AI Security Gateway (127.0.0.1:8787)" FontSize="13" FontWeight="SemiBold"
+                                                                Foreground="{DynamicResource LockTier.TextPrimary}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <Border CornerRadius="6" Padding="7,2" VerticalAlignment="Center" Background="{DynamicResource LockTier.Surface}">
+                          <controls:LockTierSelectableTextBlock Text="{Binding GatewayStatusBadge}" FontSize="9.5" FontWeight="Bold"
+                                                                  Foreground="{DynamicResource LockTier.Accent}" />
+                        </Border>
+                      </WrapPanel>
+                      <controls:LockTierSelectableTextBlock Text="Optional localhost HTTP proxy for 2-Way DLP, Vault key rehydration &amp; x402 guardrails (hover for details)."
+                                                              ToolTip.Tip="Routes AI SDK / agent API calls through http://127.0.0.1:8787/ to inspect outbound prompts, inject lt_vault_ secrets strictly at HTTPS egress, scrub responses, and enforce Payment Guard. Even while stopped, LockTier's 11 AI agent hooks enforce local Secret DLP &amp; Payment Guard directly."
+                                                              FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                      <Button Content="{Binding GatewayToggleLabel}" Classes.primary="{Binding !IsGatewayRunning}"
+                              Command="{Binding ToggleLocalGatewayCommand}" Padding="10,5" FontSize="11" Margin="0,2,6,2" />
+                      <Button Content="Copy Env" Command="{Binding CopyGatewayEnvCommand}" Padding="9,5" FontSize="11" Margin="0,2,0,2"
+                              ToolTip.Tip="Copy OPENAI_BASE_URL / ANTHROPIC_BASE_URL (and gateway token if Vault is active)" />
+                    </WrapPanel>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,10,180">
+                    <ComboBox Grid.Column="0" ItemsSource="{Binding GatewayUpstreamPresets}"
+                              SelectedItem="{Binding GatewayUpstreamUrl}"
+                              IsEnabled="{Binding !IsGatewayRunning}" HorizontalAlignment="Stretch" />
+                    <TextBox Grid.Column="2" Text="{Binding GatewayListenUrl}" IsEnabled="{Binding !IsGatewayRunning}" />
+                  </Grid>
+                  <controls:LockTierSelectableTextBlock Text="{Binding GatewayStatusMessage}" FontSize="10.5"
+                                                          Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                 <StackPanel Grid.Column="0" Spacing="3">
                   <StackPanel Orientation="Horizontal" Spacing="8">
@@ -179,7 +214,8 @@
                                                               Foreground="{DynamicResource LockTier.Accent}" />
                     </Border>
                   </StackPanel>
-                  <controls:LockTierSelectableTextBlock Text="Stores your API keys encrypted locally (AES-256-GCM + Windows DPAPI). Give AI coding agents only the safe placeholder (lt_vault_alias) — the real key is injected strictly at outbound HTTPS egress and scrubbed from responses."
+                  <controls:LockTierSelectableTextBlock Text="Encrypts API keys locally (AES-256-GCM + DPAPI) and exposes safe lt_vault_ placeholders to agents (hover for details)."
+                                                          ToolTip.Tip="Stores your real API keys encrypted locally using AES-256-GCM + Windows DPAPI. Give AI coding agents only the safe placeholder (lt_vault_alias) — the real key is injected strictly at outbound HTTPS egress by the Local AI Gateway and scrubbed from responses."
                                                           FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
                 </StackPanel>
               </Grid>
