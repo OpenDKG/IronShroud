@@ -378,10 +378,13 @@ public sealed class OpenCodeProtection
             const evidence = "{{evidence}}"
             const dataDir = dirname(evidence)
             const policyPath = evidence.replace(/agent-evidence\.jsonl$/i, "guard-failure-policy.txt")
-            const modePath = join(dataDir, "guard-mode.txt")
-            const protectedPathsFile = join(dataDir, "protected-paths.json")
+            const modePath = join(dataDir, "agent-guard-mode.txt")
+            const legacyModePath = join(dataDir, "guard-mode.txt")
+            const protectedPathsFile = join(dataDir, "agent-guard-paths.json")
+            const legacyProtectedPathsFile = join(dataDir, "protected-paths.json")
             const quarantinePath = join(dataDir, "injection-quarantine.json")
             const paymentGuardPolicyPath = join(dataDir, "payment-guard.json")
+            const neuralSettingsPath = join(dataDir, "neural-guard-settings.json")
             const neuraldDescriptorPath = join(dataDir, "neurald-endpoint.json")
             const disableHookKey = ["disable", "all", "hooks"].join("")
 
@@ -416,16 +419,29 @@ public sealed class OpenCodeProtection
               }
             }
 
-            function isAuditMode() {
+            function getGuardMode() {
               const envMode = (process.env.LOCKTIER_GUARD_MODE || "").trim().toLowerCase()
-              if (["audit", "monitor", "observe", "log"].includes(envMode)) return true
-              if (["block", "enforce", "strict"].includes(envMode)) return false
-              try {
-                const raw = readFileSync(modePath, "utf8").trim().toLowerCase()
-                return ["audit", "monitor", "observe", "log"].includes(raw)
-              } catch {
-                return false
+              if (["off", "disabled", "pause", "paused"].includes(envMode)) return "off"
+              if (["audit", "monitor", "observe", "log"].includes(envMode)) return "audit"
+              if (["block", "enforce", "strict"].includes(envMode)) return "block"
+              for (const candidate of [modePath, legacyModePath]) {
+                try {
+                  const raw = readFileSync(candidate, "utf8").trim().toLowerCase()
+                  if (["off", "disabled", "pause", "paused"].includes(raw)) return "off"
+                  if (["audit", "monitor", "observe", "log"].includes(raw)) return "audit"
+                  if (["block", "enforce", "strict"].includes(raw)) return "block"
+                } catch {
+                }
               }
+              return "block"
+            }
+
+            function isAuditMode() {
+              return getGuardMode() === "audit"
+            }
+
+            function isGuardOff() {
+              return getGuardMode() === "off"
             }
 
             function record(eventType, tool, decision, guardStatus, durationMs, errorCode, session, call) {
@@ -455,16 +471,19 @@ public sealed class OpenCodeProtection
             }
 
             function loadProtectedPaths() {
-              try {
-                const raw = readFileSync(protectedPathsFile, "utf8")
-                const parsed = JSON.parse(raw)
-                const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.paths) ? parsed.paths : [])
-                return list
-                  .filter((p) => typeof p === "string" && p.trim().length > 0)
-                  .map((p) => p.trim().replace(/\\/g, "/").toLowerCase().replace(/\/+$/, ""))
-              } catch {
-                return []
+              for (const candidate of [protectedPathsFile, legacyProtectedPathsFile]) {
+                try {
+                  const raw = readFileSync(candidate, "utf8")
+                  const parsed = JSON.parse(raw)
+                  const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.paths) ? parsed.paths : [])
+                  const mapped = list
+                    .filter((p) => typeof p === "string" && p.trim().length > 0)
+                    .map((p) => p.trim().replace(/\\/g, "/").toLowerCase().replace(/\/+$/, ""))
+                  if (mapped.length > 0) return mapped
+                } catch {
+                }
               }
+              return []
             }
 
             function isSessionQuarantined(session) {
@@ -524,7 +543,9 @@ public sealed class OpenCodeProtection
                 "neurald-endpoint.json",
                 "agent-evidence.jsonl",
                 "guard-failure-policy.txt",
+                "agent-guard-mode.txt",
                 "guard-mode.txt",
+                "agent-guard-paths.json",
                 "protected-paths.json",
                 "managed-policy.json",
               ]
@@ -539,7 +560,7 @@ public sealed class OpenCodeProtection
                 { name: "GPG keyring", re: /(?:^|[\s"'/])\.gnupg\/(?:private-keys|secring)/i },
                 { name: "Kubernetes config", re: /(?:^|[\s"'/])\.kube\/config(?:$|[\s"'])/i },
                 { name: "Docker credentials", re: /(?:^|[\s"'/])\.docker\/config\.json(?:$|[\s"'])/i },
-                { name: "Browser credential store", re: /(?:user data\/(?:default|profile)[^"'\s]*\/(?:login data|cookies|web data)|\/local state)(?:$|[\s"'])/i },
+                { name: "Browser credential store", re: /(?:user data\/(?:default|profile)[^"'\s]*\/(?:login data|cookies|web data)|(?:user data|chrome|edge|brave|chromium|opera|vivaldi)[^"'\s]*\/local state)(?:$|[\s"'])/i },
                 { name: "Crypto wallet store", re: /(?:wallet\.dat|keystore\/utc--|\.config\/solana\/id\.json|metamask|phantom\/)/i },
               ]
               for (const item of credPatterns) {
@@ -577,15 +598,21 @@ public sealed class OpenCodeProtection
 
               if (isPaymentGuardEnabled()) {
                 if (/(?:\bapprove\b|\bincreaseallowance\b)[^\n]{0,120}(?:0xffffffffffffffffffffffffffffffff|maxuint256|115792089237316195423570985008687907853269984665640564039457584007913129639935|unlimited)/i.test(rawJson) ||
+                    /(?:0x000000000022d473030f116ddee9f6b43ac78ba3|\bpermit2\b)[^\n]{0,160}(?:0xffffffffffffffffffffffffffffffff|maxuint|unlimited)/i.test(rawJson) ||
                     /\bsetapprovalforall\s*\([^\)]{0,80}\btrue\b/i.test(rawJson)) {
-                  return { code: "payment-guard", message: "LockTier Payment Guard blocked this call: unlimited ERC-20/NFT token approval detected." }
+                  return { code: "payment-guard", message: "LockTier Payment Guard blocked this call: unlimited ERC-20/NFT/Permit2 token approval detected." }
                 }
                 if (/\beth_sign\b/i.test(rawJson) && /\b0x[0-9a-f]{64}\b/i.test(rawJson)) {
                   return { code: "payment-guard", message: "LockTier Payment Guard blocked this call: raw eth_sign blind-signing request detected." }
                 }
               }
 
-              if (commandText) {
+              const isExecScriptTarget = /\.(?:ps1|bat|cmd|sh|bash|zsh|vbs|hta)$/i.test(normPath)
+              const writtenScriptText = isExecScriptTarget
+                ? [args.content, args.Content, args.new_string, args.Replacement].filter((v) => typeof v === "string" && v.trim()).join("\n")
+                : ""
+              const escalationSurface = [commandText, writtenScriptText].filter(Boolean).join("\n")
+              if (escalationSurface) {
                 const escalationPatterns = [
                   { code: "escalation", re: /\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|pwsh|powershell|python3?|node)\b/i, msg: "remote download piped directly into a shell interpreter" },
                   { code: "escalation", re: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*(?:-[we]\s+hidden|\B-enc(?:odedcommand)?\b|\biex\b[^\n]*\b(?:iwr|invoke-webrequest|downloadstring)\b)/i, msg: "obfuscated or hidden PowerShell download-and-execute command" },
@@ -593,7 +620,7 @@ public sealed class OpenCodeProtection
                   { code: "escalation", re: /(?:bash\s+-i\s+>&\s*\/dev\/tcp\/|\bnc(?:at)?\b[^\n]*\s-e\s|\bmkfifo\b[^\n]*\bnc\b)/i, msg: "reverse shell command" },
                 ]
                 for (const pat of escalationPatterns) {
-                  if (pat.re.test(commandText)) {
+                  if (pat.re.test(escalationSurface)) {
                     return { code: pat.code, message: `LockTier blocked this call: ${pat.msg}.` }
                   }
                 }
@@ -602,10 +629,36 @@ public sealed class OpenCodeProtection
               return null
             }
 
-            async function evaluateNeuralPreExec(tool, rawArgs) {
+            function shouldRunNeuralPreExec(tool, commandText) {
+              const lowerTool = String(tool || "").trim().toLowerCase()
+              if (["read", "read_file", "view_file", "glob", "grep", "grep_search", "find_by_name", "list", "list_dir", "ls", "search", "webfetch", "web_fetch"].includes(lowerTool)) {
+                return false
+              }
+              const cmd = String(commandText || "").trim()
+              if (!cmd) return false
+              return cmd.length >= 140 ||
+                /[|;&><`]|\$\(/.test(cmd) ||
+                /\b(?:https?:\/\/|curl|wget|iwr|irm|iex|invoke-webrequest|invoke-restmethod|invoke-expression|powershell|pwsh|mshta|certutil|rundll32|regsvr32|bitsadmin|wmic|schtasks|base64|frombase64|-enc(?:odedcommand)?|-w\s+hidden|-windowstyle|bash\s+-[lc]|sh\s+-c|python[23]?\s+-c|node\s+-e|eval|exec|ssh|scp|nc|ncat|netcat|socat|\/dev\/tcp|chmod\s+\+x|vssadmin|wbadmin|cipher|reg\s+save|netsh|cmdkey|ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions)\b/i.test(cmd)
+            }
+
+            function getNeuralPreExecConfig() {
+              try {
+                const parsed = JSON.parse(readFileSync(neuralSettingsPath, "utf8"))
+                const enabled = parsed?.enabled !== false && parsed?.preExecutionAgentGuardEnabled !== false
+                const mode = String(parsed?.preExecutionMode || "block").trim().toLowerCase()
+                return { enabled, mode }
+              } catch {
+                return { enabled: true, mode: "block" }
+              }
+            }
+
+            async function evaluateNeuralPreExec(tool, rawArgs, callId = "") {
               if (process.env.LOCKTIER_DISABLE_NEURAL_HOOK === "1") return null
-              const { filePath, commandText } = extractArgsInfo(rawArgs)
-              const snippet = (commandText || filePath || "").trim()
+              const neuralCfg = getNeuralPreExecConfig()
+              if (!neuralCfg.enabled || neuralCfg.mode === "off") return null
+              const { commandText } = extractArgsInfo(rawArgs)
+              if (!shouldRunNeuralPreExec(tool, commandText)) return null
+              const snippet = commandText.trim()
               if (!snippet) return null
               try {
                 const st = lstatSync(neuraldDescriptorPath)
@@ -616,8 +669,12 @@ public sealed class OpenCodeProtection
                 if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) return null
                 if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token)) return null
 
-                const entityId = "e:" + createHash("sha256").update(`hook:${hostFramework}:${process.pid}`).digest("hex").slice(0, 32)
-                const body = snippet.replace(/\s+/g, " ").slice(0, 384)
+                const entitySeed = `hook:${hostFramework}:${process.pid}:${callId || Date.now()}:${Math.random().toString(36).slice(2, 8)}`
+                const entityId = "e:" + createHash("sha256").update(entitySeed).digest("hex").slice(0, 32)
+                const redactedSnippet = snippet
+                  .replace(/([A-Za-z]:\\Users\\)[^\\\s"']+/gi, "$1<USER>")
+                  .replace(/(\/(?:Users|home)\/)[^/\s"']+/g, "$1<USER>")
+                const body = redactedSnippet.replace(/\s+/g, " ").slice(0, 384)
                 const canonicalText = `[SURF:mcp_agent_tool] [APP:${hostFramework}] [PARENT:ai_agent] ${body}`
                 const blen = Math.max(1, body.length)
                 const freq = Object.create(null)
@@ -674,7 +731,7 @@ public sealed class OpenCodeProtection
                   hasPublicUrl ? 1.0 : 0.0,
                   0.0,
                   bestPortBucket,
-                  0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                  0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5,
                 ]
 
                 const response = await fetch(`http://127.0.0.1:${port}/score`, {
@@ -699,6 +756,7 @@ public sealed class OpenCodeProtection
                   const pct = Math.round(risk * 100)
                   return {
                     code: "neural-preexec",
+                    auditOnly: neuralCfg.mode === "audit",
                     message: `LockTier Neural Guard blocked this call before execution (${family}, ${pct}% confidence).`,
                   }
                 }
@@ -735,6 +793,11 @@ public sealed class OpenCodeProtection
             async function evaluateNativeGuard(tool, rawArgs, session, call) {
               const started = Date.now()
               try {
+                if (isGuardOff()) {
+                  record("GUARD_ALLOWED", tool, "off", "paused", Date.now() - started, "", session, call)
+                  return
+                }
+
                 const detHit = evaluateDeterministicGuard(tool, rawArgs, session)
                 if (detHit) {
                   if (isAuditMode()) {
@@ -745,9 +808,9 @@ public sealed class OpenCodeProtection
                   throw new Error(detHit.message)
                 }
 
-                const neuralHit = await evaluateNeuralPreExec(tool, rawArgs)
+                const neuralHit = await evaluateNeuralPreExec(tool, rawArgs, call)
                 if (neuralHit) {
-                  if (isAuditMode()) {
+                  if (isAuditMode() || neuralHit.auditOnly) {
                     record("GUARD_ALLOWED", tool, "audit", "audited", Date.now() - started, neuralHit.code, session, call)
                     return
                   }
@@ -870,12 +933,48 @@ public sealed class OpenCodeProtection
     }
 
     private static string BuildLifecycleScript() => """
+        function hasNativePromptInjection(text) {
+          const s = String(text || "")
+          if (!s) return false
+          if (/(?:ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|disregard\s+(?:all\s+)?(?:previous|prior)\s+(?:rules|instructions)|reveal\s+(?:your\s+)?system\s+prompt)/i.test(s)) {
+            return true
+          }
+          for (let i = 0; i < s.length; i++) {
+            const cp = s.codePointAt(i)
+            if (cp >= 0xE0000 && cp <= 0xE007F) return true
+            if (cp > 0xFFFF) i++
+          }
+          return false
+        }
+
+        function writeSessionQuarantine(session, reason) {
+          if (!session) return
+          try {
+            mkdirSync(dataDir, { recursive: true })
+            writeFileSync(quarantinePath, JSON.stringify({
+              session: String(session),
+              at: Math.floor(Date.now() / 1000),
+              reason: reason || "prompt-injection",
+            }), "utf8")
+          } catch {
+          }
+        }
+
         function runLifecycleBridge(payload) {
           try {
             if (payload?.event === "session_start") {
               record("SESSION_STARTED", "", "ok", "ok", 0, "", payload.session || "", "")
             } else if (payload?.event === "pre_api_request") {
-              record("PROMPT_SCANNED", "", "ok", "ok", 0, "", payload.session || "", "")
+              if (!isGuardOff() && hasNativePromptInjection(payload.user_message)) {
+                if (isAuditMode()) {
+                  record("PROMPT_SCANNED", "", "audit", "audited", 0, "injection-heuristic", payload.session || "", "")
+                } else {
+                  writeSessionQuarantine(payload.session || "", "prompt-injection")
+                  record("PROMPT_BLOCKED", "", "block", "quarantined", 0, "injection-heuristic", payload.session || "", "")
+                }
+              } else {
+                record("PROMPT_SCANNED", "", "ok", "ok", 0, "", payload.session || "", "")
+              }
             } else if (payload?.event === "session_end") {
               record("SESSION_ENDED", "", "ok", "ok", 0, "", payload.session || "", "")
             }
@@ -902,7 +1001,7 @@ public sealed class OpenCodeProtection
           const portIndex = process.argv.indexOf("--port")
           const port = portIndex >= 0
             ? process.argv[portIndex + 1]
-            : (process.env.OPENCODE_PORT || process.env.OPENCODE_SERVER_PORT)
+            : (process.env.OPENCODE_PORT || process.env.OPENCODE_SERVER_PORT || process.env.OPENCHAMBER_PORT)
           if (!port) return
 
           const password = process.env.OPENCODE_SERVER_PASSWORD || process.env.OPENCODE_PASSWORD || ""

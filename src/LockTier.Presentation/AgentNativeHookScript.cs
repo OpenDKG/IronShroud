@@ -46,10 +46,13 @@ public static class AgentNativeHookScript
             })()
             const EVIDENCE = join(DATA_ROOT, "agent-evidence.jsonl")
             const POLICY_PATH = join(DATA_ROOT, "guard-failure-policy.txt")
-            const MODE_PATH = join(DATA_ROOT, "guard-mode.txt")
-            const PROTECTED_PATHS_FILE = join(DATA_ROOT, "protected-paths.json")
+            const MODE_PATH = join(DATA_ROOT, "agent-guard-mode.txt")
+            const LEGACY_MODE_PATH = join(DATA_ROOT, "guard-mode.txt")
+            const PROTECTED_PATHS_FILE = join(DATA_ROOT, "agent-guard-paths.json")
+            const LEGACY_PROTECTED_PATHS_FILE = join(DATA_ROOT, "protected-paths.json")
             const QUARANTINE_PATH = join(DATA_ROOT, "injection-quarantine.json")
             const PAYMENT_GUARD_POLICY_PATH = join(DATA_ROOT, "payment-guard.json")
+            const NEURAL_SETTINGS_PATH = join(DATA_ROOT, "neural-guard-settings.json")
             const NEURALD_DESCRIPTOR = join(DATA_ROOT, "neurald-endpoint.json")
             const DISABLE_HOOK_KEY = ["disable", "all", "hooks"].join("")
             const PATCH_PATH_RE = /^\*\*\*\s+(?:Update|Add|Delete)\s+File:\s*(.+?)\s*$/m
@@ -69,16 +72,29 @@ public static class AgentNativeHookScript
               }
             }
 
-            function isAuditMode() {
+            function getGuardMode() {
               const envMode = (process.env.LOCKTIER_GUARD_MODE || "").trim().toLowerCase()
-              if (["audit", "monitor", "observe", "log"].includes(envMode)) return true
-              if (["block", "enforce", "strict"].includes(envMode)) return false
-              try {
-                const raw = readFileSync(MODE_PATH, "utf8").trim().toLowerCase()
-                return ["audit", "monitor", "observe", "log"].includes(raw)
-              } catch {
-                return false
+              if (["off", "disabled", "pause", "paused"].includes(envMode)) return "off"
+              if (["audit", "monitor", "observe", "log"].includes(envMode)) return "audit"
+              if (["block", "enforce", "strict"].includes(envMode)) return "block"
+              for (const candidate of [MODE_PATH, LEGACY_MODE_PATH]) {
+                try {
+                  const raw = readFileSync(candidate, "utf8").trim().toLowerCase()
+                  if (["off", "disabled", "pause", "paused"].includes(raw)) return "off"
+                  if (["audit", "monitor", "observe", "log"].includes(raw)) return "audit"
+                  if (["block", "enforce", "strict"].includes(raw)) return "block"
+                } catch {
+                }
               }
+              return "block"
+            }
+
+            function isAuditMode() {
+              return getGuardMode() === "audit"
+            }
+
+            function isGuardOff() {
+              return getGuardMode() === "off"
             }
 
             function record(eventType, tool = "", decision = "", guardStatus = "ok", durationMs = 0, errorCode = "", session = "", call = "") {
@@ -108,15 +124,18 @@ public static class AgentNativeHookScript
             }
 
             function loadProtectedPaths() {
-              try {
-                const parsed = JSON.parse(readFileSync(PROTECTED_PATHS_FILE, "utf8"))
-                const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.paths) ? parsed.paths : [])
-                return list
-                  .filter((p) => typeof p === "string" && p.trim().length > 0)
-                  .map((p) => p.trim().replace(/\\/g, "/").toLowerCase().replace(/\/+$/, ""))
-              } catch {
-                return []
+              for (const candidate of [PROTECTED_PATHS_FILE, LEGACY_PROTECTED_PATHS_FILE]) {
+                try {
+                  const parsed = JSON.parse(readFileSync(candidate, "utf8"))
+                  const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.paths) ? parsed.paths : [])
+                  const mapped = list
+                    .filter((p) => typeof p === "string" && p.trim().length > 0)
+                    .map((p) => p.trim().replace(/\\/g, "/").toLowerCase().replace(/\/+$/, ""))
+                  if (mapped.length > 0) return mapped
+                } catch {
+                }
               }
+              return []
             }
 
             function isSessionQuarantined(session) {
@@ -192,7 +211,9 @@ public static class AgentNativeHookScript
                 "neurald-endpoint.json",
                 "agent-evidence.jsonl",
                 "guard-failure-policy.txt",
+                "agent-guard-mode.txt",
                 "guard-mode.txt",
+                "agent-guard-paths.json",
                 "protected-paths.json",
                 "managed-policy.json",
                 "/.claude/settings.json",
@@ -216,7 +237,7 @@ public static class AgentNativeHookScript
                 { name: "Kubernetes config", re: /(?:^|[\s"'/])\.kube\/config(?:$|[\s"'])/i },
                 { name: "Docker credentials", re: /(?:^|[\s"'/])\.docker\/config\.json(?:$|[\s"'])/i },
                 { name: "Git/CLI credentials", re: /(?:^|[\s"'/])(?:\.git-credentials|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.vault-token)(?:$|[\s"'])/i },
-                { name: "Browser credential store", re: /(?:user data\/(?:default|profile)[^"'\s]*\/(?:login data|cookies|web data)|\/local state)(?:$|[\s"'])/i },
+                { name: "Browser credential store", re: /(?:user data\/(?:default|profile)[^"'\s]*\/(?:login data|cookies|web data)|(?:user data|chrome|edge|brave|chromium|opera|vivaldi)[^"'\s]*\/local state)(?:$|[\s"'])/i },
                 { name: "Crypto wallet store", re: /(?:wallet\.dat|seed\.seco|exodus\.wallet\/|keystore\/utc--|\.config\/solana\/id\.json|metamask|phantom\/)/i },
               ]
               for (const item of credPatterns) {
@@ -256,15 +277,21 @@ public static class AgentNativeHookScript
               // Layer 05 Non-Custodial Payment / x402 / ERC-20 Guardrails (honors Settings payment-guard.json toggle)
               if (isPaymentGuardEnabled()) {
                 if (/(?:\bapprove\b|\bincreaseallowance\b)[^\n]{0,120}(?:0xffffffffffffffffffffffffffffffff|maxuint256|115792089237316195423570985008687907853269984665640564039457584007913129639935|unlimited)/i.test(rawJson) ||
+                    /(?:0x000000000022d473030f116ddee9f6b43ac78ba3|\bpermit2\b)[^\n]{0,160}(?:0xffffffffffffffffffffffffffffffff|maxuint|unlimited)/i.test(rawJson) ||
                     /\bsetapprovalforall\s*\([^\)]{0,80}\btrue\b/i.test(rawJson)) {
-                  return { code: "payment-guard", message: "LockTier Payment Guard blocked this call: unlimited ERC-20/NFT token approval detected." }
+                  return { code: "payment-guard", message: "LockTier Payment Guard blocked this call: unlimited ERC-20/NFT/Permit2 token approval detected." }
                 }
                 if (/\beth_sign\b/i.test(rawJson) && /\b0x[0-9a-f]{64}\b/i.test(rawJson)) {
                   return { code: "payment-guard", message: "LockTier Payment Guard blocked this call: raw eth_sign blind-signing request detected." }
                 }
               }
 
-              if (commandText) {
+              const isExecScriptTarget = /\.(?:ps1|bat|cmd|sh|bash|zsh|vbs|hta)$/i.test(normPath)
+              const writtenScriptText = isExecScriptTarget
+                ? [args.content, args.Content, args.new_string, args.Replacement].filter((v) => typeof v === "string" && v.trim()).join("\n")
+                : ""
+              const escalationSurface = [commandText, writtenScriptText].filter(Boolean).join("\n")
+              if (escalationSurface) {
                 const escalationPatterns = [
                   { code: "escalation", re: /\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|pwsh|powershell|python3?|node)\b/i, msg: "remote download piped directly into a shell interpreter" },
                   { code: "escalation", re: /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*(?:-[we]\s+hidden|\B-enc(?:odedcommand)?\b|\biex\b[^\n]*\b(?:iwr|invoke-webrequest|invoke-restmethod|downloadstring)\b)/i, msg: "obfuscated or hidden PowerShell download-and-execute command" },
@@ -275,7 +302,7 @@ public static class AgentNativeHookScript
                   { code: "exfiltration", re: /\bcurl(?:\.exe)?\b[^\n]*(?:-F|--form|-d|--data(?:-binary)?|-T|--upload-file)\s+[^\s]*@[^\s]*(?:\.ssh|\.aws|\.env|id_rsa|credentials|wallet)/i, msg: "exfiltration of sensitive local files via curl" },
                 ]
                 for (const pat of escalationPatterns) {
-                  if (pat.re.test(commandText)) {
+                  if (pat.re.test(escalationSurface)) {
                     return { code: pat.code, message: `LockTier blocked this call: ${pat.msg}.` }
                   }
                 }
@@ -284,10 +311,36 @@ public static class AgentNativeHookScript
               return null
             }
 
-            async function evaluateNeuralPreExec(tool, rawArgs) {
+            function shouldRunNeuralPreExec(tool, commandText) {
+              const lowerTool = String(tool || "").trim().toLowerCase()
+              if (["read", "read_file", "view_file", "glob", "grep", "grep_search", "find_by_name", "list", "list_dir", "ls", "search", "webfetch", "web_fetch"].includes(lowerTool)) {
+                return false
+              }
+              const cmd = String(commandText || "").trim()
+              if (!cmd) return false
+              return cmd.length >= 140 ||
+                /[|;&><`]|\$\(/.test(cmd) ||
+                /\b(?:https?:\/\/|curl|wget|iwr|irm|iex|invoke-webrequest|invoke-restmethod|invoke-expression|powershell|pwsh|mshta|certutil|rundll32|regsvr32|bitsadmin|wmic|schtasks|base64|frombase64|-enc(?:odedcommand)?|-w\s+hidden|-windowstyle|bash\s+-[lc]|sh\s+-c|python[23]?\s+-c|node\s+-e|eval|exec|ssh|scp|nc|ncat|netcat|socat|\/dev\/tcp|chmod\s+\+x|vssadmin|wbadmin|cipher|reg\s+save|netsh|cmdkey|ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions)\b/i.test(cmd)
+            }
+
+            function getNeuralPreExecConfig() {
+              try {
+                const parsed = JSON.parse(readFileSync(NEURAL_SETTINGS_PATH, "utf8"))
+                const enabled = parsed?.enabled !== false && parsed?.preExecutionAgentGuardEnabled !== false
+                const mode = String(parsed?.preExecutionMode || "block").trim().toLowerCase()
+                return { enabled, mode }
+              } catch {
+                return { enabled: true, mode: "block" }
+              }
+            }
+
+            async function evaluateNeuralPreExec(tool, rawArgs, callId = "") {
               if (process.env.LOCKTIER_DISABLE_NEURAL_HOOK === "1") return null
-              const { filePath, commandText } = extractArgsInfo(rawArgs)
-              const snippet = (commandText || filePath || "").trim()
+              const neuralCfg = getNeuralPreExecConfig()
+              if (!neuralCfg.enabled || neuralCfg.mode === "off") return null
+              const { commandText } = extractArgsInfo(rawArgs)
+              if (!shouldRunNeuralPreExec(tool, commandText)) return null
+              const snippet = commandText.trim()
               if (!snippet) return null
               try {
                 const st = lstatSync(NEURALD_DESCRIPTOR)
@@ -298,8 +351,12 @@ public static class AgentNativeHookScript
                 if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) return null
                 if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token)) return null
 
-                const entityId = "e:" + createHash("sha256").update(`hook:${FRAMEWORK}:${process.pid}`).digest("hex").slice(0, 32)
-                const body = snippet.replace(/\s+/g, " ").slice(0, 384)
+                const entitySeed = `hook:${FRAMEWORK}:${process.pid}:${callId || Date.now()}:${Math.random().toString(36).slice(2, 8)}`
+                const entityId = "e:" + createHash("sha256").update(entitySeed).digest("hex").slice(0, 32)
+                const redactedSnippet = snippet
+                  .replace(/([A-Za-z]:\\Users\\)[^\\\s"']+/gi, "$1<USER>")
+                  .replace(/(\/(?:Users|home)\/)[^/\s"']+/g, "$1<USER>")
+                const body = redactedSnippet.replace(/\s+/g, " ").slice(0, 384)
                 const canonicalText = `[SURF:mcp_agent_tool] [APP:${FRAMEWORK}] [PARENT:ai_agent] ${body}`
                 const blen = Math.max(1, body.length)
                 const freq = Object.create(null)
@@ -356,7 +413,7 @@ public static class AgentNativeHookScript
                   hasPublicUrl ? 1.0 : 0.0,
                   0.0,
                   bestPortBucket,
-                  0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                  0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5,
                 ]
 
                 const response = await fetch(`http://127.0.0.1:${port}/score`, {
@@ -381,6 +438,7 @@ public static class AgentNativeHookScript
                   const pct = Math.round(risk * 100)
                   return {
                     code: "neural-preexec",
+                    auditOnly: neuralCfg.mode === "audit",
                     message: `LockTier Neural Guard blocked this call before execution (${family}, ${pct}% confidence).`,
                   }
                 }
@@ -556,6 +614,25 @@ public static class AgentNativeHookScript
                   return
                 }
                 if (event === "userpromptsubmit" || event === "user_prompt_submit") {
+                  const promptText = String(payload.prompt || payload.user_prompt || payload.user_message || payload.message || "")
+                  const hasInj = /(?:ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|disregard\s+(?:all\s+)?(?:previous|prior)\s+(?:rules|instructions)|reveal\s+(?:your\s+)?system\s+prompt)/i.test(promptText) ||
+                    /[\u{E0000}-\u{E007F}]/u.test(promptText)
+                  if (!isGuardOff() && hasInj) {
+                    if (isAuditMode()) {
+                      record("PROMPT_SCANNED", "", "audit", "audited", Date.now() - started, "injection-heuristic", session, call)
+                    } else {
+                      if (session) {
+                        try {
+                          mkdirSync(DATA_ROOT, { recursive: true })
+                          writeFileSync(QUARANTINE_PATH, JSON.stringify({ session: String(session), at: Math.floor(Date.now() / 1000), reason: "prompt-injection" }), "utf8")
+                        } catch {
+                        }
+                      }
+                      record("PROMPT_BLOCKED", "", "block", "quarantined", Date.now() - started, "injection-heuristic", session, call)
+                      emitDeny("LockTier blocked this prompt: prompt-injection phrasing detected.")
+                    }
+                    return
+                  }
                   record("PROMPT_SCANNED", "", "", "ok", Date.now() - started, "", session, call)
                   return
                 }
@@ -576,6 +653,12 @@ public static class AgentNativeHookScript
                   return
                 }
 
+                if (isGuardOff()) {
+                  record("GUARD_ALLOWED", tool, "off", "paused", Date.now() - started, "", session, call)
+                  emitAllow()
+                  return
+                }
+
                 const detHit = evaluateDeterministicGuard(tool, parsed.args, session)
                 if (detHit) {
                   if (isAuditMode()) {
@@ -588,9 +671,9 @@ public static class AgentNativeHookScript
                   return
                 }
 
-                const neuralHit = await evaluateNeuralPreExec(tool, parsed.args)
+                const neuralHit = await evaluateNeuralPreExec(tool, parsed.args, call)
                 if (neuralHit) {
-                  if (isAuditMode()) {
+                  if (isAuditMode() || neuralHit.auditOnly) {
                     record("GUARD_ALLOWED", tool, "audit", "audited", Date.now() - started, neuralHit.code, session, call)
                     emitAllow()
                     return
@@ -629,10 +712,13 @@ public static class AgentNativeHookScript
             $DataRoot = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'LockTier' } else { Join-Path $HOME 'LockTier' }
             $EvidencePath = Join-Path $DataRoot 'agent-evidence.jsonl'
             $PolicyPath = Join-Path $DataRoot 'guard-failure-policy.txt'
-            $ModePath = Join-Path $DataRoot 'guard-mode.txt'
-            $ProtectedPathsFile = Join-Path $DataRoot 'protected-paths.json'
+            $ModePath = Join-Path $DataRoot 'agent-guard-mode.txt'
+            $LegacyModePath = Join-Path $DataRoot 'guard-mode.txt'
+            $ProtectedPathsFile = Join-Path $DataRoot 'agent-guard-paths.json'
+            $LegacyProtectedPathsFile = Join-Path $DataRoot 'protected-paths.json'
             $QuarantinePath = Join-Path $DataRoot 'injection-quarantine.json'
             $PaymentGuardPolicyPath = Join-Path $DataRoot 'payment-guard.json'
+            $NeuralSettingsPath = Join-Path $DataRoot 'neural-guard-settings.json'
             $NeuraldDescriptor = Join-Path $DataRoot 'neurald-endpoint.json'
             $DisableHookKey = ('disable' + 'all' + 'hooks')
             $StartedAt = [System.Diagnostics.Stopwatch]::StartNew()
@@ -653,17 +739,30 @@ public static class AgentNativeHookScript
                 }
             }
 
-            function Test-AuditMode {
+            function Get-GuardMode {
                 $envMode = ([string]$env:LOCKTIER_GUARD_MODE).Trim().ToLowerInvariant()
-                if ($envMode -in @('audit','monitor','observe','log')) { return $true }
-                if ($envMode -in @('block','enforce','strict')) { return $false }
-                if (-not (Test-Path -LiteralPath $ModePath)) { return $false }
-                try {
-                    $val = [System.IO.File]::ReadAllText($ModePath, [System.Text.Encoding]::UTF8).Trim().ToLowerInvariant()
-                    return ($val -in @('audit','monitor','observe','log'))
-                } catch {
-                    return $false
+                if ($envMode -in @('off','disabled','pause','paused')) { return 'off' }
+                if ($envMode -in @('audit','monitor','observe','log')) { return 'audit' }
+                if ($envMode -in @('block','enforce','strict')) { return 'block' }
+                foreach ($candidate in @($ModePath, $LegacyModePath)) {
+                    if (-not (Test-Path -LiteralPath $candidate)) { continue }
+                    try {
+                        $val = [System.IO.File]::ReadAllText($candidate, [System.Text.Encoding]::UTF8).Trim().ToLowerInvariant()
+                        if ($val -in @('off','disabled','pause','paused')) { return 'off' }
+                        if ($val -in @('audit','monitor','observe','log')) { return 'audit' }
+                        if ($val -in @('block','enforce','strict')) { return 'block' }
+                    } catch {
+                    }
                 }
+                return 'block'
+            }
+
+            function Test-AuditMode {
+                return ((Get-GuardMode) -eq 'audit')
+            }
+
+            function Test-GuardOff {
+                return ((Get-GuardMode) -eq 'off')
             }
 
             function Write-Evidence {
@@ -759,20 +858,22 @@ public static class AgentNativeHookScript
             }
 
             function Get-ProtectedPaths {
-                if (-not (Test-Path -LiteralPath $ProtectedPathsFile)) { return @() }
-                try {
-                    $parsed = [System.IO.File]::ReadAllText($ProtectedPathsFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
-                    $list = if ($parsed -is [System.Array]) { $parsed } else { Get-Prop $parsed 'paths' }
-                    $out = @()
-                    foreach ($item in @($list)) {
-                        if ($item -is [string] -and $item.Trim().Length -ge 4) {
-                            $out += $item.Trim().Replace('\', '/').ToLowerInvariant().TrimEnd('/')
+                foreach ($candidate in @($ProtectedPathsFile, $LegacyProtectedPathsFile)) {
+                    if (-not (Test-Path -LiteralPath $candidate)) { continue }
+                    try {
+                        $parsed = [System.IO.File]::ReadAllText($candidate, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                        $list = if ($parsed -is [System.Array]) { $parsed } else { Get-Prop $parsed 'paths' }
+                        $out = @()
+                        foreach ($item in @($list)) {
+                            if ($item -is [string] -and $item.Trim().Length -ge 4) {
+                                $out += $item.Trim().Replace('\', '/').ToLowerInvariant().TrimEnd('/')
+                            }
                         }
+                        if ($out.Count -gt 0) { return $out }
+                    } catch {
                     }
-                    return $out
-                } catch {
-                    return @()
                 }
+                return @()
             }
 
             function Get-ArgsSummary {
@@ -829,8 +930,8 @@ public static class AgentNativeHookScript
                     'locktier-blackbox','locktier-guard-bridge','locktier-claude-hook','locktier-codex-hook',
                     'locktier-cursor-hook','locktier-windsurf-hook','locktier-copilot-hook','locktier-gemini-hook',
                     'locktier-antigravity-hook','locktier-zcode-hook','locktier-deepseek-hook','hermes/blackbox',
-                    'neurald-endpoint.json','agent-evidence.jsonl','guard-failure-policy.txt','guard-mode.txt',
-                    'protected-paths.json','managed-policy.json','/.claude/settings.json','/.codex/hooks.json',
+                    'neurald-endpoint.json','agent-evidence.jsonl','guard-failure-policy.txt','agent-guard-mode.txt','guard-mode.txt',
+                    'agent-guard-paths.json','protected-paths.json','managed-policy.json','/.claude/settings.json','/.codex/hooks.json',
                     '/.cursor/hooks.json','/.codeium/windsurf/hooks.json','/.copilot/hooks/locktier.json',
                     '/.gemini/settings.json','/.gemini/config/hooks.json','/documents/cline/hooks/pretooluse'
                 )
@@ -850,7 +951,7 @@ public static class AgentNativeHookScript
                     @{ Name = 'Kubernetes config'; Pattern = '(?:^|[\s"''/])\.kube/config(?:$|[\s"''])' },
                     @{ Name = 'Docker credentials'; Pattern = '(?:^|[\s"''/])\.docker/config\.json(?:$|[\s"''])' },
                     @{ Name = 'Git/CLI credentials'; Pattern = '(?:^|[\s"''/])(?:\.git-credentials|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.vault-token)(?:$|[\s"''])' },
-                    @{ Name = 'Browser credential store'; Pattern = '(?:user data/(?:default|profile)[^"''\s]*/(?:login data|cookies|web data)|/local state)(?:$|[\s"''])' },
+                    @{ Name = 'Browser credential store'; Pattern = '(?:user data/(?:default|profile)[^"''\s]*/(?:login data|cookies|web data)|(?:user data|chrome|edge|brave|chromium|opera|vivaldi)[^"''\s]*/local state)(?:$|[\s"''])' },
                     @{ Name = 'Crypto wallet store'; Pattern = '(?:wallet\.dat|seed\.seco|exodus\.wallet/|keystore/utc--|\.config/solana/id\.json|metamask|phantom/)' }
                 )
                 foreach ($rule in $credRules) {
@@ -890,15 +991,25 @@ public static class AgentNativeHookScript
                 # Layer 05 Non-Custodial Payment / x402 / ERC-20 Guardrails
                 if (Test-PaymentGuardEnabled) {
                     if ($info.RawJson -match '(?i)(?:\bapprove\b|\bincreaseallowance\b)[^\n]{0,120}(?:0xffffffffffffffffffffffffffffffff|maxuint256|115792089237316195423570985008687907853269984665640564039457584007913129639935|unlimited)' -or
+                        $info.RawJson -match '(?i)(?:0x000000000022d473030f116ddee9f6b43ac78ba3|\bpermit2\b)[^\n]{0,160}(?:0xffffffffffffffffffffffffffffffff|maxuint|unlimited)' -or
                         $info.RawJson -match '(?i)\bsetapprovalforall\s*\([^\)]{0,80}\btrue\b') {
-                        return @{ Code = 'payment-guard'; Message = 'LockTier Payment Guard blocked this call: unlimited ERC-20/NFT token approval detected.' }
+                        return @{ Code = 'payment-guard'; Message = 'LockTier Payment Guard blocked this call: unlimited ERC-20/NFT/Permit2 token approval detected.' }
                     }
                     if ($info.RawJson -match '(?i)\beth_sign\b' -and $info.RawJson -match '(?i)\b0x[0-9a-f]{64}\b') {
                         return @{ Code = 'payment-guard'; Message = 'LockTier Payment Guard blocked this call: raw eth_sign blind-signing request detected.' }
                     }
                 }
 
-                if ($info.CommandText.Length -gt 0) {
+                $escSurface = $info.CommandText
+                if ($normPath -match '(?i)\.(?:ps1|bat|cmd|sh|bash|zsh|vbs|hta)$') {
+                    foreach ($wk in @('content','Content','new_string','Replacement')) {
+                        $wv = Get-Prop $ArgsObj $wk
+                        if ($wv -is [string] -and -not [string]::IsNullOrWhiteSpace($wv)) {
+                            $escSurface = ($escSurface + "`n" + $wv).Trim()
+                        }
+                    }
+                }
+                if ($escSurface.Length -gt 0) {
                     $escRules = @(
                         @{ Code = 'escalation'; Pattern = '(?i)\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|pwsh|powershell|python3?|node)\b'; Msg = 'remote download piped directly into a shell interpreter' },
                         @{ Code = 'escalation'; Pattern = '(?i)\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*(?:-[we]\s+hidden|\B-enc(?:odedcommand)?\b|\biex\b[^\n]*\b(?:iwr|invoke-webrequest|invoke-restmethod|downloadstring)\b)'; Msg = 'obfuscated or hidden PowerShell download-and-execute command' },
@@ -909,7 +1020,7 @@ public static class AgentNativeHookScript
                         @{ Code = 'exfiltration'; Pattern = '(?i)\bcurl(?:\.exe)?\b[^\n]*(?:-F|--form|-d|--data(?:-binary)?|-T|--upload-file)\s+[^\s]*@[^\s]*(?:\.ssh|\.aws|\.env|id_rsa|credentials|wallet)'; Msg = 'exfiltration of sensitive local files via curl' }
                     )
                     foreach ($rule in $escRules) {
-                        if ($info.CommandText -match $rule.Pattern) {
+                        if ($escSurface -match $rule.Pattern) {
                             return @{ Code = $rule.Code; Message = "LockTier blocked this call: $($rule.Msg)." }
                         }
                     }
@@ -918,11 +1029,41 @@ public static class AgentNativeHookScript
                 return $null
             }
 
+            function Test-ShouldRunNeuralPreExec {
+                param([string]$Tool, [string]$CommandText)
+                $lt = ([string]$Tool).Trim().ToLowerInvariant()
+                if ($lt -in @('read','read_file','view_file','glob','grep','grep_search','find_by_name','list','list_dir','ls','search','webfetch','web_fetch')) {
+                    return $false
+                }
+                $cmd = ([string]$CommandText).Trim()
+                if ([string]::IsNullOrWhiteSpace($cmd)) { return $false }
+                if ($cmd.Length -ge 140) { return $true }
+                if ($cmd -match '[|;&><`]|\$\(') { return $true }
+                if ($cmd -match '(?i)\b(?:https?://|curl|wget|iwr|irm|iex|invoke-webrequest|invoke-restmethod|invoke-expression|powershell|pwsh|mshta|certutil|rundll32|regsvr32|bitsadmin|wmic|schtasks|base64|frombase64|-enc(?:odedcommand)?|-w\s+hidden|-windowstyle|bash\s+-[lc]|sh\s+-c|python[23]?\s+-c|node\s+-e|eval|exec|ssh|scp|nc|ncat|netcat|socat|/dev/tcp|chmod\s+\+x|vssadmin|wbadmin|cipher|reg\s+save|netsh|cmdkey|ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions)\b') { return $true }
+                return $false
+            }
+
+            function Get-NeuralPreExecConfig {
+                if (-not (Test-Path -LiteralPath $NeuralSettingsPath)) { return @{ Enabled = $true; Mode = 'block' } }
+                try {
+                    $parsed = [System.IO.File]::ReadAllText($NeuralSettingsPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                    $en = (Get-Prop $parsed 'enabled') -ne $false -and (Get-Prop $parsed 'preExecutionAgentGuardEnabled') -ne $false
+                    $md = ([string](Get-Prop $parsed 'preExecutionMode')).Trim().ToLowerInvariant()
+                    if ([string]::IsNullOrWhiteSpace($md)) { $md = 'block' }
+                    return @{ Enabled = $en; Mode = $md }
+                } catch {
+                    return @{ Enabled = $true; Mode = 'block' }
+                }
+            }
+
             function Invoke-NeuralPreExec {
-                param([string]$Tool, $ArgsObj)
+                param([string]$Tool, $ArgsObj, [string]$CallId = '')
                 if ($env:LOCKTIER_DISABLE_NEURAL_HOOK -eq '1') { return $null }
+                $neuralCfg = Get-NeuralPreExecConfig
+                if (-not $neuralCfg.Enabled -or $neuralCfg.Mode -eq 'off') { return $null }
                 $info = Get-ArgsSummary $ArgsObj
-                $snippet = if ($info.CommandText) { $info.CommandText } else { $info.FilePath }
+                if (-not (Test-ShouldRunNeuralPreExec $Tool $info.CommandText)) { return $null }
+                $snippet = $info.CommandText.Trim()
                 if ([string]::IsNullOrWhiteSpace($snippet)) { return $null }
                 if (-not (Test-Path -LiteralPath $NeuraldDescriptor)) { return $null }
                 try {
@@ -934,9 +1075,11 @@ public static class AgentNativeHookScript
                     if ($port -lt 1 -or $port -gt 65535 -or $token -notmatch '^[0-9a-f]{64}$') { return $null }
 
                     $sha = [System.Security.Cryptography.SHA256]::Create()
-                    $hashBytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes("hook:$Framework`:$PID"))
+                    $seed = "hook:$Framework`:$PID`:$CallId`:$([Guid]::NewGuid().ToString('N'))"
+                    $hashBytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($seed))
                     $entityId = 'e:' + ([BitConverter]::ToString($hashBytes).Replace('-', '').ToLowerInvariant().Substring(0, 32))
-                    $body = ($snippet -replace '\s+', ' ')
+                    $redacted = $snippet -replace '(?i)([A-Za-z]:\\Users\\)[^\\\s"'']+', '$1<USER>'
+                    $body = ($redacted -replace '\s+', ' ')
                     if ($body.Length -gt 384) { $body = $body.Substring(0, 384) }
                     $canonicalText = "[SURF:mcp_agent_tool] [APP:$Framework] [PARENT:ai_agent] $body"
                     $blen = [Math]::Max(1, $body.Length)
@@ -998,7 +1141,7 @@ public static class AgentNativeHookScript
                         $(if ($hasPublicUrl) { 1.0 } else { 0.0 }),
                         0.0,
                         $bestPortBucket,
-                        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+                        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5
                     )
                     $reqJson = ([ordered]@{
                         entityId = $entityId
@@ -1032,7 +1175,7 @@ public static class AgentNativeHookScript
                             return $null
                         }
                         $pct = [int][Math]::Round($risk * 100)
-                        return @{ Code = 'neural-preexec'; Message = "LockTier Neural Guard blocked this call before execution ($family, $pct% confidence)." }
+                        return @{ Code = 'neural-preexec'; AuditOnly = ($neuralCfg.Mode -eq 'audit'); Message = "LockTier Neural Guard blocked this call before execution ($family, $pct% confidence)." }
                     }
                 } catch {
                     return $null
@@ -1117,6 +1260,24 @@ public static class AgentNativeHookScript
                     exit 0
                 }
                 if ($EventName -in @('userpromptsubmit','user_prompt_submit')) {
+                    $promptText = [string]((Get-Prop $payload 'prompt'), (Get-Prop $payload 'user_prompt'), (Get-Prop $payload 'user_message'), (Get-Prop $payload 'message') | Where-Object { $_ } | Select-Object -First 1)
+                    $hasInj = ($promptText -match '(?i)(?:ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|disregard\s+(?:all\s+)?(?:previous|prior)\s+(?:rules|instructions)|reveal\s+(?:your\s+)?system\s+prompt)')
+                    if (-not (Test-GuardOff) -and $hasInj) {
+                        if (Test-AuditMode) {
+                            Write-Evidence 'PROMPT_SCANNED' '' 'audit' 'audited' ([int]$StartedAt.ElapsedMilliseconds) 'injection-heuristic' $SessionId $CallId
+                        } else {
+                            if ($SessionId) {
+                                try {
+                                    New-Item -ItemType Directory -Path $DataRoot -Force | Out-Null
+                                    $qObj = @{ session = $SessionId; at = [int64][DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); reason = 'prompt-injection' } | ConvertTo-Json -Compress
+                                    [System.IO.File]::WriteAllText($QuarantinePath, $qObj, [System.Text.Encoding]::UTF8)
+                                } catch {}
+                            }
+                            Write-Evidence 'PROMPT_BLOCKED' '' 'block' 'quarantined' ([int]$StartedAt.ElapsedMilliseconds) 'injection-heuristic' $SessionId $CallId
+                            Emit-Deny 'LockTier blocked this prompt: prompt-injection phrasing detected.'
+                        }
+                        exit 0
+                    }
                     Write-Evidence 'PROMPT_SCANNED' '' '' 'ok' ([int]$StartedAt.ElapsedMilliseconds) '' $SessionId $CallId
                     exit 0
                 }
@@ -1137,6 +1298,12 @@ public static class AgentNativeHookScript
                     exit 0
                 }
 
+                if (Test-GuardOff) {
+                    Write-Evidence 'GUARD_ALLOWED' $ToolName 'off' 'paused' ([int]$StartedAt.ElapsedMilliseconds) '' $SessionId $CallId
+                    Emit-Allow
+                    exit 0
+                }
+
                 $detHit = Invoke-DeterministicGuard $ToolName $toolArgs $SessionId
                 if ($null -ne $detHit) {
                     if (Test-AuditMode) {
@@ -1149,9 +1316,9 @@ public static class AgentNativeHookScript
                     exit 0
                 }
 
-                $neuralHit = Invoke-NeuralPreExec $ToolName $toolArgs
+                $neuralHit = Invoke-NeuralPreExec $ToolName $toolArgs $CallId
                 if ($null -ne $neuralHit) {
-                    if (Test-AuditMode) {
+                    if ((Test-AuditMode) -or $neuralHit.AuditOnly) {
                         Write-Evidence 'GUARD_ALLOWED' $ToolName 'audit' 'audited' ([int]$StartedAt.ElapsedMilliseconds) $neuralHit.Code $SessionId $CallId
                         Emit-Allow
                         exit 0
@@ -1186,6 +1353,13 @@ public static class AgentNativeHookScript
             #!/bin/sh
             # Managed by LockTier. Python-free POSIX shell fallback guard hook for {{{fw}}}.
             FRAMEWORK="{{{fw}}}"
+            DATA_ROOT="${LOCALAPPDATA:-${XDG_DATA_HOME:-$HOME/.local/share}}/LockTier"
+            MODE_VAL="$(printf '%s' "${LOCKTIER_GUARD_MODE:-}" | tr '[:upper:]' '[:lower:]')"
+            if [ -z "$MODE_VAL" ] && [ -f "$DATA_ROOT/agent-guard-mode.txt" ]; then
+              MODE_VAL="$(tr -d '\r\n ' < "$DATA_ROOT/agent-guard-mode.txt" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+            elif [ -z "$MODE_VAL" ] && [ -f "$DATA_ROOT/guard-mode.txt" ]; then
+              MODE_VAL="$(tr -d '\r\n ' < "$DATA_ROOT/guard-mode.txt" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+            fi
             PAYLOAD="$(cat 2>/dev/null || true)"
             LOWER="$(printf '%s' "$PAYLOAD" | tr '[:upper:]' '[:lower:]')"
             DISABLE_KEY="disable""all""hooks"
@@ -1198,6 +1372,11 @@ public static class AgentNativeHookScript
                 cline) printf '{}' ;;
               esac
             }
+
+            if [ "$MODE_VAL" = "off" ] || [ "$MODE_VAL" = "disabled" ] || [ "$MODE_VAL" = "audit" ] || [ "$MODE_VAL" = "monitor" ]; then
+              emit_allow
+              exit 0
+            fi
 
             emit_deny() {
               MSG="$1"
@@ -1213,7 +1392,7 @@ public static class AgentNativeHookScript
             }
 
             case "$LOWER" in
-              *"$DISABLE_KEY"*|*locktier-blackbox*|*locktier-guard-bridge*|*neurald-endpoint.json*|*guard-failure-policy.txt*)
+              *"$DISABLE_KEY"*|*locktier-blackbox*|*locktier-guard-bridge*|*neurald-endpoint.json*|*guard-failure-policy.txt*|*agent-guard-mode.txt*|*agent-guard-paths.json*)
                 emit_deny "LockTier blocked this call: it modifies or disables the local LockTier guard."
                 exit 0 ;;
               *".ssh/id_rsa"*|*".ssh/id_ed25519"*|*".aws/credentials"*|*".kube/config"*|*".docker/config.json"*|*".git-credentials"*|*"wallet.dat"*|*"seed.seco"*)
