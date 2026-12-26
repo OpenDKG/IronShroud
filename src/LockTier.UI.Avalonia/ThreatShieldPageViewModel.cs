@@ -92,6 +92,8 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
     }
 
+    internal Action<string>? OnClipboardAlertSelected { get; set; }
+
     public event EventHandler? ClipboardRestoreStateChanged;
 
     private void UpdateClipboardSettings(ClipboardShieldSettings next)
@@ -351,6 +353,47 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     public bool SelectedHitHasFilePath => !string.IsNullOrWhiteSpace(SelectedHit?.FilePath);
 
+    public bool SelectedHitCanVerifyRelay => SelectedHit is not null && IsRelayVerifiableIndicator(SelectedHit.Indicator);
+
+    internal static bool IsClipboardShieldHit(ThreatShieldHitRecord hit) =>
+        hit.Indicator.StartsWith("clipboard.", StringComparison.OrdinalIgnoreCase) ||
+        hit.Indicator.StartsWith("clipboard-test:", StringComparison.OrdinalIgnoreCase) ||
+        hit.ProcessOrSource.Contains("Clipboard Shield", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(hit.Category, "Clickfix", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(hit.Category, "Crypto-Clipper", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(hit.Category, "Clipboard", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsRelayVerifiableIndicator(string? indicator)
+    {
+        if (string.IsNullOrWhiteSpace(indicator))
+        {
+            return false;
+        }
+
+        var trimmed = indicator.Trim();
+        if (trimmed.StartsWith("clipboard.", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("clipboard-test:", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("cmd.", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("command.", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("ext:risk:", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("skill:", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("persistence:", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("dlp:", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("local:", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return trimmed.StartsWith("ioc:", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("dep:", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("ext:", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+               (trimmed.Length == 64 && trimmed.All(Uri.IsHexDigit)) ||
+               System.Net.IPAddress.TryParse(trimmed, out _) ||
+               (trimmed.Contains('.', StringComparison.Ordinal) && !trimmed.Contains(' ', StringComparison.Ordinal));
+    }
+
     public string SelectedHitExplanationText => SelectedHit is null
         ? "Select any activity entry on the left to inspect its indicator, category, detection engine, and recommended action."
         : BuildHitExplanation(SelectedHit);
@@ -377,6 +420,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         OnPropertyChanged(nameof(HasSelectedHit));
         OnPropertyChanged(nameof(HasNoSelectedHit));
         OnPropertyChanged(nameof(SelectedHitHasFilePath));
+        OnPropertyChanged(nameof(SelectedHitCanVerifyRelay));
         OnPropertyChanged(nameof(SelectedHitExplanationText));
     }
 
@@ -651,7 +695,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         LockTierAlertService.Show(
                             alertTitle,
                             $"{result.Summary} Click to inspect or restore once if intentional.",
-                            onOpen: () => SelectLatestMatchingHit(ruleId),
+                            onOpen: () => OnClipboardAlertSelected?.Invoke(ruleId),
                             page: typeof(DeviceDashboardPageViewModel),
                             critical: true);
                     }
@@ -834,14 +878,24 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             _http.DefaultRequestHeaders.Remove("X-Client-Agents");
 
             // Privacy guarantee: only send anonymous station counts when opt-in Community Sharing is ON.
-            if (!IsCommunitySharingEnabled)
+            if (_modeStore.GetOfflineMode() || !ThreatSharingConsent.IsCommunitySharingEnabled(_isEnterpriseLicensed))
             {
                 return;
             }
 
             _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Client-App", "locktier");
             _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Client-Users", "1");
-            var agentCount = Math.Clamp(_getDetectedAgentCount?.Invoke() ?? 0, 0, 500);
+            int rawAgents;
+            try
+            {
+                rawAgents = _getDetectedAgentCount?.Invoke() ?? 0;
+            }
+            catch (InvalidOperationException)
+            {
+                rawAgents = 0;
+            }
+
+            var agentCount = Math.Clamp(rawAgents, 0, 500);
             _http.DefaultRequestHeaders.TryAddWithoutValidation(
                 "X-Client-Agents",
                 agentCount.ToString(CultureInfo.InvariantCulture));
@@ -1239,8 +1293,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     private async Task<bool> PushLocalFlagAsync(LocalHeuristicMatch match)
     {
-        RefreshCommunitySharingState();
-        if (_modeStore.GetOfflineMode() || !IsCommunitySharingEnabled)
+        if (_modeStore.GetOfflineMode() || !ThreatSharingConsent.IsCommunitySharingEnabled(_isEnterpriseLicensed))
         {
             return false;
         }
@@ -1510,27 +1563,36 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     {
         TrustedIndicatorCount = _auditStore.TrustedCount;
         var snap = _auditStore.GetSnapshot();
-        TotalCheckedCount = snap.TotalChecked;
-        BlockedHitCount = snap.BlockedCount;
-        AuditedFlaggedCount = snap.AuditedCount + snap.FlaggedCount;
+        var guardHits = snap.RecentHits.Where(h => !IsClipboardShieldHit(h)).ToList();
+        var guardBlocked = guardHits.Count(h => h.IsBlocked);
+        var guardAudited = guardHits.Count(h => string.Equals(h.Decision, "AUDITED", StringComparison.OrdinalIgnoreCase));
+        var guardFlagged = guardHits.Count(h => h.IsFlagged);
 
-        var topTs = snap.RecentHits.Count > 0 ? snap.RecentHits[0].TimestampUtc : DateTimeOffset.MinValue;
-        var hitsChanged = snap.RecentHits.Count != _lastSnapshotHitCount || topTs != _lastSnapshotTopTimestamp;
+        TotalCheckedCount = snap.TotalChecked;
+        BlockedHitCount = guardBlocked;
+        AuditedFlaggedCount = guardAudited + guardFlagged;
+
+        var topTs = guardHits.Count > 0 ? guardHits[0].TimestampUtc : DateTimeOffset.MinValue;
+        var hitsChanged = guardHits.Count != _lastSnapshotHitCount || topTs != _lastSnapshotTopTimestamp;
         if (!hitsChanged)
         {
             return;
         }
 
-        _lastSnapshotHitCount = snap.RecentHits.Count;
+        _lastSnapshotHitCount = guardHits.Count;
         _lastSnapshotTopTimestamp = topTs;
 
-        HitCategoryBars = snap.CategoryBars;
-        HitSummaryText = snap.RecentHits.Count > 0
-            ? $"{snap.BlockedCount} blocked · {snap.AuditedCount} audited · {snap.FlaggedCount} flagged (informational)"
-            : "No Threat Shield hits recorded yet. Click Test Shield to verify end-to-end detection.";
+        HitCategoryBars = snap.CategoryBars
+            .Where(b => !string.Equals(b.Label, "Clickfix", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(b.Label, "Crypto-Clipper", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(b.Label, "Clipboard", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        HitSummaryText = guardHits.Count > 0
+            ? $"{guardBlocked} blocked · {guardAudited} audited · {guardFlagged} flagged (Clipboard Shield alerts appear in Device Dashboard)"
+            : "No Guard Threat Shield hits recorded yet. Click Test Shield to verify Malware, Phishing, Ransomware, or AI Supply Chain detection.";
 
         LiveHits.Clear();
-        foreach (var hit in snap.RecentHits)
+        foreach (var hit in guardHits)
         {
             LiveHits.Add(hit);
         }

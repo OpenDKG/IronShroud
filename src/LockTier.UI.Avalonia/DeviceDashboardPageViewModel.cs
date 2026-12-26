@@ -101,6 +101,24 @@ public sealed partial class DeviceDashboardPageViewModel : PageViewModel, IDispo
         RebuildFilteredClipboardEvents();
     }
 
+    internal void SelectLatestMatchingClipboardEvent(string? indicator)
+    {
+        if (!string.Equals(SelectedClipboardFilter, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            SelectedClipboardFilter = "All";
+        }
+        else
+        {
+            RebuildFilteredClipboardEvents();
+        }
+
+        var match = !string.IsNullOrWhiteSpace(indicator)
+            ? FilteredClipboardEvents.FirstOrDefault(e =>
+                string.Equals(e.Indicator, indicator, StringComparison.OrdinalIgnoreCase))
+            : null;
+        SelectedClipboardEvent = match ?? (FilteredClipboardEvents.Count > 0 ? FilteredClipboardEvents[0] : null);
+    }
+
     partial void OnSelectedClipboardEventChanged(ClipboardEventRow? value)
     {
         if (!_syncingClipboardEvents)
@@ -114,6 +132,7 @@ public sealed partial class DeviceDashboardPageViewModel : PageViewModel, IDispo
             SelectedClipboardDetails.Add(new ClipboardDetailField("Verdict", value.VerdictText));
             SelectedClipboardDetails.Add(new ClipboardDetailField("Timestamp", value.FullTimestampText));
             SelectedClipboardDetails.Add(new ClipboardDetailField("Layer", "Layer 10 · Clipboard Shield"));
+            SelectedClipboardDetails.Add(new ClipboardDetailField("Verification", "Local Layer 10 + Neural CPU (Zero-Cloud)"));
             SelectedClipboardDetails.Add(new ClipboardDetailField("Category", value.Category));
             SelectedClipboardDetails.Add(new ClipboardDetailField("Rule / Indicator", value.Indicator));
             SelectedClipboardDetails.Add(new ClipboardDetailField("Source", value.Source));
