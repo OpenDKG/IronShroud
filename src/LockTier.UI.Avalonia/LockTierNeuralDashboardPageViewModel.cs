@@ -263,7 +263,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             }
 
             var ev = BuildObservedNetworkFlowEvent(appName, appPath, host, port, isLocalOrPrivate);
-            if (!string.IsNullOrWhiteSpace(appPath))
+            if (_entityAppPaths is not null && !string.IsNullOrWhiteSpace(appPath))
             {
                 if (_entityAppPaths.Count >= 512)
                 {

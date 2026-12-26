@@ -184,7 +184,7 @@
             BorderThickness="0,0,0,1" chrome:WindowDecorationProperties.ElementRole="TitleBar">
       <Grid ColumnDefinitions="*,Auto" Margin="18,0,4,0">
         <StackPanel x:Name="TitleContent" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Image Source="avares://LockTier.UI.Avalonia/Assets/locktier-icon-neutral.png"
+          <Image Source="avares://LockTier.UI.Avalonia/Assets/locktier-icon.png"
                  Width="22" Height="22" Stretch="Uniform"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
           <TextBlock Text="LockTier" Classes="brand-wordmark" FontSize="12.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Center" />
@@ -676,7 +676,7 @@
       <Grid RowDefinitions="Auto,*,Auto">
         <StackPanel Grid.Row="0" Margin="14,14,14,10" Spacing="8">
           <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-            <Image Source="avares://LockTier.UI.Avalonia/Assets/locktier-icon-neutral.png"
+            <Image Source="avares://LockTier.UI.Avalonia/Assets/locktier-icon.png"
                    Width="44" Height="44" Stretch="Uniform" VerticalAlignment="Center"
                    RenderOptions.BitmapInterpolationMode="HighQuality" />
             <StackPanel VerticalAlignment="Center" Spacing="2">

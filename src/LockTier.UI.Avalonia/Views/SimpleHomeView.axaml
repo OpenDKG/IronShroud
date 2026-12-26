@@ -9,7 +9,7 @@
       <Border Classes="card" Padding="26,24">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="24">
           <!-- Clean floating Neutral Master Platinum Emblem (zero background box) -->
-          <Image Grid.Column="0" Source="avares://LockTier.UI.Avalonia/Assets/locktier-icon-neutral.png"
+          <Image Grid.Column="0" Source="avares://LockTier.UI.Avalonia/Assets/locktier-icon.png"
                  Width="60" Height="60" Stretch="Uniform" VerticalAlignment="Center"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
           <StackPanel Grid.Column="1" Spacing="7" VerticalAlignment="Center">
