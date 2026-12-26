@@ -344,6 +344,7 @@ jobs:
             find "$RUNNER_TEMP/ort-macos-x64" -name 'libonnxruntime*.dylib' -exec cp -a {} artifacts/publish/companions/ \;
           fi
           ls -la artifacts/publish/companions/libonnxruntime*.dylib
+          ./artifacts/publish/companions/locktier-neurald --check-ort --ort-dylib artifacts/publish/companions/libonnxruntime.dylib
       - name: Package, sign and verify ${{ matrix.rid }}
         run: |
           version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)

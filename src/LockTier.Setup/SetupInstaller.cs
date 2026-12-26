@@ -2459,30 +2459,46 @@ internal static class SetupInstaller
             Get-Process -Name 'LockTier.Desktop','locktier-neurald','LockTier.McpGuard','membridged','membridge-mcp' | Stop-Process -Force
             Start-Sleep -Milliseconds 400
             $svc = Get-Service -Name 'LockTier'
-            $svcExe = Join-Path $installDir 'LockTier.Service.exe'
+            $programFilesSvcExe = Join-Path $env:ProgramFiles 'LockTier\Service\LockTier.Service.exe'
+            $localSvcExe = Join-Path $installDir 'LockTier.Service.exe'
+            $svcExe = if (Test-Path -LiteralPath $programFilesSvcExe) { $programFilesSvcExe } else { $localSvcExe }
             if ($svc) {
                 if (Test-Path -LiteralPath $svcExe) {
                     try {
-                        Start-Process -FilePath $svcExe -ArgumentList '--uninstall-service' -Verb RunAs -Wait -WindowStyle Hidden
+                        $proc = Start-Process -FilePath $svcExe -ArgumentList '--uninstall-service' -Verb RunAs -Wait -PassThru -WindowStyle Hidden
+                        if ($proc -and $proc.ExitCode -ne 0) {
+                            Write-Error "LockTier service uninstall exited with code $($proc.ExitCode). Aborting removal so the service is not orphaned."
+                            exit 1
+                        }
                     } catch {
-                        Stop-Service -Name 'LockTier' -Force
-                        & sc.exe delete 'LockTier' | Out-Null
+                        Write-Error "Administrator approval was declined or service removal failed. Aborting uninstall so LockTier Service and firewall rules are not orphaned."
+                        exit 1
                     }
                 } else {
-                    Stop-Service -Name 'LockTier' -Force
-                    & sc.exe delete 'LockTier' | Out-Null
+                    Write-Error "LockTier Windows service is still registered but LockTier.Service.exe was not found. Re-run LockTier-Setup.exe --uninstall as Administrator."
+                    exit 1
+                }
+                Start-Sleep -Milliseconds 500
+                if (Get-Service -Name 'LockTier') {
+                    Write-Error "LockTier Windows service is still registered. Aborting uninstall."
+                    exit 1
                 }
             }
-            Remove-Item -Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'LockTier.lnk') -Force
+            $cliExe = Join-Path $installDir 'locktier.exe'
+            if (Test-Path -LiteralPath $cliExe) {
+                & $cliExe remove-hooks | Out-Null
+            }
+            Remove-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Programs')) 'LockTier.lnk') -Force
             Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'LockTier'
             Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LockTier' -Recurse -Force
             if (Test-Path -LiteralPath $installDir) {
-                $cleanupScript = "Start-Sleep -Seconds 2; Remove-Item -LiteralPath '{{escapedDir}}' -Recurse -Force -ErrorAction SilentlyContinue"
+                $safeSingleQuotedDir = $installDir.Replace("'", "''")
+                $cleanupScript = 'Start-Sleep -Seconds 2; Remove-Item -LiteralPath ''' + $safeSingleQuotedDir + ''' -Recurse -Force -ErrorAction SilentlyContinue'
                 $encodedCleanup = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cleanupScript))
                 Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -ArgumentList @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encodedCleanup)
             }
             """;
-        File.WriteAllText(scriptPath, script, System.Text.Encoding.UTF8);
+        File.WriteAllText(scriptPath, script, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
     private static void UnregisterUninstallEntry(Action<string> report)

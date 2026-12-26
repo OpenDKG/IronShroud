@@ -78,7 +78,8 @@ public sealed record SetupOptions(
         !string.IsNullOrWhiteSpace(InlineLicenseKey) ||
         !string.IsNullOrWhiteSpace(LicenseFilePath) ||
         !string.IsNullOrWhiteSpace(PolicyFilePath) ||
-        ApplyEnterpriseHardenedPreset;
+        ApplyEnterpriseHardenedPreset ||
+        ForceStrictOfflinePreset;
 
     public bool RequiresWindowsService => EffectiveFirewallShield || EffectivePrivacyShield;
 
@@ -143,17 +144,45 @@ public sealed record SetupOptions(
 
             switch (arg.ToLowerInvariant())
             {
-                case "--install-dir" when index + 1 < args.Length:
-                    TrySetInstallDir(args[++index], ref installDir, ref parseError);
+                case "--install-dir":
+                    if (index + 1 < args.Length)
+                    {
+                        TrySetInstallDir(args[++index], ref installDir, ref parseError);
+                    }
+                    else
+                    {
+                        parseError ??= "--install-dir requires a local folder path value.";
+                    }
                     break;
-                case "--license-file" when index + 1 < args.Length:
-                    TrySetOptionalFilePath(args[++index], "--license-file", ref licenseFilePath, ref parseError);
+                case "--license-file":
+                    if (index + 1 < args.Length)
+                    {
+                        TrySetOptionalFilePath(args[++index], "--license-file", ref licenseFilePath, ref parseError);
+                    }
+                    else
+                    {
+                        parseError ??= "--license-file requires a file path value.";
+                    }
                     break;
-                case "--license-key" when index + 1 < args.Length:
-                    TrySetInlineLicenseKey(args[++index], ref inlineLicenseKey, ref parseError);
+                case "--license-key":
+                    if (index + 1 < args.Length)
+                    {
+                        TrySetInlineLicenseKey(args[++index], ref inlineLicenseKey, ref parseError);
+                    }
+                    else
+                    {
+                        parseError ??= "--license-key requires a license key value.";
+                    }
                     break;
-                case "--policy-file" when index + 1 < args.Length:
-                    TrySetOptionalFilePath(args[++index], "--policy-file", ref policyFilePath, ref parseError);
+                case "--policy-file":
+                    if (index + 1 < args.Length)
+                    {
+                        TrySetOptionalFilePath(args[++index], "--policy-file", ref policyFilePath, ref parseError);
+                    }
+                    else
+                    {
+                        parseError ??= "--policy-file requires a file path value.";
+                    }
                     break;
                 case "--no-shortcut":
                     createShortcut = false;
@@ -447,13 +476,13 @@ public sealed record SetupOptions(
             return;
         }
 
-        var pathError = SetupInstaller.ValidateInstallDirSafety(full);
-        if (!string.IsNullOrWhiteSpace(pathError))
+        var normalized = SetupInstaller.NormalizeChosenInstallDir(full, out var pathError);
+        if (string.IsNullOrWhiteSpace(normalized) || !string.IsNullOrWhiteSpace(pathError))
         {
-            parseError ??= pathError;
+            parseError ??= pathError ?? $"--install-dir path is invalid: '{trimmed}'.";
             return;
         }
 
-        installDir = full;
+        installDir = normalized;
     }
 }

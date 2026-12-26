@@ -47,6 +47,7 @@ internal static class Program
             "gateway" => await RunGatewayAsync(rest),
             "mcp-wrap" => await RunMcpWrapAsync(rest),
             "license-info" => RunLicenseInfo(rest),
+            "remove-hooks" => RunRemoveHooks(),
             _ => UnknownCommand(args[0]),
         };
     }
@@ -56,6 +57,31 @@ internal static class Program
         var ver = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.0.6";
         Console.WriteLine($"locktier {ver} (cross-platform CLI & AI Security Gateway)");
         return 0;
+    }
+
+    private static int RunRemoveHooks()
+    {
+        try
+        {
+            new CodexProtection().Remove();
+            new ClaudeProtection().Remove();
+            new AntigravityProtection().Remove();
+            new CursorProtection().Remove();
+            new CopilotProtection().Remove();
+            new GeminiProtection().Remove();
+            new WindsurfProtection().Remove();
+            new ClineProtection().Remove();
+            new ZCodeProtection().Remove();
+            new DeepSeekProtection().Remove();
+            _ = new OptionalModuleUninstaller().RemoveManagedOpenCodePlugin();
+            Console.WriteLine("Removed LockTier-managed AI agent guard hooks (existing user hooks preserved).");
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not remove some LockTier agent hooks: {ex.Message}");
+            return 1;
+        }
     }
 
     private static void PrintUsage()

@@ -6,7 +6,7 @@
     <RootNamespace>LockTier.Setup</RootNamespace>
     <AssemblyName>LockTier.Setup</AssemblyName>
     <AssemblyTitle>LockTier Setup</AssemblyTitle>
-    <ApplicationIcon>..\LockTier.UI.Avalonia\Assets\locktier-neutral.ico</ApplicationIcon>
+    <ApplicationIcon>..\LockTier.UI.Avalonia\Assets\locktier.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>LockTier.Setup.Program</StartupObject>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
@@ -29,7 +29,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\LockTier.UI.Avalonia\Assets\locktier-icon-neutral.png"
+    <EmbeddedResource Include="..\LockTier.UI.Avalonia\Assets\locktier-icon.png"
                       LogicalName="LockTier.Setup.Logo.png" />
     <InternalsVisibleTo Include="LockTier.Service.Tests" />
   </ItemGroup>

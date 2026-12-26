@@ -737,6 +737,7 @@ fn main() {
     let mut token = env::var("LOCKTIER_NEURAL_TOKEN").unwrap_or_default();
     let mut ort_dylib = env::var("ORT_DYLIB_PATH").ok();
     let mut verify_golden: Option<PathBuf> = None;
+    let mut check_ort = false;
 
     let mut i = 1;
     while i < args.len() {
@@ -772,6 +773,10 @@ fn main() {
             "--verify-golden" if i + 1 < args.len() => {
                 verify_golden = Some(PathBuf::from(&args[i + 1]));
                 i += 2;
+            }
+            "--check-ort" => {
+                check_ort = true;
+                i += 1;
             }
             _ => {
                 i += 1;
@@ -849,6 +854,12 @@ fn main() {
                 .expect("failed to build ONNX Runtime environment")
         }
     };
+
+    if check_ort {
+        let _ = &ort_env;
+        println!("locktier-neurald ort-ok");
+        return;
+    }
 
     let engine = match Engine::load(&ort_env, &bundle_dir, threads) {
         Ok(e) => e,
