@@ -98,6 +98,9 @@ internal sealed class SetupNativeWindow : IDisposable
         None = 0,
         TabPersonal,
         TabEnterprise,
+        ScaleCompact,
+        ScaleComfortable,
+        ScaleLarge,
         CardFull,
         CardPartial,
         CardSlim,
@@ -180,7 +183,9 @@ internal sealed class SetupNativeWindow : IDisposable
     private int _backWidth;
     private int _backHeight;
 
-    private double _scale = 1.0;
+    private double _dpiScale = 1.0;
+    private double _userScale = 1.15; // Default Comfortable so setup text is clearly readable
+    private double _scale = 1.15;
     private ViewMode _mode = ViewMode.Configure;
     private bool _enterpriseTabActive;
     private SetupInstallMode _personalMode = SetupInstallMode.Complete;
@@ -318,7 +323,8 @@ internal sealed class SetupNativeWindow : IDisposable
         }
 
         uint sysDpi = NativeMethods.GetDpiForSystem();
-        _scale = Math.Max(1.0, sysDpi / 96.0);
+        _dpiScale = Math.Max(1.0, sysDpi / 96.0);
+        _scale = _dpiScale * _userScale;
         RefreshExistingState();
 
         var (outerW, outerH) = ComputeOuterWindowSize();
@@ -595,6 +601,49 @@ internal sealed class SetupNativeWindow : IDisposable
         }
     }
 
+    private void RebuildFontsForScale()
+    {
+        SetupGdiPlus.DisposeFont(ref _gpTitle);
+        SetupGdiPlus.DisposeFont(ref _gpSubtitle);
+        SetupGdiPlus.DisposeFont(ref _gpSection);
+        SetupGdiPlus.DisposeFont(ref _gpCardTitle);
+        SetupGdiPlus.DisposeFont(ref _gpBodyBold);
+        SetupGdiPlus.DisposeFont(ref _gpBody);
+        SetupGdiPlus.DisposeFont(ref _gpSmall);
+        SetupGdiPlus.DisposeFont(ref _gpBadge);
+        SetupGdiPlus.DisposeFont(ref _gpMono);
+        DeleteGdiObject(ref _editFont);
+
+        _editFont = NativeMethods.CreateFont(
+            -S(11), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Consolas");
+        _gpTitle = SetupGdiPlus.CreateFont("Segoe UI", S(18.5f), SetupGdiPlus.FontStyleBold);
+        _gpSubtitle = SetupGdiPlus.CreateFont("Segoe UI", S(11f));
+        _gpSection = SetupGdiPlus.CreateFont("Segoe UI", S(9.5f), SetupGdiPlus.FontStyleBold);
+        _gpCardTitle = SetupGdiPlus.CreateFont("Segoe UI", S(14f), SetupGdiPlus.FontStyleBold);
+        _gpBodyBold = SetupGdiPlus.CreateFont("Segoe UI", S(11.5f), SetupGdiPlus.FontStyleBold);
+        _gpBody = SetupGdiPlus.CreateFont("Segoe UI", S(11.5f));
+        _gpSmall = SetupGdiPlus.CreateFont("Segoe UI", S(10.5f));
+        _gpBadge = SetupGdiPlus.CreateFont("Segoe UI", S(9f), SetupGdiPlus.FontStyleBold);
+        _gpMono = SetupGdiPlus.CreateFont("Consolas", S(10.5f));
+
+        if (_hScopeEdit != nint.Zero) _ = NativeMethods.SendMessage(_hScopeEdit, WmSetFont, _editFont, 1);
+        if (_hLogEdit != nint.Zero) _ = NativeMethods.SendMessage(_hLogEdit, WmSetFont, _editFont, 1);
+        if (_hLicenseEdit != nint.Zero) _ = NativeMethods.SendMessage(_hLicenseEdit, WmSetFont, _editFont, 1);
+    }
+
+    private void ApplyUserScale(double userScale)
+    {
+        if (Math.Abs(_userScale - userScale) < 0.001)
+        {
+            return;
+        }
+
+        _userScale = userScale;
+        _scale = _dpiScale * _userScale;
+        RebuildFontsForScale();
+        ResizeToFitContent(recenter: false);
+    }
+
     private void CreateResources()
     {
         UpdateClientSize();
@@ -853,16 +902,14 @@ internal sealed class SetupNativeWindow : IDisposable
         int pillW = _existing.Exists ? S(118) : S(116);
         DrawPillBadge(g, pillX, titleY + S(3), pillW, S(20), pillText, _palette.PillFill, _palette.PillBorder, _palette.PillText);
 
-        // Header right: Personal & Dev | Enterprise segmented switcher (Configure mode only)
-        int rightReserve = 0;
+        // Header right: Text scale (Compact | Comfortable | Large) + Personal & Dev | Enterprise switcher
+        int segW = S(224);
+        int segX = w - pad - segW;
+        int rightReserve = segW + S(14);
+        DrawTextScaleSwitcher(g, segX, S(10), segW, S(24));
         if (_mode == ViewMode.Configure)
         {
-            int segW = S(224);
-            int segH = S(30);
-            int segX = w - pad - segW;
-            int segY = (headerH - segH) / 2;
-            rightReserve = segW + S(14);
-            DrawTopModeSwitcher(g, segX, segY, segW, segH);
+            DrawTopModeSwitcher(g, segX, S(42), segW, S(30));
         }
 
         string subtitle = _mode switch
@@ -903,6 +950,26 @@ internal sealed class SetupNativeWindow : IDisposable
         }
 
         DrawFooter(g, pad, innerW, footerTop, h);
+    }
+
+    private void DrawTextScaleSwitcher(nint g, int x, int y, int w, int h)
+    {
+        SetupGdiPlus.FillRoundedRect(g, x, y, w, h, S(5), _palette.FooterBg);
+        SetupGdiPlus.DrawRoundedRect(g, x, y, w, h, S(5), _palette.BorderStrong, 1f);
+
+        int inset = S(2);
+        int innerW = w - (inset * 2);
+        int w1 = innerW * 31 / 100;
+        int w2 = innerW * 41 / 100;
+        int w3 = innerW - w1 - w2;
+
+        var r1 = new RECT { Left = x + inset, Top = y + inset, Right = x + inset + w1, Bottom = y + h - inset };
+        var r2 = new RECT { Left = r1.Right, Top = y + inset, Right = r1.Right + w2, Bottom = y + h - inset };
+        var r3 = new RECT { Left = r2.Right, Top = y + inset, Right = r2.Right + w3, Bottom = y + h - inset };
+
+        DrawSegmentTab(g, HitId.ScaleCompact, r1, "Compact", _userScale < 1.05);
+        DrawSegmentTab(g, HitId.ScaleComfortable, r2, "Comfortable", _userScale >= 1.05 && _userScale < 1.22);
+        DrawSegmentTab(g, HitId.ScaleLarge, r3, "Large", _userScale >= 1.22);
     }
 
     private void DrawTopModeSwitcher(nint g, int x, int y, int w, int h)
@@ -1823,6 +1890,18 @@ internal sealed class SetupNativeWindow : IDisposable
                 }
                 SyncChildVisibility();
                 ResizeToFitContent();
+                break;
+
+            case HitId.ScaleCompact:
+                ApplyUserScale(1.0);
+                break;
+
+            case HitId.ScaleComfortable:
+                ApplyUserScale(1.15);
+                break;
+
+            case HitId.ScaleLarge:
+                ApplyUserScale(1.30);
                 break;
 
             case HitId.OptFirewallCheck:
