@@ -270,9 +270,6 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
     public bool IsResolverActive => _resolverActive;
     private bool _statsRefreshing;
     private int _consecutiveStatsFailures;
-    private readonly HashSet<string> _sharedPrivacyDomains = new(StringComparer.OrdinalIgnoreCase);
-    private DateTimeOffset _lastPrivacyShareUtc = DateTimeOffset.MinValue;
-    private int _privacyShareInFlight;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCommunitySharingDisabled))]
@@ -1629,7 +1626,9 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
             RecentBlocked.Add(new BlockedEventRow(blocked, allowedDomains.Contains(blocked.Domain)));
         }
 
-        TrySchedulePrivacyCommunityShare(status.RecentBlocked);
+        // Privacy guarantee: never auto-POST DNS blocklist hits from user browsing in the background
+        // (those domains already come from public DNS lists and must stay 100% local to preserve
+        // zero-browsing-history privacy, even when opt-in Community Sharing is enabled).
 
         // Viber and similar apps can emit dozens of blocks a minute. Group by domain and app so the
         // page shows what is happening instead of a growing wall of identical rows.
@@ -1709,126 +1708,6 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         BlockedHistorySummary = historyRows.Count == 0
             ? "No blocked query history yet."
             : $"{historyRows.Count} blocks from {BlockedHistoryGroups.Count} apps; open an app to see its domains.";
-    }
-
-    private void TrySchedulePrivacyCommunityShare(IReadOnlyList<PrivacyShieldBlockedEvent> recentBlocked)
-    {
-        RefreshCommunitySharingState();
-        if (!IsCommunitySharingEnabled ||
-            recentBlocked.Count == 0 ||
-            LockTierGuardModeStore.IsStrictOfflineActive())
-        {
-            return;
-        }
-
-        var now = DateTimeOffset.UtcNow;
-        if (now - _lastPrivacyShareUtc < TimeSpan.FromSeconds(20))
-        {
-            return;
-        }
-
-        PrivacyShieldBlockedEvent? candidate = null;
-        foreach (var item in recentBlocked)
-        {
-            if (string.IsNullOrWhiteSpace(item.Domain) ||
-                !item.Domain.Contains('.', StringComparison.Ordinal) ||
-                IsPrivateOrInternalDomain(item.Domain))
-            {
-                continue;
-            }
-
-            if (_sharedPrivacyDomains.Count >= 500)
-            {
-                _sharedPrivacyDomains.Clear();
-            }
-
-            if (_sharedPrivacyDomains.Add(item.Domain))
-            {
-                candidate = item;
-                break;
-            }
-        }
-
-        if (candidate is null || Interlocked.CompareExchange(ref _privacyShareInFlight, 1, 0) != 0)
-        {
-            return;
-        }
-
-        _lastPrivacyShareUtc = now;
-        var domain = candidate.Domain.Trim().ToLowerInvariant();
-        var isAd = (candidate.Category & PrivacyCategory.Ads) != 0;
-        var isMalware = (candidate.Category & PrivacyCategory.Malware) != 0;
-        var isPhishing = (candidate.Category & PrivacyCategory.Phishing) != 0;
-        var policyCat = isMalware
-            ? "security:malware"
-            : isPhishing
-                ? "security:phishing"
-                : isAd
-                    ? "privacy:adblock"
-                    : "privacy:tracker";
-        var kind = isMalware
-            ? "ioc"
-            : isPhishing
-                ? "phishing"
-                : isAd
-                    ? "adblock"
-                    : "tracker";
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var relayBase = (Environment.GetEnvironmentVariable("LOCKTIER_GUARD_URL")
-                    ?? Environment.GetEnvironmentVariable("LOCKTIER_GUARD_RELAY_URL")
-                    ?? LockTierGuardModeStore.DefaultRelayBaseUrl).Trim().TrimEnd('/');
-                var payload = System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    identifier = $"ioc:domain:{domain}",
-                    source_id = "locktier",
-                    kind,
-                    policy_category = policyCat,
-                    severity = isMalware || isPhishing ? "high" : "low",
-                    evidence = new
-                    {
-                        detector = "locktier-privacy-shield",
-                        blocked_category = policyCat,
-                        observed_utc = DateTimeOffset.UtcNow.ToString("O"),
-                    },
-                });
-                using var content = new System.Net.Http.StringContent(payload, System.Text.Encoding.UTF8, "application/json");
-                using var _ = await PrivacyShareHttp.PostAsync($"{relayBase}/v1/submit", content).ConfigureAwait(false);
-            }
-            catch
-            {
-                // Best-effort fail-open; never impacts DNS filtering or UI.
-            }
-            finally
-            {
-                Interlocked.Exchange(ref _privacyShareInFlight, 0);
-            }
-        });
-    }
-
-    private static bool IsPrivateOrInternalDomain(string rawDomain)
-    {
-        var d = rawDomain.Trim().TrimEnd('.').ToLowerInvariant();
-        if (d.Length == 0 || d == "localhost" || System.Net.IPAddress.TryParse(d, out _))
-        {
-            return true;
-        }
-
-        return d.EndsWith(".local", StringComparison.Ordinal) ||
-               d.EndsWith(".localhost", StringComparison.Ordinal) ||
-               d.EndsWith(".internal", StringComparison.Ordinal) ||
-               d.EndsWith(".lan", StringComparison.Ordinal) ||
-               d.EndsWith(".home", StringComparison.Ordinal) ||
-               d.EndsWith(".home.arpa", StringComparison.Ordinal) ||
-               d.EndsWith(".arpa", StringComparison.Ordinal) ||
-               d.EndsWith(".corp", StringComparison.Ordinal) ||
-               d.EndsWith(".localdomain", StringComparison.Ordinal) ||
-               d.EndsWith(".invalid", StringComparison.Ordinal) ||
-               d.EndsWith(".test", StringComparison.Ordinal) ||
-               d.EndsWith(".example", StringComparison.Ordinal);
     }
 
     private void ClearBlockedHistoryGroups()

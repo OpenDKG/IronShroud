@@ -1303,6 +1303,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         if (ThreatSharingConsent.TrySetCommunitySharing(true))
         {
             IsCommunitySharingEnabled = true;
+            ApplyEcosystemHeaders();
             StatusSummary = "Collective LockTierGuard intelligence sharing enabled (anonymized non-PII indicators only).";
         }
     }
@@ -1313,6 +1314,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         if (ThreatSharingConsent.TrySetCommunitySharing(false))
         {
             IsCommunitySharingEnabled = false;
+            ApplyEcosystemHeaders();
             StatusSummary = "Collective LockTierGuard intelligence sharing disabled (receive-only mode).";
         }
     }

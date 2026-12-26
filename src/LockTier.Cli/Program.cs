@@ -1645,7 +1645,11 @@ internal static class Program
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         var version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "2.2.0";
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"LockTier-CLI/{version}");
-        http.DefaultRequestHeaders.TryAddWithoutValidation("X-Client-App", "locktier-cli");
+        // Privacy guarantee: never send client-presence headers unless the user explicitly opted into Community Sharing.
+        if (!LockTier.Contracts.StrictOfflineGate.IsActive() && ThreatSharingConsent.IsCommunitySharingEnabled(isEnterpriseLicensed: false))
+        {
+            http.DefaultRequestHeaders.TryAddWithoutValidation("X-Client-App", "locktier-cli");
+        }
         return http;
     }
 
