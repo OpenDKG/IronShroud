@@ -144,6 +144,8 @@ public sealed class UserStateProtection
                 HomeFile(".cursor/mcp.json", "Cursor MCP config"),
                 HomeFile(".codeium/windsurf/hooks.json", "Windsurf hooks"),
                 HomeFile("Documents/Cline/Hooks/PreToolUse.py", "Cline hooks"),
+                HomeFile("Documents/Cline/Hooks/PreToolUse.ps1", "Cline hooks"),
+                HomeFile("Documents/Cline/Hooks/PreToolUse", "Cline hooks"),
                 HomeFile(".copilot/config.json", "Copilot config"),
                 HomeFile(".copilot/mcp-config.json", "Copilot MCP config"),
                 HomeFile(".copilot/hooks/locktier.json", "Copilot hooks"),

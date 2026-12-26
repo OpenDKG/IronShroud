@@ -831,30 +831,16 @@ internal static class SetupInstaller
                         () => protection.Verify(
                             protectedBefore,
                             openCodeProtection.AllAllowedHookPaths
-                                .Concat(
-                                [
-                                    codexProtection.HooksPath,
-                                    codexProtection.HookScriptPath,
-                                    claudeProtection.SettingsPath,
-                                    claudeProtection.HookScriptPath,
-                                    antigravityProtection.HooksPath,
-                                    antigravityProtection.HookScriptPath,
-                                    cursorProtection.HooksPath,
-                                    cursorProtection.HookScriptPath,
-                                    copilotProtection.HooksPath,
-                                    copilotProtection.HookScriptPath,
-                                    copilotProtection.PreRenameHooksPath,
-                                    geminiProtection.SettingsPath,
-                                    geminiProtection.HookScriptPath,
-                                    windsurfProtection.HooksPath,
-                                    windsurfProtection.HookScriptPath,
-                                    clineProtection.HookPath,
-                                    zCodeProtection.ConfigPath,
-                                    zCodeProtection.HookScriptPath,
-                                    deepSeekProtection.HooksPath,
-                                    deepSeekProtection.PatchPath,
-                                    deepSeekProtection.HookScriptPath,
-                                ])
+                                .Concat(codexProtection.AllAllowedHookPaths)
+                                .Concat(claudeProtection.AllAllowedHookPaths)
+                                .Concat(antigravityProtection.AllAllowedHookPaths)
+                                .Concat(cursorProtection.AllAllowedHookPaths)
+                                .Concat(copilotProtection.AllAllowedHookPaths)
+                                .Concat(geminiProtection.AllAllowedHookPaths)
+                                .Concat(windsurfProtection.AllAllowedHookPaths)
+                                .Concat(clineProtection.AllAllowedHookPaths)
+                                .Concat(zCodeProtection.AllAllowedHookPaths)
+                                .Concat(deepSeekProtection.AllAllowedHookPaths)
                                 .ToArray()),
                         cancellationToken).ConfigureAwait(false);
                     if (unexpectedChanges.Count > 0)

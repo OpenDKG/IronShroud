@@ -439,7 +439,10 @@ public static class ProtectionProvisioner
             }
 
             var node = JsonNode.Parse(File.ReadAllText(path));
-            return string.Equals(node?["profile"]?.GetValue<string>(), "complete", StringComparison.OrdinalIgnoreCase);
+            var profile = node?["profile"]?.GetValue<string>();
+            return string.Equals(profile, "complete", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(profile, "full", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(profile, "enterprise", StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception exception) when (exception is IOException or JsonException or InvalidOperationException)
         {

@@ -2457,17 +2457,17 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         switch (module)
         {
             case "Blackbox":
-                allowedChanges.Add(_codexProtection.HooksPath);
-                allowedChanges.Add(_claudeProtection.SettingsPath);
-                allowedChanges.Add(_antigravityProtection.HooksPath);
-                allowedChanges.Add(_cursorProtection.HooksPath);
-                allowedChanges.Add(_copilotProtection.HooksPath);
-                allowedChanges.Add(_geminiProtection.SettingsPath);
-                allowedChanges.Add(_windsurfProtection.HooksPath);
-                allowedChanges.Add(_clineProtection.HookPath);
-                allowedChanges.Add(_zCodeProtection.ConfigPath);
-                allowedChanges.Add(_deepSeekProtection.HooksPath);
-                allowedChanges.Add(_deepSeekProtection.PatchPath);
+                allowedChanges.AddRange(_codexProtection.AllAllowedHookPaths);
+                allowedChanges.AddRange(_claudeProtection.AllAllowedHookPaths);
+                allowedChanges.AddRange(_antigravityProtection.AllAllowedHookPaths);
+                allowedChanges.AddRange(_cursorProtection.AllAllowedHookPaths);
+                allowedChanges.AddRange(_copilotProtection.AllAllowedHookPaths);
+                allowedChanges.AddRange(_geminiProtection.AllAllowedHookPaths);
+                allowedChanges.AddRange(_windsurfProtection.AllAllowedHookPaths);
+                allowedChanges.AddRange(_clineProtection.AllAllowedHookPaths);
+                allowedChanges.AddRange(_zCodeProtection.AllAllowedHookPaths);
+                allowedChanges.AddRange(_deepSeekProtection.AllAllowedHookPaths);
+                allowedChanges.AddRange(_openCodeProtection.AllAllowedHookPaths);
                 allowedChanges.Add(_uninstaller.OpenCodePlugin);
                 allowedChanges.Add(_uninstaller.OpenCodeV1Plugin);
                 allowedChanges.Add(_uninstaller.OpenCodeLegacyPlugin);
@@ -2559,30 +2559,16 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         var deepSeek = _deepSeekProtection.EnsureInstalled();
 
         var allowedHookChanges = _openCodeProtection.AllAllowedHookPaths
-            .Concat(
-            [
-                _codexProtection.HooksPath,
-                _codexProtection.HookScriptPath,
-                _claudeProtection.SettingsPath,
-                _claudeProtection.HookScriptPath,
-                _antigravityProtection.HooksPath,
-                _antigravityProtection.HookScriptPath,
-                _cursorProtection.HooksPath,
-                _cursorProtection.HookScriptPath,
-                _copilotProtection.HooksPath,
-                _copilotProtection.HookScriptPath,
-                _copilotProtection.PreRenameHooksPath,
-                _geminiProtection.SettingsPath,
-                _geminiProtection.HookScriptPath,
-                _windsurfProtection.HooksPath,
-                _windsurfProtection.HookScriptPath,
-                _clineProtection.HookPath,
-                _zCodeProtection.ConfigPath,
-                _zCodeProtection.HookScriptPath,
-                _deepSeekProtection.HooksPath,
-                _deepSeekProtection.PatchPath,
-                _deepSeekProtection.HookScriptPath,
-            ])
+            .Concat(_codexProtection.AllAllowedHookPaths)
+            .Concat(_claudeProtection.AllAllowedHookPaths)
+            .Concat(_antigravityProtection.AllAllowedHookPaths)
+            .Concat(_cursorProtection.AllAllowedHookPaths)
+            .Concat(_copilotProtection.AllAllowedHookPaths)
+            .Concat(_geminiProtection.AllAllowedHookPaths)
+            .Concat(_windsurfProtection.AllAllowedHookPaths)
+            .Concat(_clineProtection.AllAllowedHookPaths)
+            .Concat(_zCodeProtection.AllAllowedHookPaths)
+            .Concat(_deepSeekProtection.AllAllowedHookPaths)
             .ToArray();
         var unexpectedChanges = await Task.Run(
             () => _userStateProtection.Verify(snapshot, allowedHookChanges)).ConfigureAwait(true);

@@ -132,50 +132,91 @@ public sealed class AgentHookProbe
         }
     }
 
-    private static AgentHookTestResult RunNativeGuardFallback(string label)
+    private (ResolvedHookRuntime Runtime, string ScriptPath)? ResolveInstalledScript(string stemWithoutExtension)
     {
-        var runner = ProtectionProvisioner.CreateNativeGuardRunner();
-        var results = AgentProtectionSelfTest.DefaultChecks().Select(check => runner(check)).ToArray();
-        if (AgentProtectionSelfTest.AllPassed(results))
+        var root = Path.Combine(_localAppData, "LockTier", "modules", "blackbox", "agent-blackbox");
+        var preferred = AgentPlatform.ResolveHookRuntime(root, _allowSystemPython);
+        if (preferred is not null)
         {
-            return new AgentHookTestResult(
-                "HOOK RAN",
-                $"{label} verified via native C# Agent Guard ({AgentProtectionSelfTest.Summary(results)}; no Python required).");
+            var preferredScript = Path.Combine(root, stemWithoutExtension + AgentPlatform.ScriptExtension(preferred.Kind));
+            if (File.Exists(preferred.ExecutablePath) && IsManagedScript(preferredScript))
+            {
+                return (preferred, preferredScript);
+            }
         }
 
-        return new AgentHookTestResult(
-            "FAIL",
-            $"{label} native C# Agent Guard check failed: {AgentProtectionSelfTest.Summary(results)}");
+        // Fall back to whichever managed script variant is actually present on disk.
+        var candidates = new (HookRuntimeKind Kind, Func<string?> ResolveExe)[]
+        {
+            (HookRuntimeKind.NodeJs, AgentPlatform.FindSystemNode),
+            (HookRuntimeKind.PowerShell, AgentPlatform.FindWindowsPowerShell),
+            (HookRuntimeKind.Python, () =>
+            {
+                var py = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
+                return File.Exists(py) ? py : null;
+            }),
+            (HookRuntimeKind.PosixShell, () => !OperatingSystem.IsWindows() && File.Exists("/bin/sh") ? "/bin/sh" : null),
+        };
+
+        foreach (var (kind, resolveExe) in candidates)
+        {
+            var script = Path.Combine(root, stemWithoutExtension + AgentPlatform.ScriptExtension(kind));
+            if (!IsManagedScript(script))
+            {
+                continue;
+            }
+
+            var exe = resolveExe();
+            if (!string.IsNullOrWhiteSpace(exe) && File.Exists(exe))
+            {
+                return (new ResolvedHookRuntime(kind, exe), script);
+            }
+        }
+
+        return null;
+    }
+
+    private static ProcessStartInfo CreateHookStartInfo(
+        ResolvedHookRuntime runtime,
+        string scriptPath,
+        string workingDirectory)
+    {
+        var startInfo = new ProcessStartInfo(runtime.ExecutablePath)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = Directory.Exists(workingDirectory) ? workingDirectory : Path.GetDirectoryName(scriptPath) ?? Path.GetTempPath(),
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var arg in AgentPlatform.BuildHookArgs(runtime.Kind, scriptPath))
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        return startInfo;
     }
 
     private async Task<AgentHookTestResult> TestCodexAsync(CancellationToken cancellationToken)
     {
         var root = Path.Combine(_localAppData, "LockTier", "modules", "blackbox", "agent-blackbox");
-        var python = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
-        var hook = Path.Combine(root, "locktier-codex-hook.py");
-        if (!File.Exists(python) || !IsManagedScript(hook))
+        var installed = ResolveInstalledScript("locktier-codex-hook");
+        if (installed is null)
         {
-            return _allowSystemPython
-                ? RunNativeGuardFallback("Codex")
-                : new AgentHookTestResult("FAIL", "Codex hook or Blackbox Python runtime is missing.");
+            return new AgentHookTestResult(
+                "FAIL",
+                "Codex hook is not installed on disk. Click 'Install / repair hooks' to install it.");
         }
 
-        var startInfo = new ProcessStartInfo(python)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = root,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        startInfo.ArgumentList.Add(hook);
+        var startInfo = CreateHookStartInfo(installed.Value.Runtime, installed.Value.ScriptPath, root);
 
         var (exitCode, output, _) = await RunProcessAsync(
             startInfo,
             "Could not start the Codex hook.",
             JsonSerializer.Serialize(new
             {
+                hook_event_name = "PreToolUse",
                 tool_name = "read",
                 tool_input = new { path = Path.Combine(Path.GetTempPath(), "locktier-hook-test.txt") },
                 session_id = "locktier-hook-test",
@@ -198,7 +239,7 @@ public sealed class AgentHookProbe
 
         return new AgentHookTestResult(
             "HOOK RAN",
-            "Codex hook executed and reached the local guard without a block. The real Codex process was not exercised.");
+            $"Codex hook ({installed.Value.Runtime.Kind}) executed and reached the local guard without a block. The real Codex process was not exercised.");
     }
 
     private static bool IsDeniedCodexOutput(string output)
@@ -226,31 +267,22 @@ public sealed class AgentHookProbe
     private async Task<AgentHookTestResult> TestClaudeAsync(CancellationToken cancellationToken)
     {
         var root = Path.Combine(_localAppData, "LockTier", "modules", "blackbox", "agent-blackbox");
-        var python = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
-        var hook = Path.Combine(root, "locktier-claude-hook.py");
-        if (!File.Exists(python) || !IsManagedScript(hook))
+        var installed = ResolveInstalledScript("locktier-claude-hook");
+        if (installed is null)
         {
-            return _allowSystemPython
-                ? RunNativeGuardFallback("Claude Code")
-                : new AgentHookTestResult("FAIL", "Claude Code hook or Blackbox Python runtime is missing.");
+            return new AgentHookTestResult(
+                "FAIL",
+                "Claude Code hook is not installed on disk. Click 'Install / repair hooks' to install it.");
         }
 
-        var startInfo = new ProcessStartInfo(python)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = root,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        startInfo.ArgumentList.Add(hook);
+        var startInfo = CreateHookStartInfo(installed.Value.Runtime, installed.Value.ScriptPath, root);
 
         var (exitCode, output, _) = await RunProcessAsync(
             startInfo,
             "Could not start the Claude Code hook.",
             JsonSerializer.Serialize(new
             {
+                hook_event_name = "PreToolUse",
                 tool_name = "Read",
                 tool_input = new { path = Path.Combine(Path.GetTempPath(), "locktier-hook-test.txt") },
                 session_id = "locktier-hook-test",
@@ -273,31 +305,21 @@ public sealed class AgentHookProbe
 
         return new AgentHookTestResult(
             "HOOK RAN",
-            "Claude Code hook executed and reached the local guard without a block. The real Claude Code process was not exercised.");
+            $"Claude Code hook ({installed.Value.Runtime.Kind}) executed and reached the local guard without a block. The real Claude Code process was not exercised.");
     }
 
     private async Task<AgentHookTestResult> TestCursorAsync(CancellationToken cancellationToken)
     {
         var root = Path.Combine(_localAppData, "LockTier", "modules", "blackbox", "agent-blackbox");
-        var python = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
-        var hook = Path.Combine(root, "locktier-cursor-hook.py");
-        if (!File.Exists(python) || !IsManagedScript(hook))
+        var installed = ResolveInstalledScript("locktier-cursor-hook");
+        if (installed is null)
         {
-            return _allowSystemPython
-                ? RunNativeGuardFallback("Cursor")
-                : new AgentHookTestResult("FAIL", "Cursor hook or Blackbox Python runtime is missing.");
+            return new AgentHookTestResult(
+                "FAIL",
+                "Cursor hook is not installed on disk. Click 'Install / repair hooks' to install it.");
         }
 
-        var startInfo = new ProcessStartInfo(python)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = root,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        startInfo.ArgumentList.Add(hook);
+        var startInfo = CreateHookStartInfo(installed.Value.Runtime, installed.Value.ScriptPath, root);
 
         var (exitCode, output, _) = await RunProcessAsync(
             startInfo,
@@ -326,7 +348,7 @@ public sealed class AgentHookProbe
 
         return new AgentHookTestResult(
             "HOOK RAN",
-            "Cursor hook executed and reached the local guard without a block. The real Cursor process was not exercised.");
+            $"Cursor hook ({installed.Value.Runtime.Kind}) executed and reached the local guard without a block. The real Cursor process was not exercised.");
     }
 
     private static bool IsDeniedCursorOutput(string output)
@@ -346,25 +368,15 @@ public sealed class AgentHookProbe
     private async Task<AgentHookTestResult> TestCopilotAsync(CancellationToken cancellationToken)
     {
         var root = Path.Combine(_localAppData, "LockTier", "modules", "blackbox", "agent-blackbox");
-        var python = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
-        var hook = Path.Combine(root, "locktier-copilot-hook.py");
-        if (!File.Exists(python) || !IsManagedScript(hook))
+        var installed = ResolveInstalledScript("locktier-copilot-hook");
+        if (installed is null)
         {
-            return _allowSystemPython
-                ? RunNativeGuardFallback("Copilot CLI")
-                : new AgentHookTestResult("FAIL", "Copilot hook or Blackbox Python runtime is missing.");
+            return new AgentHookTestResult(
+                "FAIL",
+                "Copilot CLI hook is not installed on disk. Click 'Install / repair hooks' to install it.");
         }
 
-        var startInfo = new ProcessStartInfo(python)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = root,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        startInfo.ArgumentList.Add(hook);
+        var startInfo = CreateHookStartInfo(installed.Value.Runtime, installed.Value.ScriptPath, root);
 
         var (exitCode, output, _) = await RunProcessAsync(
             startInfo,
@@ -393,7 +405,7 @@ public sealed class AgentHookProbe
 
         return new AgentHookTestResult(
             "HOOK RAN",
-            "Copilot hook executed and reached the local guard without a block. The real Copilot CLI process was not exercised.");
+            $"Copilot hook ({installed.Value.Runtime.Kind}) executed and reached the local guard without a block. The real Copilot CLI process was not exercised.");
     }
 
     private static bool IsDeniedCopilotOutput(string output)
@@ -413,25 +425,15 @@ public sealed class AgentHookProbe
     private async Task<AgentHookTestResult> TestGeminiAsync(CancellationToken cancellationToken)
     {
         var root = Path.Combine(_localAppData, "LockTier", "modules", "blackbox", "agent-blackbox");
-        var python = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
-        var hook = Path.Combine(root, "locktier-gemini-hook.py");
-        if (!File.Exists(python) || !IsManagedScript(hook))
+        var installed = ResolveInstalledScript("locktier-gemini-hook");
+        if (installed is null)
         {
-            return _allowSystemPython
-                ? RunNativeGuardFallback("Gemini CLI")
-                : new AgentHookTestResult("FAIL", "Gemini hook or Blackbox Python runtime is missing.");
+            return new AgentHookTestResult(
+                "FAIL",
+                "Gemini CLI hook is not installed on disk. Click 'Install / repair hooks' to install it.");
         }
 
-        var startInfo = new ProcessStartInfo(python)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = root,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        startInfo.ArgumentList.Add(hook);
+        var startInfo = CreateHookStartInfo(installed.Value.Runtime, installed.Value.ScriptPath, root);
 
         var (exitCode, output, _) = await RunProcessAsync(
             startInfo,
@@ -459,31 +461,21 @@ public sealed class AgentHookProbe
 
         return new AgentHookTestResult(
             "HOOK RAN",
-            "Gemini hook executed and reached the local guard without a block. The real Gemini CLI process was not exercised.");
+            $"Gemini hook ({installed.Value.Runtime.Kind}) executed and reached the local guard without a block. The real Gemini CLI process was not exercised.");
     }
 
     private async Task<AgentHookTestResult> TestAntigravityAsync(CancellationToken cancellationToken)
     {
         var root = Path.Combine(_localAppData, "LockTier", "modules", "blackbox", "agent-blackbox");
-        var python = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
-        var hook = Path.Combine(root, "locktier-antigravity-hook.py");
-        if (!File.Exists(python) || !IsManagedScript(hook))
+        var installed = ResolveInstalledScript("locktier-antigravity-hook");
+        if (installed is null)
         {
-            return _allowSystemPython
-                ? RunNativeGuardFallback("Antigravity")
-                : new AgentHookTestResult("FAIL", "Antigravity hook or Blackbox Python runtime is missing.");
+            return new AgentHookTestResult(
+                "FAIL",
+                "Antigravity hook is not installed on disk. Click 'Install / repair hooks' to install it.");
         }
 
-        var startInfo = new ProcessStartInfo(python)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = root,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        startInfo.ArgumentList.Add(hook);
+        var startInfo = CreateHookStartInfo(installed.Value.Runtime, installed.Value.ScriptPath, root);
 
         var (exitCode, output, _) = await RunProcessAsync(
             startInfo,
@@ -515,7 +507,7 @@ public sealed class AgentHookProbe
 
         return new AgentHookTestResult(
             "HOOK RAN",
-            "Antigravity hook executed and reached the local guard without a block. The real Antigravity process was not exercised.");
+            $"Antigravity hook ({installed.Value.Runtime.Kind}) executed and reached the local guard without a block. The real Antigravity process was not exercised.");
     }
 
     private static bool IsDeniedGeminiOutput(string output)
@@ -535,25 +527,15 @@ public sealed class AgentHookProbe
     private async Task<AgentHookTestResult> TestWindsurfAsync(CancellationToken cancellationToken)
     {
         var root = Path.Combine(_localAppData, "LockTier", "modules", "blackbox", "agent-blackbox");
-        var python = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
-        var hook = Path.Combine(root, "locktier-windsurf-hook.py");
-        if (!File.Exists(python) || !IsManagedScript(hook))
+        var installed = ResolveInstalledScript("locktier-windsurf-hook");
+        if (installed is null)
         {
-            return _allowSystemPython
-                ? RunNativeGuardFallback("Windsurf")
-                : new AgentHookTestResult("FAIL", "Windsurf hook or Blackbox Python runtime is missing.");
+            return new AgentHookTestResult(
+                "FAIL",
+                "Windsurf hook is not installed on disk. Click 'Install / repair hooks' to install it.");
         }
 
-        var startInfo = new ProcessStartInfo(python)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = root,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        startInfo.ArgumentList.Add(hook);
+        var startInfo = CreateHookStartInfo(installed.Value.Runtime, installed.Value.ScriptPath, root);
 
         var (exitCode, _, error) = await RunProcessAsync(
             startInfo,
@@ -584,7 +566,7 @@ public sealed class AgentHookProbe
         {
             return new AgentHookTestResult(
                 "HOOK RAN",
-                "Windsurf hook executed and reached the local guard without a block. The real Cascade process was not exercised.");
+                $"Windsurf hook ({installed.Value.Runtime.Kind}) executed and reached the local guard without a block. The real Cascade process was not exercised.");
         }
 
         return new AgentHookTestResult("FAIL", $"Windsurf hook exited with {exitCode}.");
@@ -593,27 +575,51 @@ public sealed class AgentHookProbe
     private async Task<AgentHookTestResult> TestClineAsync(CancellationToken cancellationToken)
     {
         var root = Path.Combine(_localAppData, "LockTier", "modules", "blackbox", "agent-blackbox");
-        var python = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
-        var hook = Path.Combine(_userProfile, "Documents", "Cline", "Hooks", "PreToolUse.py");
-        if (!File.Exists(python) || !IsManagedScript(hook))
+        var hooksDir = Path.Combine(_userProfile, "Documents", "Cline", "Hooks");
+        var psHook = Path.Combine(hooksDir, "PreToolUse.ps1");
+        var pyHook = Path.Combine(hooksDir, "PreToolUse.py");
+        var unixHook = Path.Combine(hooksDir, "PreToolUse");
+
+        ResolvedHookRuntime? runtime = null;
+        string? hook = null;
+        if (IsManagedScript(psHook) && AgentPlatform.FindWindowsPowerShell() is { } psExe)
         {
-            return _allowSystemPython
-                ? RunNativeGuardFallback("Cline")
-                : new AgentHookTestResult(
-                    "FAIL",
-                    "Cline hook is missing, not LockTier-managed, or the Blackbox Python runtime is missing.");
+            runtime = new ResolvedHookRuntime(HookRuntimeKind.PowerShell, psExe);
+            hook = psHook;
+        }
+        else if (IsManagedScript(pyHook))
+        {
+            var py = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
+            if (File.Exists(py))
+            {
+                runtime = new ResolvedHookRuntime(HookRuntimeKind.Python, py);
+                hook = pyHook;
+            }
+        }
+        else if (IsManagedScript(unixHook) && !OperatingSystem.IsWindows())
+        {
+            var firstLine = File.ReadLines(unixHook).FirstOrDefault() ?? string.Empty;
+            if (firstLine.Contains("node", StringComparison.OrdinalIgnoreCase) &&
+                AgentPlatform.FindSystemNode() is { } nodeExe)
+            {
+                runtime = new ResolvedHookRuntime(HookRuntimeKind.NodeJs, nodeExe);
+                hook = unixHook;
+            }
+            else if (File.Exists("/bin/sh"))
+            {
+                runtime = new ResolvedHookRuntime(HookRuntimeKind.PosixShell, "/bin/sh");
+                hook = unixHook;
+            }
         }
 
-        var startInfo = new ProcessStartInfo(python)
+        if (runtime is null || hook is null)
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = root,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        startInfo.ArgumentList.Add(hook);
+            return new AgentHookTestResult(
+                "FAIL",
+                "Cline hook is missing or not LockTier-managed. Click 'Install / repair hooks' to install it.");
+        }
+
+        var startInfo = CreateHookStartInfo(runtime, hook, root);
 
         var (exitCode, output, _) = await RunProcessAsync(
             startInfo,
@@ -645,7 +651,7 @@ public sealed class AgentHookProbe
 
         return new AgentHookTestResult(
             "HOOK RAN",
-            "Cline hook executed and reached the local guard without a block. The real Cline process was not exercised.");
+            $"Cline hook ({runtime.Kind}) executed and reached the local guard without a block. The real Cline process was not exercised.");
     }
 
     private static bool IsCancelledClineOutput(string output)
@@ -668,25 +674,16 @@ public sealed class AgentHookProbe
         CancellationToken cancellationToken)
     {
         var root = Path.Combine(_localAppData, "LockTier", "modules", "blackbox", "agent-blackbox");
-        var python = AgentPlatform.ResolveHookPython(root, _allowSystemPython);
-        var hook = Path.Combine(root, scriptName);
-        if (!File.Exists(python) || !IsManagedScript(hook))
+        var stem = Path.GetFileNameWithoutExtension(scriptName);
+        var installed = ResolveInstalledScript(stem);
+        if (installed is null)
         {
-            return _allowSystemPython
-                ? RunNativeGuardFallback(label)
-                : new AgentHookTestResult("FAIL", $"{label} hook or Blackbox Python runtime is missing.");
+            return new AgentHookTestResult(
+                "FAIL",
+                $"{label} hook is not installed on disk. Click 'Install / repair hooks' to install it.");
         }
 
-        var startInfo = new ProcessStartInfo(python)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = root,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        startInfo.ArgumentList.Add(hook);
+        var startInfo = CreateHookStartInfo(installed.Value.Runtime, installed.Value.ScriptPath, root);
 
         var (exitCode, output, _) = await RunProcessAsync(
             startInfo,
@@ -716,7 +713,7 @@ public sealed class AgentHookProbe
 
         return new AgentHookTestResult(
             "HOOK RAN",
-            $"{label} hook executed and reached the local guard without a block. " +
+            $"{label} hook ({installed.Value.Runtime.Kind}) executed and reached the local guard without a block. " +
             "The real agent process was not exercised.");
     }
 
