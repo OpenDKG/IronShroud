@@ -69,7 +69,7 @@ public static class ComplianceEvidencePackBuilder
     ];
     private static readonly string[] AttestedFrameworks =
     [
-        "EU-AI-ACT", "NIS2", "DORA", "SOC2", "ISO27001", "ISO42001", "HIPAA", "GDPR",
+        "EU-AI-ACT", "NIS2", "DORA", "SOC2", "ISO27001", "ISO42001", "HIPAA", "GDPR", "UAE-PDPL", "CBUAE-OpsRisk",
     ];
 
     private const int MaxBundleEntries = 32;
@@ -94,6 +94,24 @@ public static class ComplianceEvidencePackBuilder
 
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return Path.Combine(home, ".config", "locktier", "compliance");
+    }
+
+    /// <summary>
+    /// Private workstation key directory strictly separated from <see cref="DefaultOutputDirectory"/>
+    /// so archiving or sharing the compliance export folder can never leak <c>compliance-attestation.p8</c>.
+    /// </summary>
+    public static string DefaultAttestationKeyDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "LockTier",
+                "keys");
+        }
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return Path.Combine(home, ".config", "locktier", "keys");
     }
 
     public static ComplianceBundleResult ExportZipBundle(
@@ -143,6 +161,7 @@ public static class ComplianceEvidencePackBuilder
                 approved = m.IsApproved,
             }).ToArray();
             var neuralGuardActive = input.NeuralGuardOn || input.ManagedPolicy.ForceNeuralGuardOn;
+            var (receiptsStatusJson, hasReceipts) = BuildReceiptsStatusJson(generatedUtc);
             var evidenceObj = new
             {
                 schema = "locktier.compliance.bundle.v3",
@@ -166,7 +185,7 @@ public static class ComplianceEvidencePackBuilder
                     outbound_pii_dlp = input.OutboundPiiDlp || input.ManagedPolicy.ForceOutboundPiiDlp,
                     inbound_pii_dlp = input.InboundPiiDlp || input.ManagedPolicy.ForceInboundPiiDlp,
                     semantic_prompt_shield = input.SemanticShield,
-                    circuit_breaker_max_denials = input.ManagedPolicy.IsEnforced
+                    circuit_breaker_max_denials = input.ManagedPolicy.IsEnforced && input.ManagedPolicy.EnforceCircuitBreaker
                         ? input.ManagedPolicy.CircuitBreakerMaxDenials
                         : input.CircuitBreakerMaxDenials,
                     strict_offline = input.ManagedPolicy.ForceStrictOffline,
@@ -194,7 +213,7 @@ public static class ComplianceEvidencePackBuilder
                     eu_ai_act = new
                     {
                         art_9_risk_management = input.FirewallOn && (input.OutboundPiiDlp || input.ManagedPolicy.ForceOutboundPiiDlp),
-                        art_12_record_keeping = true,
+                        art_12_record_keeping = hasReceipts || input.Blocks24h > 0 || input.ManagedPolicy.IsEnforced || neuralGuardActive,
                         art_15_accuracy_robustness_cybersecurity = neuralGuardActive || input.ThreatBlockOn,
                     },
                     nis2 = new
@@ -211,7 +230,6 @@ public static class ComplianceEvidencePackBuilder
 
             var evidenceJson = JsonSerializer.Serialize(evidenceObj, IndentedJson);
             var reportMd = BuildMarkdownReport(input, generatedUtc);
-            var receiptsStatusJson = BuildReceiptsStatusJson(generatedUtc);
 
             var files = new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -228,7 +246,13 @@ public static class ComplianceEvidencePackBuilder
             }
             var sumsText = sumsBuilder.ToString();
             files["SHA256SUMS.txt"] = sumsText;
-            var keyDir = string.IsNullOrWhiteSpace(attestationKeyDirectory) ? dir : Path.GetFullPath(attestationKeyDirectory);
+            var keyDir = string.IsNullOrWhiteSpace(attestationKeyDirectory)
+                ? DefaultAttestationKeyDirectory()
+                : Path.GetFullPath(attestationKeyDirectory);
+            if (string.IsNullOrWhiteSpace(attestationKeyDirectory))
+            {
+                TryMigrateLegacyAttestationKey(dir, keyDir);
+            }
             files["attestation.sig.json"] = BuildOfflineAttestationJson(sumsText, generatedUtc, keyDir, out var keyFingerprint);
 
             // Millisecond precision plus a random suffix prevents two exports in the same second
@@ -445,12 +469,16 @@ public static class ComplianceEvidencePackBuilder
         return sb.ToString();
     }
 
-    private static string BuildReceiptsStatusJson(DateTimeOffset generatedUtc)
+    private static (string Json, bool HasReceipts) BuildReceiptsStatusJson(DateTimeOffset generatedUtc)
     {
-        var receiptsPath = OperatingSystem.IsWindows()
+        var primaryPath = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LockTier", "mcp-wrap", "mcp-action-receipts.jsonl")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "locktier", "mcp-wrap", "mcp-action-receipts.jsonl");
+        var legacyPath = OperatingSystem.IsWindows()
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LockTier", "mcp-receipts.jsonl")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "locktier", "mcp-receipts.jsonl");
 
+        var receiptsPath = File.Exists(primaryPath) ? primaryPath : legacyPath;
         var exists = File.Exists(receiptsPath) && !StorageSafety.IsReparsePointInPath(receiptsPath);
         var lineCount = 0;
         var sha = string.Empty;
@@ -467,7 +495,7 @@ public static class ComplianceEvidencePackBuilder
             }
         }
 
-        return JsonSerializer.Serialize(new
+        var json = JsonSerializer.Serialize(new
         {
             checked_utc = generatedUtc.ToString("O", CultureInfo.InvariantCulture),
             receipts_present = exists,
@@ -475,6 +503,40 @@ public static class ComplianceEvidencePackBuilder
             receipts_sha256 = sha,
             verify_command = "locktier mcp-wrap --verify-receipts",
         }, IndentedJson);
+        return (json, exists && lineCount > 0);
+    }
+
+    private static void TryMigrateLegacyAttestationKey(string legacyDir, string privateKeyDir)
+    {
+        try
+        {
+            if (string.Equals(Path.GetFullPath(legacyDir), Path.GetFullPath(privateKeyDir), StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var legacyKey = Path.Combine(legacyDir, "compliance-attestation.p8");
+            var newKey = Path.Combine(privateKeyDir, "compliance-attestation.p8");
+            if (!File.Exists(legacyKey) || File.Exists(newKey))
+            {
+                return;
+            }
+
+            if (StorageSafety.IsReparsePointInPath(legacyKey) || StorageSafety.IsReparsePointInPath(privateKeyDir))
+            {
+                return;
+            }
+
+            Directory.CreateDirectory(privateKeyDir);
+            if (!StorageSafety.IsReparsePointInPath(privateKeyDir))
+            {
+                File.Move(legacyKey, newKey, overwrite: false);
+            }
+        }
+        catch
+        {
+            // Non-fatal: LoadOrCreateLocalAttestationKey will create a clean key in privateKeyDir if migration cannot proceed.
+        }
     }
 
     /// <summary>

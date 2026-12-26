@@ -219,21 +219,30 @@ public static class ApprovedMcpAllowlistStore
         var profile = string.IsNullOrWhiteSpace(userProfile)
             ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             : userProfile;
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var desktopAppData = OperatingSystem.IsWindows()
+            ? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
+            : OperatingSystem.IsMacOS()
+                ? Path.Combine(profile, "Library", "Application Support")
+                : Path.Combine(profile, ".config");
         var approvedSet = new HashSet<string>(allowlist.ApprovedServers, StringComparer.OrdinalIgnoreCase);
 
-        var candidates = new (string App, string Path)[]
+        var jsonCandidates = new (string App, string Path)[]
         {
-            ("Claude Desktop", Path.Combine(appData, "Claude", "claude_desktop_config.json")),
+            ("Claude Desktop", Path.Combine(desktopAppData, "Claude", "claude_desktop_config.json")),
             ("Claude Code", Path.Combine(profile, ".claude.json")),
+            ("Claude Code", Path.Combine(profile, ".claude", "settings.json")),
             ("Cursor", Path.Combine(profile, ".cursor", "mcp.json")),
             ("Windsurf", Path.Combine(profile, ".codeium", "windsurf", "mcp_config.json")),
             ("Antigravity", Path.Combine(profile, ".gemini", "antigravity", "mcp_config.json")),
-            ("VS Code", Path.Combine(appData, "Code", "User", "mcp.json")),
+            ("Gemini CLI", Path.Combine(profile, ".gemini", "settings.json")),
+            ("OpenCode", Path.Combine(profile, ".config", "opencode", "opencode.json")),
+            ("GitHub Copilot CLI", Path.Combine(profile, ".copilot", "mcp-config.json")),
+            ("VS Code", Path.Combine(desktopAppData, "Code", "User", "mcp.json")),
+            ("Cline (VS Code)", Path.Combine(desktopAppData, "Code", "User", "globalStorage", "saoudrizwan.claude-dev", "settings", "cline_mcp_settings.json")),
         };
 
         var results = new List<DiscoveredMcpAsset>();
-        foreach (var (app, cfgPath) in candidates)
+        foreach (var (app, cfgPath) in jsonCandidates)
         {
             if (results.Count >= MaxDiscoveredAssets)
             {
@@ -262,7 +271,8 @@ public static class ApprovedMcpAllowlistStore
 
                 JsonElement serversNode = default;
                 var found = doc.RootElement.TryGetProperty("mcpServers", out serversNode) ||
-                            doc.RootElement.TryGetProperty("servers", out serversNode);
+                            doc.RootElement.TryGetProperty("servers", out serversNode) ||
+                            doc.RootElement.TryGetProperty("mcp", out serversNode);
                 if (!found || serversNode.ValueKind != JsonValueKind.Object)
                 {
                     continue;
@@ -289,6 +299,57 @@ public static class ApprovedMcpAllowlistStore
             catch
             {
                 // Ignore malformed or oversized third-party JSON configs during passive inventory.
+            }
+        }
+
+        // OpenAI Codex CLI uses TOML ([mcp_servers.<name>]) in ~/.codex/config.toml
+        var codexToml = Path.Combine(profile, ".codex", "config.toml");
+        if (results.Count < MaxDiscoveredAssets &&
+            File.Exists(codexToml) &&
+            !StorageSafety.IsReparsePointInPath(codexToml))
+        {
+            try
+            {
+                if (new FileInfo(codexToml).Length <= MaxMcpConfigBytes)
+                {
+                    var raw = File.ReadAllText(codexToml);
+                    var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16];
+                    var seenCodex = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var line in raw.Split('\n'))
+                    {
+                        if (results.Count >= MaxDiscoveredAssets)
+                        {
+                            break;
+                        }
+
+                        var trimmed = line.Trim();
+                        if (!trimmed.StartsWith("[mcp_servers.", StringComparison.Ordinal) || !trimmed.EndsWith(']'))
+                        {
+                            continue;
+                        }
+
+                        var inner = trimmed["[mcp_servers.".Length..^1].Trim();
+                        var dotIdx = inner.IndexOf('.');
+                        var serverKey = (dotIdx > 0 ? inner[..dotIdx] : inner).Trim('"', '\'', ' ');
+                        if (string.IsNullOrWhiteSpace(serverKey) || !seenCodex.Add(serverKey))
+                        {
+                            continue;
+                        }
+
+                        var name = serverKey.Length > MaxDiscoveredServerNameLength
+                            ? serverKey[..MaxDiscoveredServerNameLength]
+                            : serverKey;
+                        results.Add(new DiscoveredMcpAsset(
+                            ServerName: name,
+                            SourceApp: "Codex CLI",
+                            ConfigPath: codexToml,
+                            ConfigSha256: hash,
+                            IsApproved: IsSafeServerName(serverKey, MaxApprovedServerNameLength) && approvedSet.Contains(serverKey)));
+                    }
+                }
+            }
+            catch
+            {
             }
         }
 
