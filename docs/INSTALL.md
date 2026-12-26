@@ -10,7 +10,7 @@ The recommended Windows release asset is **`LockTier-Setup.exe`**: a single self
 
 | Profile | Best for | What is enabled out of the box | UI default |
 |---|---|---|---|
-| **`Full`** *(recommended)* | Developers, power users & AI coding workstations | All **6 protection layers** enabled immediately: OS Firewall Shield, Privacy Shield DNS/DoH, LockTier Guard Bloom + Runtime Shields, Device Shield (Layers 10–12), **LockTier Neural AI (Layer 13)**, plus native `McpGuard` / `membridged` and managed AI-agent hooks. | Advanced / Simple switchable |
+| **`Full`** *(recommended)* | Developers, power users & AI coding workstations | All **13 protection layers** enabled immediately: OS Firewall Shield, Privacy Shield DNS/DoH, LockTier Guard Bloom + 17 Runtime Shields, Device Shield (Layers 10–12), **LockTier Neural AI (Layer 13)**, plus native `McpGuard` / `membridged`, bundled `locktier` CLI, and 100% Python-free managed AI-agent hooks across all 11 harnesses. | Advanced / Simple switchable |
 | **`Partial`** | Users who want full OS/network/device protection without touching IDE/agent hook files | Core Firewall Shield, Privacy Shield DNS/DoH, LockTier Guard, Device Shield, and **LockTier Neural AI**, without modifying local AI coding-agent configs (Claude Code, Cursor, Codex, OpenCode, Windsurf, DeepSeek). | Simple / Advanced |
 | **`Slim`** | Everyday PC users who want lightweight, zero-clutter personal protection | Firewall Shield, Privacy DNS, LockTier Guard Block, Device Shield, and zero-config **LockTier Neural AI** — hides AI Agent/MCP/Enterprise views. Includes a **1-click free `Update to Full Version…`** button in *Settings → Install Profile* that preserves 100% of history and rules. | Simple |
 | **`Custom`** | Operators choosing exact components | Pick individual components (Firewall Shield, Privacy Shield, LockTier Guard, Neural AI, AI Agent Hooks, Autostart) before installing. | User choice |
@@ -75,7 +75,7 @@ executable. This is a per-user console process, not a registered Windows service
 the app falls back to in-process monitoring.
 
 The first run can offer optional module setup. **Core monitoring, LockTier Shield, DNS-adapter changes
-and third-party agent hooks are different consent surfaces.** Do not assume selecting Complete
+and third-party integrations are different consent surfaces.** Do not assume selecting `Full`
 means the firewall is already enforcing policy; verify LockTier Shield status separately.
 
 The first-run wizard:

@@ -1,10 +1,13 @@
-# Threat intelligence: LockTier, Blackbox and OriginTrail DKG
+# Threat intelligence: LockTier Guard, Neural Telemetry & Optional Blackbox / OriginTrail DKG
 
-**Applies to:** LockTier 0.32.0+ for Windows. Blackbox and OriginTrail are optional third-party integrations; their availability and retention policies may differ.
+**Applies to:** LockTier `v1.3.2+` (Windows, Linux, macOS & CLI). **LockTier Guard (`https://guard.opendkg.org`)** is LockTier's primary built-in threat-intelligence layer (read-only ECDSA P-256 signed Bloom filter + 17 Runtime Shields + signed ONNX bundles, plus strictly opt-in zero-PII `/v1/neural/telemetry` and `/v1/submit`). Umanitek Blackbox and OriginTrail DKG are **strictly optional third-party integrations** — never installed by default and never required for LockTier's 13 native protection layers.
 
 ## The short version
 
-LockTier is a **local-first firewall, network monitor and DNS policy tool**. Its firewall and DNS decisions come from Windows Firewall rules and locally loaded DNS lists/settings; they **do not depend on an online DKG lookup**. Blackbox is an optional local agent guard and a gateway for user-approved, signed threat reports. OriginTrail DKG provides an optional shared-knowledge layer with provenance and verified graph data.
+LockTier is a **local-first 13-layer endpoint firewall, DNS privacy filter, behavioral AI shield, and Python-free AI agent guard**. Its firewall, DNS, native agent hooks, and `locktier-neurald` Layer 13 scoring run **100% locally** and **do not depend on Blackbox or an online DKG lookup**.
+
+- **Primary built-in intelligence (`LockTier Guard`):** Downloads ECDSA-signed Bloom (`328,900+` IOCs), 17 Runtime Shields, and signed ONNX models read-only. Optional **Neural Pattern Sharing** (`/v1/neural/telemetry`, 5 strict enums only, `HTTP 400` on unexpected fields) and **Community Threat Sharing** (`/v1/submit`, sanitized canonical indicators only, zero DNS browsing auto-POST) are **OFF by default**.
+- **Optional third-party Blackbox & OriginTrail DKG (documented below):** Only active if you explicitly install them from *Integrations* to add external Blackbox dashboards or decentralized SWM/VM provenance.
 
 **A signed report is evidence, not an automatic malware verdict.** A reported domain is not automatically promoted into a verified rule, and LockTier does not automatically turn community sightings into Windows Firewall or DNS blocks.
 
@@ -116,7 +119,7 @@ To accelerate initial Verified Graph loading without trusting arbitrary peers or
 Other offline limits:
 
 - If the local DNS resolver fails, saved adapter DNS may be restored or a previously configured fallback resolver may answer. **Connectivity can continue while LockTier DNS filtering is bypassed**. This is an availability trade-off, not an assurance of uninterrupted filtering.
-- Agent hooks depend on a functioning local Blackbox guard. In LockTier's documented **fail-open** mode, guard failures do not block tools; LockTier displays a degraded protection state.
+- Native LockTier agent hooks run **100% locally without Blackbox or Python**. In LockTier's default **fail-open** mode, unexpected hook/sidecar errors do not brick your IDE (strict fail-closed is opt-in via *Agent Dashboard → Strict Fail-Closed* or `LOCKTIER_GUARD_FAIL_CLOSED=1`).
 - Offline submission has no network destination. A queued report remains local until a permitted, user-triggered retry succeeds.
 - The locally installed DKG process may be running without internet, but it cannot obtain new remote peer updates while disconnected.
 
