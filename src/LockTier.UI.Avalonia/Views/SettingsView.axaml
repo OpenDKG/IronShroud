@@ -76,7 +76,8 @@
                       Foreground="{DynamicResource LockTier.TextPrimary}" />
             <Button Content="Test alert (preview only; ignores off switch)" Command="{Binding TestNotificationCommand}"
                     HorizontalAlignment="Left" Padding="10,4" Margin="0,2,0,0" />
-            <controls:LockTierSelectableTextBlock Text="When Show notifications is off, LockTier suppresses both pop-up alert cards and unread badge indicators. The tray icon and close-to-tray behaviour are separate."
+            <controls:LockTierSelectableTextBlock Text="Controls alert pop-ups and unread badges independently of the tray icon (hover for details)."
+                                               ToolTip.Tip="When Show notifications is off, LockTier suppresses both pop-up alert cards and unread badge indicators. The tray icon and close-to-tray behaviour are separate."
                                                FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
@@ -88,7 +89,8 @@
                       Foreground="{DynamicResource LockTier.TextPrimary}" />
             <controls:LockTierSelectableTextBlock Text="{Binding PaymentGuardSummaryText}" FontSize="10.5"
                                                Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-            <controls:LockTierSelectableTextBlock Text="Inspects mcp-wrap tool calls and AI Gateway HTTP 402/x402 flows offline: blocks unlimited ERC-20 approvals, blind signing, multicall wrapping, and spend-velocity loops. Never stores private keys or signs transactions."
+            <controls:LockTierSelectableTextBlock Text="Offline guardrails across agent hooks, mcp-wrap &amp; AI Gateway — never stores keys or signs (hover for details)."
+                                               ToolTip.Tip="Inspects AI agent hooks, mcp-wrap tool calls, and AI Gateway HTTP 402/x402 flows offline: blocks unlimited ERC-20 approvals, blind signing, multicall wrapping, and spend-velocity loops. Never stores private keys or signs transactions."
                                                FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
