@@ -2290,22 +2290,37 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             return;
         }
 
-        // FileSystemWatcher observes rename/drop events post-hoc; report honest DETECTED semantics
-        // (never claim BLOCKED unless a process was terminated or file quarantined).
-        // Privacy guarantee: local ransom note filenames stay strictly local on this PC.
-        var action = "DETECTED";
+        // In Block mode, attempt real active containment via Win32 Restart Manager (terminate
+        // offending non-system encryptor process tree + quarantine dropped ransom notes), while
+        // always reporting truthful BLOCKED vs DETECTED status.
+        var containment = RansomwareContainment.TryContain(alert, IsBlockMode, _quarantineStore);
+        var action = containment.Action;
+        var detail = alert.Detail + containment.DetailSuffix;
         _auditStore.RecordHit(
             alert.Indicator,
             "security:ransomware",
             action,
             alert.Reason,
-            alert.Detail,
+            detail,
             alert.FilePath);
 
+        if (containment.FileQuarantined)
+        {
+            Dispatcher.UIThread.Post(RefreshQuarantineList);
+        }
+
         var ransomIndicator = alert.Indicator;
+        var toastTitle = containment.ProcessTerminated
+            ? "Ransomware process terminated"
+            : containment.FileQuarantined
+                ? "Ransomware note quarantined"
+                : "Ransomware activity detected";
+        var toastBody = containment.ProcessTerminated
+            ? $"{alert.Reason} — terminated {string.Join(", ", containment.TerminatedProcesses)}. Click to inspect in Guard."
+            : $"{alert.Reason} — click to inspect and isolate immediately in Guard.";
         LockTierAlertService.Show(
-            "Ransomware activity detected",
-            $"{alert.Reason} — click to inspect and isolate immediately in Guard.",
+            toastTitle,
+            toastBody,
             onOpen: () => SelectLatestMatchingHit(ransomIndicator),
             page: typeof(ThreatShieldPageViewModel),
             critical: true);
