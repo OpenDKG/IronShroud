@@ -8,7 +8,7 @@ using Xunit;
 
 namespace LockTier.Service.Tests;
 
-[Collection("LockTierOfflineEnv")]
+[Collection("R105StrictOfflineSerial")]
 public sealed class LockTierGuardRelayClientTests
 {
     private sealed class CountingHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

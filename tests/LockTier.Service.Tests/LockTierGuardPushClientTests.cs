@@ -9,7 +9,7 @@ using Xunit;
 
 namespace LockTier.Service.Tests;
 
-[Collection("LockTierOfflineEnv")]
+[Collection("R105StrictOfflineSerial")]
 public sealed class LockTierGuardPushClientTests
 {
     private sealed class CapturingHandler : HttpMessageHandler

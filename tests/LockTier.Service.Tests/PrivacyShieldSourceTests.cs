@@ -7,6 +7,7 @@ using Xunit;
 
 namespace LockTier.Service.Tests;
 
+[Collection("R105StrictOfflineSerial")]
 public sealed class PrivacyShieldSourceTests
 {
     [Fact]
