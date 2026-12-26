@@ -35,7 +35,7 @@
 
       <!-- TAB 1: Offline License & Keys -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsLicenseTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="01 · CRYPTOGRAPHIC OFFLINE LICENSING" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Activate Once — Zero Cloud Phone-Home" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -74,7 +74,7 @@
 
       <!-- TAB 2: SIEM & Self-Hosted Fleet -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsSiemFleetTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="02 · SIEM TELEMETRY, FLEET &amp; IT POLICY LOCKS" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Central Visibility Inside Your Own VPC" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -117,7 +117,7 @@
 
       <!-- TAB 3: 2-Way PII DLP & Industry Packs -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsDlpPacksTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="03 · AI GATEWAY DLP &amp; INDUSTRY RULE PACKS" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Stop Data Leaks Before Prompts Leave the Device" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -167,7 +167,7 @@
 
       <!-- TAB 4: Shadow AI & 1-Click Compliance Bundles -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsShadowAiComplianceTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="04 · SHADOW AI GOVERNANCE &amp; AUDITOR EVIDENCE" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Approved MCP Allowlist &amp; 1-Click Audit Bundles" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -210,7 +210,7 @@
 
       <!-- TAB 5: MDM Rollout & CI/CD -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsMdmCiTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="05 · ZERO-TOUCH MDM ROLLOUT &amp; CI/CD GATE" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Deploy Across 5 to 500+ Workstations in Minutes" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -271,7 +271,7 @@
 
       <!-- TAB 6: LockTier Neural Enterprise Governance & OCSF v1.1 -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsNeuralEnterpriseTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="06 · LOCKTIER NEURAL AI · MDM &amp; OCSF v1.1 SIEM" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Managed Behavioral AI Across Your Entire Fleet" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />

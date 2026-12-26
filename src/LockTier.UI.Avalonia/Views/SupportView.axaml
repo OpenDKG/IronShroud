@@ -62,7 +62,7 @@
 
       <!-- TAB 1: Modes & Master Switch -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsModesGuideTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="9" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="CATEGORY 01 · INTERFACE &amp; CONTROLS" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Mini, Simple, or Advanced Mode" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -117,7 +117,7 @@
 
       <!-- TAB 2: Outbound Firewall Shield -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsFirewallGuideTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="9" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="CATEGORY 02 · LAYER 1 OUTBOUND FIREWALL" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Ask-First OS Firewall (LockTier Shield)" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -160,7 +160,7 @@
 
       <!-- TAB 3: Privacy DNS (DoH) -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsPrivacyGuideTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="9" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="CATEGORY 03 · LAYER 2 ENCRYPTED DNS" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Privacy Shield (Local DoH Resolver)" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -206,7 +206,7 @@
 
       <!-- TAB 4: LockTier Guard & Safe Quarantine -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsGuardGuideTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="9" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="CATEGORY 04 · LAYERS 3–5 GUARD &amp; QUARANTINE" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="LockTier Guard, Anti-Ransomware &amp; Quarantine" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -247,7 +247,7 @@
 
       <!-- TAB 5: AI Agents & MCP Guard -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsAgentsGuideTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="9" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="CATEGORY 05 · LAYERS 6–9 AI AGENT &amp; MCP SHIELD" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="AI Agent Hooks, MCP Guard &amp; Payment Guard" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -293,7 +293,7 @@
 
       <!-- TAB 6: Device Shield (Layers 10–12) -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsDeviceGuideTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="9" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="CATEGORY 06 · LAYERS 10–12 DEVICE SHIELD" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Clipboard Shield, Secret Vault &amp; OS Posture" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -332,7 +332,7 @@
 
       <!-- TAB 7: LockTier Neural (Layer 13 Local Behavioral AI) -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsNeuralGuideTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="9" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="CATEGORY 07 · LAYER 13 LOCAL BEHAVIORAL AI" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Neural Dashboard — Local CPU Threat Detection" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
@@ -372,7 +372,7 @@
 
       <!-- TAB 8: Integrations & Quick FAQ -->
       <Border Classes="card" Padding="20" IsVisible="{Binding IsFaqGuideTab}">
-        <Grid ColumnDefinitions="*,20,440">
+        <Grid ColumnDefinitions="1.35*,16,1*">
           <StackPanel Grid.Column="0" Spacing="10">
             <StackPanel Spacing="2">
               <controls:LockTierSelectableTextBlock Text="CATEGORY 08 · INTEGRATIONS &amp; COMMON TASKS" Classes="kpi-label" />

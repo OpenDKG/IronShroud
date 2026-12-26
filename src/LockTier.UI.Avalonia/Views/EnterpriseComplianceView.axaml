@@ -49,38 +49,43 @@
             <controls:LockTierSelectableTextBlock Text="Redacts secrets, cards, IBANs, and SSNs in both outbound prompts and inbound tool outputs, combined with local offline semantic prompt-injection scoring."
                                                     FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
 
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <CheckBox Content="Enforce Outbound PII Redaction (AI Gateway)"
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <CheckBox Grid.Column="0"
                         IsChecked="{Binding EnforceOutboundDlp, Mode=TwoWay}"
-                        IsEnabled="{Binding CanEditOutboundDlp}" FontSize="12" />
-              <Border IsVisible="{Binding IsOutboundDlpLockedByIt}" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="2" Padding="6,2" VerticalAlignment="Center">
+                        IsEnabled="{Binding CanEditOutboundDlp}" FontSize="12">
+                <TextBlock Text="Enforce Outbound PII Redaction (AI Gateway)" TextWrapping="Wrap" />
+              </CheckBox>
+              <Border Grid.Column="1" IsVisible="{Binding IsOutboundDlpLockedByIt}" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="2" Padding="6,2" VerticalAlignment="Center">
                 <TextBlock Text="MANAGED BY IT" FontSize="9" FontWeight="SemiBold" LetterSpacing="0.8" Foreground="{DynamicResource LockTier.TextPrimary}" />
               </Border>
-            </StackPanel>
+            </Grid>
 
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <CheckBox Content="Enforce Inbound Tool-Output PII Redaction"
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <CheckBox Grid.Column="0"
                         IsChecked="{Binding EnforceInboundDlp, Mode=TwoWay}"
-                        IsEnabled="{Binding CanEditInboundDlp}" FontSize="12" />
-              <Border IsVisible="{Binding IsInboundDlpLockedByIt}" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="2" Padding="6,2" VerticalAlignment="Center">
+                        IsEnabled="{Binding CanEditInboundDlp}" FontSize="12">
+                <TextBlock Text="Enforce Inbound Tool-Output PII Redaction" TextWrapping="Wrap" />
+              </CheckBox>
+              <Border Grid.Column="1" IsVisible="{Binding IsInboundDlpLockedByIt}" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="2" Padding="6,2" VerticalAlignment="Center">
                 <TextBlock Text="MANAGED BY IT" FontSize="9" FontWeight="SemiBold" LetterSpacing="0.8" Foreground="{DynamicResource LockTier.TextPrimary}" />
               </Border>
-            </StackPanel>
+            </Grid>
 
-            <CheckBox Content="Enable Local Offline Semantic Prompt-Injection Shield"
-                      IsChecked="{Binding EnforceSemanticShield, Mode=TwoWay}" FontSize="12" />
+            <CheckBox IsChecked="{Binding EnforceSemanticShield, Mode=TwoWay}" FontSize="12">
+              <TextBlock Text="Enable Local Offline Semantic Prompt-Injection Shield" TextWrapping="Wrap" />
+            </CheckBox>
 
-            <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,4,0,0">
               <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <controls:LockTierSelectableTextBlock Text="Per-Run Agent Denial Budget" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextPrimary}" />
-                  <Border IsVisible="{Binding IsCircuitBreakerLockedByIt}" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="2" Padding="6,2" VerticalAlignment="Center">
+                <WrapPanel Orientation="Horizontal">
+                  <controls:LockTierSelectableTextBlock Text="Per-Run Agent Denial Budget" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource LockTier.TextPrimary}" Margin="0,0,6,2" />
+                  <Border IsVisible="{Binding IsCircuitBreakerLockedByIt}" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="2" Padding="6,2" Margin="0,0,0,2" VerticalAlignment="Center">
                     <TextBlock Text="MANAGED BY IT" FontSize="9" FontWeight="SemiBold" LetterSpacing="0.8" Foreground="{DynamicResource LockTier.TextPrimary}" />
                   </Border>
-                </StackPanel>
-                <controls:LockTierSelectableTextBlock Text="Auto-lockdown agent session after N blocked probes" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                </WrapPanel>
+                <controls:LockTierSelectableTextBlock Text="Auto-lockdown agent session after N blocked probes" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
               </StackPanel>
-              <NumericUpDown Grid.Column="1" Value="{Binding CircuitBreakerMaxDenialsDecimal, Mode=TwoWay}" IsEnabled="{Binding CanEditCircuitBreaker}" Minimum="1" Maximum="100" Increment="1" FormatString="0" Width="110" />
+              <NumericUpDown Grid.Column="1" Value="{Binding CircuitBreakerMaxDenialsDecimal, Mode=TwoWay}" IsEnabled="{Binding CanEditCircuitBreaker}" Minimum="1" Maximum="100" Increment="1" FormatString="0" Width="104" />
             </Grid>
 
             <Button Content="Save DLP Policy" Command="{Binding SaveDlpSettingsCommand}" Classes="primary" Padding="14,7" FontSize="11" HorizontalAlignment="Left" Margin="0,4,0,0" />
@@ -143,26 +148,28 @@
 
           <controls:LockTierSelectableTextBlock Text="{Binding McpSummaryText}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
 
-          <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding HasMcpGovernance}">
-            <CheckBox Content="Enforce Approved MCP Allowlist (block unapproved MCP servers via mcp-wrap)"
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsEnabled="{Binding HasMcpGovernance}">
+            <CheckBox Grid.Column="0"
                       IsChecked="{Binding EnforceApprovedMcpOnly, Mode=TwoWay}"
-                      IsEnabled="{Binding CanEditMcpAllowlist}" FontSize="12" />
-            <Border IsVisible="{Binding IsMcpAllowlistLockedByIt}" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="2" Padding="6,2" VerticalAlignment="Center">
+                      IsEnabled="{Binding CanEditMcpAllowlist}" FontSize="12">
+              <TextBlock Text="Enforce Approved MCP Allowlist (block unapproved MCP servers via mcp-wrap)" TextWrapping="Wrap" />
+            </CheckBox>
+            <Border Grid.Column="1" IsVisible="{Binding IsMcpAllowlistLockedByIt}" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="2" Padding="6,2" VerticalAlignment="Center">
               <TextBlock Text="MANAGED BY IT" FontSize="9" FontWeight="SemiBold" LetterSpacing="0.8" Foreground="{DynamicResource LockTier.TextPrimary}" />
             </Border>
-          </StackPanel>
+          </Grid>
 
           <ItemsControl ItemsSource="{Binding DiscoveredMcpAssets}" IsVisible="{Binding HasDiscoveredMcpAssets}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="12,8" Margin="0,0,0,6">
-                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                     <StackPanel Grid.Column="0" Spacing="2">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <controls:LockTierSelectableTextBlock Text="{Binding ServerName}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                      <WrapPanel Orientation="Horizontal">
+                        <controls:LockTierSelectableTextBlock Text="{Binding ServerName}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" Margin="0,0,8,0" />
                         <controls:LockTierSelectableTextBlock Text="{Binding SourceApp}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-                      </StackPanel>
-                      <controls:LockTierSelectableTextBlock Text="{Binding ConfigSha256, StringFormat=Config SHA-256: {0}}" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      </WrapPanel>
+                      <controls:LockTierSelectableTextBlock Text="{Binding ConfigSha256, StringFormat=Config SHA-256: {0}}" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <Border Grid.Column="1" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="2" Padding="8,3" VerticalAlignment="Center">
                       <controls:LockTierSelectableTextBlock Text="{Binding StatusLabel}" FontSize="9.5" FontWeight="SemiBold" LetterSpacing="1.0" Foreground="{DynamicResource LockTier.TextPrimary}" />

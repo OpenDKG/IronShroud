@@ -47,20 +47,36 @@
             </StackPanel>
           </Grid>
 
-          <Grid ColumnDefinitions="*,*,*">
+          <Grid ColumnDefinitions="*,10,*,10,*">
             <StackPanel Grid.Column="0" Spacing="6">
-              <CheckBox Content="Lock Firewall Shield ON" IsChecked="{Binding LockFirewallOn, Mode=TwoWay}" FontSize="11.5" />
-              <CheckBox Content="Lock Privacy DoH DNS ON" IsChecked="{Binding LockPrivacyDnsOn, Mode=TwoWay}" FontSize="11.5" />
-              <CheckBox Content="Force LockTier Neural AI ON (MDM)" IsChecked="{Binding ForceNeuralGuardOn, Mode=TwoWay}" FontSize="11.5" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Spacing="6">
-              <CheckBox Content="Force Outbound PII DLP" IsChecked="{Binding ForceOutboundPiiDlp, Mode=TwoWay}" FontSize="11.5" />
-              <CheckBox Content="Force Inbound PII DLP" IsChecked="{Binding ForceInboundPiiDlp, Mode=TwoWay}" FontSize="11.5" />
+              <CheckBox IsChecked="{Binding LockFirewallOn, Mode=TwoWay}" FontSize="11.5">
+                <TextBlock Text="Lock Firewall Shield ON" TextWrapping="Wrap" />
+              </CheckBox>
+              <CheckBox IsChecked="{Binding LockPrivacyDnsOn, Mode=TwoWay}" FontSize="11.5">
+                <TextBlock Text="Lock Privacy DoH DNS ON" TextWrapping="Wrap" />
+              </CheckBox>
+              <CheckBox IsChecked="{Binding ForceNeuralGuardOn, Mode=TwoWay}" FontSize="11.5">
+                <TextBlock Text="Force LockTier Neural AI ON (MDM)" TextWrapping="Wrap" />
+              </CheckBox>
             </StackPanel>
             <StackPanel Grid.Column="2" Spacing="6">
-              <CheckBox Content="Force Strict Offline (Air-Gap)" IsChecked="{Binding ForceStrictOffline, Mode=TwoWay}" FontSize="11.5" />
-              <CheckBox Content="Enforce Approved MCP Allowlist" IsChecked="{Binding EnforceApprovedMcpOnly, Mode=TwoWay}" FontSize="11.5" />
-              <CheckBox Content="Zero-Popup Managed Mode (Suppress Allow/Block Prompts)" IsChecked="{Binding SuppressUserPrompts, Mode=TwoWay}" FontSize="11.5" />
+              <CheckBox IsChecked="{Binding ForceOutboundPiiDlp, Mode=TwoWay}" FontSize="11.5">
+                <TextBlock Text="Force Outbound PII DLP" TextWrapping="Wrap" />
+              </CheckBox>
+              <CheckBox IsChecked="{Binding ForceInboundPiiDlp, Mode=TwoWay}" FontSize="11.5">
+                <TextBlock Text="Force Inbound PII DLP" TextWrapping="Wrap" />
+              </CheckBox>
+            </StackPanel>
+            <StackPanel Grid.Column="4" Spacing="6">
+              <CheckBox IsChecked="{Binding ForceStrictOffline, Mode=TwoWay}" FontSize="11.5">
+                <TextBlock Text="Force Strict Offline (Air-Gap)" TextWrapping="Wrap" />
+              </CheckBox>
+              <CheckBox IsChecked="{Binding EnforceApprovedMcpOnly, Mode=TwoWay}" FontSize="11.5">
+                <TextBlock Text="Enforce Approved MCP Allowlist" TextWrapping="Wrap" />
+              </CheckBox>
+              <CheckBox IsChecked="{Binding SuppressUserPrompts, Mode=TwoWay}" FontSize="11.5">
+                <TextBlock Text="Zero-Popup Managed Mode (Suppress Allow/Block Prompts)" TextWrapping="Wrap" />
+              </CheckBox>
             </StackPanel>
           </Grid>
         </StackPanel>
@@ -79,7 +95,7 @@
               <Button Content="Save File" Command="{Binding ExportManagedPolicyFileCommand}" Classes="primary" Padding="12,6" FontSize="11" />
             </StackPanel>
           </Grid>
-          <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyPath, StringFormat=Deploy as admin-owned read-only file at {0} (editable below before saving)}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" />
+          <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyPath, StringFormat=Deploy as admin-owned read-only file at {0} (editable below before saving)}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
           <TextBox Text="{Binding EditablePolicyJson, Mode=TwoWay}"
                    AcceptsReturn="True"
                    TextWrapping="Wrap"
