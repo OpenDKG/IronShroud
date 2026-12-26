@@ -1,3 +1,20 @@
+## What's in 1.3.1
+
+- **Zero-Python Native AI Agent Hooks Across All 11 Harnesses + Out-of-the-Box Secret DLP & Payment Guard:**
+  - Removed the Python / Blackbox venv requirement across all 11 supported AI coding harnesses (`OpenCode` / `OpenChamber`, `Claude Code`, `Codex`, `Cursor`, `Windsurf`, `GitHub Copilot`, `Gemini CLI`, `Antigravity`, `Cline`, `ZCode`, `DeepSeek`): hooks now automatically use Node.js (`.mjs`), always-present built-in Windows PowerShell (`.ps1`), or POSIX `/bin/sh` with direct loopback `locktier-neurald` Layer 13 pre-execution scoring.
+  - Wired out-of-the-box local Secret/Seed DLP (API keys, private keys, seed phrases) and Non-Custodial Payment / `x402` / ERC-20 approval guardrails (honoring `payment-guard.json`) directly into every native agent hook.
+  - Fixed `AgentHookProbe` to execute real installed Python-free hooks, fixed case-insensitive Ironshroud → LockTier user-data/hook migration, detected live OpenCode/OpenChamber processes, and made `install-profile.json` report actual installed hook status truthfully.
+- **Layer 06 Active Anti-Ransomware Containment (`Block` Mode) & Layer 13 Live `process_spawn` + Authenticode Context:**
+  - Upgraded Layer 06 Anti-Ransomware in `Block` mode to locate active file-locking encryptor processes via the documented Windows Restart Manager API (`rstrtmgr.dll`), terminate offending non-system process trees (strict allowlist protects Windows OS, Explorer, IDEs, browsers, cloud sync, and LockTier), quarantine dropped ransom notes, and truthfully report `BLOCKED` vs. `DETECTED`.
+  - Connected live LOLBin `process_spawn` command lines from Command Guard into LockTier Neural (`ObserveProcessSpawn`), added cached Windows Authenticode verification (`WinVerifyTrust`) for `\Temp\` / `\Downloads\` binaries to eliminate signed updater false positives (e.g. `BackgroundDownload.exe`), surfaced executable path, folder, PID, and plain-English signal explanations in Neural Findings & JSON exports, and prevented Neural pre-exec false positives on read-only binary existence probes (`command -v` / `which`).
+- **1-Click Local AI Security Gateway (`127.0.0.1:8787`), Bundled `locktier.exe` CLI & Independent Audit Fixes:**
+  - Added a 1-click **Local AI Security Gateway** start/stop + Copy Env card directly in *Device Shield*, and bundled `locktier.exe` CLI into `LockTier-Setup.exe` and the portable release archive.
+  - Defaulted `EdgeJudgeEnabled` to opt-in `false` (100% local on-device scoring out of the box), fixed dual-stack IPv6 DNS fallback pointing to `::1` when IPv4 is already loopback, upgraded legacy `ironshroud-network-recovery=2` snapshots cleanly without `SnapshotCorrupt`, aligned `install.json` profile naming, removed stale `Ironshroud-Setup.exe` copies during upgrade, verified OS Hardening Controlled Folder Access with automatic `windowsdefender://ransomwareprotection` fallback under Tamper Protection, and added HSTS (`Strict-Transport-Security`) to `guard.opendkg.org`.
+- **Responsive Desktop UX, Lower RAM Footprint & Installer Readability:**
+  - Added live **`Compact` (1.0×) | `Comfortable` (1.15×) | `Large` (1.30×)** text-scale controls to the `LockTier-Setup.exe` header.
+  - Added a collapsible **`NEEDS ATTENTION`** card and pinned bottom footer bar to `Mini` mode aggregating alerts across Firewall, Neural AI, Guard, Device Shield, Agent Guard, and OS Hardening.
+  - Fixed narrow-window wrapping, tab wrapping, and inspector layouts across all modes (`Mini`, `Simple`, `Advanced`, `Slim`) and Enterprise views; decluttered verbose `Settings` descriptions into hover tooltips; and lazy-loaded only the active downscaled theme wallpaper to reduce Desktop RAM usage.
+
 ## What's in 1.3.0
 
 - **Layer 13 — LockTier Neural Behavioral AI (`locktier-neurald` Local ONNX Sidecar):**
