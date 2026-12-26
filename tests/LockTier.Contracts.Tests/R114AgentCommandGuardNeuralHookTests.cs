@@ -75,6 +75,10 @@ public sealed class R114AgentCommandGuardNeuralHookTests : IDisposable
                 def log_message(self, *a):
                     pass
                 def do_POST(self):
+                    if self.headers.get('X-LockTier-Neural-Token') != ('a' * 64):
+                        self.send_response(401)
+                        self.end_headers()
+                        return
                     n = int(self.headers.get('Content-Length', '0'))
                     payload = json.loads(self.rfile.read(n).decode('utf-8'))
                     recorded.append(payload)

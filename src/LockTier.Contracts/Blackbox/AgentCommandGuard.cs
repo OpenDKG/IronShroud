@@ -4172,11 +4172,15 @@ public static class AgentCommandGuard
                 import codecs as _codec
                 import html as _html
                 import re as _re2
+                import sys as _sys
                 import unicodedata as _ud
                 import urllib.parse as _up
                 from pathlib import Path as _Path
 
-                base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") or str(_Path.home() / ".local" / "share")
+                if _sys.platform == "darwin":
+                    base = os.environ.get("LOCALAPPDATA") or str(_Path.home() / "Library" / "Application Support")
+                else:
+                    base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME") or str(_Path.home() / ".local" / "share")
                 desc_dir = _Path(base) / "LockTier"
                 desc_path = desc_dir / "neurald-endpoint.json"
                 try:
@@ -4360,7 +4364,7 @@ public static class AgentCommandGuard
                     data=payload,
                     headers={
                         "Content-Type": "application/json",
-                        "X-LockTier-Token": token,
+                        "X-LockTier-Neural-Token": token,
                     },
                     method="POST",
                 )
