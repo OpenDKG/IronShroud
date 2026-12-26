@@ -134,7 +134,7 @@ internal static class SetupDefaults
 
         // Apply local Guard, Device Shield (ClickFix/Crypto-Clipper), LockTier Neural AI, and Slim UI defaults
         // without overwriting existing user customizations during an in-place update.
-        ApplyLocalShieldDefaults(options, report);
+        ApplyLocalShieldDefaults(options, report, blackboxInstalled: blackboxInstalled);
 
         if (options.EffectiveInstallBlackbox &&
             options.AllowManualThreatSharing &&
@@ -360,11 +360,6 @@ internal static class SetupDefaults
                 enableAutostartAndFeed: options.EffectiveAutostartAndFeed,
                 marker,
                 report);
-            if (!blackboxInstalled)
-            {
-                TryDisableStaleBlackboxAutoSync();
-            }
-            TryCleanupStaleUpdateDownloads();
             marker["appliedUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             WriteProfile(marker);
 
@@ -402,7 +397,8 @@ internal static class SetupDefaults
     internal static void ApplyLocalShieldDefaults(
         SetupOptions options,
         Action<string> report,
-        string? localAppDataOverride = null)
+        string? localAppDataOverride = null,
+        bool blackboxInstalled = false)
     {
         var baseLocalAppData = string.IsNullOrWhiteSpace(localAppDataOverride)
             ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
@@ -415,6 +411,13 @@ internal static class SetupDefaults
         }
 
         Directory.CreateDirectory(lockTierDataDir);
+
+        // Clean leftover update installers and disable unused Blackbox auto-sync on every profile/path.
+        TryCleanupStaleUpdateDownloads(localAppDataOverride);
+        if (!blackboxInstalled)
+        {
+            TryDisableStaleBlackboxAutoSync(localAppDataOverride);
+        }
 
         // 1. Guard Dashboard (Block mode: Malware, Ransomware, Phishing, Spyware, AI Supply Chain + Quarantine)
         try
