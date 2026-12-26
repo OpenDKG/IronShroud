@@ -285,10 +285,10 @@
         "type": "Project",
         "dependencies": {
           "Avalonia.Desktop": "[12.1.5, )",
-          "LockTier.Contracts": "[1.3.0, )",
-          "LockTier.Persistence": "[1.3.0, )",
-          "LockTier.Presentation": "[1.3.0, )",
-          "LockTier.UI.Avalonia": "[1.3.0, )"
+          "LockTier.Contracts": "[1.3.1, )",
+          "LockTier.Persistence": "[1.3.1, )",
+          "LockTier.Presentation": "[1.3.1, )",
+          "LockTier.UI.Avalonia": "[1.3.1, )"
         }
       },
       "locktier.contracts": {
@@ -297,13 +297,13 @@
       "locktier.core": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.3.0, )"
+          "LockTier.Contracts": "[1.3.1, )"
         }
       },
       "locktier.persistence": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.3.0, )",
+          "LockTier.Contracts": "[1.3.1, )",
           "Microsoft.Data.Sqlite": "[10.0.14, )"
         }
       },
@@ -311,8 +311,8 @@
         "type": "Project",
         "dependencies": {
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "LockTier.Contracts": "[1.3.0, )",
-          "LockTier.Core": "[1.3.0, )"
+          "LockTier.Contracts": "[1.3.1, )",
+          "LockTier.Core": "[1.3.1, )"
         }
       },
       "locktier.ui.avalonia": {
@@ -320,8 +320,8 @@
         "dependencies": {
           "Avalonia": "[12.1.5, )",
           "Avalonia.Themes.Fluent": "[12.1.5, )",
-          "LockTier.Contracts": "[1.3.0, )",
-          "LockTier.Presentation": "[1.3.0, )"
+          "LockTier.Contracts": "[1.3.1, )",
+          "LockTier.Presentation": "[1.3.1, )"
         }
       },
       "Avalonia": {

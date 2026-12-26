@@ -2534,7 +2534,7 @@ internal sealed class SetupNativeWindow : IDisposable
             return plus > 0 ? attr[..plus] : attr;
         }
 
-        return typeof(SetupNativeWindow).Assembly.GetName().Version?.ToString(3) ?? "1.3.0";
+        return typeof(SetupNativeWindow).Assembly.GetName().Version?.ToString(3) ?? "1.3.1";
     }
 
     private void TryApplyDarkScrollbar(nint hCtrl)

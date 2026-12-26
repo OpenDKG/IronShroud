@@ -99,31 +99,31 @@
       "locktier.core": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.3.0, )"
+          "LockTier.Contracts": "[1.3.1, )"
         }
       },
       "locktier.infrastructure.macos": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.3.0, )",
-          "LockTier.Core": "[1.3.0, )",
-          "LockTier.Infrastructure.Unix": "[1.3.0, )",
-          "LockTier.Service.Hosting": "[1.3.0, )"
+          "LockTier.Contracts": "[1.3.1, )",
+          "LockTier.Core": "[1.3.1, )",
+          "LockTier.Infrastructure.Unix": "[1.3.1, )",
+          "LockTier.Service.Hosting": "[1.3.1, )"
         }
       },
       "locktier.infrastructure.unix": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.3.0, )",
-          "LockTier.Core": "[1.3.0, )",
-          "LockTier.Service.Hosting": "[1.3.0, )"
+          "LockTier.Contracts": "[1.3.1, )",
+          "LockTier.Core": "[1.3.1, )",
+          "LockTier.Service.Hosting": "[1.3.1, )"
         }
       },
       "locktier.service.hosting": {
         "type": "Project",
         "dependencies": {
-          "LockTier.Contracts": "[1.3.0, )",
-          "LockTier.Core": "[1.3.0, )"
+          "LockTier.Contracts": "[1.3.1, )",
+          "LockTier.Core": "[1.3.1, )"
         }
       }
     }
