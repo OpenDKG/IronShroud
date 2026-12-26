@@ -247,7 +247,7 @@
             <ListBox Grid.Column="0" Classes="flat-list" x:Name="AgentActivityList"
                      AutoScrollToSelectedItem="False" ScrollViewer.BringIntoViewOnFocusChange="False"
                      ItemsSource="{Binding AgentActivity.Activity}"
-                     SelectedItem="{Binding AgentActivity.SelectedActivity, Mode=TwoWay}" Height="180"
+                     SelectedItem="{Binding AgentActivity.SelectedActivity, Mode=TwoWay}" Height="260"
                      Background="Transparent" BorderThickness="0"
                      controls:DataListSelection.SelectOnPointerPress="True"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -290,7 +290,7 @@
             </ListBox>
 
             <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}"
-                    BorderThickness="1" CornerRadius="10" Padding="14" Height="180">
+                    BorderThickness="1" CornerRadius="10" Padding="14" Height="260">
               <Border.ContextMenu>
                 <ContextMenu>
                   <MenuItem Header="Copy event" Command="{Binding AgentActivity.CopyActivityEventCommand}" />
@@ -389,6 +389,11 @@
                          Background="Transparent" BorderThickness="0"
                          controls:DataListSelection.SelectOnPointerPress="True"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                  <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel />
+                    </ItemsPanelTemplate>
+                  </ListBox.ItemsPanel>
                   <ListBox.ContextMenu>
                     <ContextMenu>
                       <MenuItem Header="Copy finding"
