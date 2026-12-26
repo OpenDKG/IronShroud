@@ -12,10 +12,10 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $SourceIcon) {
-    $SourceIcon = Join-Path $root "src\LockTier.UI\Resources\locktier-icon.png"
+    $SourceIcon = Join-Path $root "src\LockTier.UI.Avalonia\Assets\locktier-icon.png"
 }
 if (-not $SourceLockup) {
-    $SourceLockup = Join-Path $root "src\LockTier.UI\Resources\locktier-lockup-active.png"
+    $SourceLockup = Join-Path $root "src\LockTier.UI.Avalonia\Assets\locktier-lockup-active.png"
 }
 if (-not $OutputDir) {
     $OutputDir = Join-Path $PSScriptRoot "Assets"
