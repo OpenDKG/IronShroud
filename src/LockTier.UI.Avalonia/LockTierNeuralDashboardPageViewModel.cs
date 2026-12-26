@@ -288,7 +288,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             }
 
             var ev = BuildObservedNetworkFlowEvent(appName, appPath, host, port, isLocalOrPrivate);
-            if (!string.IsNullOrWhiteSpace(appPath))
+            if (_entityAppPaths is not null && !string.IsNullOrWhiteSpace(appPath))
             {
                 if (_entityAppPaths.Count >= 512)
                 {
@@ -298,7 +298,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                 _entityAppPaths[ev.EntityId] = appPath.Trim();
             }
 
-            if (row.ProcessId > 0)
+            if (_entityProcessIds is not null && row.ProcessId > 0)
             {
                 if (_entityProcessIds.Count >= 512)
                 {
