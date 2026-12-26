@@ -217,15 +217,18 @@ public static class LegacyDataMigration
 
     private static void RenameDatabaseFiles(string directory)
     {
-        RenameIfNeeded(
-            Path.Combine(directory, LegacyIdentity.DatabaseFileName),
-            Path.Combine(directory, DatabasePaths.DatabaseFileName));
-        RenameIfNeeded(
-            Path.Combine(directory, LegacyIdentity.DatabaseFileName + "-wal"),
-            Path.Combine(directory, DatabasePaths.DatabaseFileName + "-wal"));
-        RenameIfNeeded(
-            Path.Combine(directory, LegacyIdentity.DatabaseFileName + "-shm"),
-            Path.Combine(directory, DatabasePaths.DatabaseFileName + "-shm"));
+        foreach (var legacyDb in new[] { LegacyIdentity.DatabaseFileName, "axiom.db", "ironshroud.db" })
+        {
+            RenameIfNeeded(
+                Path.Combine(directory, legacyDb),
+                Path.Combine(directory, DatabasePaths.DatabaseFileName));
+            RenameIfNeeded(
+                Path.Combine(directory, legacyDb + "-wal"),
+                Path.Combine(directory, DatabasePaths.DatabaseFileName + "-wal"));
+            RenameIfNeeded(
+                Path.Combine(directory, legacyDb + "-shm"),
+                Path.Combine(directory, DatabasePaths.DatabaseFileName + "-shm"));
+        }
     }
 
     private static void RenameIfNeeded(string source, string destination)
@@ -252,7 +255,10 @@ public static class LegacyDataMigration
         try
         {
             var text = File.ReadAllText(path);
-            var updated = text.Replace(LegacyIdentity.StarterFeedUrl, "locktier://starter", StringComparison.OrdinalIgnoreCase);
+            var updated = text
+                .Replace(LegacyIdentity.StarterFeedUrl, "locktier://starter", StringComparison.OrdinalIgnoreCase)
+                .Replace("axiom://starter", "locktier://starter", StringComparison.OrdinalIgnoreCase)
+                .Replace("ironshroud://starter", "locktier://starter", StringComparison.OrdinalIgnoreCase);
             if (!string.Equals(text, updated, StringComparison.Ordinal))
             {
                 File.WriteAllText(path, updated);
@@ -275,6 +281,9 @@ public static class LegacyDataMigration
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
             key?.DeleteValue(LegacyIdentity.AutostartValueName, throwOnMissingValue: false);
+            key?.DeleteValue("Axiom", throwOnMissingValue: false);
+            key?.DeleteValue("IronShroud", throwOnMissingValue: false);
+            key?.DeleteValue("Ironshroud", throwOnMissingValue: false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

@@ -18,6 +18,8 @@ internal static class SetupProcessCloser
     [
         "LockTier.Desktop",
         "LockTier.Desktop.Avalonia.Windows",
+        "Ironshroud.Desktop",
+        "Axiom.Desktop",
         "Netpetra.Desktop",
     ];
 

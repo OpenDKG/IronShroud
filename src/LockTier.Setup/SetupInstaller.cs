@@ -1468,10 +1468,15 @@ internal static class SetupInstaller
                              "LockTier.Service.exe",
                              "locktier-neurald.exe",
                              "onnxruntime.dll",
+                             "vcruntime140.dll",
+                             "vcruntime140_1.dll",
+                             "msvcp140.dll",
+                             "msvcp140_1.dll",
                              "LockTier.McpGuard.exe",
                              "membridged.exe",
                              "membridge-mcp.exe",
                              "install.json",
+                             "uninstall-locktier.ps1",
                              "LockTier-Setup.exe",
                          })
                 {
@@ -2446,15 +2451,25 @@ internal static class SetupInstaller
             Get-Process -Name 'LockTier.Desktop','locktier-neurald','LockTier.McpGuard','membridged','membridge-mcp' | Stop-Process -Force
             Start-Sleep -Milliseconds 400
             $svc = Get-Service -Name 'LockTier'
+            $svcExe = Join-Path $installDir 'LockTier.Service.exe'
             if ($svc) {
-                Stop-Service -Name 'LockTier' -Force
-                & sc.exe delete 'LockTier' | Out-Null
+                if (Test-Path -LiteralPath $svcExe) {
+                    try {
+                        Start-Process -FilePath $svcExe -ArgumentList '--uninstall-service' -Verb RunAs -Wait -WindowStyle Hidden
+                    } catch {
+                        Stop-Service -Name 'LockTier' -Force
+                        & sc.exe delete 'LockTier' | Out-Null
+                    }
+                } else {
+                    Stop-Service -Name 'LockTier' -Force
+                    & sc.exe delete 'LockTier' | Out-Null
+                }
             }
             Remove-Item -Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'LockTier.lnk') -Force
             Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'LockTier'
             Remove-Item -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LockTier' -Recurse -Force
             if (Test-Path -LiteralPath $installDir) {
-                $cleanupScript = "Start-Sleep -Seconds 2; Remove-Item -LiteralPath '$escapedDir' -Recurse -Force -ErrorAction SilentlyContinue"
+                $cleanupScript = "Start-Sleep -Seconds 2; Remove-Item -LiteralPath '{{escapedDir}}' -Recurse -Force -ErrorAction SilentlyContinue"
                 $encodedCleanup = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cleanupScript))
                 Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -ArgumentList @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encodedCleanup)
             }
