@@ -46,7 +46,16 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
     private bool _suppressUserPrompts;
 
     [ObservableProperty]
+    private bool _forceNeuralGuardOn = true;
+
+    [ObservableProperty]
+    private string _allowedRelayHost = string.Empty;
+
+    [ObservableProperty]
     private int _circuitBreakerMaxDenials = 5;
+
+    [ObservableProperty]
+    private string _editablePolicyJson = string.Empty;
 
     [ObservableProperty]
     private string _feedbackText = string.Empty;
@@ -56,6 +65,7 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
     {
         _ui = ui ?? new NullUserInteraction();
         _kit = BuildKit();
+        _editablePolicyJson = _kit.ManagedPolicyJson;
     }
 
     public bool HasFeedback => !string.IsNullOrWhiteSpace(FeedbackText);
@@ -70,9 +80,23 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
     public string FleetDockerCmd => _kit.FleetDockerCompose;
     public string GitHubActionsCiYaml => _kit.GitHubActionsCiYaml;
 
+    public decimal? CircuitBreakerMaxDenialsDecimal
+    {
+        get => CircuitBreakerMaxDenials;
+        set
+        {
+            var next = Math.Clamp((int)Math.Round(value ?? 5m), 1, 100);
+            if (CircuitBreakerMaxDenials != next)
+            {
+                CircuitBreakerMaxDenials = next;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     // Kept for backwards compatibility with existing callers/tests.
     public string SilentInstallWindowsCmd =>
-        "LockTier-Setup.exe /silent --license-file \"C:\\deploy\\license.key\" --policy-file \"C:\\deploy\\managed-policy.json\"";
+        "LockTier-Setup.exe /silent --accept-risk --no-launch --enterprise --license-file \"C:\\deploy\\license.key\" --policy-file \"C:\\deploy\\managed-policy.json\"";
 
     public string OrgScanCmd =>
         "locktier scan-org C:\\repos --json > shadow-ai-audit.json";
@@ -86,7 +110,13 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
     partial void OnForceInboundPiiDlpChanged(bool value) => RegenerateKit();
     partial void OnEnforceApprovedMcpOnlyChanged(bool value) => RegenerateKit();
     partial void OnSuppressUserPromptsChanged(bool value) => RegenerateKit();
-    partial void OnCircuitBreakerMaxDenialsChanged(int value) => RegenerateKit();
+    partial void OnForceNeuralGuardOnChanged(bool value) => RegenerateKit();
+    partial void OnAllowedRelayHostChanged(string value) => RegenerateKit();
+    partial void OnCircuitBreakerMaxDenialsChanged(int value)
+    {
+        OnPropertyChanged(nameof(CircuitBreakerMaxDenialsDecimal));
+        RegenerateKit();
+    }
 
     [RelayCommand]
     private void ApplyStandardPreset()
@@ -137,7 +167,9 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
     }
 
     [RelayCommand]
-    private Task CopyManagedPolicyAsync() => CopySnippetAsync(ManagedPolicySampleJson, "managed-policy.json");
+    private Task CopyManagedPolicyAsync() => CopySnippetAsync(
+        string.IsNullOrWhiteSpace(EditablePolicyJson) ? ManagedPolicySampleJson : EditablePolicyJson,
+        "managed-policy.json");
 
     [RelayCommand]
     private Task CopyIntuneScriptAsync() => CopySnippetAsync(IntunePowerShellScript, "Intune PowerShell script");
@@ -167,9 +199,20 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
                 return;
             }
 
+            var jsonToSave = string.IsNullOrWhiteSpace(EditablePolicyJson) ? ManagedPolicySampleJson : EditablePolicyJson;
+            try
+            {
+                using var _ = System.Text.Json.JsonDocument.Parse(jsonToSave);
+            }
+            catch (System.Text.Json.JsonException jex)
+            {
+                FeedbackText = $"Invalid JSON in managed-policy.json editor: {jex.Message}";
+                return;
+            }
+
             var path = Path.Combine(dir, "managed-policy.json");
             var tmp = $"{path}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllText(tmp, ManagedPolicySampleJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.WriteAllText(tmp, jsonToSave, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             File.Move(tmp, path, overwrite: true);
             FeedbackText = $"Saved managed-policy.json to {path}";
         }
@@ -212,12 +255,15 @@ public sealed partial class EnterpriseGuidePageViewModel : PageViewModel
             EnforceApprovedMcpOnly: EnforceApprovedMcpOnly,
             CircuitBreakerMaxDenials: CircuitBreakerMaxDenials,
             ActiveDlpPacks: packs,
-            SuppressUserPrompts: SuppressUserPrompts));
+            SuppressUserPrompts: SuppressUserPrompts,
+            ForceNeuralGuardOn: ForceNeuralGuardOn,
+            AllowedRelayHost: AllowedRelayHost));
     }
 
     private void RegenerateKit()
     {
         _kit = BuildKit();
+        EditablePolicyJson = _kit.ManagedPolicyJson;
         OnPropertyChanged(nameof(ManagedPolicySampleJson));
         OnPropertyChanged(nameof(IntunePowerShellScript));
         OnPropertyChanged(nameof(JamfBashScript));

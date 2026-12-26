@@ -32,14 +32,18 @@
       <Border Classes="card" Padding="20">
         <StackPanel Spacing="12">
           <controls:LockTierSelectableTextBlock Text="CUSTOMIZE MANAGED POLICY" Classes="kpi-label" />
-          <Grid ColumnDefinitions="*,16,Auto">
+          <Grid ColumnDefinitions="*,14,*,14,Auto">
             <StackPanel Grid.Column="0" Spacing="4">
               <controls:LockTierSelectableTextBlock Text="FLEET CONSOLE ENDPOINT (HTTPS)" Classes="kpi-label" />
               <TextBox Text="{Binding FleetEndpoint, Mode=TwoWay}" PlaceholderText="https://fleet.company.internal:8443" FontSize="11.5" />
             </StackPanel>
             <StackPanel Grid.Column="2" Spacing="4">
+              <controls:LockTierSelectableTextBlock Text="PRIVATE GUARD RELAY HOST (OPTIONAL VPC)" Classes="kpi-label" />
+              <TextBox Text="{Binding AllowedRelayHost, Mode=TwoWay}" PlaceholderText="guard.company.internal (leave empty for OpenDKG)" FontSize="11.5" />
+            </StackPanel>
+            <StackPanel Grid.Column="4" Spacing="4">
               <controls:LockTierSelectableTextBlock Text="CIRCUIT BREAKER MAX DENIALS" Classes="kpi-label" />
-              <NumericUpDown Value="{Binding CircuitBreakerMaxDenials, Mode=TwoWay}" Minimum="1" Maximum="100" Increment="1" Width="130" />
+              <NumericUpDown Value="{Binding CircuitBreakerMaxDenialsDecimal, Mode=TwoWay}" Minimum="1" Maximum="100" Increment="1" FormatString="0" Width="130" />
             </StackPanel>
           </Grid>
 
@@ -47,6 +51,7 @@
             <StackPanel Grid.Column="0" Spacing="6">
               <CheckBox Content="Lock Firewall Shield ON" IsChecked="{Binding LockFirewallOn, Mode=TwoWay}" FontSize="11.5" />
               <CheckBox Content="Lock Privacy DoH DNS ON" IsChecked="{Binding LockPrivacyDnsOn, Mode=TwoWay}" FontSize="11.5" />
+              <CheckBox Content="Force LockTier Neural AI ON (MDM)" IsChecked="{Binding ForceNeuralGuardOn, Mode=TwoWay}" FontSize="11.5" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="6">
               <CheckBox Content="Force Outbound PII DLP" IsChecked="{Binding ForceOutboundPiiDlp, Mode=TwoWay}" FontSize="11.5" />
@@ -74,10 +79,13 @@
               <Button Content="Save File" Command="{Binding ExportManagedPolicyFileCommand}" Classes="primary" Padding="12,6" FontSize="11" />
             </StackPanel>
           </Grid>
-          <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyPath, StringFormat=Deploy as admin-owned read-only file at {0}}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" />
-          <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="12,10">
-            <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicySampleJson}" Classes="mono" FontFamily="Consolas, Cascadia Mono, monospace" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LockTier.TextPrimary}" />
-          </Border>
+          <controls:LockTierSelectableTextBlock Text="{Binding ManagedPolicyPath, StringFormat=Deploy as admin-owned read-only file at {0} (editable below before saving)}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" />
+          <TextBox Text="{Binding EditablePolicyJson, Mode=TwoWay}"
+                   AcceptsReturn="True"
+                   TextWrapping="Wrap"
+                   MinHeight="190"
+                   FontFamily="Consolas, Cascadia Mono, monospace"
+                   FontSize="11" />
         </StackPanel>
       </Border>
 

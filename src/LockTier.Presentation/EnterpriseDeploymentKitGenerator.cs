@@ -15,7 +15,9 @@ public sealed record DeploymentKitOptions(
     bool EnforceApprovedMcpOnly,
     int CircuitBreakerMaxDenials,
     IReadOnlyList<string> ActiveDlpPacks,
-    bool SuppressUserPrompts = false);
+    bool SuppressUserPrompts = false,
+    bool ForceNeuralGuardOn = true,
+    string? AllowedRelayHost = null);
 
 public sealed record GeneratedDeploymentKit(
     string ManagedPolicyJson,
@@ -38,12 +40,14 @@ public static class EnterpriseDeploymentKitGenerator
     // the loader on managed endpoints instead of tripping its fail-closed rejection.
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
     private static readonly Regex SafeUrlRegex = new(@"^https://[A-Za-z0-9._:/-]{1,192}$", RegexOptions.Compiled);
+    private static readonly Regex SafeHostRegex = new(@"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$", RegexOptions.Compiled);
 
     public static GeneratedDeploymentKit Generate(DeploymentKitOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
 
         var safeFleetUrl = SanitizeFleetUrl(options.FleetEndpoint);
+        var safeRelayHost = SanitizeRelayHost(options.AllowedRelayHost);
         var maxDenials = Math.Clamp(options.CircuitBreakerMaxDenials, 1, 100);
         var knownPacks = EnterpriseDlpPacks.All.ToDictionary(p => p.Id, p => p.Id, StringComparer.OrdinalIgnoreCase);
         var packs = options.ActiveDlpPacks
@@ -55,22 +59,33 @@ public static class EnterpriseDeploymentKitGenerator
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        var policyObj = new
+        var approvedMcp = options.EnforceApprovedMcpOnly
+            ? new[] { "github", "filesystem" }
+            : Array.Empty<string>();
+
+        var policyDict = new Dictionary<string, object?>
         {
-            lockProtectionOn = options.LockFirewallOn,
-            lockPrivacyShieldOn = options.LockPrivacyDnsOn,
-            forceStrictOffline = options.ForceStrictOffline,
-            suppressUserPrompts = options.SuppressUserPrompts,
-            enforceCircuitBreaker = true,
-            circuitBreakerMaxDenials = maxDenials,
-            forceOutboundPiiDlp = options.ForceOutboundPiiDlp,
-            forceInboundPiiDlp = options.ForceInboundPiiDlp,
-            requireGatewayAuth = true,
-            enforceApprovedMcpOnly = options.EnforceApprovedMcpOnly,
-            activeDlpPacks = packs,
-            fleetEndpoint = safeFleetUrl,
+            ["lockProtectionOn"] = options.LockFirewallOn,
+            ["lockPrivacyShieldOn"] = options.LockPrivacyDnsOn,
+            ["forceStrictOffline"] = options.ForceStrictOffline,
+            ["forceNeuralGuardOn"] = options.ForceNeuralGuardOn,
+            ["suppressUserPrompts"] = options.SuppressUserPrompts,
+            ["enforceCircuitBreaker"] = true,
+            ["circuitBreakerMaxDenials"] = maxDenials,
+            ["forceOutboundPiiDlp"] = options.ForceOutboundPiiDlp,
+            ["forceInboundPiiDlp"] = options.ForceInboundPiiDlp,
+            ["requireGatewayAuth"] = true,
+            ["enforceApprovedMcpOnly"] = options.EnforceApprovedMcpOnly,
+            ["approvedMcpServers"] = approvedMcp,
+            ["activeDlpPacks"] = packs,
+            ["fleetEndpoint"] = safeFleetUrl,
         };
-        var policyJson = JsonSerializer.Serialize(policyObj, IndentedJson);
+        if (safeRelayHost is not null)
+        {
+            policyDict["allowedRelayHost"] = safeRelayHost;
+        }
+
+        var policyJson = JsonSerializer.Serialize(policyDict, IndentedJson);
 
         var intunePs =
             """
@@ -81,7 +96,7 @@ public static class EnterpriseDeploymentKitGenerator
             New-Item -ItemType Directory -Force -Path $policyDir | Out-Null
             Copy-Item -LiteralPath '.\license.key' -Destination (Join-Path $policyDir 'license.key') -Force
             Copy-Item -LiteralPath '.\managed-policy.json' -Destination (Join-Path $policyDir 'managed-policy.json') -Force
-            & '.\LockTier-Setup.exe' /silent --license-file (Join-Path $policyDir 'license.key') --policy-file (Join-Path $policyDir 'managed-policy.json')
+            & '.\LockTier-Setup.exe' /silent --accept-risk --no-launch --enterprise --license-file (Join-Path $policyDir 'license.key') --policy-file (Join-Path $policyDir 'managed-policy.json')
             exit $LASTEXITCODE
             """;
 
@@ -90,10 +105,15 @@ public static class EnterpriseDeploymentKitGenerator
             #!/bin/bash
             set -euo pipefail
             # LockTier Enterprise — macOS Jamf / Kandji / Mosyle Silent MDM Deployment Script
+            # Use LockTier-macos-apple-silicon.zip on M1-M4 Macs (or LockTier-macos-intel.zip on x86_64 Macs)
             install -d -m 0755 /etc/locktier
             install -m 0644 ./license.key /etc/locktier/license.key
             install -m 0644 ./managed-policy.json /etc/locktier/managed-policy.json
-            ditto -x -k ./LockTier-macos.zip /Applications/
+            ARCHIVE="./LockTier-macos-apple-silicon.zip"
+            if [ "$(uname -m)" = "x86_64" ] && [ -f "./LockTier-macos-intel.zip" ]; then
+              ARCHIVE="./LockTier-macos-intel.zip"
+            fi
+            ditto -x -k "$ARCHIVE" /Applications/
             echo "LockTier Enterprise provisioned under /etc/locktier/"
             """;
 
@@ -126,8 +146,8 @@ public static class EnterpriseDeploymentKitGenerator
                     mode: '0700'
                 - name: Stage LockTier Debian package (checksum verified; pass -e locktier_firewall_deb_sha256=<sha256>)
                   ansible.builtin.copy:
-                    src: locktier-firewall_amd64.deb
-                    dest: /var/lib/locktier-staging/locktier-firewall_amd64.deb
+                    src: locktier-linux-amd64.deb
+                    dest: /var/lib/locktier-staging/locktier-linux-amd64.deb
                     owner: root
                     group: root
                     mode: '0600'
@@ -162,10 +182,18 @@ public static class EnterpriseDeploymentKitGenerator
                 runs-on: ubuntu-latest
                 steps:
                   - uses: actions/checkout@v4
-                  - name: Install LockTier CLI (ai-only profile, pinned release)
+                  - name: Download & verify pinned LockTier CLI from GitHub Release
                     env:
-                      LOCKTIER_VERSION: v1.3.0
-                    run: bash ./scripts/install-cli.sh --profile ai-only
+                      LOCKTIER_VERSION: v1.3.1
+                      GH_TOKEN: ${{ github.token }}
+                    run: |
+                      mkdir -p "$HOME/.local/bin" /tmp/locktier-ci
+                      gh release download "$LOCKTIER_VERSION" -R OpenDKG/LockTier \
+                        -p "locktier-linux-amd64*.tar.gz" -p "SHA256SUMS.txt" -D /tmp/locktier-ci
+                      (cd /tmp/locktier-ci && sha256sum --ignore-missing -c SHA256SUMS.txt)
+                      tar -xzf /tmp/locktier-ci/locktier-linux-amd64*.tar.gz -C /tmp/locktier-ci
+                      install -m 0755 "$(find /tmp/locktier-ci -type f -name locktier | head -n 1)" "$HOME/.local/bin/locktier"
+                      echo "$HOME/.local/bin" >> "$GITHUB_PATH"
                   - name: Run LT-AI-001..008 & Secret Audit
                     run: locktier scan-org . --local-audit --format md
             """;
@@ -194,5 +222,22 @@ public static class EnterpriseDeploymentKitGenerator
         }
 
         return candidate;
+    }
+
+    private static string? SanitizeRelayHost(string? raw)
+    {
+        var candidate = (raw ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return null;
+        }
+
+        if (candidate.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+            Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
+        {
+            candidate = uri.Host;
+        }
+
+        return SafeHostRegex.IsMatch(candidate) ? candidate.ToLowerInvariant() : null;
     }
 }

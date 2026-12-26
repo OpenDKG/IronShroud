@@ -112,7 +112,7 @@ internal static class SetupProfileCatalog
                 "Unauthorized tampering with Firewall, Privacy DNS or Neural AI controls",
                 "Shadow MCP servers & unapproved AI tool chains across developer fleets",
             ],
-            NotIncludedNote: "Works both interactively here and headlessly via --silent --enterprise --license-file=... --policy-file=..."),
+            NotIncludedNote: "Works both interactively here and headlessly via /silent --accept-risk --no-launch --enterprise --license-file=... --policy-file=..."),
 
         _ => new SetupProfileDetails(
             Mode: SetupInstallMode.Optional,

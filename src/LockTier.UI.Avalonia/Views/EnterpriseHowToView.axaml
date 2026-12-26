@@ -15,7 +15,7 @@
         </StackPanel>
       </Border>
 
-      <!-- 5 Clean Enterprise Section Tabs -->
+      <!-- 6 Clean Enterprise Section Tabs -->
       <Border Classes="segmented-control" HorizontalAlignment="Left">
         <WrapPanel Orientation="Horizontal">
           <Button Content="1. License &amp; Keys" Classes="segment" Classes.primary="{Binding IsLicenseTab}"
@@ -78,7 +78,7 @@
           <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="02 · SIEM TELEMETRY, FLEET &amp; IT POLICY LOCKS" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Central Visibility Inside Your Own VPC" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Text="• SIEM Webhook (OCSF v1.1 &amp; CEF): Enter your internal HTTPS endpoint in License &amp; Fleet to stream HMAC-verified, secret-redacted alerts to Splunk, Microsoft Sentinel, QRadar, or Elastic." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• SIEM Webhook (OCSF v1.1 &amp; CEF): Enter your internal HTTPS endpoint in License &amp; Fleet to stream secret-redacted OCSF v1.1 &amp; CEF alerts to Splunk, Microsoft Sentinel, QRadar, or Elastic." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             <controls:LockTierSelectableTextBlock Text="• Self-Hosted Fleet Console: Run locktier-fleet via Docker in your VPC, paste its URL + Bearer Token, and click Send Test Heartbeat to verify live endpoint posture." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             <controls:LockTierSelectableTextBlock Text="• MANAGED BY IT &amp; Zero-Popup Mode: Deploying managed-policy.json locks Firewall, Privacy DNS, Neural AI, Strict Offline, 2-Way DLP, and SuppressUserPrompts ON so corporate endpoints never suffer popup fatigue." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
           </StackPanel>
@@ -93,7 +93,7 @@
                   <StackPanel Spacing="2">
                     <TextBlock Text="SIEM WEBHOOK" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource LockTier.Accent}" />
                     <TextBlock Text="Splunk · Sentinel · Elastic" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-                    <TextBlock Text="HMAC-verified HTTPS" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
+                    <TextBlock Text="Secret-free OCSF / CEF" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
                   </StackPanel>
                 </Border>
                 <Border Grid.Column="2" Background="{DynamicResource LockTier.Surface}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="6" Padding="10,8">
@@ -171,9 +171,9 @@
           <StackPanel Grid.Column="0" Spacing="10" VerticalAlignment="Center">
             <controls:LockTierSelectableTextBlock Text="04 · SHADOW AI GOVERNANCE &amp; AUDITOR EVIDENCE" Classes="kpi-label" />
             <controls:LockTierSelectableTextBlock Text="Approved MCP Allowlist &amp; 1-Click Audit Bundles" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Text="• Local Shadow AI Discovery: Click Scan Local AI &amp; MCP Assets in Policies &amp; Compliance to find every MCP server configured in Claude, Cursor, Windsurf, Antigravity, and VS Code — 100% offline." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• Local Shadow AI Discovery: Click Scan Local AI &amp; MCP Assets in Policies &amp; Compliance to find every MCP server configured in Claude, Cursor, Windsurf, OpenCode, Codex, Gemini CLI, Copilot CLI, Cline, Antigravity, and VS Code — 100% offline." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
             <controls:LockTierSelectableTextBlock Text="• Approve or Revoke Servers: Build your org's approved-mcp.json allowlist and toggle Enforce Approved MCP Allowlist to block unauthorized servers." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-            <controls:LockTierSelectableTextBlock Text="• 1-Click Compliance Bundle (.zip): Export evidence.json, COMPLIANCE_REPORT.md, mcp-receipts-status.json, and SHA256SUMS.txt mapped to SOC 2, ISO 27001, ISO 42001, UAE PDPL, CBUAE, EU AI Act, NIS2, DORA, HIPAA, and GDPR — guaranteed zero plaintext secrets." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+            <controls:LockTierSelectableTextBlock Text="• 1-Click Compliance Bundle (.zip): Export evidence.json, COMPLIANCE_REPORT.md, mcp-receipts-status.json, SHA256SUMS.txt, and offline ECDSA P-256 attestation.sig.json mapped to SOC 2, ISO 27001, ISO 42001, UAE PDPL, CBUAE, EU AI Act, NIS2, DORA, HIPAA, and GDPR — guaranteed zero plaintext secrets." FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
           </StackPanel>
           <Border Grid.Column="2" Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="14" VerticalAlignment="Center">
             <StackPanel Spacing="10">

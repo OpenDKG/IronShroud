@@ -122,8 +122,11 @@ public sealed class EnterpriseDeploymentKitHardeningTests
         Assert.DoesNotContain("curl -fsSL", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
         Assert.DoesNotContain("| bash", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
         Assert.DoesNotContain("raw.githubusercontent.com/OpenDKG/LockTier/main", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
-        Assert.Contains("bash ./scripts/install-cli.sh --profile ai-only", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
-        Assert.Contains("LOCKTIER_VERSION: v1.3.0", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
+        Assert.Contains("gh release download", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
+        Assert.Contains("sha256sum --ignore-missing -c SHA256SUMS.txt", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
+        Assert.Contains("$GITHUB_PATH", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
+        Assert.Contains("LOCKTIER_VERSION: v1.3.1", kit.GitHubActionsCiYaml, StringComparison.Ordinal);
+        Assert.Contains("--accept-risk --no-launch --enterprise", kit.IntunePowerShellScript, StringComparison.Ordinal);
 
         Assert.DoesNotContain("-e LOCKTIER_FLEET_TOKEN=", kit.FleetDockerCompose, StringComparison.Ordinal);
         Assert.Contains("--env-file ./locktier-fleet.env", kit.FleetDockerCompose, StringComparison.Ordinal);
