@@ -21,37 +21,40 @@
 
     <!-- Quick protection toggles (all 6 shields + Expand) -->
     <StackPanel Grid.Row="0" Spacing="4">
-      <Grid ColumnDefinitions="*,4,*,4,*,4,*,4,*,4,*,4,Auto">
-        <Button Grid.Column="0" Content="{Binding AgentGuardButtonText}" Command="{Binding ToggleAgentGuardModeCommand}"
-                Classes.primary="{Binding IsAgentGuardBlock}"
-                Padding="5,7" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                ToolTip.Tip="Switch AI Agent &amp; MCP Guard between BLOCK and AUDIT" />
-        <Button Grid.Column="2" Content="{Binding ThreatShieldButtonText}" Command="{Binding ToggleThreatShieldModeCommand}"
-                IsEnabled="{Binding HasThreatShield}"
-                Classes.primary="{Binding IsThreatShieldBlock}"
-                Padding="5,7" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                ToolTip.Tip="Switch LockTier Guard (307k+ Bloom, DLP, Anti-Ransomware) between BLOCK and AUDIT" />
-        <Button Grid.Column="4" Content="{Binding NeuralButtonText}" Command="{Binding ToggleNeuralCommand}"
-                IsEnabled="{Binding HasNeural}"
-                Classes.primary="{Binding IsNeuralOn}"
-                Padding="5,7" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                ToolTip.Tip="Toggle LockTier Neural local behavioral AI engine" />
-        <Button Grid.Column="6" Content="{Binding ShieldButtonText}" Command="{Binding ToggleShieldCommand}"
-                Classes.primary="{Binding Firewall.ShieldEnabled}"
-                Padding="5,7" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                ToolTip.Tip="Toggle LockTier OS Firewall Shield (Ask / Enforce)" />
-        <Button Grid.Column="8" Content="{Binding PrivacyButtonText}" Command="{Binding TogglePrivacyCommand}"
-                IsEnabled="{Binding CanTogglePrivacy}"
-                Classes.primary="{Binding PrivacyShield.Enabled}"
-                Padding="5,7" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                ToolTip.Tip="Toggle local Privacy DNS &amp; DoH Blocker" />
-        <Button Grid.Column="10" Content="{Binding DeviceShieldButtonText}" Command="{Binding ToggleDeviceShieldCommand}"
-                IsEnabled="{Binding HasDeviceShield}"
-                Classes.primary="{Binding IsDeviceShieldOn}"
-                Padding="5,7" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                ToolTip.Tip="Toggle Layer 10 Clipboard ClickFix &amp; Crypto-Clipper Shield" />
-        <Button Grid.Column="12" Content="Expand" Command="{Binding ExpandCommand}"
-                Padding="8,7" FontSize="10" ToolTip.Tip="Open full dashboard" />
+      <Grid ColumnDefinitions="*,6,Auto">
+        <UniformGrid Grid.Column="0" Columns="3" Rows="2">
+          <Button Content="{Binding AgentGuardButtonText}" Command="{Binding ToggleAgentGuardModeCommand}"
+                  Classes.primary="{Binding IsAgentGuardBlock}"
+                  Margin="2" Padding="6,6" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  ToolTip.Tip="Switch AI Agent &amp; MCP Guard between BLOCK and AUDIT" />
+          <Button Content="{Binding ThreatShieldButtonText}" Command="{Binding ToggleThreatShieldModeCommand}"
+                  IsEnabled="{Binding HasThreatShield}"
+                  Classes.primary="{Binding IsThreatShieldBlock}"
+                  Margin="2" Padding="6,6" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  ToolTip.Tip="Switch LockTier Guard (307k+ Bloom, DLP, Anti-Ransomware) between BLOCK and AUDIT" />
+          <Button Content="{Binding NeuralButtonText}" Command="{Binding ToggleNeuralCommand}"
+                  IsEnabled="{Binding HasNeural}"
+                  Classes.primary="{Binding IsNeuralOn}"
+                  Margin="2" Padding="6,6" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  ToolTip.Tip="Toggle LockTier Neural local behavioral AI engine" />
+          <Button Content="{Binding ShieldButtonText}" Command="{Binding ToggleShieldCommand}"
+                  Classes.primary="{Binding Firewall.ShieldEnabled}"
+                  Margin="2" Padding="6,6" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  ToolTip.Tip="Toggle LockTier OS Firewall Shield (Ask / Enforce)" />
+          <Button Content="{Binding PrivacyButtonText}" Command="{Binding TogglePrivacyCommand}"
+                  IsEnabled="{Binding CanTogglePrivacy}"
+                  Classes.primary="{Binding PrivacyShield.Enabled}"
+                  Margin="2" Padding="6,6" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  ToolTip.Tip="Toggle local Privacy DNS &amp; DoH Blocker" />
+          <Button Content="{Binding DeviceShieldButtonText}" Command="{Binding ToggleDeviceShieldCommand}"
+                  IsEnabled="{Binding HasDeviceShield}"
+                  Classes.primary="{Binding IsDeviceShieldOn}"
+                  Margin="2" Padding="6,6" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  ToolTip.Tip="Toggle Layer 10 Clipboard ClickFix &amp; Crypto-Clipper Shield" />
+        </UniformGrid>
+        <Button Grid.Column="2" Content="Expand" Command="{Binding ExpandCommand}"
+                Margin="0,2" Padding="10,6" FontSize="10" VerticalAlignment="Stretch" VerticalContentAlignment="Center"
+                ToolTip.Tip="Open full dashboard" />
       </Grid>
       <controls:LockTierSelectableTextBlock Text="{Binding ActionErrorText}" IsVisible="{Binding HasActionError}"
                  Foreground="{DynamicResource LockTier.Critical}" FontSize="10.5" TextWrapping="Wrap" />
@@ -63,8 +66,8 @@
 
       <Border Grid.Column="0" Classes="card" Padding="10">
         <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto">
-            <controls:LockTierSelectableTextBlock Text="AGENT DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <controls:LockTierSelectableTextBlock Text="AGENT DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <Button Grid.Column="1" Content="Open" Command="{Binding OpenAgentsCommand}" Padding="7,2" FontSize="10" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
@@ -163,8 +166,8 @@
 
       <Border Grid.Column="0" Classes="card" Padding="10" IsVisible="{Binding HasDeviceShield}">
         <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto">
-            <controls:LockTierSelectableTextBlock Text="DEVICE DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <controls:LockTierSelectableTextBlock Text="DEVICE DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <Button Grid.Column="1" Content="Open" Command="{Binding OpenDeviceShieldCommand}" Padding="7,2" FontSize="10" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
@@ -192,8 +195,8 @@
 
       <Border Grid.Column="2" Classes="card" Padding="10">
         <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto">
-            <controls:LockTierSelectableTextBlock Text="PRIVACY DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <controls:LockTierSelectableTextBlock Text="PRIVACY DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <Button Grid.Column="1" Content="Open" Command="{Binding OpenPrivacyCommand}" Padding="7,2" FontSize="10" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
@@ -223,8 +226,8 @@
 
       <Border Grid.Column="4" Classes="card" Padding="10">
         <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto">
-            <controls:LockTierSelectableTextBlock Text="NETWORK DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <controls:LockTierSelectableTextBlock Text="NETWORK DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <Button Grid.Column="1" Content="Open" Command="{Binding OpenNetworkOverviewCommand}" Padding="7,2" FontSize="10" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
@@ -254,10 +257,10 @@
 
     <!-- Module health: guard, Blackbox and DKG at a glance -->
     <Border Grid.Row="2" Classes="card" Padding="10,6">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <controls:LockTierSelectableTextBlock Text="MODULE HEALTH" Classes="kpi-label" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-          <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Firewall.ShieldStatusText}">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+        <controls:LockTierSelectableTextBlock Grid.Column="0" Text="MODULE HEALTH" Classes="kpi-label" VerticalAlignment="Center" />
+        <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,2,0,2" ToolTip.Tip="{Binding Firewall.ShieldStatusText}">
             <Ellipse Width="8" Height="8" VerticalAlignment="Center"
                      Classes.tone-ok="{Binding IsShieldToneOk}"
                      Classes.tone-warn="{Binding IsShieldToneWarn}"
@@ -266,7 +269,7 @@
             <controls:LockTierSelectableTextBlock Text="Shield" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
             <controls:LockTierSelectableTextBlock Text="{Binding ShieldLevelText}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Agents.Enforcement.Summary}">
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,2,0,2" ToolTip.Tip="{Binding Agents.Enforcement.Summary}">
             <Ellipse Width="8" Height="8" VerticalAlignment="Center"
                      Classes.tone-ok="{Binding Agents.Enforcement.IsProtected}"
                      Classes.tone-warn="{Binding Agents.Enforcement.IsDegraded}"
@@ -274,32 +277,32 @@
             <controls:LockTierSelectableTextBlock Text="Agent Guard" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
             <controls:LockTierSelectableTextBlock Text="{Binding Agents.Enforcement.LevelText}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" />
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Agents.Security.BlackboxHealthLabel}">
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,2,0,2" ToolTip.Tip="{Binding Agents.Security.BlackboxHealthLabel}">
             <Ellipse Width="8" Height="8" VerticalAlignment="Center"
                      Classes.tone-ok="{Binding Agents.Security.BlackboxConnected}"
                      Classes.tone-fail="{Binding !Agents.Security.BlackboxConnected}" />
             <controls:LockTierSelectableTextBlock Text="Blackbox" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Agents.Security.DkgHealthLabel}">
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,2,0,2" ToolTip.Tip="{Binding Agents.Security.DkgHealthLabel}">
             <Ellipse Width="8" Height="8" VerticalAlignment="Center"
                      Classes.tone-ok="{Binding Agents.Security.DkgConnected}"
                      Classes.tone-fail="{Binding !Agents.Security.DkgConnected}" />
             <controls:LockTierSelectableTextBlock Text="DKG" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasThreatShield}" ToolTip.Tip="{Binding ThreatShield.CompactSummaryText}">
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,2,0,2" IsVisible="{Binding HasThreatShield}" ToolTip.Tip="{Binding ThreatShield.CompactSummaryText}">
             <Ellipse Width="8" Height="8" VerticalAlignment="Center"
                      Classes.tone-ok="{Binding ThreatShield.IsConnected}"
                      Classes.tone-fail="{Binding ThreatShield.IsDisconnected}"
                      Classes.tone-idle="{Binding ThreatShield.IsChecking}" />
             <controls:LockTierSelectableTextBlock Text="LockTier Guard" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasNeural}" ToolTip.Tip="{Binding Neural.CompactMetricsText}">
+          <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,2,0,2" IsVisible="{Binding HasNeural}" ToolTip.Tip="{Binding Neural.CompactMetricsText}">
             <Ellipse Width="8" Height="8" VerticalAlignment="Center"
                      Classes.tone-ok="{Binding IsNeuralOn}"
                      Classes.tone-idle="{Binding !IsNeuralOn}" />
             <controls:LockTierSelectableTextBlock Text="Neural" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" />
           </StackPanel>
-        </StackPanel>
+        </WrapPanel>
       </Grid>
     </Border>
 
@@ -351,7 +354,7 @@
         <ItemsControl ItemsSource="{Binding RecentAgentActivity}" IsVisible="{Binding HasAgentActivity}">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Grid ColumnDefinitions="134,90,*,Auto" ColumnSpacing="8" Margin="0,1">
+              <Grid ColumnDefinitions="116,78,*,Auto" ColumnSpacing="8" Margin="0,1">
                 <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" FontSize="10.5"
                                                    Foreground="{DynamicResource LockTier.TextMuted}" />
                 <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Agent}" FontSize="11" FontWeight="SemiBold"
