@@ -528,6 +528,10 @@ public sealed class R112DOfflineAndStressTests
             File.WriteAllText(
                 descriptorPath,
                 $$"""{"port":54321,"token":"{{new string('a', 64)}}","processId":{{ownerPid}},"startedUtc":"{{DateTimeOffset.UtcNow:O}}"}""");
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(descriptorPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
 
             // Disposing an unstarted client (e.g., CLI neural verify or helper client) must never touch an existing descriptor.
             using (var unstarted = new NeuralGuardClient())

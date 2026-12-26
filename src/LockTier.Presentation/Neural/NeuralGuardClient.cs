@@ -1372,9 +1372,9 @@ public sealed class NeuralGuardClient : IDisposable
                 return;
             }
 
-            if (TryReadBoundedUtf8File(path, EndpointDescriptorMaxBytes, out var raw) &&
-                TryParseEndpointDescriptor(raw, out var desc) &&
-                desc is not null &&
+            if (!TryReadBoundedUtf8File(path, EndpointDescriptorMaxBytes, out var raw) ||
+                !TryParseEndpointDescriptor(raw, out var desc) ||
+                desc is null ||
                 desc.ProcessId != expectedPid)
             {
                 return;
