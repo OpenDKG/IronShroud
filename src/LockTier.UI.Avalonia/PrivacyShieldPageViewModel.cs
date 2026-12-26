@@ -1724,7 +1724,9 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         PrivacyShieldBlockedEvent? candidate = null;
         foreach (var item in recentBlocked)
         {
-            if (string.IsNullOrWhiteSpace(item.Domain) || !item.Domain.Contains('.', StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(item.Domain) ||
+                !item.Domain.Contains('.', StringComparison.Ordinal) ||
+                IsPrivateOrInternalDomain(item.Domain))
             {
                 continue;
             }
@@ -1799,6 +1801,28 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
                 Interlocked.Exchange(ref _privacyShareInFlight, 0);
             }
         });
+    }
+
+    private static bool IsPrivateOrInternalDomain(string rawDomain)
+    {
+        var d = rawDomain.Trim().TrimEnd('.').ToLowerInvariant();
+        if (d.Length == 0 || d == "localhost" || System.Net.IPAddress.TryParse(d, out _))
+        {
+            return true;
+        }
+
+        return d.EndsWith(".local", StringComparison.Ordinal) ||
+               d.EndsWith(".localhost", StringComparison.Ordinal) ||
+               d.EndsWith(".internal", StringComparison.Ordinal) ||
+               d.EndsWith(".lan", StringComparison.Ordinal) ||
+               d.EndsWith(".home", StringComparison.Ordinal) ||
+               d.EndsWith(".home.arpa", StringComparison.Ordinal) ||
+               d.EndsWith(".arpa", StringComparison.Ordinal) ||
+               d.EndsWith(".corp", StringComparison.Ordinal) ||
+               d.EndsWith(".localdomain", StringComparison.Ordinal) ||
+               d.EndsWith(".invalid", StringComparison.Ordinal) ||
+               d.EndsWith(".test", StringComparison.Ordinal) ||
+               d.EndsWith(".example", StringComparison.Ordinal);
     }
 
     private void ClearBlockedHistoryGroups()

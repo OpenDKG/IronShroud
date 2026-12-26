@@ -302,6 +302,10 @@ public sealed partial class SimpleHomePageViewModel : PageViewModel, IActivatabl
         Overview.PropertyChanged -= OnChildPropertyChanged;
         Agents.PropertyChanged -= OnChildPropertyChanged;
         Agents.Security.PropertyChanged -= OnChildPropertyChanged;
+        if (Neural is not null)
+        {
+            Neural.PropertyChanged -= OnNeuralPropertyChanged;
+        }
         Overview.TopApps.CollectionChanged -= OnTopAppsCollectionChanged;
         Agents.Activity.CollectionChanged -= OnAgentActivityCollectionChanged;
         Agents.Security.ProtectedAgents.CollectionChanged -= OnProtectedAgentsCollectionChanged;

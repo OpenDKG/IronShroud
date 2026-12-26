@@ -9,7 +9,7 @@ namespace LockTier.UI.Avalonia;
 /// It shares <see cref="AgentsPageViewModel"/> with Agent Protection and Agent Activity, so the
 /// dashboard never loads a second copy of the same Blackbox audit.
 /// </summary>
-public sealed class AgentDashboardPageViewModel : PageViewModel, IActivatablePage
+public sealed class AgentDashboardPageViewModel : PageViewModel, IActivatablePage, IDisposable
 {
     private readonly LockTierNeuralDashboardPageViewModel? _neural;
 
@@ -53,6 +53,16 @@ public sealed class AgentDashboardPageViewModel : PageViewModel, IActivatablePag
     public void Activate() => AgentActivity.Activate();
 
     public void Deactivate() => AgentActivity.Deactivate();
+
+    public void Dispose()
+    {
+        if (_neural is not null)
+        {
+            _neural.PropertyChanged -= OnDependencyPropertyChanged;
+        }
+
+        AgentActivity.Security.PropertyChanged -= OnDependencyPropertyChanged;
+    }
 
     private void OnDependencyPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {

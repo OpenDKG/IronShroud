@@ -43,6 +43,8 @@ public partial class App : Application
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetProcessWorkingSetSize(nint hProcess, nint dwMinimumWorkingSetSize, nint dwMaximumWorkingSetSize);
 
+    private volatile bool _isWindowHiddenOrMinimized;
+
     private void StartPeriodicTrayMemoryTrim()
     {
         _ = Task.Run(async () =>
@@ -53,7 +55,7 @@ public partial class App : Application
                 while (await timer.WaitForNextTickAsync().ConfigureAwait(false))
                 {
                     if (_exiting) return;
-                    if (_window is not null && (!_window.IsVisible || _window.WindowState == WindowState.Minimized))
+                    if (_isWindowHiddenOrMinimized)
                     {
                         TrimWorkingSetNow();
                     }
@@ -243,6 +245,7 @@ public partial class App : Application
                 if (change.Property == Visual.IsVisibleProperty || change.Property == Window.WindowStateProperty)
                 {
                     var isVisible = window.IsVisible && window.WindowState != WindowState.Minimized;
+                    _isWindowHiddenOrMinimized = !isVisible;
                     _shell?.SetPresentationVisible(isVisible);
                     if (!isVisible)
                     {

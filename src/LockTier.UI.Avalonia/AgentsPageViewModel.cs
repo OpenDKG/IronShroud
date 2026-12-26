@@ -242,6 +242,10 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
             catch (Exception exception) when (_disposed && exception is OperationCanceledException or ObjectDisposedException)
             {
             }
+            catch (Exception)
+            {
+                // Never allow a transient polling fault in an async void timer tick to terminate the desktop UI.
+            }
         };
     }
 
@@ -772,8 +776,9 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
                     }
                     else
                     {
-                        ApplyPolledActivity(auditPage, now);
-                        ApplyFindings(findingsTask.Result);
+                        var (mergedAudit, mergedFindings) = MergeNativeBlockedEvidence(auditPage, findingsTask.Result);
+                        ApplyPolledActivity(mergedAudit, now);
+                        ApplyFindings(mergedFindings);
                     }
                 }
                 else
@@ -855,14 +860,20 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         }
 
         var mode = LiteModuleRuntime.GetLocalGuardMode();
-        var mcpGuardPresent = !string.IsNullOrWhiteSpace(LiteModuleRuntime.FindMcpGuardExecutable());
-        var nativeGuardPresent = mcpGuardPresent || LiteModuleRuntime.IsNativeAgentGuardAvailable();
-        var membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 200);
-        if (!membridgeUp && !IsStrictOfflineActive())
+        var isOffline = IsStrictOfflineActive();
+        var (mcpGuardPresent, nativeGuardPresent, membridgeUp) = await Task.Run(() =>
         {
-            _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
-            membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 250);
-        }
+            var mcp = !string.IsNullOrWhiteSpace(LiteModuleRuntime.FindMcpGuardExecutable());
+            var native = mcp || LiteModuleRuntime.IsNativeAgentGuardAvailable();
+            var up = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 200);
+            if (!up && !isOffline)
+            {
+                _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
+                up = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 250);
+            }
+
+            return (mcp, native, up);
+        }, token).ConfigureAwait(true);
 
         LockTier.Contracts.Dkg.OpenDkgRelayHealthResult? relayHealth = null;
         LockTier.Contracts.Dkg.OpenDkgRelayFindingsResult? relayFindings = null;
@@ -975,6 +986,67 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
             ApplyPolledActivity(auditPage, checkedAt);
             ApplyFindings(findingPage);
         }
+    }
+
+    internal (BlackboxAuditPage Audit, BlackboxFindingPage Findings) MergeNativeBlockedEvidence(
+        BlackboxAuditPage auditPage,
+        BlackboxFindingPage findingPage,
+        AgentEvidenceStore? evidenceStore = null)
+    {
+        var (localAudit, localFindings) = BuildLightweightAuditAndFindings(evidenceStore);
+        var localBlocks = localAudit.Entries
+            .Where(e => string.Equals(e.Decision, "block", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (localBlocks.Count == 0)
+        {
+            return (auditPage, findingPage);
+        }
+
+        var existingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in auditPage.Entries)
+        {
+            var tsKey = e.Timestamp?.ToUnixTimeSeconds() ?? 0;
+            existingKeys.Add($"{tsKey}|{e.Agent}|{e.Decision}");
+        }
+
+        var mergedEntries = new List<BlackboxAuditEntry>(auditPage.Entries.Count + localBlocks.Count);
+        mergedEntries.AddRange(auditPage.Entries);
+        foreach (var block in localBlocks)
+        {
+            var tsKey = block.Timestamp?.ToUnixTimeSeconds() ?? 0;
+            if (existingKeys.Add($"{tsKey}|{block.Agent}|{block.Decision}"))
+            {
+                mergedEntries.Add(block);
+            }
+        }
+
+        mergedEntries = mergedEntries
+            .OrderByDescending(e => e.Timestamp ?? DateTimeOffset.MinValue)
+            .Take(ActivityMax)
+            .ToList();
+
+        var existingFindingKeys = new HashSet<string>(
+            findingPage.Findings.Select(f => $"{f.Timestamp?.ToUnixTimeSeconds() ?? 0}|{f.Identifier}|{f.Agent}"),
+            StringComparer.OrdinalIgnoreCase);
+        var mergedFindings = new List<BlackboxFinding>(findingPage.Findings.Count + localFindings.Findings.Count);
+        mergedFindings.AddRange(findingPage.Findings);
+        foreach (var f in localFindings.Findings)
+        {
+            var key = $"{f.Timestamp?.ToUnixTimeSeconds() ?? 0}|{f.Identifier}|{f.Agent}";
+            if (existingFindingKeys.Add(key))
+            {
+                mergedFindings.Add(f);
+            }
+        }
+
+        mergedFindings = mergedFindings
+            .OrderByDescending(f => f.Timestamp ?? DateTimeOffset.MinValue)
+            .Take(ActivityMax)
+            .ToList();
+
+        return (
+            auditPage with { Entries = mergedEntries, Total = Math.Max(auditPage.Total, mergedEntries.Count) },
+            findingPage with { Findings = mergedFindings, Total = Math.Max(findingPage.Total, mergedFindings.Count) });
     }
 
     internal (BlackboxAuditPage Audit, BlackboxFindingPage Findings) BuildLightweightAuditAndFindings(AgentEvidenceStore? evidenceStore = null)

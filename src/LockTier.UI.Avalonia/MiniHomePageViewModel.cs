@@ -329,6 +329,14 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         {
             ThreatShield.PropertyChanged -= OnChildPropertyChanged;
         }
+        if (DeviceShield is not null)
+        {
+            DeviceShield.PropertyChanged -= OnChildPropertyChanged;
+        }
+        if (Neural is not null)
+        {
+            Neural.PropertyChanged -= OnNeuralPropertyChanged;
+        }
         Firewall.Rules.CollectionChanged -= OnFirewallCollectionChanged;
         Firewall.Decisions.CollectionChanged -= OnFirewallCollectionChanged;
         Firewall.Pending.CollectionChanged -= OnFirewallCollectionChanged;
