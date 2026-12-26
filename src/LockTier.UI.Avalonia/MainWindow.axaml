@@ -153,30 +153,8 @@
         Classes.sovereign="{Binding IsSovereignPlatinumTheme}"
         Classes.sovereignlight="{Binding IsSovereignLightTheme}">
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource LockTier.Window}" />
-    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
-           Source="avares://LockTier.UI.Avalonia/Assets/theme-dark-2030-bg.jpg"
-           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
-           IsVisible="{Binding IsDarkTheme}"
-           RenderOptions.BitmapInterpolationMode="MediumQuality" />
-    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
-           Source="avares://LockTier.UI.Avalonia/Assets/theme-midnight-2030-bg.jpg"
-           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
-           IsVisible="{Binding IsMidnightTheme}"
-           RenderOptions.BitmapInterpolationMode="MediumQuality" />
-    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
-           Source="avares://LockTier.UI.Avalonia/Assets/theme-warm-2030-bg.jpg"
-           Stretch="UniformToFill" Opacity="1.0" IsHitTestVisible="False"
-           IsVisible="{Binding IsWarmTheme}"
-           RenderOptions.BitmapInterpolationMode="MediumQuality" />
-    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
-           Source="avares://LockTier.UI.Avalonia/Assets/theme-glass-dark-2030-bg.jpg"
-           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
-           IsVisible="{Binding IsGlassDarkTheme}"
-           RenderOptions.BitmapInterpolationMode="MediumQuality" />
-    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
-           Source="avares://LockTier.UI.Avalonia/Assets/theme-glass-light-2030-bg.jpg"
-           Stretch="UniformToFill" Opacity="0.68" IsHitTestVisible="False"
-           IsVisible="{Binding IsGlassLight}"
+    <Image x:Name="ThemeBackgroundImage" Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Stretch="UniformToFill" IsHitTestVisible="False" IsVisible="False"
            RenderOptions.BitmapInterpolationMode="MediumQuality" />
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource LockTier.AmbientGlow}" IsHitTestVisible="False" />
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource LockTier.AmbientWash}" IsHitTestVisible="False" />

@@ -8,6 +8,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -38,6 +39,8 @@ public partial class MainWindow : Window
     private string? _autoShownUpdateVersion;
     private Size _expandedWindowSize = new(1460, 900);
     private readonly Dictionary<object, Control> _pageViewCache = new(ReferenceEqualityComparer.Instance);
+    private Bitmap? _themeBackgroundBitmap;
+    private string? _themeBackgroundAssetUri;
 
     public MainWindow()
     {
@@ -156,6 +159,7 @@ public partial class MainWindow : Window
 
         ApplyThemeTypography();
         ApplyBackdrop();
+        UpdateThemeBackground();
         SyncUpdatePopupAutoDisplay();
     }
 
@@ -172,6 +176,15 @@ public partial class MainWindow : Window
         _pageAnimCts?.Dispose();
         _pageAnimCts = null;
         _pageViewCache.Clear();
+
+        if (ThemeBackgroundImage is not null)
+        {
+            ThemeBackgroundImage.Source = null;
+        }
+
+        _themeBackgroundBitmap?.Dispose();
+        _themeBackgroundBitmap = null;
+        _themeBackgroundAssetUri = null;
 
         if (_effects is not null)
         {
@@ -449,7 +462,77 @@ public partial class MainWindow : Window
     {
         ApplyThemeTypography();
         ApplyBackdrop();
+        UpdateThemeBackground();
         ForceSyncWindowAndTrayIcon();
+    }
+
+    private void UpdateThemeBackground()
+    {
+        if (ThemeBackgroundImage is null)
+        {
+            return;
+        }
+
+        var (assetUri, opacity) = ResolveActiveThemeBackground();
+        if (assetUri is null)
+        {
+            ThemeBackgroundImage.IsVisible = false;
+            ThemeBackgroundImage.Source = null;
+            _themeBackgroundBitmap?.Dispose();
+            _themeBackgroundBitmap = null;
+            _themeBackgroundAssetUri = null;
+            return;
+        }
+
+        ThemeBackgroundImage.Opacity = opacity;
+        if (string.Equals(_themeBackgroundAssetUri, assetUri, StringComparison.Ordinal) &&
+            _themeBackgroundBitmap is not null)
+        {
+            ThemeBackgroundImage.Source = _themeBackgroundBitmap;
+            ThemeBackgroundImage.IsVisible = true;
+            return;
+        }
+
+        try
+        {
+            using var stream = AssetLoader.Open(new Uri(assetUri));
+            var decoded = Bitmap.DecodeToWidth(stream, 1280, BitmapInterpolationMode.MediumQuality);
+            ThemeBackgroundImage.Source = decoded;
+            ThemeBackgroundImage.IsVisible = true;
+            _themeBackgroundBitmap?.Dispose();
+            _themeBackgroundBitmap = decoded;
+            _themeBackgroundAssetUri = assetUri;
+        }
+        catch
+        {
+            ThemeBackgroundImage.IsVisible = false;
+        }
+    }
+
+    private (string? AssetUri, double Opacity) ResolveActiveThemeBackground()
+    {
+        if (_shell is not null)
+        {
+            if (_shell.IsDarkTheme) return ("avares://LockTier.UI.Avalonia/Assets/theme-dark-2030-bg.jpg", 0.96);
+            if (_shell.IsMidnightTheme) return ("avares://LockTier.UI.Avalonia/Assets/theme-midnight-2030-bg.jpg", 0.96);
+            if (_shell.IsWarmTheme) return ("avares://LockTier.UI.Avalonia/Assets/theme-warm-2030-bg.jpg", 1.0);
+            if (_shell.IsGlassDarkTheme) return ("avares://LockTier.UI.Avalonia/Assets/theme-glass-dark-2030-bg.jpg", 0.96);
+            if (_shell.IsGlassLight) return ("avares://LockTier.UI.Avalonia/Assets/theme-glass-light-2030-bg.jpg", 0.68);
+            return (null, 1.0);
+        }
+
+        if (ActualThemeVariant.Equals(LockTierThemeVariants.DarkMidnight))
+            return ("avares://LockTier.UI.Avalonia/Assets/theme-midnight-2030-bg.jpg", 0.96);
+        if (ActualThemeVariant.Equals(LockTierThemeVariants.LightWarm))
+            return ("avares://LockTier.UI.Avalonia/Assets/theme-warm-2030-bg.jpg", 1.0);
+        if (ActualThemeVariant.Equals(LockTierThemeVariants.GlassDark))
+            return ("avares://LockTier.UI.Avalonia/Assets/theme-glass-dark-2030-bg.jpg", 0.96);
+        if (ActualThemeVariant.Equals(LockTierThemeVariants.GlassLight))
+            return ("avares://LockTier.UI.Avalonia/Assets/theme-glass-light-2030-bg.jpg", 0.68);
+        if (ActualThemeVariant.Equals(ThemeVariant.Dark))
+            return ("avares://LockTier.UI.Avalonia/Assets/theme-dark-2030-bg.jpg", 0.96);
+
+        return (null, 1.0);
     }
 
     private void OnFontPresetChanged() => ApplyThemeTypography();
