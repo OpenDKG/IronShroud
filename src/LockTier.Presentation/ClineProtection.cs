@@ -36,8 +36,6 @@ public sealed class ClineProtection
 
     public string HooksDirectory => Path.Combine(_userProfile, "Documents", "Cline", "Hooks");
 
-    public string HookPath => Path.Combine(HooksDirectory, "PreToolUse.py");
-
     private string BlackboxAgentRoot => Path.Combine(
         _localAppData,
         "LockTier",
@@ -45,7 +43,39 @@ public sealed class ClineProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+    private HookRuntimeKind ActiveRuntimeKind
+    {
+        get
+        {
+            if (File.Exists(AgentPlatform.VenvPython(BlackboxAgentRoot)))
+            {
+                return HookRuntimeKind.Python;
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                return HookRuntimeKind.PowerShell;
+            }
+
+            return AgentPlatform.FindSystemNode() is not null
+                ? HookRuntimeKind.NodeJs
+                : HookRuntimeKind.PosixShell;
+        }
+    }
+
+    public string HookPath => ActiveRuntimeKind switch
+    {
+        HookRuntimeKind.Python => Path.Combine(HooksDirectory, "PreToolUse.py"),
+        HookRuntimeKind.PowerShell => Path.Combine(HooksDirectory, "PreToolUse.ps1"),
+        _ => Path.Combine(HooksDirectory, "PreToolUse"),
+    };
+
+    public IReadOnlyList<string> AllAllowedHookPaths =>
+    [
+        Path.Combine(HooksDirectory, "PreToolUse.py"),
+        Path.Combine(HooksDirectory, "PreToolUse.ps1"),
+        Path.Combine(HooksDirectory, "PreToolUse"),
+    ];
 
     public bool IsClineDetected => Directory.Exists(Path.Combine(_userProfile, "Documents", "Cline")) || AgentBinaryLocator.IsClineAvailable();
 
@@ -67,7 +97,7 @@ public sealed class ClineProtection
 
     public bool EnsureInstalled()
     {
-        if (!IsClineDetected || !File.Exists(PythonPath) || AccessDeniedPaths.ContainsKey(HookPath))
+        if (!IsClineDetected || AccessDeniedPaths.ContainsKey(HookPath))
         {
             return false;
         }
@@ -85,7 +115,8 @@ public sealed class ClineProtection
                 return false;
             }
 
-            var script = BuildHookScript();
+            var runtimeKind = ActiveRuntimeKind;
+            var script = AgentNativeHookScript.Build(runtimeKind, "cline", BuildHookScript);
             if (!File.Exists(HookPath) || File.ReadAllText(HookPath) != script)
             {
                 // On Windows with Defender Controlled Folder Access enabled, writing to
@@ -104,6 +135,37 @@ public sealed class ClineProtection
                     HookPath,
                     script,
                     new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                if (!OperatingSystem.IsWindows())
+                {
+                    try
+                    {
+                        File.SetUnixFileMode(
+                            HookPath,
+                            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+                    {
+                    }
+                }
+            }
+
+            foreach (var sibling in AllAllowedHookPaths)
+            {
+                if (string.Equals(sibling, HookPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (File.Exists(sibling) &&
+                    !StorageSafety.IsReparsePointInPath(sibling) &&
+                    IsManaged(File.ReadAllText(sibling)))
+                {
+                    StorageSafety.BackupFile(sibling);
+                    File.Delete(sibling);
+                }
             }
 
             return true;
@@ -166,20 +228,23 @@ public sealed class ClineProtection
 
     public void Remove()
     {
-        try
+        foreach (var path in AllAllowedHookPaths)
         {
-            if (!File.Exists(HookPath) ||
-                StorageSafety.IsReparsePointInPath(HookPath) ||
-                !IsManaged(File.ReadAllText(HookPath)))
+            try
             {
-                return;
-            }
+                if (!File.Exists(path) ||
+                    StorageSafety.IsReparsePointInPath(path) ||
+                    !IsManaged(File.ReadAllText(path)))
+                {
+                    continue;
+                }
 
-            StorageSafety.BackupFile(HookPath);
-            File.Delete(HookPath);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
+                StorageSafety.BackupFile(path);
+                File.Delete(path);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
         }
     }
 

@@ -12,6 +12,8 @@ namespace LockTier.Presentation;
 /// </summary>
 public sealed class ClaudeProtection
 {
+    private const string ScriptStem = "locktier-claude-hook";
+
     private const string Marker = "locktier-claude-hook.py";
 
     private static readonly (string Name, bool Matcher, string? Status)[] HookEvents =
@@ -47,20 +49,28 @@ public sealed class ClaudeProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+    private ResolvedHookRuntime? HookRuntime => AgentPlatform.ResolveHookRuntime(BlackboxAgentRoot, _allowSystemPython);
 
-    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
+    private string RuntimeExecutablePath => HookRuntime?.ExecutablePath ?? AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+
+    private HookRuntimeKind ActiveRuntimeKind => HookRuntime?.Kind ?? HookRuntimeKind.Python;
+
+    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, ScriptStem + AgentPlatform.ScriptExtension(ActiveRuntimeKind));
+
+    public IReadOnlyList<string> AllAllowedHookPaths =>
+        [SettingsPath, .. AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem)];
 
     public bool IsClaudeDetected =>
         Directory.Exists(ConfigDirectory) ||
         File.Exists(SettingsPath) ||
         AgentBinaryLocator.IsClaudeAvailable();
 
-    public bool IsInstalled => File.Exists(PythonPath) && File.Exists(HookScriptPath) && HasAllHookEntries();
+    public bool IsInstalled => HookRuntime is { } rt && File.Exists(rt.ExecutablePath) && File.Exists(HookScriptPath) && HasAllHookEntries();
 
     public bool EnsureInstalled()
     {
-        if (!IsClaudeDetected || !File.Exists(PythonPath))
+        var runtime = HookRuntime;
+        if (!IsClaudeDetected || runtime is null || !File.Exists(runtime.ExecutablePath))
         {
             return false;
         }
@@ -75,7 +85,8 @@ public sealed class ClaudeProtection
             }
 
             DeleteLegacyScripts();
-            var script = AgentHookScript.Build("claude");
+            AgentPlatform.DeleteInactiveScriptVariants(BlackboxAgentRoot, ScriptStem, HookScriptPath);
+            var script = AgentNativeHookScript.Build(runtime.Kind, "claude", () => AgentHookScript.Build("claude"));
             Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
@@ -104,9 +115,12 @@ public sealed class ClaudeProtection
                 return;
             }
 
-            if (File.Exists(HookScriptPath))
+            foreach (var variant in AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem))
             {
-                File.Delete(HookScriptPath);
+                if (File.Exists(variant) && !StorageSafety.IsReparsePointInPath(variant))
+                {
+                    File.Delete(variant);
+                }
             }
 
             DeleteLegacyScripts();
@@ -209,19 +223,40 @@ public sealed class ClaudeProtection
         }
     }
 
-    private bool IsCurrentHandler(JsonObject handler) =>
-        IsOwnedHandler(handler) &&
-        handler["timeout"] is JsonValue timeoutValue &&
-        timeoutValue.TryGetValue<int>(out var timeout) &&
-        timeout == 30 &&
-        handler["args"] is JsonArray args &&
-        args.Count >= 3 &&
-        args[1] is JsonValue versionFlag &&
-        versionFlag.TryGetValue<string>(out var flag) &&
-        string.Equals(flag, "--bridge-version", StringComparison.Ordinal) &&
-        args[2] is JsonValue versionValue &&
-        versionValue.TryGetValue<string>(out var version) &&
-        string.Equals(version, AgentHookScript.Version, StringComparison.Ordinal);
+    private string[] ExpectedArgs =>
+        AgentPlatform.BuildHookArgs(ActiveRuntimeKind, HookScriptPath, "--bridge-version", AgentHookScript.Version);
+
+    private bool IsCurrentHandler(JsonObject handler)
+    {
+        if (handler["command"] is not JsonValue commandValue ||
+            !commandValue.TryGetValue<string>(out var command) ||
+            !string.Equals(command, RuntimeExecutablePath, StringComparison.OrdinalIgnoreCase) ||
+            handler["timeout"] is not JsonValue timeoutValue ||
+            !timeoutValue.TryGetValue<int>(out var timeout) ||
+            timeout != 30 ||
+            handler["args"] is not JsonArray args)
+        {
+            return false;
+        }
+
+        var expected = ExpectedArgs;
+        if (args.Count != expected.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < expected.Length; i++)
+        {
+            if (args[i] is not JsonValue val ||
+                !val.TryGetValue<string>(out var actual) ||
+                !string.Equals(actual, expected[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private bool IsOwnedHandler(JsonObject handler)
     {
@@ -236,25 +271,22 @@ public sealed class ClaudeProtection
             return true;
         }
 
-        if (handler["args"] is JsonArray legacyArgs &&
-            legacyArgs.Count >= 1 &&
-            legacyArgs[0] is JsonValue legacyScriptVal &&
-            legacyScriptVal.TryGetValue<string>(out var legacyScript) &&
-            LegacyHookIdentity.IsLegacyCommand(legacyScript))
+        if (handler["args"] is JsonArray args)
         {
-            return true;
+            foreach (var node in args)
+            {
+                if (node is JsonValue argVal && argVal.TryGetValue<string>(out var argText))
+                {
+                    if (LegacyHookIdentity.IsLegacyCommand(argText) ||
+                        AgentPlatform.ContainsManagedHookStem(argText, ScriptStem))
+                    {
+                        return true;
+                    }
+                }
+            }
         }
 
-        if (!string.Equals(command, PythonPath, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        return handler["args"] is JsonArray args &&
-               args.Count >= 1 &&
-               args[0] is JsonValue scriptValue &&
-               scriptValue.TryGetValue<string>(out var script) &&
-               string.Equals(script, HookScriptPath, StringComparison.OrdinalIgnoreCase);
+        return false;
     }
 
     private bool MergeHookEntries()
@@ -380,11 +412,12 @@ public sealed class ClaudeProtection
 
     private JsonObject BuildGroup(bool matcher, string? status)
     {
+        var argsArray = new JsonArray(ExpectedArgs.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray());
         var handler = new JsonObject
         {
             ["type"] = "command",
-            ["command"] = PythonPath,
-            ["args"] = new JsonArray(HookScriptPath, "--bridge-version", AgentHookScript.Version),
+            ["command"] = RuntimeExecutablePath,
+            ["args"] = argsArray,
             ["timeout"] = 30,
         };
         if (status is not null)

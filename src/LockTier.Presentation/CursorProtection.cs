@@ -13,6 +13,8 @@ namespace LockTier.Presentation;
 /// </summary>
 public sealed class CursorProtection
 {
+    private const string ScriptStem = "locktier-cursor-hook";
+
     private const string Marker = "locktier-cursor-hook.py";
 
     private readonly string _userProfile;
@@ -39,19 +41,27 @@ public sealed class CursorProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+    private ResolvedHookRuntime? HookRuntime => AgentPlatform.ResolveHookRuntime(BlackboxAgentRoot, _allowSystemPython);
 
-    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
+    private HookRuntimeKind ActiveRuntimeKind => HookRuntime?.Kind ?? HookRuntimeKind.Python;
 
-    private string ManagedCommand => $"\"{PythonPath}\" \"{HookScriptPath}\"";
+    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, ScriptStem + AgentPlatform.ScriptExtension(ActiveRuntimeKind));
+
+    public IReadOnlyList<string> AllAllowedHookPaths =>
+        [HooksPath, .. AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem)];
+
+    private string ManagedCommand => HookRuntime is { } rt
+        ? AgentPlatform.BuildPosixCommandLine(rt, HookScriptPath)
+        : $"\"{AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython)}\" \"{HookScriptPath}\"";
 
     public bool IsCursorDetected => Directory.Exists(ConfigDirectory) || File.Exists(HooksPath) || AgentBinaryLocator.IsCursorAvailable();
 
-    public bool IsInstalled => File.Exists(HookScriptPath) && HasHookEntry();
+    public bool IsInstalled => HookRuntime is { } rt && File.Exists(rt.ExecutablePath) && File.Exists(HookScriptPath) && HasHookEntry();
 
     public bool EnsureInstalled()
     {
-        if (!IsCursorDetected || !File.Exists(PythonPath))
+        var runtime = HookRuntime;
+        if (!IsCursorDetected || runtime is null || !File.Exists(runtime.ExecutablePath))
         {
             return false;
         }
@@ -65,7 +75,8 @@ public sealed class CursorProtection
                 return false;
             }
 
-            var script = BuildHookScript();
+            AgentPlatform.DeleteInactiveScriptVariants(BlackboxAgentRoot, ScriptStem, HookScriptPath);
+            var script = AgentNativeHookScript.Build(runtime.Kind, "cursor", BuildHookScript);
             Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
@@ -94,9 +105,12 @@ public sealed class CursorProtection
                 return;
             }
 
-            if (File.Exists(HookScriptPath))
+            foreach (var variant in AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem))
             {
-                File.Delete(HookScriptPath);
+                if (File.Exists(variant) && !StorageSafety.IsReparsePointInPath(variant))
+                {
+                    File.Delete(variant);
+                }
             }
 
             if (!File.Exists(HooksPath))
@@ -181,7 +195,11 @@ public sealed class CursorProtection
         LegacyHookIdentity.IsLegacyCommand(command);
 
     private bool IsOwnedHandler(JsonObject handler) =>
-        IsCurrentHandler(handler) || IsLegacyHandler(handler);
+        IsCurrentHandler(handler) ||
+        IsLegacyHandler(handler) ||
+        (handler["command"] is JsonValue value &&
+         value.TryGetValue<string>(out var command) &&
+         AgentPlatform.ContainsManagedHookStem(command, ScriptStem));
 
     private bool MergeHookEntry()
     {

@@ -13,6 +13,8 @@ namespace LockTier.Presentation;
 /// </summary>
 public sealed class ZCodeProtection
 {
+    private const string ScriptStem = "locktier-zcode-hook";
+
     private const string ManagedStatus = "Checking with LockTier";
 
     private static readonly (string Name, bool Matcher)[] HookEvents =
@@ -48,20 +50,28 @@ public sealed class ZCodeProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+    private ResolvedHookRuntime? HookRuntime => AgentPlatform.ResolveHookRuntime(BlackboxAgentRoot, _allowSystemPython);
 
-    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, "locktier-zcode-hook.py");
+    private HookRuntimeKind ActiveRuntimeKind => HookRuntime?.Kind ?? HookRuntimeKind.Python;
+
+    private string RuntimeExecutablePath => HookRuntime?.ExecutablePath ?? AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+
+    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, ScriptStem + AgentPlatform.ScriptExtension(ActiveRuntimeKind));
+
+    public IReadOnlyList<string> AllAllowedHookPaths =>
+        [ConfigPath, .. AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem)];
 
     public bool IsZCodeDetected =>
         Directory.Exists(ConfigDirectory) ||
         File.Exists(ConfigPath) ||
         AgentBinaryLocator.IsZCodeAvailable();
 
-    public bool IsInstalled => File.Exists(HookScriptPath) && HasAllHooks();
+    public bool IsInstalled => HookRuntime is { } rt && File.Exists(rt.ExecutablePath) && File.Exists(HookScriptPath) && HasAllHooks();
 
     public bool EnsureInstalled()
     {
-        if (!IsZCodeDetected || !File.Exists(PythonPath))
+        var runtime = HookRuntime;
+        if (!IsZCodeDetected || runtime is null || !File.Exists(runtime.ExecutablePath))
         {
             return false;
         }
@@ -75,7 +85,8 @@ public sealed class ZCodeProtection
                 return false;
             }
 
-            var script = AgentHookScript.Build("zcode");
+            AgentPlatform.DeleteInactiveScriptVariants(BlackboxAgentRoot, ScriptStem, HookScriptPath);
+            var script = AgentNativeHookScript.Build(runtime.Kind, "zcode", () => AgentHookScript.Build("zcode"));
             Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
@@ -135,11 +146,12 @@ public sealed class ZCodeProtection
                     }
                 }
 
+                var hookArgs = AgentPlatform.BuildHookArgs(runtime.Kind, HookScriptPath);
                 var handler = new JsonObject
                 {
                     ["type"] = "process",
-                    ["command"] = PythonPath,
-                    ["args"] = new JsonArray(HookScriptPath),
+                    ["command"] = runtime.ExecutablePath,
+                    ["args"] = new JsonArray(hookArgs.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()),
                     ["timeoutMs"] = 30000,
                     ["statusMessage"] = ManagedStatus,
                 };
@@ -175,10 +187,12 @@ public sealed class ZCodeProtection
                 return;
             }
 
-            if (File.Exists(HookScriptPath) &&
-                !StorageSafety.IsReparsePointInPath(HookScriptPath))
+            foreach (var variant in AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem))
             {
-                File.Delete(HookScriptPath);
+                if (File.Exists(variant) && !StorageSafety.IsReparsePointInPath(variant))
+                {
+                    File.Delete(variant);
+                }
             }
 
             var root = ReadConfig();
@@ -243,7 +257,7 @@ public sealed class ZCodeProtection
 
             return HookEvents.All(hook =>
                 events[hook.Name] is JsonArray groups &&
-                groups.OfType<JsonObject>().Any(IsOwnedGroup));
+                groups.OfType<JsonObject>().Any(IsCurrentGroup));
         }
         catch (Exception exception) when (exception is
                      IOException or UnauthorizedAccessException or JsonException)
@@ -252,24 +266,63 @@ public sealed class ZCodeProtection
         }
     }
 
+    private bool IsCurrentGroup(JsonObject group) =>
+        group["hooks"] is JsonArray handlers &&
+        handlers.OfType<JsonObject>().Any(IsCurrentHandler);
+
+    private bool IsCurrentHandler(JsonObject handler)
+    {
+        if (!(handler["type"] is JsonValue type && type.TryGetValue<string>(out var typeName)) ||
+            !string.Equals(typeName, "process", StringComparison.OrdinalIgnoreCase) ||
+            !(handler["command"] is JsonValue command && command.TryGetValue<string>(out var commandText)) ||
+            !string.Equals(commandText, RuntimeExecutablePath, StringComparison.OrdinalIgnoreCase) ||
+            handler["args"] is not JsonArray args)
+        {
+            return false;
+        }
+
+        var expected = AgentPlatform.BuildHookArgs(ActiveRuntimeKind, HookScriptPath);
+        if (args.Count != expected.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < expected.Length; i++)
+        {
+            if (args[i] is not JsonValue value ||
+                !value.TryGetValue<string>(out var arg) ||
+                !string.Equals(arg, expected[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private bool IsOwnedGroup(JsonObject group) =>
         group["hooks"] is JsonArray handlers &&
         handlers.OfType<JsonObject>().Any(IsOwnedHandler);
 
     private bool IsOwnedHandler(JsonObject handler)
     {
-        if (!(handler["type"] is JsonValue type && type.TryGetValue<string>(out var typeName)) ||
-            !string.Equals(typeName, "process", StringComparison.OrdinalIgnoreCase) ||
-            !(handler["command"] is JsonValue command && command.TryGetValue<string>(out var commandText)) ||
-            !string.Equals(commandText, PythonPath, StringComparison.OrdinalIgnoreCase) ||
-            handler["args"] is not JsonArray args)
+        if (IsCurrentHandler(handler))
         {
-            return false;
+            return true;
         }
 
-        return args.OfType<JsonValue>().Any(value =>
-            value.TryGetValue<string>(out var arg) &&
-            string.Equals(arg, HookScriptPath, StringComparison.OrdinalIgnoreCase));
+        if (handler["command"] is JsonValue command &&
+            command.TryGetValue<string>(out var commandText) &&
+            LegacyHookIdentity.IsLegacyCommand(commandText))
+        {
+            return true;
+        }
+
+        return handler["args"] is JsonArray args &&
+               args.OfType<JsonValue>().Any(value =>
+                   value.TryGetValue<string>(out var arg) &&
+                   (AgentPlatform.ContainsManagedHookStem(arg, ScriptStem) ||
+                    LegacyHookIdentity.IsLegacyCommand(arg)));
     }
 
     private JsonObject? ReadConfig()

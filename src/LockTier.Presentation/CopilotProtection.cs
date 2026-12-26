@@ -14,6 +14,8 @@ namespace LockTier.Presentation;
 /// </summary>
 public sealed class CopilotProtection
 {
+    private const string ScriptStem = "locktier-copilot-hook";
+
     private const string Marker = "locktier-copilot-hook.py";
     private const string HookFileName = "locktier.json";
 
@@ -46,9 +48,14 @@ public sealed class CopilotProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+    private ResolvedHookRuntime? HookRuntime => AgentPlatform.ResolveHookRuntime(BlackboxAgentRoot, _allowSystemPython);
 
-    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
+    private HookRuntimeKind ActiveRuntimeKind => HookRuntime?.Kind ?? HookRuntimeKind.Python;
+
+    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, ScriptStem + AgentPlatform.ScriptExtension(ActiveRuntimeKind));
+
+    public IReadOnlyList<string> AllAllowedHookPaths =>
+        [HooksPath, PreRenameHooksPath, .. AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem)];
 
     public bool IsCopilotDetected => Directory.Exists(ConfigDirectory) || AgentBinaryLocator.IsCopilotAvailable();
 
@@ -58,9 +65,12 @@ public sealed class CopilotProtection
         {
             try
             {
-                return File.Exists(HookScriptPath) &&
+                var rt = HookRuntime;
+                return rt is not null &&
+                       File.Exists(rt.ExecutablePath) &&
+                       File.Exists(HookScriptPath) &&
                        File.Exists(HooksPath) &&
-                       File.ReadAllText(HooksPath).Contains(Marker, StringComparison.Ordinal);
+                       File.ReadAllText(HooksPath).Contains(Path.GetFileName(HookScriptPath), StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -71,7 +81,8 @@ public sealed class CopilotProtection
 
     public bool EnsureInstalled()
     {
-        if (!IsCopilotDetected || !File.Exists(PythonPath))
+        var runtime = HookRuntime;
+        if (!IsCopilotDetected || runtime is null || !File.Exists(runtime.ExecutablePath))
         {
             return false;
         }
@@ -92,7 +103,8 @@ public sealed class CopilotProtection
                 return false;
             }
 
-            var script = BuildHookScript();
+            AgentPlatform.DeleteInactiveScriptVariants(BlackboxAgentRoot, ScriptStem, HookScriptPath);
+            var script = AgentNativeHookScript.Build(runtime.Kind, "copilot", BuildHookScript);
             Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
@@ -102,6 +114,7 @@ public sealed class CopilotProtection
                     new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             }
 
+            var hookArgs = AgentPlatform.BuildHookArgs(runtime.Kind, HookScriptPath);
             var hook = new JsonObject
             {
                 ["description"] = "Managed by LockTier. Local GitHub Copilot CLI guard hook.",
@@ -113,8 +126,8 @@ public sealed class CopilotProtection
                         new JsonObject
                         {
                             ["type"] = "command",
-                            ["exec"] = PythonPath,
-                            ["args"] = new JsonArray(JsonValue.Create(HookScriptPath)),
+                            ["exec"] = runtime.ExecutablePath,
+                            ["args"] = new JsonArray(hookArgs.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()),
                             ["timeoutSec"] = 10,
                         },
                     },
@@ -151,9 +164,12 @@ public sealed class CopilotProtection
                 return;
             }
 
-            if (File.Exists(HookScriptPath))
+            foreach (var variant in AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem))
             {
-                File.Delete(HookScriptPath);
+                if (File.Exists(variant) && !StorageSafety.IsReparsePointInPath(variant))
+                {
+                    File.Delete(variant);
+                }
             }
 
             if (File.Exists(HooksPath) &&

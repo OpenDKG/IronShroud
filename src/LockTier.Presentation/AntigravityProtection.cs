@@ -15,6 +15,8 @@ namespace LockTier.Presentation;
 /// </summary>
 public sealed class AntigravityProtection
 {
+    private const string ScriptStem = "locktier-antigravity-hook";
+
     private const string Marker = "locktier-antigravity-hook.py";
 
     private const string CmdWrapperMarker = "locktier-antigravity-hook.cmd";
@@ -45,15 +47,24 @@ public sealed class AntigravityProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+    private ResolvedHookRuntime? HookRuntime => AgentPlatform.ResolveHookRuntime(BlackboxAgentRoot, _allowSystemPython);
 
-    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
+    private HookRuntimeKind ActiveRuntimeKind => HookRuntime?.Kind ?? HookRuntimeKind.Python;
+
+    private string RuntimeExecutablePath => HookRuntime?.ExecutablePath ?? AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+
+    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, ScriptStem + AgentPlatform.ScriptExtension(ActiveRuntimeKind));
 
     public string HookCmdPath => Path.Combine(BlackboxAgentRoot, CmdWrapperMarker);
 
+    public IReadOnlyList<string> AllAllowedHookPaths =>
+        [HooksPath, HookCmdPath, .. AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem)];
+
     private bool RequiresCmdWrapper =>
         OperatingSystem.IsWindows() &&
-        (NeedsCmdEscaping(PythonPath) || NeedsCmdEscaping(HookScriptPath));
+        (ActiveRuntimeKind == HookRuntimeKind.PowerShell ||
+         NeedsCmdEscaping(RuntimeExecutablePath) ||
+         NeedsCmdEscaping(HookScriptPath));
 
     public bool IsAntigravityDetected =>
         Directory.Exists(Path.Combine(_userProfile, ".gemini")) ||
@@ -61,14 +72,16 @@ public sealed class AntigravityProtection
         File.Exists(Path.Combine(_localAppData, "Programs", "antigravity", "Antigravity.exe"));
 
     public bool IsInstalled =>
-        File.Exists(PythonPath) &&
+        HookRuntime is { } rt &&
+        File.Exists(rt.ExecutablePath) &&
         File.Exists(HookScriptPath) &&
         (!RequiresCmdWrapper || File.Exists(HookCmdPath)) &&
         HasOwnedHook();
 
     public bool EnsureInstalled()
     {
-        if (!IsAntigravityDetected || !File.Exists(PythonPath))
+        var runtime = HookRuntime;
+        if (!IsAntigravityDetected || runtime is null || !File.Exists(runtime.ExecutablePath))
         {
             return false;
         }
@@ -83,7 +96,8 @@ public sealed class AntigravityProtection
                 return false;
             }
 
-            var script = BuildScript();
+            AgentPlatform.DeleteInactiveScriptVariants(BlackboxAgentRoot, ScriptStem, HookScriptPath);
+            var script = AgentNativeHookScript.Build(runtime.Kind, "antigravity", BuildScript);
             Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
@@ -129,9 +143,12 @@ public sealed class AntigravityProtection
                 return;
             }
 
-            if (File.Exists(HookScriptPath))
+            foreach (var variant in AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem))
             {
-                File.Delete(HookScriptPath);
+                if (File.Exists(variant) && !StorageSafety.IsReparsePointInPath(variant))
+                {
+                    File.Delete(variant);
+                }
             }
 
             if (File.Exists(HookCmdPath))
@@ -254,7 +271,7 @@ public sealed class AntigravityProtection
                             return string.Equals(cmd, expectedCommand, StringComparison.OrdinalIgnoreCase);
                         }
 
-                        return cmd.Contains(Marker, StringComparison.OrdinalIgnoreCase);
+                        return string.Equals(cmd, expectedCommand, StringComparison.OrdinalIgnoreCase);
                     }))
                 {
                     return true;
@@ -271,7 +288,7 @@ public sealed class AntigravityProtection
 
     private string BuildHookCommand() => RequiresCmdWrapper
         ? EscapeCmdPath(HookCmdPath)
-        : $"{PythonPath} {HookScriptPath}";
+        : $"{RuntimeExecutablePath} {HookScriptPath}";
 
     private static bool NeedsCmdEscaping(string path)
     {
@@ -304,11 +321,18 @@ public sealed class AntigravityProtection
 
     private string BuildCmdWrapper()
     {
+        var scriptFile = Path.GetFileName(HookScriptPath);
+        if (ActiveRuntimeKind == HookRuntimeKind.PowerShell)
+        {
+            return $"@echo off\r\n\"{RuntimeExecutablePath}\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%~dp0{scriptFile}\" %*\r\n";
+        }
+
         var venvPython = Path.Combine(BlackboxAgentRoot, "venv", "Scripts", "python.exe");
-        var pythonInvocation = string.Equals(PythonPath, venvPython, StringComparison.OrdinalIgnoreCase)
+        var executableInvocation = ActiveRuntimeKind == HookRuntimeKind.Python &&
+                                   string.Equals(RuntimeExecutablePath, venvPython, StringComparison.OrdinalIgnoreCase)
             ? "%~dp0venv\\Scripts\\python.exe"
-            : PythonPath;
-        return $"@echo off\r\n\"{pythonInvocation}\" \"%~dp0locktier-antigravity-hook.py\" %*\r\n";
+            : RuntimeExecutablePath;
+        return $"@echo off\r\n\"{executableInvocation}\" \"%~dp0{scriptFile}\" %*\r\n";
     }
 
     private static bool HasUtf8Bom(string path)

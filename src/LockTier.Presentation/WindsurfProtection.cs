@@ -13,6 +13,8 @@ namespace LockTier.Presentation;
 /// </summary>
 public sealed class WindsurfProtection
 {
+    private const string ScriptStem = "locktier-windsurf-hook";
+
     private const string Marker = "locktier-windsurf-hook.py";
 
     private static readonly string[] Events =
@@ -46,25 +48,35 @@ public sealed class WindsurfProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+    private ResolvedHookRuntime? HookRuntime => AgentPlatform.ResolveHookRuntime(BlackboxAgentRoot, _allowSystemPython);
 
-    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
+    private HookRuntimeKind ActiveRuntimeKind => HookRuntime?.Kind ?? HookRuntimeKind.Python;
+
+    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, ScriptStem + AgentPlatform.ScriptExtension(ActiveRuntimeKind));
+
+    public IReadOnlyList<string> AllAllowedHookPaths =>
+        [HooksPath, .. AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem)];
 
     // Windows Cascade hooks run through PowerShell ("powershell" key); macOS/Linux hooks run
     // through the POSIX shell ("command" key).
     private static string CommandKey => OperatingSystem.IsWindows() ? "powershell" : "command";
 
-    private string ManagedCommand => OperatingSystem.IsWindows()
-        ? $"& \"{PythonPath}\" \"{HookScriptPath}\""
-        : $"\"{PythonPath}\" \"{HookScriptPath}\"";
+    private string ManagedCommand => HookRuntime is { } rt
+        ? (OperatingSystem.IsWindows()
+            ? AgentPlatform.BuildPowerShellCommandLine(rt, HookScriptPath)
+            : AgentPlatform.BuildPosixCommandLine(rt, HookScriptPath))
+        : (OperatingSystem.IsWindows()
+            ? $"& \"{AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython)}\" \"{HookScriptPath}\""
+            : $"\"{AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython)}\" \"{HookScriptPath}\"");
 
     public bool IsWindsurfDetected => Directory.Exists(ConfigDirectory) || File.Exists(HooksPath) || AgentBinaryLocator.IsWindsurfAvailable();
 
-    public bool IsInstalled => File.Exists(HookScriptPath) && HasHookEntry();
+    public bool IsInstalled => HookRuntime is { } rt && File.Exists(rt.ExecutablePath) && File.Exists(HookScriptPath) && HasHookEntry();
 
     public bool EnsureInstalled()
     {
-        if (!IsWindsurfDetected || !File.Exists(PythonPath))
+        var runtime = HookRuntime;
+        if (!IsWindsurfDetected || runtime is null || !File.Exists(runtime.ExecutablePath))
         {
             return false;
         }
@@ -78,7 +90,8 @@ public sealed class WindsurfProtection
                 return false;
             }
 
-            var script = BuildHookScript();
+            AgentPlatform.DeleteInactiveScriptVariants(BlackboxAgentRoot, ScriptStem, HookScriptPath);
+            var script = AgentNativeHookScript.Build(runtime.Kind, "windsurf", BuildHookScript);
             Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
@@ -107,9 +120,12 @@ public sealed class WindsurfProtection
                 return;
             }
 
-            if (File.Exists(HookScriptPath))
+            foreach (var variant in AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem))
             {
-                File.Delete(HookScriptPath);
+                if (File.Exists(variant) && !StorageSafety.IsReparsePointInPath(variant))
+                {
+                    File.Delete(variant);
+                }
             }
 
             if (!File.Exists(HooksPath))
@@ -220,7 +236,11 @@ public sealed class WindsurfProtection
         LegacyHookIdentity.IsLegacyCommand(command);
 
     private bool IsOwnedHandler(JsonObject handler) =>
-        IsCurrentHandler(handler) || IsLegacyHandler(handler);
+        IsCurrentHandler(handler) ||
+        IsLegacyHandler(handler) ||
+        (handler[CommandKey] is JsonValue value &&
+         value.TryGetValue<string>(out var command) &&
+         AgentPlatform.ContainsManagedHookStem(command, ScriptStem));
 
     private bool MergeHookEntries()
     {
@@ -258,7 +278,7 @@ public sealed class WindsurfProtection
 
             for (var i = handlers.Count - 1; i >= 0; i--)
             {
-                if (handlers[i] is JsonObject existingHandler && IsLegacyHandler(existingHandler))
+                if (handlers[i] is JsonObject existingHandler && IsOwnedHandler(existingHandler) && !IsCurrentHandler(existingHandler))
                 {
                     handlers.RemoveAt(i);
                 }

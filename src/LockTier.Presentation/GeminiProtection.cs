@@ -14,6 +14,8 @@ namespace LockTier.Presentation;
 /// </summary>
 public sealed class GeminiProtection
 {
+    private const string ScriptStem = "locktier-gemini-hook";
+
     private const string Marker = "locktier-gemini-hook.py";
 
     private readonly string _userProfile;
@@ -40,19 +42,27 @@ public sealed class GeminiProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+    private ResolvedHookRuntime? HookRuntime => AgentPlatform.ResolveHookRuntime(BlackboxAgentRoot, _allowSystemPython);
 
-    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
+    private HookRuntimeKind ActiveRuntimeKind => HookRuntime?.Kind ?? HookRuntimeKind.Python;
 
-    private string ManagedCommand => $"\"{PythonPath}\" \"{HookScriptPath}\"";
+    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, ScriptStem + AgentPlatform.ScriptExtension(ActiveRuntimeKind));
+
+    public IReadOnlyList<string> AllAllowedHookPaths =>
+        [SettingsPath, .. AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem)];
+
+    private string ManagedCommand => HookRuntime is { } rt
+        ? AgentPlatform.BuildPosixCommandLine(rt, HookScriptPath)
+        : $"\"{AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython)}\" \"{HookScriptPath}\"";
 
     public bool IsGeminiDetected => File.Exists(SettingsPath) || AgentBinaryLocator.IsGeminiAvailable();
 
-    public bool IsInstalled => File.Exists(HookScriptPath) && HasHookEntry();
+    public bool IsInstalled => HookRuntime is { } rt && File.Exists(rt.ExecutablePath) && File.Exists(HookScriptPath) && HasHookEntry();
 
     public bool EnsureInstalled()
     {
-        if (!IsGeminiDetected || !File.Exists(PythonPath))
+        var runtime = HookRuntime;
+        if (!IsGeminiDetected || runtime is null || !File.Exists(runtime.ExecutablePath))
         {
             return false;
         }
@@ -66,7 +76,8 @@ public sealed class GeminiProtection
                 return false;
             }
 
-            var script = BuildHookScript();
+            AgentPlatform.DeleteInactiveScriptVariants(BlackboxAgentRoot, ScriptStem, HookScriptPath);
+            var script = AgentNativeHookScript.Build(runtime.Kind, "gemini", BuildHookScript);
             Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
@@ -95,9 +106,12 @@ public sealed class GeminiProtection
                 return;
             }
 
-            if (File.Exists(HookScriptPath))
+            foreach (var variant in AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem))
             {
-                File.Delete(HookScriptPath);
+                if (File.Exists(variant) && !StorageSafety.IsReparsePointInPath(variant))
+                {
+                    File.Delete(variant);
+                }
             }
 
             if (!File.Exists(SettingsPath))
@@ -208,7 +222,11 @@ public sealed class GeminiProtection
         LegacyHookIdentity.IsLegacyCommand(command);
 
     private bool IsOwnedHandler(JsonObject handler) =>
-        IsCurrentHandler(handler) || IsLegacyHandler(handler);
+        IsCurrentHandler(handler) ||
+        IsLegacyHandler(handler) ||
+        (handler["command"] is JsonValue value &&
+         value.TryGetValue<string>(out var command) &&
+         AgentPlatform.ContainsManagedHookStem(command, ScriptStem));
 
     private bool MergeHookEntry()
     {

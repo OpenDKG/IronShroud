@@ -15,6 +15,8 @@ namespace LockTier.Presentation;
 /// </summary>
 public sealed class DeepSeekProtection
 {
+    private const string ScriptStem = "locktier-deepseek-hook";
+
     private const string ManagedStatus = "Checking with LockTier";
     private const string PatchBegin = "# LockTier DeepSeek hook bridge (managed). Do not edit this block by hand.";
     private const string PatchEnd = "# End LockTier DeepSeek hook bridge.";
@@ -67,11 +69,18 @@ public sealed class DeepSeekProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+    private ResolvedHookRuntime? HookRuntime => AgentPlatform.ResolveHookRuntime(BlackboxAgentRoot, _allowSystemPython);
 
-    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, "locktier-deepseek-hook.py");
+    private HookRuntimeKind ActiveRuntimeKind => HookRuntime?.Kind ?? HookRuntimeKind.Python;
 
-    private string ManagedCommand => $"\"{PythonPath}\" \"{HookScriptPath}\"";
+    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, ScriptStem + AgentPlatform.ScriptExtension(ActiveRuntimeKind));
+
+    public IReadOnlyList<string> AllAllowedHookPaths =>
+        [HooksPath, PatchPath, .. AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem)];
+
+    private string ManagedCommand => HookRuntime is { } rt
+        ? AgentPlatform.BuildPosixCommandLine(rt, HookScriptPath)
+        : $"\"{AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython)}\" \"{HookScriptPath}\"";
 
     public bool IsDeepSeekDetected =>
         Directory.Exists(DshHome) ||
@@ -80,6 +89,7 @@ public sealed class DeepSeekProtection
 
     /// <summary>True when the hook file and bridge mount are present.</summary>
     public bool IsConfigured =>
+        HookRuntime is { } rt && File.Exists(rt.ExecutablePath) && File.Exists(HookScriptPath) &&
         File.Exists(HooksPath) && HasAllHooks() && HasPatchBlock();
 
     /// <summary>
@@ -121,7 +131,8 @@ public sealed class DeepSeekProtection
 
     public bool EnsureInstalled()
     {
-        if (!IsDeepSeekDetected || !File.Exists(PythonPath))
+        var runtime = HookRuntime;
+        if (!IsDeepSeekDetected || runtime is null || !File.Exists(runtime.ExecutablePath))
         {
             return false;
         }
@@ -136,7 +147,8 @@ public sealed class DeepSeekProtection
                 return false;
             }
 
-            var script = AgentHookScript.Build("deepseek");
+            AgentPlatform.DeleteInactiveScriptVariants(BlackboxAgentRoot, ScriptStem, HookScriptPath);
+            var script = AgentNativeHookScript.Build(runtime.Kind, "deepseek", () => AgentHookScript.Build("deepseek"));
             Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
@@ -214,10 +226,12 @@ public sealed class DeepSeekProtection
                 return;
             }
 
-            if (File.Exists(HookScriptPath) &&
-                !StorageSafety.IsReparsePointInPath(HookScriptPath))
+            foreach (var variant in AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem))
             {
-                File.Delete(HookScriptPath);
+                if (File.Exists(variant) && !StorageSafety.IsReparsePointInPath(variant))
+                {
+                    File.Delete(variant);
+                }
             }
 
             var root = ReadHooks();
@@ -274,7 +288,7 @@ public sealed class DeepSeekProtection
             var root = ReadHooks();
             return root is not null && HookEvents.All(hook =>
                 root[hook.Name] is JsonArray groups &&
-                groups.OfType<JsonObject>().Any(IsOwnedGroup));
+                groups.OfType<JsonObject>().Any(IsCurrentGroup));
         }
         catch (Exception exception) when (exception is
                      IOException or UnauthorizedAccessException or JsonException)
@@ -283,17 +297,28 @@ public sealed class DeepSeekProtection
         }
     }
 
-    private bool IsOwnedGroup(JsonObject group) =>
+    private bool IsCurrentGroup(JsonObject group) =>
         group["hooks"] is JsonArray handlers &&
-        handlers.OfType<JsonObject>().Any(IsOwnedHandler);
+        handlers.OfType<JsonObject>().Any(IsCurrentHandler);
 
-    private bool IsOwnedHandler(JsonObject handler) =>
+    private bool IsCurrentHandler(JsonObject handler) =>
         handler["type"] is JsonValue type &&
         type.TryGetValue<string>(out var typeName) &&
         string.Equals(typeName, "command", StringComparison.OrdinalIgnoreCase) &&
         handler["command"] is JsonValue command &&
         command.TryGetValue<string>(out var commandText) &&
         string.Equals(commandText, ManagedCommand, StringComparison.OrdinalIgnoreCase);
+
+    private bool IsOwnedGroup(JsonObject group) =>
+        group["hooks"] is JsonArray handlers &&
+        handlers.OfType<JsonObject>().Any(IsOwnedHandler);
+
+    private bool IsOwnedHandler(JsonObject handler) =>
+        IsCurrentHandler(handler) ||
+        (handler["command"] is JsonValue command &&
+         command.TryGetValue<string>(out var commandText) &&
+         (AgentPlatform.ContainsManagedHookStem(commandText, ScriptStem) ||
+          LegacyHookIdentity.IsLegacyCommand(commandText)));
 
     private JsonObject? ReadHooks()
     {

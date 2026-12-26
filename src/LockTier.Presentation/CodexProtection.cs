@@ -13,6 +13,8 @@ namespace LockTier.Presentation;
 /// </summary>
 public sealed class CodexProtection
 {
+    private const string ScriptStem = "locktier-codex-hook";
+
     private const string Marker = "locktier-codex-hook.py";
 
     private static readonly (string Name, bool Matcher, string? Status)[] HookEvents =
@@ -50,19 +52,30 @@ public sealed class CodexProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
+    private ResolvedHookRuntime? HookRuntime => AgentPlatform.ResolveHookRuntime(BlackboxAgentRoot, _allowSystemPython);
 
-    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
+    private HookRuntimeKind ActiveRuntimeKind => HookRuntime?.Kind ?? HookRuntimeKind.Python;
 
-    private string ManagedCommand =>
-        $"{QuotePosix(PythonPath)} {QuotePosix(HookScriptPath)} --bridge-version {AgentHookScript.Version}";
+    public string HookScriptPath => Path.Combine(BlackboxAgentRoot, ScriptStem + AgentPlatform.ScriptExtension(ActiveRuntimeKind));
 
-    private string BaseManagedCommand => $"{QuotePosix(PythonPath)} {QuotePosix(HookScriptPath)}";
+    public IReadOnlyList<string> AllAllowedHookPaths =>
+        [HooksPath, .. AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem)];
 
-    private string ManagedCommandWindows =>
-        $"& {QuotePowerShell(PythonPath)} {QuotePowerShell(HookScriptPath)} --bridge-version {AgentHookScript.Version}";
+    private string ManagedCommand => HookRuntime is { } rt
+        ? AgentPlatform.BuildPosixCommandLine(rt, HookScriptPath, "--bridge-version", AgentHookScript.Version)
+        : $"{QuotePosix(AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython))} {QuotePosix(HookScriptPath)} --bridge-version {AgentHookScript.Version}";
 
-    private string BaseManagedCommandWindows => $"& {QuotePowerShell(PythonPath)} {QuotePowerShell(HookScriptPath)}";
+    private string BaseManagedCommand => HookRuntime is { } rt
+        ? AgentPlatform.BuildPosixCommandLine(rt, HookScriptPath)
+        : $"{QuotePosix(AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython))} {QuotePosix(HookScriptPath)}";
+
+    private string ManagedCommandWindows => HookRuntime is { } rt
+        ? AgentPlatform.BuildPowerShellCommandLine(rt, HookScriptPath, "--bridge-version", AgentHookScript.Version)
+        : $"& {QuotePowerShell(AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython))} {QuotePowerShell(HookScriptPath)} --bridge-version {AgentHookScript.Version}";
+
+    private string BaseManagedCommandWindows => HookRuntime is { } rt
+        ? AgentPlatform.BuildPowerShellCommandLine(rt, HookScriptPath)
+        : $"& {QuotePowerShell(AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython))} {QuotePowerShell(HookScriptPath)}";
 
     private static bool IsSafeDoubleQuoted(string value) =>
         value.IndexOfAny(['$', '`', '"', '\r', '\n', '\u2018', '\u2019', '\u201A', '\u201B', '\u201C', '\u201D', '\u201E', '\u201F']) < 0 &&
@@ -102,14 +115,15 @@ public sealed class CodexProtection
         File.Exists(HooksPath) ||
         AgentBinaryLocator.IsCodexAvailable();
 
-    public bool IsInstalled => File.Exists(PythonPath) && File.Exists(HookScriptPath) && HasAllHookEntries();
+    public bool IsInstalled => HookRuntime is { } rt && File.Exists(rt.ExecutablePath) && File.Exists(HookScriptPath) && HasAllHookEntries();
 
     public CodexTrustState TrustState =>
         new CodexTrustInspector(HooksPath, ConfigPath, ManagedCommand, HookScriptPath).Inspect();
 
     public bool EnsureInstalled()
     {
-        if (!IsCodexDetected || !File.Exists(PythonPath))
+        var runtime = HookRuntime;
+        if (!IsCodexDetected || runtime is null || !File.Exists(runtime.ExecutablePath))
         {
             return false;
         }
@@ -124,7 +138,8 @@ public sealed class CodexProtection
             }
 
             DeleteLegacyScripts();
-            var script = AgentHookScript.Build("codex");
+            AgentPlatform.DeleteInactiveScriptVariants(BlackboxAgentRoot, ScriptStem, HookScriptPath);
+            var script = AgentNativeHookScript.Build(runtime.Kind, "codex", () => AgentHookScript.Build("codex"));
             Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
@@ -149,9 +164,12 @@ public sealed class CodexProtection
                 return;
             }
 
-            if (File.Exists(HookScriptPath))
+            foreach (var variant in AgentPlatform.ManagedScriptVariants(BlackboxAgentRoot, ScriptStem))
             {
-                File.Delete(HookScriptPath);
+                if (File.Exists(variant) && !StorageSafety.IsReparsePointInPath(variant))
+                {
+                    File.Delete(variant);
+                }
             }
 
             DeleteLegacyScripts();
@@ -268,7 +286,9 @@ public sealed class CodexProtection
         var command = ReadString(handler, "command");
         var commandWindows = ReadString(handler, "commandWindows");
         if (LegacyHookIdentity.IsLegacyCommand(command) ||
-            LegacyHookIdentity.IsLegacyCommand(commandWindows))
+            LegacyHookIdentity.IsLegacyCommand(commandWindows) ||
+            AgentPlatform.ContainsManagedHookStem(command, ScriptStem) ||
+            AgentPlatform.ContainsManagedHookStem(commandWindows, ScriptStem))
         {
             return true;
         }
