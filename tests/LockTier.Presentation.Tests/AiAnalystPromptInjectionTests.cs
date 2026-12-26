@@ -9,6 +9,7 @@ using Xunit;
 
 namespace LockTier.Presentation.Tests;
 
+[Collection("R95StrictOffline")]
 public sealed class AiAnalystPromptInjectionTests
 {
     [Fact]

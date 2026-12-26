@@ -9,6 +9,7 @@ using Xunit;
 
 namespace LockTier.Presentation.Tests;
 
+[Collection("R95StrictOffline")]
 public sealed class LayersTenToTwelveAndPart24Tests
 {
     // --- Layer 10: Clipboard & ClickFix Shield ---
