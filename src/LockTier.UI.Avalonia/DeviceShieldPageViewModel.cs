@@ -7,6 +7,7 @@ using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LockTier.Core;
 using LockTier.Presentation;
 
 namespace LockTier.UI.Avalonia;
@@ -850,7 +851,7 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
 
         try
         {
-            var license = LockTierLicenseStore.LoadCurrent();
+            var license = LockTierLicenseVerifier.LoadFromMachineOrEnvironment(null);
             var shields = new RuntimeShieldsCatalog();
             var paymentGuard = AgentPaymentGuardEngine.CreateFromStore();
             var token = _vault.ListSecrets().Count > 0
@@ -861,14 +862,14 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
                 upstreamUri,
                 mode: "block",
                 redactSecrets: true,
-                shields: shields,
+                runtimeShields: shields,
                 bloom: null,
                 license: license,
-                enablePiiDlp: license.HasPiiDlpEntitlement,
+                enablePiiDlp: license.HasFeature("pii-dlp"),
                 gatewayAuthToken: string.IsNullOrWhiteSpace(token) ? null : token,
                 secretVault: _vault,
                 paymentGuard: paymentGuard,
-                enableInboundPiiDlp: license.HasPiiDlpEntitlement,
+                enableInboundPiiDlp: license.HasFeature("pii-dlp"),
                 enableSemanticShield: true);
 
             var cts = new CancellationTokenSource();
