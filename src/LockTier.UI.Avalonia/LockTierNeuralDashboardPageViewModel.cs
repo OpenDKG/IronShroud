@@ -101,6 +101,17 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     private bool _disposed;
     private string _activeModelVersion = "1.1.0";
     private Func<NeuralFindingRow, string, string>? _enterpriseOcsfFormatter;
+    private Func<bool>? _enterpriseOcsfLicenseCheck;
+    private static readonly System.Net.Http.HttpClient SiemWebhookHttp = new(new System.Net.Http.SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        ConnectTimeout = TimeSpan.FromSeconds(3),
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+    }, disposeHandler: true)
+    {
+        Timeout = TimeSpan.FromSeconds(5),
+    };
     private readonly Dictionary<string, DateTimeOffset> _observedFlows = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> _recentFindingDedupe = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, NeuralTrackedEntityRow> _trackedEntityMap = new(StringComparer.OrdinalIgnoreCase);
@@ -546,7 +557,26 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         }
     }
 
-    public bool HasEnterpriseOcsf => _enterpriseOcsfFormatter is not null;
+    public Func<bool>? EnterpriseOcsfLicenseCheck
+    {
+        get => _enterpriseOcsfLicenseCheck;
+        set
+        {
+            _enterpriseOcsfLicenseCheck = value;
+            OnPropertyChanged(nameof(HasEnterpriseOcsf));
+        }
+    }
+
+    public bool HasEnterpriseOcsf =>
+        _enterpriseOcsfFormatter is not null &&
+        (_enterpriseOcsfLicenseCheck?.Invoke() ?? true);
+
+    internal void NotifyLicenseStateChanged()
+    {
+        OnPropertyChanged(nameof(HasEnterpriseOcsf));
+        OnPropertyChanged(nameof(IsMdmEnforced));
+        OnPropertyChanged(nameof(MdmStatusText));
+    }
 
     public ObservableCollection<NeuralFindingRow> Findings { get; } = [];
 
@@ -989,8 +1019,55 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     [RelayCommand]
     private async Task DownloadSignedModelAsync()
     {
+        var saved = _settingsStore.Load();
+        var modelDir = _client.ResolveModelDirectory(saved);
+        var localVerify = NeuralModelVerifier.VerifyBundle(modelDir);
+        if (localVerify.IsValid)
+        {
+            _activeModelVersion = localVerify.ModelVersion;
+            ActionStatus = $"Checking guard.opendkg.org for updates newer than signed v{_activeModelVersion}…";
+            HasActionStatus = true;
+
+            var (updateAvailable, latestVersion, baseUrl) = await _client.CheckForModelUpdateAsync(_activeModelVersion).ConfigureAwait(true);
+            if (!updateAvailable)
+            {
+                ModelBundleSummaryText = $"ECDSA P-256 verified · {localVerify.Summary}";
+                StatusBadge = _client.IsRunning ? $"RUNNING · v{_activeModelVersion}" : $"READY · v{_activeModelVersion}";
+                ActionStatus = $"LockTier Neural model v{_activeModelVersion} is already up to date (no restart needed; live counters preserved).";
+                HasActionStatus = true;
+                return;
+            }
+
+            StatusBadge = "DOWNLOADING…";
+            ActionStatus = $"Downloading signed LockTier Neural v{latestVersion ?? "latest"} bundle from guard.opendkg.org…";
+            var (okUpd, msgUpd, _) = await _client.DownloadSignedBundleAsync(baseUrlOverride: baseUrl).ConfigureAwait(true);
+            ActionStatus = msgUpd;
+            HasActionStatus = true;
+            if (okUpd)
+            {
+                if (!string.IsNullOrWhiteSpace(latestVersion))
+                {
+                    _activeModelVersion = latestVersion;
+                }
+
+                ModelBundleSummaryText = msgUpd;
+                StatusBadge = NeuralEnabled ? "STARTING" : $"VERIFIED · v{_activeModelVersion}";
+                if (NeuralEnabled)
+                {
+                    _client.Stop();
+                    await StartNeuralAsync().ConfigureAwait(true);
+                }
+            }
+            else
+            {
+                StatusBadge = _client.IsRunning ? $"RUNNING · v{_activeModelVersion}" : "DOWNLOAD FAILED";
+            }
+
+            return;
+        }
+
         StatusBadge = "DOWNLOADING…";
-        ActionStatus = "Downloading ECDSA P-256 signed LockTier Neural v1.1.0 bundle (~4.9 MB) from guard.opendkg.org…";
+        ActionStatus = "Downloading ECDSA P-256 signed LockTier Neural bundle (~4.9 MB) from guard.opendkg.org…";
         HasActionStatus = true;
 
         var (ok, message, _) = await _client.DownloadSignedBundleAsync().ConfigureAwait(true);
@@ -998,8 +1075,14 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
         HasActionStatus = true;
         if (ok)
         {
+            var reverify = NeuralModelVerifier.VerifyBundle(_client.ResolveModelDirectory(_settingsStore.Load()));
+            if (reverify.IsValid)
+            {
+                _activeModelVersion = reverify.ModelVersion;
+            }
+
             ModelBundleSummaryText = message;
-            StatusBadge = NeuralEnabled ? "STARTING" : "VERIFIED";
+            StatusBadge = NeuralEnabled ? "STARTING" : $"VERIFIED · v{_activeModelVersion}";
             if (NeuralEnabled)
             {
                 _client.Stop();
@@ -1401,11 +1484,46 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     {
         var row = SelectedFinding;
         var formatter = _enterpriseOcsfFormatter;
-        if (row is null || formatter is null) return;
+        if (row is null || formatter is null || !HasEnterpriseOcsf) return;
         var ocsfJson = formatter(row, _activeModelVersion);
         await _ui.CopyTextAsync(ocsfJson, CancellationToken.None).ConfigureAwait(true);
         CopyStatusText = "Copied secret-free OCSF v1.1 Detection Finding JSON to clipboard.";
         HasCopyStatus = true;
+    }
+
+    private void TryEmitOcsfToSiemWebhook(NeuralFindingRow row)
+    {
+        if (!HasEnterpriseOcsf || _enterpriseOcsfFormatter is null)
+        {
+            return;
+        }
+
+        if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
+        {
+            return;
+        }
+
+        var license = LockTier.Core.LockTierLicenseVerifier.LoadFromMachineOrEnvironment();
+        var siemUri = EnterpriseAdminConfigStore.TryResolveSiemWebhookUri(license);
+        if (siemUri is null)
+        {
+            return;
+        }
+
+        var ocsfJson = _enterpriseOcsfFormatter(row, _activeModelVersion);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, siemUri);
+                req.Content = new System.Net.Http.StringContent(ocsfJson, System.Text.Encoding.UTF8, "application/json");
+                using var resp = await SiemWebhookHttp.SendAsync(req).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Best-effort non-blocking SIEM delivery; never stall local detection UI.
+            }
+        });
     }
 
     private async Task StartNeuralAsync()
@@ -1595,6 +1713,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             RebuildFilteredFindings();
             if (score.HighConfidence)
             {
+                TryEmitOcsfToSiemWebhook(row);
                 var pct = Math.Round(score.RiskScore * 100.0);
                 LockTierAlertService.Show(
                     $"Neural AI alert ({pct:0}% · {score.Family})",

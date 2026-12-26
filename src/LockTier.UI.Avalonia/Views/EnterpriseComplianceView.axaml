@@ -8,9 +8,9 @@
       <!-- Header -->
       <Border Classes="card" Padding="24">
         <StackPanel Spacing="8">
-          <controls:LockTierSelectableTextBlock Text="ENTERPRISE GOVERNANCE &amp; AUDIT" Classes="kpi-label" />
+          <controls:LockTierSelectableTextBlock Text="COMMERCIAL GOVERNANCE &amp; AUDIT" Classes="kpi-label" />
           <controls:LockTierSelectableTextBlock Text="Policies &amp; Compliance" Classes="page-title" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-          <controls:LockTierSelectableTextBlock Text="Configure 2-Way PII DLP &amp; curated industry packs, govern local AI/MCP servers against an org allowlist, and export 1-click tamper-evident Compliance Evidence Bundles (EU AI Act, NIS2, DORA, SOC 2, ISO 27001/42001, HIPAA, GDPR, UAE PDPL &amp; CBUAE)."
+          <controls:LockTierSelectableTextBlock Text="Configure 2-Way PII DLP (Pro+), Industry DLP packs &amp; Shadow MCP Allowlist (Team+), and 1-click signed Compliance Evidence Bundles (Enterprise — EU AI Act, NIS2, DORA, SOC 2, ISO 27001/42001, HIPAA, GDPR, UAE PDPL &amp; CBUAE)."
                                                   FontSize="12" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" MaxWidth="820" HorizontalAlignment="Left" />
 
           <!-- Feedback Banner -->
@@ -31,19 +31,19 @@
                     Data="{DynamicResource LockTier.Icon.Compliance}"
                     VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Spacing="3">
-            <controls:LockTierSelectableTextBlock Text="Enterprise Policies &amp; Compliance Locked" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-            <controls:LockTierSelectableTextBlock Text="Activate an offline islic1. license key in License &amp; Fleet to unlock 2-Way PII DLP packs, Approved MCP Allowlist enforcement, and Compliance Evidence Bundle exports."
+            <controls:LockTierSelectableTextBlock Text="Commercial Policies &amp; Compliance Locked" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <controls:LockTierSelectableTextBlock Text="Activate an offline islic1. license key in License &amp; Fleet: Pro unlocks 2-Way PII DLP; Team unlocks Industry DLP packs &amp; Approved MCP Allowlist; Enterprise unlocks signed Compliance Evidence Bundles."
                                                     FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
           </StackPanel>
         </Grid>
       </Border>
 
-      <!-- Section A: 2-Way PII DLP & Curated Industry DLP Packs -->
-      <Grid ColumnDefinitions="*,16,*" IsEnabled="{Binding IsEnterpriseUnlocked}">
-        <Border Grid.Column="0" Classes="card" Padding="20">
+      <!-- Section A: 2-Way PII DLP (Pro+) & Curated Industry DLP Packs (Team+) -->
+      <Grid ColumnDefinitions="*,16,*">
+        <Border Grid.Column="0" Classes="card" Padding="20" IsEnabled="{Binding HasPiiDlp}">
           <StackPanel Spacing="12">
             <StackPanel Spacing="2">
-              <controls:LockTierSelectableTextBlock Text="AI GATEWAY &amp; DATA LOSS PREVENTION" Classes="kpi-label" />
+              <controls:LockTierSelectableTextBlock Text="AI GATEWAY &amp; DATA LOSS PREVENTION (PRO+)" Classes="kpi-label" />
               <controls:LockTierSelectableTextBlock Text="2-Way PII DLP &amp; Circuit Breaker" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
             </StackPanel>
             <controls:LockTierSelectableTextBlock Text="Redacts secrets, cards, IBANs, and SSNs in both outbound prompts and inbound tool outputs, combined with local offline semantic prompt-injection scoring."
@@ -80,21 +80,21 @@
                 </StackPanel>
                 <controls:LockTierSelectableTextBlock Text="Auto-lockdown agent session after N blocked probes" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" />
               </StackPanel>
-              <NumericUpDown Grid.Column="1" Value="{Binding CircuitBreakerMaxDenials, Mode=TwoWay}" IsEnabled="{Binding CanEditCircuitBreaker}" Minimum="1" Maximum="100" Increment="1" Width="110" />
+              <NumericUpDown Grid.Column="1" Value="{Binding CircuitBreakerMaxDenialsDecimal, Mode=TwoWay}" IsEnabled="{Binding CanEditCircuitBreaker}" Minimum="1" Maximum="100" Increment="1" FormatString="0" Width="110" />
             </Grid>
 
             <Button Content="Save DLP Policy" Command="{Binding SaveDlpSettingsCommand}" Classes="primary" Padding="14,7" FontSize="11" HorizontalAlignment="Left" Margin="0,4,0,0" />
           </StackPanel>
         </Border>
 
-        <!-- Right: Industry DLP Packs -->
-        <Border Grid.Column="2" Classes="card" Padding="20">
+        <!-- Right: Industry DLP Packs (Team+) -->
+        <Border Grid.Column="2" Classes="card" Padding="20" IsEnabled="{Binding HasCustomDlpRules}">
           <StackPanel Spacing="12">
             <StackPanel Spacing="2">
-              <controls:LockTierSelectableTextBlock Text="CURATED REDOS-PROOF POLICY PACKS" Classes="kpi-label" />
+              <controls:LockTierSelectableTextBlock Text="CURATED REDOS-PROOF POLICY PACKS (TEAM+)" Classes="kpi-label" />
               <controls:LockTierSelectableTextBlock Text="Industry DLP Rule Packs" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
             </StackPanel>
-            <controls:LockTierSelectableTextBlock Text="Select vertical packs to export linear-time (NonBacktracking) regex rules directly to dlp-rules.json."
+            <controls:LockTierSelectableTextBlock Text="{Binding DlpPacksTierNote}"
                                                     FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
 
             <ItemsControl ItemsSource="{Binding DlpPacks}">
@@ -102,9 +102,14 @@
                 <DataTemplate>
                   <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1" CornerRadius="2" Padding="10,8" Margin="0,0,0,8">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                      <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                      <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanToggle}" VerticalAlignment="Top" Margin="0,2,0,0" />
                       <StackPanel Grid.Column="1" Spacing="2">
-                        <controls:LockTierSelectableTextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <controls:LockTierSelectableTextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                          <Border IsVisible="{Binding IsLockedByIt}" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="2" Padding="5,1" VerticalAlignment="Center">
+                            <TextBlock Text="MDM" FontSize="8.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+                          </Border>
+                        </StackPanel>
                         <controls:LockTierSelectableTextBlock Text="{Binding Subtitle}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
                       </StackPanel>
                       <StackPanel Grid.Column="2" HorizontalAlignment="Right" Spacing="2">
@@ -125,12 +130,12 @@
         </Border>
       </Grid>
 
-      <!-- Section B: Shadow AI Inventory & Approved MCP Allowlist -->
+      <!-- Section B: Shadow AI Inventory & Approved MCP Allowlist (Team+) -->
       <Border Classes="card" Padding="20">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <StackPanel Grid.Column="0" Spacing="2">
-              <controls:LockTierSelectableTextBlock Text="SHADOW AI GOVERNANCE (100% OFFLINE)" Classes="kpi-label" />
+              <controls:LockTierSelectableTextBlock Text="SHADOW AI GOVERNANCE (100% OFFLINE · TEAM+)" Classes="kpi-label" />
               <controls:LockTierSelectableTextBlock Text="Local MCP Inventory &amp; Approved Allowlist" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
             </StackPanel>
             <Button Grid.Column="1" Content="Scan Local AI &amp; MCP Assets" Command="{Binding ScanLocalMcpAssetsCommand}" Padding="14,7" FontSize="11" VerticalAlignment="Top" />
@@ -138,7 +143,7 @@
 
           <controls:LockTierSelectableTextBlock Text="{Binding McpSummaryText}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
 
-          <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding IsEnterpriseUnlocked}">
+          <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding HasMcpGovernance}">
             <CheckBox Content="Enforce Approved MCP Allowlist (block unapproved MCP servers via mcp-wrap)"
                       IsChecked="{Binding EnforceApprovedMcpOnly, Mode=TwoWay}"
                       IsEnabled="{Binding CanEditMcpAllowlist}" FontSize="12" />
@@ -166,7 +171,7 @@
                             Content="{Binding ActionButtonLabel}"
                             Command="{Binding $parent[UserControl].DataContext.ToggleApproveMcpCommand}"
                             CommandParameter="{Binding}"
-                            IsEnabled="{Binding $parent[UserControl].DataContext.IsEnterpriseUnlocked}"
+                            IsEnabled="{Binding $parent[UserControl].DataContext.CanEditMcpAllowlist}"
                             Padding="12,5" FontSize="11" VerticalAlignment="Center" />
                   </Grid>
                 </Border>
@@ -178,20 +183,21 @@
         </StackPanel>
       </Border>
 
-      <!-- Section C: 1-Click Compliance Evidence Bundle (.zip) -->
-      <Border Classes="card" Padding="20" IsEnabled="{Binding IsEnterpriseUnlocked}">
+      <!-- Section C: 1-Click Compliance Evidence Bundle (.zip) (Enterprise) -->
+      <Border Classes="card" Padding="20" IsEnabled="{Binding HasComplianceBundles}">
         <StackPanel Spacing="12">
           <StackPanel Spacing="2">
-            <controls:LockTierSelectableTextBlock Text="AUDITOR-READY EVIDENCE EXPORT" Classes="kpi-label" />
-            <controls:LockTierSelectableTextBlock Text="1-Click Compliance Evidence Bundle (.zip)" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
+            <controls:LockTierSelectableTextBlock Text="AUDITOR-READY EVIDENCE EXPORT (ENTERPRISE)" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="1-Click Signed Compliance Evidence Bundle (.zip)" Classes="section-title" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
           </StackPanel>
-          <controls:LockTierSelectableTextBlock Text="Packages evidence.json, COMPLIANCE_REPORT.md, mcp-receipts-status.json, and SHA256SUMS.txt mapped to EU AI Act, NIS2, DORA, SOC 2, ISO 27001/42001, HIPAA, GDPR, UAE PDPL, and CBUAE. Strictly excludes all secrets, bearer tokens, license blobs, and prompt text."
+          <controls:LockTierSelectableTextBlock Text="{Binding ComplianceBundleTierNote}"
                                                   FontSize="11.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
 
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Button Content="Export Compliance Bundle (.zip)" Command="{Binding ExportComplianceBundleCommand}" Classes="primary" Padding="16,8" FontSize="11.5" />
-            <Button Content="Open Compliance Folder" Command="{Binding OpenComplianceFolderCommand}" Padding="14,8" FontSize="11.5" />
-          </StackPanel>
+          <WrapPanel Orientation="Horizontal">
+            <Button Content="Export Compliance Bundle (.zip)" Command="{Binding ExportComplianceBundleCommand}" Classes="primary" Padding="16,8" Margin="0,0,10,6" FontSize="11.5" />
+            <Button Content="Verify Latest Bundle (ECDSA)" Command="{Binding VerifyLatestComplianceBundleCommand}" Padding="14,8" Margin="0,0,10,6" FontSize="11.5" />
+            <Button Content="Open Compliance Folder" Command="{Binding OpenComplianceFolderCommand}" Padding="14,8" Margin="0,0,0,6" FontSize="11.5" />
+          </WrapPanel>
 
           <controls:LockTierSelectableTextBlock Text="{Binding ComplianceOutputDirText, StringFormat=Output directory: {0}}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
           <controls:LockTierSelectableTextBlock IsVisible="{Binding HasLastBundle}" Text="{Binding LastBundlePath, StringFormat=Latest bundle: {0}}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />

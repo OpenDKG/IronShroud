@@ -220,11 +220,38 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         AgentDashboard = new AgentDashboardPageViewModel(Agents, LockTierNeural);
         AgentHealth = new AgentHealthPageViewModel(Agents, Security);
         AboutLockTier = new AboutLockTierPageViewModel(VersionText);
-        Enterprise = new EnterprisePageViewModel(() => (
-            Firewall.ShieldEnabled,
-            PrivacyShield.IsProtectionOn,
-            ThreatShield.IsBlockMode,
-            ThreatShield.BlockedHitCount));
+        EnterpriseGuide = new EnterpriseGuidePageViewModel(interaction);
+        EnterpriseHowTo = new EnterpriseHowToPageViewModel();
+        Enterprise = new EnterprisePageViewModel(
+            getLivePosture: () => (
+                Firewall.ShieldEnabled,
+                PrivacyShield.IsProtectionOn,
+                ThreatShield.IsBlockMode,
+                ThreatShield.BlockedHitCount),
+            ui: interaction,
+            apiKeyProtector: apiKeyProtector ?? new UnsupportedApiKeyProtector(),
+            timers: timers,
+            openDeploymentKit: () =>
+            {
+                if (IsMiniMode || IsSimpleMode)
+                {
+                    _uiMode.Apply(UiMode.Advanced);
+                }
+
+                if (Enterprise is not null && !Enterprise.IsGroupExpanded)
+                {
+                    ToggleNavGroup("ENTERPRISE");
+                }
+
+                if (NavigationPages.Contains(EnterpriseGuide))
+                {
+                    SelectedPage = EnterpriseGuide;
+                }
+                else
+                {
+                    NavigateContextual(EnterpriseGuide);
+                }
+            });
         EnterpriseCompliance = new EnterpriseCompliancePageViewModel(
             interaction,
             Enterprise,
@@ -234,8 +261,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
                 PrivacyShield.IsProtectionOn,
                 ThreatShield.IsBlockMode,
                 ThreatShield.BlockedHitCount));
-        EnterpriseGuide = new EnterpriseGuidePageViewModel(interaction);
-        EnterpriseHowTo = new EnterpriseHowToPageViewModel();
         SimpleHome = new SimpleHomePageViewModel(
             Overview,
             Firewall,
@@ -447,12 +472,19 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             _uiMode.Apply(UiMode.Advanced);
         }
 
-        if (!Enterprise.IsGroupExpanded)
+        if (NavigationPages.Contains(Enterprise))
         {
-            ToggleNavGroup("ENTERPRISE");
-        }
+            if (!Enterprise.IsGroupExpanded)
+            {
+                ToggleNavGroup("ENTERPRISE");
+            }
 
-        SelectedPage = Enterprise;
+            SelectedPage = Enterprise;
+        }
+        else
+        {
+            NavigateContextual(Enterprise);
+        }
     }
 
     private void OnEnterpriseStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -461,6 +493,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HeaderLicenseTooltip));
         OnPropertyChanged(nameof(IsHeaderLicensePaid));
         OnPropertyChanged(nameof(IsHeaderLicenseWarning));
+        LockTierNeural.NotifyLicenseStateChanged();
 
         if (e.PropertyName is null or nameof(EnterprisePageViewModel.IsEnterpriseUnlocked))
         {
@@ -1433,6 +1466,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         ThreatShield.Dispose();
         AiAnalyst.Dispose();
         Settings.Dispose();
+        Enterprise.Dispose();
         EnterpriseCompliance.Dispose();
         _traffic.Dispose();
         _monitor.Dispose();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -10,10 +11,11 @@ namespace LockTier.UI.Avalonia;
 
 public sealed partial class DlpPackItemViewModel : ObservableObject
 {
-    public DlpPackItemViewModel(EnterpriseDlpPack pack, bool isSelected)
+    public DlpPackItemViewModel(EnterpriseDlpPack pack, bool isSelected, bool isLockedByIt = false)
     {
         Pack = pack;
         _isSelected = isSelected;
+        _isLockedByIt = isLockedByIt;
     }
 
     public EnterpriseDlpPack Pack { get; }
@@ -25,6 +27,12 @@ public sealed partial class DlpPackItemViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isSelected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggle))]
+    private bool _isLockedByIt;
+
+    public bool CanToggle => !IsLockedByIt;
 }
 
 public sealed partial class DiscoveredMcpAssetItemViewModel : ObservableObject
@@ -52,8 +60,8 @@ public sealed partial class DiscoveredMcpAssetItemViewModel : ObservableObject
 
 /// <summary>
 /// Enterprise Tab 2 — Policies &amp; Compliance:
-/// 2-Way PII DLP + Industry DLP Policy Packs, Shadow AI &amp; Approved MCP Allowlist governance,
-/// and 1-Click tamper-evident Compliance Evidence Bundle (.zip) export.
+/// 2-Way PII DLP (Pro+), Industry DLP Policy Packs &amp; Shadow AI Approved MCP Allowlist (Team+),
+/// and 1-Click tamper-evident ECDSA-attested Compliance Evidence Bundle (.zip) export (Enterprise).
 /// </summary>
 public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, IDisposable
 {
@@ -63,6 +71,7 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
     private readonly Func<(bool FirewallOn, bool PrivacyOn, bool ThreatBlockOn, int Blocks24h)>? _getLivePosture;
     private readonly HashSet<string> _approvedServers = new(StringComparer.OrdinalIgnoreCase);
     private bool _disposed;
+    private bool _loadingMcpState;
 
     [ObservableProperty]
     private bool _enforceApprovedMcpOnly;
@@ -81,7 +90,7 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
         EnterprisePageViewModel enterprise,
         DeviceShieldPageViewModel deviceShield,
         Func<(bool FirewallOn, bool PrivacyOn, bool ThreatBlockOn, int Blocks24h)>? getLivePosture = null)
-        : base("Policies & Compliance", "Industry DLP packs, Approved MCP Allowlist & EU AI Act / NIS2 / DORA ECDSA-attested Compliance bundles", "C")
+        : base("Policies & Compliance", "2-Way PII DLP, Industry packs, Approved MCP Allowlist & signed Compliance Bundles", "C")
     {
         ArgumentNullException.ThrowIfNull(ui);
         ArgumentNullException.ThrowIfNull(enterprise);
@@ -94,7 +103,7 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
 
         LoadDlpPacks();
         LoadMcpAllowlist();
-        ScanLocalMcpAssets();
+        ScanLocalMcpAssetsCore(reportFeedback: false);
 
         _enterprise.PropertyChanged += OnEnterprisePropertyChanged;
     }
@@ -104,10 +113,22 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
 
     public bool IsEnterpriseUnlocked => _enterprise.IsEnterpriseUnlocked;
     public bool IsCommunityMode => _enterprise.IsCommunityMode;
+    public bool HasPiiDlp => _enterprise.HasPiiDlp;
+    public bool HasCustomDlpRules => _enterprise.HasCustomDlpRules;
+    public bool HasMcpGovernance => _enterprise.HasCustomDlpRules || _enterprise.HasFleetAccess;
+    public bool HasComplianceBundles => _enterprise.HasComplianceBundles;
     public bool HasFeedback => !string.IsNullOrWhiteSpace(FeedbackText);
     public bool HasDiscoveredMcpAssets => DiscoveredMcpAssets.Count > 0;
     public bool HasNoDiscoveredMcpAssets => DiscoveredMcpAssets.Count == 0;
     public bool HasLastBundle => !string.IsNullOrWhiteSpace(LastBundlePath);
+
+    public string DlpPacksTierNote => HasCustomDlpRules
+        ? "Select vertical packs to export linear-time (NonBacktracking) regex rules directly to dlp-rules.json."
+        : "Curated Industry DLP Rule Packs unlock with a Team ($15/seat/mo) or Enterprise license.";
+
+    public string ComplianceBundleTierNote => HasComplianceBundles
+        ? "Packages evidence.json, COMPLIANCE_REPORT.md, mcp-receipts-status.json, SHA256SUMS.txt, and offline ECDSA P-256 attestation.sig.json mapped to EU AI Act, NIS2, DORA, SOC 2, ISO 27001/42001, HIPAA, GDPR, UAE PDPL, and CBUAE. Strictly excludes all secrets, bearer tokens, license blobs, and prompt text."
+        : "Signed EU AI Act / NIS2 / DORA / UAE PDPL Compliance Evidence Bundles (.zip) unlock with an Enterprise license.";
 
     public bool EnforceOutboundDlp
     {
@@ -148,15 +169,32 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
         }
     }
 
+    public decimal? CircuitBreakerMaxDenialsDecimal
+    {
+        get => _enterprise.CircuitBreakerMaxDenials;
+        set
+        {
+            var next = Math.Clamp((int)Math.Round(value ?? 5m), 1, 100);
+            if (_enterprise.CircuitBreakerMaxDenials != next)
+            {
+                _enterprise.CircuitBreakerMaxDenials = next;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CircuitBreakerMaxDenials));
+            }
+        }
+    }
+
     public int CircuitBreakerMaxDenials
     {
         get => _enterprise.CircuitBreakerMaxDenials;
         set
         {
-            if (_enterprise.CircuitBreakerMaxDenials != value)
+            var next = Math.Clamp(value, 1, 100);
+            if (_enterprise.CircuitBreakerMaxDenials != next)
             {
-                _enterprise.CircuitBreakerMaxDenials = value;
+                _enterprise.CircuitBreakerMaxDenials = next;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(CircuitBreakerMaxDenialsDecimal));
             }
         }
     }
@@ -166,10 +204,10 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
     public bool IsCircuitBreakerLockedByIt => _enterprise.CurrentManagedPolicy.IsEnforced && _enterprise.CurrentManagedPolicy.EnforceCircuitBreaker;
     public bool IsMcpAllowlistLockedByIt => _enterprise.CurrentManagedPolicy.IsEnforced && _enterprise.CurrentManagedPolicy.EnforceApprovedMcpOnly;
 
-    public bool CanEditOutboundDlp => IsEnterpriseUnlocked && !IsOutboundDlpLockedByIt;
-    public bool CanEditInboundDlp => IsEnterpriseUnlocked && !IsInboundDlpLockedByIt;
-    public bool CanEditCircuitBreaker => IsEnterpriseUnlocked && !IsCircuitBreakerLockedByIt;
-    public bool CanEditMcpAllowlist => IsEnterpriseUnlocked && !IsMcpAllowlistLockedByIt;
+    public bool CanEditOutboundDlp => HasPiiDlp && !IsOutboundDlpLockedByIt;
+    public bool CanEditInboundDlp => HasPiiDlp && !IsInboundDlpLockedByIt;
+    public bool CanEditCircuitBreaker => HasPiiDlp && !IsCircuitBreakerLockedByIt;
+    public bool CanEditMcpAllowlist => HasMcpGovernance && !IsMcpAllowlistLockedByIt;
 
     public string DlpRulesPathText => EnterpriseDlpPacks.DefaultDlpRulesPath();
     public string McpAllowlistPathText => ApprovedMcpAllowlistStore.DefaultAllowlistPath();
@@ -178,9 +216,16 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
     partial void OnFeedbackTextChanged(string value) => OnPropertyChanged(nameof(HasFeedback));
     partial void OnLastBundlePathChanged(string value) => OnPropertyChanged(nameof(HasLastBundle));
 
+    partial void OnLicenseOrPolicyReloaded();
+
     partial void OnEnforceApprovedMcpOnlyChanged(bool value)
     {
-        if (IsEnterpriseUnlocked)
+        if (_loadingMcpState)
+        {
+            return;
+        }
+
+        if (HasMcpGovernance && !IsMcpAllowlistLockedByIt)
         {
             PersistMcpAllowlist(quiet: true);
         }
@@ -189,36 +234,42 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
     [RelayCommand]
     private void SaveDlpSettings()
     {
-        if (!IsEnterpriseUnlocked)
-        {
-            FeedbackText = "Activate a valid Enterprise license key in License & Fleet first.";
-            return;
-        }
-
-        _enterprise.SaveAdminPolicyCommand.Execute(null);
-        FeedbackText = string.IsNullOrWhiteSpace(_enterprise.FeedbackText)
-            ? "Saved 2-Way PII DLP and Circuit Breaker policy."
-            : _enterprise.FeedbackText;
+        var (_, message) = _enterprise.SaveDlpOnlySettings();
+        FeedbackText = message;
     }
 
     [RelayCommand]
     private void ApplySelectedDlpPacks()
     {
-        if (!IsEnterpriseUnlocked)
+        if (!HasCustomDlpRules)
         {
-            FeedbackText = "Activate a valid Enterprise license key in License & Fleet to apply Industry DLP packs.";
+            FeedbackText = "Industry DLP Rule Packs require a Team or Enterprise license key in License & Fleet.";
             return;
         }
 
-        var selectedIds = DlpPacks.Where(p => p.IsSelected).Select(p => p.Id).ToArray();
-        var (saved, pathOrError, ruleCount) = EnterpriseDlpPacks.SaveSelectedPacks(selectedIds);
+        var selectedIds = new HashSet<string>(
+            DlpPacks.Where(p => p.IsSelected).Select(p => p.Id),
+            StringComparer.OrdinalIgnoreCase);
+
+        if (_enterprise.CurrentManagedPolicy.IsEnforced && _enterprise.CurrentManagedPolicy.ActiveDlpPacks.Count > 0)
+        {
+            foreach (var forced in _enterprise.CurrentManagedPolicy.ActiveDlpPacks)
+            {
+                selectedIds.Add(forced);
+            }
+        }
+
+        var ordered = selectedIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase).ToArray();
+        var (saved, pathOrError, ruleCount) = EnterpriseDlpPacks.SaveSelectedPacks(ordered);
         FeedbackText = saved
-            ? $"Applied {selectedIds.Length} industry DLP pack(s) ({ruleCount} ReDoS-proof rules) to {pathOrError}."
+            ? $"Applied {ordered.Length} industry DLP pack(s) ({ruleCount} ReDoS-proof rules) to {pathOrError}."
             : $"Failed to save DLP packs: {pathOrError}";
     }
 
     [RelayCommand]
-    private void ScanLocalMcpAssets()
+    private void ScanLocalMcpAssets() => ScanLocalMcpAssetsCore(reportFeedback: true);
+
+    private void ScanLocalMcpAssetsCore(bool reportFeedback)
     {
         var state = BuildAllowlistState();
         var found = ApprovedMcpAllowlistStore.DiscoverLocalMcpAssets(state);
@@ -230,9 +281,15 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
         }
 
         var approvedCount = DiscoveredMcpAssets.Count(m => m.IsApproved);
+        var nowLocal = DateTimeOffset.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         McpSummaryText = DiscoveredMcpAssets.Count == 0
-            ? "No local MCP servers discovered in Claude, Cursor, Windsurf, Antigravity, or VS Code configs."
-            : $"Discovered {DiscoveredMcpAssets.Count} MCP server(s) locally ({approvedCount} approved, {DiscoveredMcpAssets.Count - approvedCount} unapproved).";
+            ? $"Last scanned at {nowLocal} — no local MCP servers discovered across Claude, Cursor, Windsurf, OpenCode, Codex, Gemini CLI, Copilot CLI, Cline, Antigravity, or VS Code."
+            : $"Last scanned at {nowLocal} — discovered {DiscoveredMcpAssets.Count} MCP server(s) locally ({approvedCount} approved, {DiscoveredMcpAssets.Count - approvedCount} unapproved).";
+
+        if (reportFeedback)
+        {
+            FeedbackText = McpSummaryText;
+        }
 
         OnPropertyChanged(nameof(HasDiscoveredMcpAssets));
         OnPropertyChanged(nameof(HasNoDiscoveredMcpAssets));
@@ -246,9 +303,15 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
             return;
         }
 
-        if (!IsEnterpriseUnlocked)
+        if (!HasMcpGovernance)
         {
-            FeedbackText = "Activate a valid Enterprise license key in License & Fleet to manage the Approved MCP Allowlist.";
+            FeedbackText = "Approved MCP Allowlist management requires a Team or Enterprise license key in License & Fleet.";
+            return;
+        }
+
+        if (IsMcpAllowlistLockedByIt)
+        {
+            FeedbackText = "Approved MCP Allowlist is locked by your organization's MDM Managed Policy.";
             return;
         }
 
@@ -280,9 +343,9 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
     [RelayCommand]
     private void ExportComplianceBundle()
     {
-        if (!IsEnterpriseUnlocked)
+        if (!HasComplianceBundles)
         {
-            FeedbackText = "1-Click Compliance Evidence Bundle export requires an active Enterprise license.";
+            FeedbackText = "Signed 1-Click Compliance Evidence Bundles (.zip) require an active Enterprise license.";
             return;
         }
 
@@ -320,6 +383,34 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
     }
 
     [RelayCommand]
+    private void VerifyLatestComplianceBundle()
+    {
+        var target = LastBundlePath;
+        if (string.IsNullOrWhiteSpace(target) || !File.Exists(target))
+        {
+            var dir = ComplianceEvidencePackBuilder.DefaultOutputDirectory();
+            if (Directory.Exists(dir))
+            {
+                target = Directory.EnumerateFiles(dir, "locktier-compliance-*.zip")
+                    .OrderByDescending(File.GetLastWriteTimeUtc)
+                    .FirstOrDefault() ?? string.Empty;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(target) || !File.Exists(target))
+        {
+            FeedbackText = "No exported compliance bundle (.zip) found yet. Export a bundle first.";
+            return;
+        }
+
+        var verification = ComplianceEvidencePackBuilder.VerifyComplianceBundleZipDetailed(target);
+        LastBundlePath = target;
+        FeedbackText = verification.Verified
+            ? $"VERIFIED OK ({Path.GetFileName(target)}): {verification.Detail}"
+            : $"VERIFICATION FAILED ({Path.GetFileName(target)}): {verification.Detail}";
+    }
+
+    [RelayCommand]
     private async Task OpenComplianceFolderAsync()
     {
         var dir = ComplianceEvidencePackBuilder.DefaultOutputDirectory();
@@ -337,40 +428,50 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
     private void LoadDlpPacks()
     {
         var saved = new HashSet<string>(EnterpriseDlpPacks.LoadSelectedPackIds(), StringComparer.OrdinalIgnoreCase);
+        var mdmForced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (_enterprise.CurrentManagedPolicy.IsEnforced && _enterprise.CurrentManagedPolicy.ActiveDlpPacks.Count > 0)
         {
             foreach (var p in _enterprise.CurrentManagedPolicy.ActiveDlpPacks)
             {
                 saved.Add(p);
+                mdmForced.Add(p);
             }
         }
 
         DlpPacks.Clear();
         foreach (var pack in EnterpriseDlpPacks.All)
         {
-            DlpPacks.Add(new DlpPackItemViewModel(pack, saved.Contains(pack.Id)));
+            DlpPacks.Add(new DlpPackItemViewModel(pack, saved.Contains(pack.Id), mdmForced.Contains(pack.Id)));
         }
     }
 
     private void LoadMcpAllowlist()
     {
-        var loaded = ApprovedMcpAllowlistStore.Load();
-        _approvedServers.Clear();
-        foreach (var s in loaded.ApprovedServers)
+        _loadingMcpState = true;
+        try
         {
-            _approvedServers.Add(s);
-        }
-
-        if (_enterprise.CurrentManagedPolicy.IsEnforced)
-        {
-            foreach (var s in _enterprise.CurrentManagedPolicy.ApprovedMcpServers)
+            var loaded = ApprovedMcpAllowlistStore.Load();
+            _approvedServers.Clear();
+            foreach (var s in loaded.ApprovedServers)
             {
                 _approvedServers.Add(s);
             }
-        }
 
-        EnforceApprovedMcpOnly = loaded.EnforceApprovedOnly ||
-                                 (_enterprise.CurrentManagedPolicy.IsEnforced && _enterprise.CurrentManagedPolicy.EnforceApprovedMcpOnly);
+            if (_enterprise.CurrentManagedPolicy.IsEnforced)
+            {
+                foreach (var s in _enterprise.CurrentManagedPolicy.ApprovedMcpServers)
+                {
+                    _approvedServers.Add(s);
+                }
+            }
+
+            EnforceApprovedMcpOnly = loaded.EnforceApprovedOnly ||
+                                     (_enterprise.CurrentManagedPolicy.IsEnforced && _enterprise.CurrentManagedPolicy.EnforceApprovedMcpOnly);
+        }
+        finally
+        {
+            _loadingMcpState = false;
+        }
     }
 
     private ApprovedMcpAllowlistState BuildAllowlistState() =>
@@ -392,23 +493,45 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
         if (e.PropertyName is null
             or nameof(EnterprisePageViewModel.IsEnterpriseUnlocked)
             or nameof(EnterprisePageViewModel.IsCommunityMode)
+            or nameof(EnterprisePageViewModel.HasPiiDlp)
+            or nameof(EnterprisePageViewModel.HasCustomDlpRules)
+            or nameof(EnterprisePageViewModel.HasSiemExport)
+            or nameof(EnterprisePageViewModel.HasFleetAccess)
+            or nameof(EnterprisePageViewModel.HasComplianceBundles)
             or nameof(EnterprisePageViewModel.CurrentManagedPolicy)
             or nameof(EnterprisePageViewModel.EnforceOutboundDlp)
             or nameof(EnterprisePageViewModel.EnforceInboundDlp)
             or nameof(EnterprisePageViewModel.EnforceSemanticShield)
             or nameof(EnterprisePageViewModel.CircuitBreakerMaxDenials))
         {
+            if (e.PropertyName is null
+                or nameof(EnterprisePageViewModel.CurrentManagedPolicy)
+                or nameof(EnterprisePageViewModel.IsEnterpriseUnlocked))
+            {
+                LoadDlpPacks();
+                LoadMcpAllowlist();
+            }
+
             if (IsMcpAllowlistLockedByIt && !EnforceApprovedMcpOnly)
             {
+                _loadingMcpState = true;
                 EnforceApprovedMcpOnly = true;
+                _loadingMcpState = false;
             }
 
             OnPropertyChanged(nameof(IsEnterpriseUnlocked));
             OnPropertyChanged(nameof(IsCommunityMode));
+            OnPropertyChanged(nameof(HasPiiDlp));
+            OnPropertyChanged(nameof(HasCustomDlpRules));
+            OnPropertyChanged(nameof(HasMcpGovernance));
+            OnPropertyChanged(nameof(HasComplianceBundles));
+            OnPropertyChanged(nameof(DlpPacksTierNote));
+            OnPropertyChanged(nameof(ComplianceBundleTierNote));
             OnPropertyChanged(nameof(EnforceOutboundDlp));
             OnPropertyChanged(nameof(EnforceInboundDlp));
             OnPropertyChanged(nameof(EnforceSemanticShield));
             OnPropertyChanged(nameof(CircuitBreakerMaxDenials));
+            OnPropertyChanged(nameof(CircuitBreakerMaxDenialsDecimal));
             OnPropertyChanged(nameof(IsOutboundDlpLockedByIt));
             OnPropertyChanged(nameof(IsInboundDlpLockedByIt));
             OnPropertyChanged(nameof(IsCircuitBreakerLockedByIt));
@@ -417,6 +540,7 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
             OnPropertyChanged(nameof(CanEditInboundDlp));
             OnPropertyChanged(nameof(CanEditCircuitBreaker));
             OnPropertyChanged(nameof(CanEditMcpAllowlist));
+            OnLicenseOrPolicyReloaded();
         }
     }
 

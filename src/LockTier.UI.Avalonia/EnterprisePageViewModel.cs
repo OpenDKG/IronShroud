@@ -3,7 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -17,12 +17,11 @@ namespace LockTier.UI.Avalonia;
 /// <summary>
 /// Enterprise Licensing &amp; Admin Console page.
 /// Verifies offline ECDSA P-256 <c>islic1.</c> keys via <see cref="LockTierLicenseVerifier"/>
-/// (zero phone-home) and unlocks Enterprise Admin capabilities (2-Way PII DLP, SIEM/Fleet sync,
-/// Compliance Evidence export, and MDM Managed Policy inspection) strictly when a valid license is active.
+/// (zero phone-home) and unlocks Pro / Team / Enterprise capabilities strictly according to
+/// the active signed license's features and modules.
 /// </summary>
-public sealed partial class EnterprisePageViewModel : PageViewModel
+public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
 {
-    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
     private static readonly HttpClient FleetHttp = new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
@@ -34,7 +33,14 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         Timeout = TimeSpan.FromSeconds(5),
     };
 
+    private static readonly TimeSpan FleetHeartbeatInterval = TimeSpan.FromMinutes(5);
+
     private readonly Func<(bool FirewallOn, bool PrivacyOn, bool ThreatBlockOn, int Blocks24h)>? _getLivePosture;
+    private readonly IUserInteraction? _ui;
+    private readonly IApiKeyProtector? _apiKeyProtector;
+    private readonly Action? _openDeploymentKit;
+    private readonly IUiTimer? _fleetHeartbeatTimer;
+    private bool _disposed;
 
     private LockTierLicenseInfo _license = LockTierLicenseInfo.Community();
     private EnterpriseManagedPolicy _managedPolicy = EnterpriseManagedPolicy.Inactive();
@@ -70,12 +76,27 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     private int _circuitBreakerMaxDenials = 5;
 
     public EnterprisePageViewModel(
-        Func<(bool FirewallOn, bool PrivacyOn, bool ThreatBlockOn, int Blocks24h)>? getLivePosture = null)
+        Func<(bool FirewallOn, bool PrivacyOn, bool ThreatBlockOn, int Blocks24h)>? getLivePosture = null,
+        IUserInteraction? ui = null,
+        IApiKeyProtector? apiKeyProtector = null,
+        IUiTimerFactory? timers = null,
+        Action? openDeploymentKit = null)
         : base("License & Fleet", "Offline ECDSA license activation, SIEM/Fleet telemetry & Managed Policy status", "K")
     {
         _getLivePosture = getLivePosture;
+        _ui = ui;
+        _apiKeyProtector = apiKeyProtector;
+        _openDeploymentKit = openDeploymentKit;
+
         LoadAdminConfig();
         ReloadLicenseState();
+
+        if (timers is not null)
+        {
+            _fleetHeartbeatTimer = timers.Create(FleetHeartbeatInterval);
+            _fleetHeartbeatTimer.Tick += OnFleetHeartbeatTimerTick;
+            _fleetHeartbeatTimer.Start();
+        }
     }
 
     public LockTierLicenseInfo CurrentLicense => _license;
@@ -84,11 +105,36 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     public bool IsEnterpriseUnlocked => _license.IsValid;
     public bool IsCommunityMode => !_license.IsValid;
     public bool HasFeedback => !string.IsNullOrWhiteSpace(FeedbackText);
+    public bool CanOpenDeploymentKit => _openDeploymentKit is not null;
+
+    // Granular per-tier / per-feature entitlement gates (Free -> Pro -> Team -> Enterprise)
+    public bool HasPiiDlp => _license.IsValid &&
+        (_license.HasFeature("pii-dlp") || _license.HasModule("pii-dlp") || IsEnterpriseTier);
+
+    public bool HasCustomDlpRules => _license.IsValid &&
+        (_license.HasFeature("custom-rules") || _license.HasModule("custom-rules") || IsEnterpriseTier);
+
+    public bool HasSiemExport => _license.IsValid &&
+        (_license.HasFeature("siem-export") || IsEnterpriseTier);
+
+    public bool HasFleetAccess => _license.IsValid &&
+        (_license.HasFeature("fleet") || _license.HasModule("fleet") || IsEnterpriseTier);
+
+    public bool HasFleetOrSiemAccess => HasFleetAccess || HasSiemExport;
+
+    public bool HasManagedPolicy => _license.IsValid &&
+        (_license.HasFeature("managed-policy") || _license.HasFeature("mdm-policy") || IsEnterpriseTier);
+
+    public bool HasComplianceBundles => _license.IsValid &&
+        (_license.HasFeature("compliance-bundles") || _license.HasFeature("managed-policy") || _license.HasFeature("mdm-policy") || IsEnterpriseTier);
+
+    private bool IsEnterpriseTier =>
+        _license.IsValid && string.Equals(_license.Tier, "enterprise", StringComparison.OrdinalIgnoreCase);
 
     public const string PricingPageUrl = "https://opendkg.org/locktier/enterprise";
 
     public string LicenseBadgeText => _license.IsValid
-        ? $"{_license.Tier.ToUpperInvariant()} ACTIVE"
+        ? $"{TierText.ToUpperInvariant()} ACTIVE"
         : "FREE EDITION (NO KEY)";
 
     public int? DaysRemaining => _license.IsValid && _license.ExpiresUtc > DateTimeOffset.MinValue
@@ -128,12 +174,12 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         {
             if (!_license.IsValid)
             {
-                return "60/h Edge Judge · Unlimited Local CPU";
+                return "60 cloud checks/hr · Unlimited Local CPU";
             }
 
             return string.Equals(_license.Tier, "pro", StringComparison.OrdinalIgnoreCase)
-                ? "1,000/h Edge Judge · Unlimited Local CPU"
-                : "5,000/h Edge Judge · Unlimited Local CPU";
+                ? "1,000 cloud checks/hr · Unlimited Local CPU"
+                : "5,000 cloud checks/hr · Unlimited Local CPU";
         }
     }
 
@@ -146,9 +192,13 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
                 return "FREE";
             }
 
-            var tierLabel = string.Equals(_license.Tier, "pro", StringComparison.OrdinalIgnoreCase)
-                ? "PRO"
-                : "ENTERPRISE";
+            var tierLabel = _license.Tier.ToLowerInvariant() switch
+            {
+                "pro" => "PRO",
+                "team" or "web3-shield" => "TEAM",
+                "ai-devsecops" => "DEVSECOPS",
+                _ => "ENTERPRISE",
+            };
             if (DaysRemaining is { } days)
             {
                 if (days <= 0) return "EXPIRED";
@@ -162,10 +212,22 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
 
     public string HeaderLicenseTooltip => _license.IsValid
         ? $"{TierText} license for {_license.Organization} · {DaysRemainingText} (valid until {ExpiresText} UTC) · {EdgeJudgeQuotaText}. Click to manage or renew."
-        : "LockTier Free Edition (all 13 local layers unlimited · 60/h Edge Judge). Click to activate a Pro or Enterprise key or compare plans.";
+        : "LockTier Free Edition (all 13 local layers unlimited · 60 cloud checks/hr). Click to activate a Pro, Team, or Enterprise key or compare plans.";
 
-    public string OrganizationText => _license.IsValid ? _license.Organization : "No Pro / Enterprise key activated";
-    public string TierText => _license.IsValid ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(_license.Tier) : "Community";
+    public string OrganizationText => _license.IsValid ? _license.Organization : "No Pro / Team / Enterprise key activated";
+
+    public string TierText => !_license.IsValid
+        ? "Free"
+        : _license.Tier.ToLowerInvariant() switch
+        {
+            "pro" => "Pro",
+            "team" => "Team",
+            "ai-devsecops" => "AI DevSecOps",
+            "web3-shield" => "Web3 & Team",
+            "enterprise" => "Enterprise",
+            _ => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(_license.Tier),
+        };
+
     public string SeatsText => _license.IsValid ? _license.Seats.ToString(CultureInfo.InvariantCulture) : "1 (Personal)";
     public string ExpiresText => _license.IsValid && _license.ExpiresUtc > DateTimeOffset.MinValue
         ? _license.ExpiresUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
@@ -173,7 +235,7 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     public string LicenseIdText => !string.IsNullOrWhiteSpace(_license.LicenseId) ? _license.LicenseId : "—";
     public string FeaturesSummaryText => _license.IsValid && _license.Features.Count > 0
         ? string.Join(" · ", _license.Features)
-        : "Core 13-layer host, device & AI agent protection";
+        : "Core 13-layer host, device, wallet, x402 & AI agent protection (unlimited local CPU)";
     public string StatusMessageText => _license.StatusMessage;
 
     public bool IsManagedPolicyEnforced => _managedPolicy.IsEnforced;
@@ -186,6 +248,7 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     public string PolicyLockProtectionText => _managedPolicy.IsEnforced && _managedPolicy.LockProtectionOn ? "MANAGED BY IT (LOCKED ON)" : "User-controlled";
     public string PolicyLockPrivacyText => _managedPolicy.IsEnforced && _managedPolicy.LockPrivacyShieldOn ? "MANAGED BY IT (LOCKED ON)" : "User-controlled";
     public string PolicyForceStrictOfflineText => _managedPolicy.IsEnforced && _managedPolicy.ForceStrictOffline ? "MANAGED BY IT (AIR-GAPPED)" : "Optional";
+    public string PolicyZeroPopupText => _managedPolicy.IsEnforced && _managedPolicy.SuppressUserPrompts ? "MANAGED BY IT (ZERO-POPUP)" : "Normal notifications";
     public string PolicyForceDlpText => _managedPolicy.IsEnforced switch
     {
         true when _managedPolicy.ForceOutboundPiiDlp && _managedPolicy.ForceInboundPiiDlp => "MANAGED BY IT (2-WAY LOCKED)",
@@ -194,27 +257,41 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         _ => "User-controlled",
     };
     public string PolicyForceMcpAllowlistText => _managedPolicy.IsEnforced && _managedPolicy.EnforceApprovedMcpOnly ? "MANAGED BY IT (ENFORCED)" : "Advisory";
-    public string PolicyCircuitBreakerText => _managedPolicy.IsEnforced
+    public string PolicyCircuitBreakerText => _managedPolicy.IsEnforced && _managedPolicy.EnforceCircuitBreaker
         ? $"MANAGED BY IT ({_managedPolicy.CircuitBreakerMaxDenials} denials)"
         : $"{CircuitBreakerMaxDenials} denials (local)";
 
     public string SilentInstallCommandText =>
-        "LockTier-Setup.exe /silent --license-file \"C:\\deploy\\license.key\" --policy-file \"C:\\deploy\\managed-policy.json\"";
+        "LockTier-Setup.exe /silent --accept-risk --no-launch --enterprise --license-file \"C:\\deploy\\license.key\" --policy-file \"C:\\deploy\\managed-policy.json\"";
 
     public string OrgScannerCommandText =>
         "locktier scan-org C:\\repos --json";
 
+    public string FleetSiemLockBannerText => HasFleetOrSiemAccess
+        ? "Stream secret-free OCSF v1.1 & CEF security events to Splunk, Microsoft Sentinel, Elastic, or your self-hosted LockTier Fleet Console (strictly HTTPS or loopback)."
+        : _license.IsValid
+            ? $"Your active {TierText} license unlocks 2-Way PII DLP & {EdgeJudgeQuotaText}. Upgrade to Team ($15/seat/mo) or Enterprise to unlock SIEM Webhook & Self-Hosted Fleet Console."
+            : "Activate a Team ($15/seat/mo) or Enterprise key to stream secret-free OCSF v1.1 / CEF events to your SIEM and report endpoint posture to LockTier Fleet Console.";
+
     partial void OnFeedbackTextChanged(string value) => OnPropertyChanged(nameof(HasFeedback));
 
+    partial void OnLicenseStateReloaded();
+
     [RelayCommand]
-    private void OpenPricingPage()
+    private void OpenDeploymentKit() => _openDeploymentKit?.Invoke();
+
+    [RelayCommand]
+    private async Task OpenPricingPageAsync()
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PricingPageUrl)
+            if (_ui is not null)
             {
-                UseShellExecute = true,
-            });
+                await _ui.OpenExternalAsync(PricingPageUrl, CancellationToken.None).ConfigureAwait(true);
+                return;
+            }
+
+            OpenUrlCrossPlatform(PricingPageUrl);
         }
         catch (Exception ex)
         {
@@ -228,7 +305,7 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         var raw = (LicenseKeyInput ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(raw))
         {
-            SetFeedback("Paste a valid islic1.<payload>.<signature> Enterprise license key first.", isError: true);
+            SetFeedback("Paste a valid islic1.<payload>.<signature> license key first.", isError: true);
             return;
         }
 
@@ -256,11 +333,11 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
 
             File.WriteAllText(path, raw, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             LicenseKeyInput = string.Empty;
-            // Enterprise privacy default: disable outbound community threat sharing automatically
-            // when a valid Enterprise key is activated (admins can still toggle it manually on ThreatShield).
+            // Commercial privacy default: disable outbound community threat sharing automatically
+            // when a valid commercial key is activated (admins can still toggle it manually on ThreatShield).
             _ = ThreatSharingConsent.TrySetCommunitySharing(false);
             ReloadLicenseState();
-            SetFeedback($"Enterprise license activated offline for {verified.Organization} ({verified.Seats} seats, valid until {verified.ExpiresUtc:yyyy-MM-dd}). Community threat sharing set to OFF by default for Enterprise privacy.", isError: false);
+            SetFeedback($"{TierText} license activated offline for {verified.Organization} ({verified.Seats} seat{(verified.Seats == 1 ? string.Empty : "s")}, valid until {verified.ExpiresUtc:yyyy-MM-dd}). Community threat sharing set to OFF by default for commercial privacy.", isError: false);
         }
         catch (Exception ex)
         {
@@ -282,11 +359,11 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
             ReloadLicenseState();
             if (_license.IsValid)
             {
-                SetFeedback("Removed per-user key; a machine-wide MDM/environment Enterprise license remains active.", isError: false);
+                SetFeedback($"Removed per-user key; a machine-wide MDM/environment {TierText} license remains active.", isError: false);
             }
             else
             {
-                SetFeedback("Enterprise license removed. Returned to Community (GPL-3.0) mode.", isError: false);
+                SetFeedback("License removed. Returned to LockTier Free (GPL-3.0) mode.", isError: false);
             }
         }
         catch (Exception ex)
@@ -296,17 +373,25 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     }
 
     [RelayCommand]
-    private async Task SendFleetHeartbeatAsync()
+    private Task SendFleetHeartbeatAsync() => SendFleetHeartbeatCoreAsync(isBackground: false);
+
+    private async Task SendFleetHeartbeatCoreAsync(bool isBackground)
     {
         if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
         {
-            SetFeedback("Strict Offline Mode is active - Fleet heartbeat was not sent.", isError: true);
+            if (!isBackground)
+            {
+                SetFeedback("Strict Offline Mode is active — Fleet heartbeat was not sent.", isError: true);
+            }
             return;
         }
 
-        if (!IsEnterpriseUnlocked)
+        if (!HasFleetAccess)
         {
-            SetFeedback("Activate a valid Enterprise license key before reporting to Fleet Console.", isError: true);
+            if (!isBackground)
+            {
+                SetFeedback("Fleet Console telemetry requires a Team or Enterprise license key.", isError: true);
+            }
             return;
         }
 
@@ -314,14 +399,20 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var baseUri) ||
             !(baseUri.Scheme == Uri.UriSchemeHttps || (baseUri.Scheme == Uri.UriSchemeHttp && baseUri.IsLoopback)))
         {
-            SetFeedback("Fleet Console URL must be HTTPS or loopback HTTP.", isError: true);
+            if (!isBackground)
+            {
+                SetFeedback("Fleet Console URL must be HTTPS or loopback HTTP.", isError: true);
+            }
             return;
         }
 
-        var token = (FleetBearerToken ?? string.Empty).Trim();
+        var token = ResolveEffectiveFleetToken();
         if (token.Length < 16)
         {
-            SetFeedback("Enter your Fleet Bearer Token (>= 16 chars) to authenticate the heartbeat.", isError: true);
+            if (!isBackground)
+            {
+                SetFeedback("Enter your Fleet Bearer Token (>= 16 chars) to authenticate the heartbeat.", isError: true);
+            }
             return;
         }
 
@@ -329,17 +420,21 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         {
             var endpoint = new Uri(baseUri, "/api/v1/heartbeat");
             var posture = _getLivePosture?.Invoke() ?? (FirewallOn: false, PrivacyOn: false, ThreatBlockOn: false, Blocks24h: 0);
-            var appVersion = typeof(EnterprisePageViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.0.4";
+            var appVersion = typeof(EnterprisePageViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.3.1";
+            var neuralOn = new NeuralGuardSettingsStore().Load().Enabled || _managedPolicy.ForceNeuralGuardOn;
             var payload = new
             {
                 nodeId = $"{Environment.MachineName.ToLowerInvariant()}-{Environment.UserName.ToLowerInvariant()}",
                 hostname = Environment.MachineName,
                 os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
-                version = $"{appVersion}-enterprise",
+                version = appVersion,
+                tier = _license.Tier,
+                seats = _license.Seats,
                 organization = _license.Organization,
                 firewallOn = posture.FirewallOn,
                 privacyOn = posture.PrivacyOn,
                 threatBlockOn = posture.ThreatBlockOn,
+                neuralOn,
                 dlpOn = EnforceOutboundDlp || EnforceInboundDlp,
                 blocks24h = Math.Max(0, posture.Blocks24h),
             };
@@ -348,23 +443,94 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
             using var resp = await FleetHttp.SendAsync(req);
-            if (resp.IsSuccessStatusCode)
+            if (!isBackground)
             {
-                SetFeedback($"Fleet heartbeat accepted (HTTP {(int)resp.StatusCode}) by {endpoint}. Open Fleet Console to view this workstation live.", isError: false);
-            }
-            else
-            {
-                SetFeedback($"Fleet heartbeat rejected (HTTP {(int)resp.StatusCode}). Check your Fleet Bearer Token.", isError: true);
+                if (resp.IsSuccessStatusCode)
+                {
+                    SetFeedback($"Fleet heartbeat accepted (HTTP {(int)resp.StatusCode}) by {endpoint}. Open Fleet Console to view this workstation live.", isError: false);
+                }
+                else
+                {
+                    SetFeedback($"Fleet heartbeat rejected (HTTP {(int)resp.StatusCode}). Check your Fleet Bearer Token.", isError: true);
+                }
             }
         }
         catch (Exception ex)
         {
-            SetFeedback($"Could not reach Fleet Console at {rawUrl}: {ex.Message}", isError: true);
+            if (!isBackground)
+            {
+                SetFeedback($"Could not reach Fleet Console at {rawUrl}: {ex.Message}", isError: true);
+            }
         }
     }
 
     [RelayCommand]
-    private void OpenFleetConsole()
+    private async Task TestSiemWebhookAsync()
+    {
+        if (StrictOfflineGate.IsActive() || LockTierGuardModeStore.IsStrictOfflineActive())
+        {
+            SetFeedback("Strict Offline Mode is active — SIEM test event was not sent.", isError: true);
+            return;
+        }
+
+        if (!HasSiemExport)
+        {
+            SetFeedback("SIEM Webhook streaming requires a Team or Enterprise license key.", isError: true);
+            return;
+        }
+
+        var rawUrl = (SiemWebhookUrl ?? string.Empty).Trim();
+        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var siemUri) ||
+            !(siemUri.Scheme == Uri.UriSchemeHttps || (siemUri.Scheme == Uri.UriSchemeHttp && siemUri.IsLoopback)))
+        {
+            SetFeedback("Enter a valid HTTPS (or loopback HTTP) SIEM Webhook URL first.", isError: true);
+            return;
+        }
+
+        try
+        {
+            var appVersion = typeof(EnterprisePageViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.3.1";
+            var now = DateTimeOffset.UtcNow;
+            var testEvent = new
+            {
+                class_uid = 2004,
+                class_name = "Detection Finding",
+                activity_id = 1,
+                activity_name = "Connectivity Test",
+                severity_id = 1,
+                severity = "Informational",
+                time = now.ToUnixTimeMilliseconds(),
+                time_dt = now.ToString("O", CultureInfo.InvariantCulture),
+                message = $"LockTier {appVersion} SIEM webhook connectivity verification (secret-free OCSF v1.1 test probe).",
+                metadata = new
+                {
+                    version = "1.1.0",
+                    product = new { name = "LockTier", vendor_name = "OpenDKG / M3VC FZE", version = appVersion },
+                },
+                device = new { hostname = Environment.MachineName },
+            };
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, siemUri);
+            req.Headers.UserAgent.ParseAdd($"LockTier/{appVersion}");
+            req.Content = new StringContent(JsonSerializer.Serialize(testEvent), Encoding.UTF8, "application/json");
+            using var resp = await FleetHttp.SendAsync(req);
+            if (resp.IsSuccessStatusCode)
+            {
+                SetFeedback($"SIEM test probe delivered (HTTP {(int)resp.StatusCode}) to {siemUri.Host}.", isError: false);
+            }
+            else
+            {
+                SetFeedback($"SIEM endpoint responded with HTTP {(int)resp.StatusCode} ({resp.ReasonPhrase}). Check URL or ingestion auth.", isError: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            SetFeedback($"Could not reach SIEM Webhook at {rawUrl}: {ex.Message}", isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenFleetConsoleAsync()
     {
         var url = string.IsNullOrWhiteSpace(FleetConsoleUrl)
             ? "http://127.0.0.1:8443/"
@@ -377,20 +543,23 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
             return;
         }
 
+        if (uri.IsLoopback && !await IsTcpPortReachableAsync(uri.Host, uri.Port).ConfigureAwait(true))
+        {
+            SetFeedback($"No local LockTier Fleet Console is running on {uri.Host}:{uri.Port}. Start locktier-fleet first (see Deployment Kit -> Fleet Server / Docker) or enter your team's HTTPS Fleet URL.", isError: true);
+            return;
+        }
+
         try
         {
-            if (OperatingSystem.IsWindows())
+            if (_ui is not null)
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
-            }
-            else if (OperatingSystem.IsMacOS())
-            {
-                System.Diagnostics.Process.Start("open", uri.AbsoluteUri);
+                await _ui.OpenExternalAsync(uri.AbsoluteUri, CancellationToken.None).ConfigureAwait(true);
             }
             else
             {
-                System.Diagnostics.Process.Start("xdg-open", uri.AbsoluteUri);
+                OpenUrlCrossPlatform(uri.AbsoluteUri);
             }
+
             SetFeedback($"Opened LockTier Fleet Console at {uri.AbsoluteUri}", isError: false);
         }
         catch (Exception ex)
@@ -409,9 +578,9 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
     [RelayCommand]
     private void SaveAdminPolicy()
     {
-        if (!IsEnterpriseUnlocked)
+        if (!HasFleetOrSiemAccess)
         {
-            SetFeedback("Activate a valid Enterprise license key to modify Admin controls.", isError: true);
+            SetFeedback("SIEM Webhook & Fleet Console settings require a Team or Enterprise license key.", isError: true);
             return;
         }
 
@@ -434,103 +603,130 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         var clampedDenials = Math.Clamp(CircuitBreakerMaxDenials, 1, 100);
         CircuitBreakerMaxDenials = clampedDenials;
 
-        try
+        var existing = EnterpriseAdminConfigStore.Load();
+        var protectedToken = string.IsNullOrWhiteSpace(FleetBearerToken)
+            ? null
+            : EnterpriseAdminConfigStore.TryProtectToken(FleetBearerToken, _apiKeyProtector) ?? existing.ProtectedFleetToken;
+
+        var payload = new EnterpriseAdminConfig(
+            SiemWebhookUrl: SiemWebhookUrl.Trim(),
+            FleetConsoleUrl: FleetConsoleUrl.Trim(),
+            EnforceOutboundDlp: EnforceOutboundDlp,
+            EnforceInboundDlp: EnforceInboundDlp,
+            EnforceSemanticShield: EnforceSemanticShield,
+            CircuitBreakerMaxDenials: clampedDenials,
+            ProtectedFleetToken: protectedToken);
+
+        var (saved, pathOrError) = EnterpriseAdminConfigStore.Save(payload);
+        if (saved)
         {
-            var path = GetAdminConfigPath();
-            var dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrWhiteSpace(dir))
-            {
-                Directory.CreateDirectory(dir);
-                if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
-                {
-                    SetFeedback("Refused to write Enterprise Admin config into a symlinked directory.", isError: true);
-                    return;
-                }
-            }
-
-            if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-            {
-                SetFeedback("Refused to overwrite symlinked enterprise-admin.json path.", isError: true);
-                return;
-            }
-
-            var payload = new EnterpriseAdminConfig(
-                SiemWebhookUrl.Trim(),
-                FleetConsoleUrl.Trim(),
-                EnforceOutboundDlp,
-                EnforceInboundDlp,
-                EnforceSemanticShield,
-                clampedDenials);
-
-            var tmpPath = $"{path}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllText(tmpPath, JsonSerializer.Serialize(payload, IndentedJson), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            File.Move(tmpPath, path, overwrite: true);
-            SetFeedback($"Enterprise Admin configuration saved to {path}.", isError: false);
+            var tokenNote = !string.IsNullOrWhiteSpace(FleetBearerToken) && protectedToken is not null
+                ? " Fleet Bearer Token encrypted via OS keystore."
+                : string.Empty;
+            SetFeedback($"Fleet & SIEM configuration saved to {pathOrError}.{tokenNote}", isError: false);
         }
-        catch (Exception ex)
+        else
         {
-            SetFeedback($"Failed to save Enterprise Admin settings: {ex.Message}", isError: true);
+            SetFeedback($"Failed to save Enterprise Admin settings: {pathOrError}", isError: true);
         }
+    }
+
+    /// <summary>
+    /// Persists only DLP, Semantic Shield, and Circuit Breaker settings without re-validating
+    /// unrelated SIEM or Fleet Console URLs (used by Policies &amp; Compliance Tab 2).
+    /// </summary>
+    internal (bool Saved, string Message) SaveDlpOnlySettings()
+    {
+        if (!HasPiiDlp)
+        {
+            return (false, "2-Way PII DLP requires an active Pro, Team, or Enterprise license key.");
+        }
+
+        var clampedDenials = Math.Clamp(CircuitBreakerMaxDenials, 1, 100);
+        CircuitBreakerMaxDenials = clampedDenials;
+
+        var existing = EnterpriseAdminConfigStore.Load();
+        var updated = existing with
+        {
+            EnforceOutboundDlp = EnforceOutboundDlp,
+            EnforceInboundDlp = EnforceInboundDlp,
+            EnforceSemanticShield = EnforceSemanticShield,
+            CircuitBreakerMaxDenials = clampedDenials,
+        };
+
+        var (saved, pathOrError) = EnterpriseAdminConfigStore.Save(updated);
+        return saved
+            ? (true, $"Saved 2-Way PII DLP & Circuit Breaker policy to {pathOrError}.")
+            : (false, $"Failed to save DLP policy: {pathOrError}");
     }
 
     [RelayCommand]
     private void ExportComplianceEvidence()
     {
-        if (!IsEnterpriseUnlocked)
+        if (!HasComplianceBundles)
         {
-            SetFeedback("Compliance Evidence Export requires an active Enterprise license.", isError: true);
+            SetFeedback("Signed Compliance Evidence Bundles require an active Enterprise license.", isError: true);
             return;
         }
 
-        try
+        var posture = _getLivePosture?.Invoke() ?? (FirewallOn: false, PrivacyOn: false, ThreatBlockOn: false, Blocks24h: 0);
+        var osPosture = OsHardeningAuditor.RunAuditWithScore();
+        var activePacks = EnterpriseDlpPacks.LoadSelectedPackIds();
+        var allowlist = ApprovedMcpAllowlistStore.Load();
+        var assets = ApprovedMcpAllowlistStore.DiscoverLocalMcpAssets(allowlist);
+        var neuralGuardOn = new NeuralGuardSettingsStore().Load().Enabled || _managedPolicy.ForceNeuralGuardOn;
+
+        var input = new ComplianceEvidenceInput(
+            License: _license,
+            ManagedPolicy: _managedPolicy,
+            FirewallOn: posture.FirewallOn,
+            PrivacyOn: posture.PrivacyOn,
+            ThreatBlockOn: posture.ThreatBlockOn,
+            Blocks24h: posture.Blocks24h,
+            OutboundPiiDlp: EnforceOutboundDlp,
+            InboundPiiDlp: EnforceInboundDlp,
+            SemanticShield: EnforceSemanticShield,
+            CircuitBreakerMaxDenials: CircuitBreakerMaxDenials,
+            ActiveDlpPacks: activePacks,
+            McpAllowlist: allowlist,
+            DiscoveredMcpAssets: assets,
+            OsPosture: osPosture,
+            VaultSecretCount: 0,
+            NeuralGuardOn: neuralGuardOn);
+
+        var result = ComplianceEvidencePackBuilder.ExportZipBundle(input);
+        SetFeedback(result.Message, isError: !result.Succeeded);
+    }
+
+    private void OnFleetHeartbeatTimerTick(object? sender, EventArgs e)
+    {
+        if (_disposed || !HasFleetAccess)
         {
-            var dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LockTier",
-                "compliance");
-            Directory.CreateDirectory(dir);
-
-            var generatedUtc = DateTimeOffset.UtcNow;
-            var evidenceBody = new
-            {
-                schema = "locktier.compliance.evidence.v1",
-                generated_utc = generatedUtc.ToString("O", CultureInfo.InvariantCulture),
-                organization = _license.Organization,
-                tier = _license.Tier,
-                license_id = _license.LicenseId,
-                seats = _license.Seats,
-                machine = Environment.MachineName,
-                os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
-                managed_policy_enforced = _managedPolicy.IsEnforced,
-                controls = new
-                {
-                    outbound_pii_dlp = EnforceOutboundDlp || _managedPolicy.ForceOutboundPiiDlp,
-                    inbound_pii_dlp = EnforceInboundDlp || _managedPolicy.ForceInboundPiiDlp,
-                    semantic_prompt_shield = EnforceSemanticShield,
-                    circuit_breaker_max_denials = _managedPolicy.IsEnforced ? _managedPolicy.CircuitBreakerMaxDenials : CircuitBreakerMaxDenials,
-                    strict_offline = _managedPolicy.ForceStrictOffline,
-                    zero_telemetry = true,
-                },
-                frameworks = new[] { "SOC2-CC6.1", "ISO27001-A.8.20", "GDPR-Art.32" },
-            };
-
-            var canonicalJson = JsonSerializer.Serialize(evidenceBody, IndentedJson);
-            var sha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalJson))).ToLowerInvariant();
-
-            var envelope = new
-            {
-                integrity_sha256 = sha256,
-                evidence = evidenceBody,
-            };
-
-            var filePath = Path.Combine(dir, $"locktier-compliance-{generatedUtc:yyyyMMdd-HHmmss}.json");
-            File.WriteAllText(filePath, JsonSerializer.Serialize(envelope, IndentedJson));
-            SetFeedback($"Exported signed compliance evidence (SHA-256: {sha256[..16]}…) to {filePath}", isError: false);
+            return;
         }
-        catch (Exception ex)
+
+        if (ResolveEffectiveFleetToken().Length < 16 || string.IsNullOrWhiteSpace(FleetConsoleUrl))
         {
-            SetFeedback($"Compliance export failed: {ex.Message}", isError: true);
+            return;
         }
+
+        _ = SendFleetHeartbeatCoreAsync(isBackground: true);
+    }
+
+    private string ResolveEffectiveFleetToken()
+    {
+        var local = (FleetBearerToken ?? string.Empty).Trim();
+        if (local.Length >= 16)
+        {
+            return local;
+        }
+
+        if (_managedPolicy.IsEnforced && !string.IsNullOrWhiteSpace(_managedPolicy.FleetToken))
+        {
+            return _managedPolicy.FleetToken.Trim();
+        }
+
+        return string.Empty;
     }
 
     private void ReloadLicenseState()
@@ -544,15 +740,26 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
             {
                 FleetConsoleUrl = _managedPolicy.FleetEndpoint;
             }
+            if (!string.IsNullOrWhiteSpace(_managedPolicy.FleetToken) && string.IsNullOrWhiteSpace(FleetBearerToken))
+            {
+                FleetBearerToken = _managedPolicy.FleetToken;
+            }
             if (_managedPolicy.ForceOutboundPiiDlp) EnforceOutboundDlp = true;
             if (_managedPolicy.ForceInboundPiiDlp) EnforceInboundDlp = true;
-            CircuitBreakerMaxDenials = _managedPolicy.CircuitBreakerMaxDenials;
+            if (_managedPolicy.EnforceCircuitBreaker) CircuitBreakerMaxDenials = _managedPolicy.CircuitBreakerMaxDenials;
         }
 
         OnPropertyChanged(nameof(CurrentLicense));
         OnPropertyChanged(nameof(CurrentManagedPolicy));
         OnPropertyChanged(nameof(IsEnterpriseUnlocked));
         OnPropertyChanged(nameof(IsCommunityMode));
+        OnPropertyChanged(nameof(HasPiiDlp));
+        OnPropertyChanged(nameof(HasCustomDlpRules));
+        OnPropertyChanged(nameof(HasSiemExport));
+        OnPropertyChanged(nameof(HasFleetAccess));
+        OnPropertyChanged(nameof(HasFleetOrSiemAccess));
+        OnPropertyChanged(nameof(HasManagedPolicy));
+        OnPropertyChanged(nameof(HasComplianceBundles));
         OnPropertyChanged(nameof(LicenseBadgeText));
         OnPropertyChanged(nameof(DaysRemaining));
         OnPropertyChanged(nameof(IsExpiringSoon));
@@ -573,29 +780,30 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         OnPropertyChanged(nameof(PolicyLockProtectionText));
         OnPropertyChanged(nameof(PolicyLockPrivacyText));
         OnPropertyChanged(nameof(PolicyForceStrictOfflineText));
+        OnPropertyChanged(nameof(PolicyZeroPopupText));
         OnPropertyChanged(nameof(PolicyForceDlpText));
         OnPropertyChanged(nameof(PolicyForceMcpAllowlistText));
         OnPropertyChanged(nameof(PolicyCircuitBreakerText));
+        OnPropertyChanged(nameof(FleetSiemLockBannerText));
+        OnLicenseStateReloaded();
     }
 
     private void LoadAdminConfig()
     {
-        try
+        var cfg = EnterpriseAdminConfigStore.Load();
+        SiemWebhookUrl = cfg.SiemWebhookUrl;
+        FleetConsoleUrl = cfg.FleetConsoleUrl;
+        EnforceOutboundDlp = cfg.EnforceOutboundDlp;
+        EnforceInboundDlp = cfg.EnforceInboundDlp;
+        EnforceSemanticShield = cfg.EnforceSemanticShield;
+        CircuitBreakerMaxDenials = Math.Clamp(cfg.CircuitBreakerMaxDenials, 1, 100);
+        if (!string.IsNullOrWhiteSpace(cfg.ProtectedFleetToken))
         {
-            var path = GetAdminConfigPath();
-            if (!File.Exists(path)) return;
-            var cfg = JsonSerializer.Deserialize<EnterpriseAdminConfig>(File.ReadAllText(path));
-            if (cfg is null) return;
-            SiemWebhookUrl = cfg.SiemWebhookUrl ?? string.Empty;
-            FleetConsoleUrl = cfg.FleetConsoleUrl ?? string.Empty;
-            EnforceOutboundDlp = cfg.EnforceOutboundDlp;
-            EnforceInboundDlp = cfg.EnforceInboundDlp;
-            EnforceSemanticShield = cfg.EnforceSemanticShield;
-            CircuitBreakerMaxDenials = Math.Clamp(cfg.CircuitBreakerMaxDenials, 1, 100);
-        }
-        catch
-        {
-            // Ignore corrupt/unreadable local admin config and keep safe defaults.
+            var decrypted = EnterpriseAdminConfigStore.TryUnprotectToken(cfg.ProtectedFleetToken, _apiKeyProtector);
+            if (!string.IsNullOrWhiteSpace(decrypted))
+            {
+                FleetBearerToken = decrypted;
+            }
         }
     }
 
@@ -605,17 +813,52 @@ public sealed partial class EnterprisePageViewModel : PageViewModel
         FeedbackText = message;
     }
 
+    private static async Task<bool> IsTcpPortReachableAsync(string host, int port)
+    {
+        try
+        {
+            using var tcp = new TcpClient();
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
+            await tcp.ConnectAsync(host, port, cts.Token).ConfigureAwait(false);
+            return tcp.Connected;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void OpenUrlCrossPlatform(string url)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            System.Diagnostics.Process.Start("open", url);
+        }
+        else
+        {
+            System.Diagnostics.Process.Start("xdg-open", url);
+        }
+    }
+
     private static string GetUserLicensePath() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LockTier", "license.key");
 
-    private static string GetAdminConfigPath() =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LockTier", "enterprise-admin.json");
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
 
-    private sealed record EnterpriseAdminConfig(
-        string? SiemWebhookUrl,
-        string? FleetConsoleUrl,
-        bool EnforceOutboundDlp,
-        bool EnforceInboundDlp,
-        bool EnforceSemanticShield,
-        int CircuitBreakerMaxDenials);
+        _disposed = true;
+        if (_fleetHeartbeatTimer is not null)
+        {
+            _fleetHeartbeatTimer.StopTimer();
+            _fleetHeartbeatTimer.Tick -= OnFleetHeartbeatTimerTick;
+        }
+    }
 }
