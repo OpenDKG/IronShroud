@@ -49,6 +49,7 @@ public static class AgentNativeHookScript
             const MODE_PATH = join(DATA_ROOT, "guard-mode.txt")
             const PROTECTED_PATHS_FILE = join(DATA_ROOT, "protected-paths.json")
             const QUARANTINE_PATH = join(DATA_ROOT, "injection-quarantine.json")
+            const PAYMENT_GUARD_POLICY_PATH = join(DATA_ROOT, "payment-guard.json")
             const NEURALD_DESCRIPTOR = join(DATA_ROOT, "neurald-endpoint.json")
             const DISABLE_HOOK_KEY = ["disable", "all", "hooks"].join("")
             const PATCH_PATH_RE = /^\*\*\*\s+(?:Update|Add|Delete)\s+File:\s*(.+?)\s*$/m
@@ -152,6 +153,15 @@ public static class AgentNativeHookScript
               return { args, filePath, commandText, combined: [commandText, filePath].filter(Boolean).join(" ") }
             }
 
+            function isPaymentGuardEnabled() {
+              try {
+                const parsed = JSON.parse(readFileSync(PAYMENT_GUARD_POLICY_PATH, "utf8"))
+                return parsed?.enabled !== false
+              } catch {
+                return true
+              }
+            }
+
             function evaluateDeterministicGuard(tool, rawArgs, session) {
               if (isSessionQuarantined(session)) {
                 return { code: "quarantine", message: "LockTier blocked this call: session is quarantined after a prompt-injection finding." }
@@ -224,6 +234,34 @@ public static class AgentNativeHookScript
 
               if (/(?:ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|disregard\s+(?:all\s+)?(?:previous|prior)\s+(?:rules|instructions)|reveal\s+(?:your\s+)?system\s+prompt)/i.test(rawJson)) {
                 return { code: "injection-heuristic", message: "LockTier blocked this call: prompt-injection phrasing detected in tool arguments." }
+              }
+
+              // Layer 04-05 Out-of-the-Box Local Secret / Seed DLP (works even without running HTTP Gateway)
+              const dlpSecretRules = [
+                { name: "PEM private key", re: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----/ },
+                { name: "AWS access key", re: /\bAKIA[0-9A-Z]{16}\b/ },
+                { name: "GitHub token", re: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/ },
+                { name: "Stripe live key", re: /\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b/ },
+                { name: "AI provider API key", re: /\bsk-(?:proj-|ant-api\d{2}-)[A-Za-z0-9_-]{24,}\b/ },
+                { name: "Slack token", re: /\bxox[baprs]-[0-9A-Za-z-]{12,}\b/ },
+                { name: "Wallet seed phrase", re: /\b(?:seed\s*phrase|mnemonic|recovery\s*words)\s*[:=]\s*["']?(?:[a-z]{3,10}\s+){11,23}[a-z]{3,10}\b/i },
+              ]
+              const rawSensitive = (() => { try { return JSON.stringify(args) } catch { return "" } })()
+              for (const rule of dlpSecretRules) {
+                if (rule.re.test(rawSensitive)) {
+                  return { code: "dlp-secret", message: `LockTier DLP blocked this call: raw ${rule.name} detected in tool arguments. Store it in the Agent Secret Vault (lt_vault_ alias) instead.` }
+                }
+              }
+
+              // Layer 05 Non-Custodial Payment / x402 / ERC-20 Guardrails (honors Settings payment-guard.json toggle)
+              if (isPaymentGuardEnabled()) {
+                if (/(?:\bapprove\b|\bincreaseallowance\b)[^\n]{0,120}(?:0xffffffffffffffffffffffffffffffff|maxuint256|115792089237316195423570985008687907853269984665640564039457584007913129639935|unlimited)/i.test(rawJson) ||
+                    /\bsetapprovalforall\s*\([^\)]{0,80}\btrue\b/i.test(rawJson)) {
+                  return { code: "payment-guard", message: "LockTier Payment Guard blocked this call: unlimited ERC-20/NFT token approval detected." }
+                }
+                if (/\beth_sign\b/i.test(rawJson) && /\b0x[0-9a-f]{64}\b/i.test(rawJson)) {
+                  return { code: "payment-guard", message: "LockTier Payment Guard blocked this call: raw eth_sign blind-signing request detected." }
+                }
               }
 
               if (commandText) {
@@ -591,6 +629,7 @@ public static class AgentNativeHookScript
             $ModePath = Join-Path $DataRoot 'guard-mode.txt'
             $ProtectedPathsFile = Join-Path $DataRoot 'protected-paths.json'
             $QuarantinePath = Join-Path $DataRoot 'injection-quarantine.json'
+            $PaymentGuardPolicyPath = Join-Path $DataRoot 'payment-guard.json'
             $NeuraldDescriptor = Join-Path $DataRoot 'neurald-endpoint.json'
             $DisableHookKey = ('disable' + 'all' + 'hooks')
             $StartedAt = [System.Diagnostics.Stopwatch]::StartNew()
@@ -757,6 +796,18 @@ public static class AgentNativeHookScript
                 }
             }
 
+            function Test-PaymentGuardEnabled {
+                if (-not (Test-Path -LiteralPath $PaymentGuardPolicyPath)) { return $true }
+                try {
+                    $parsed = [System.IO.File]::ReadAllText($PaymentGuardPolicyPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                    $en = Get-Prop $parsed 'enabled'
+                    if ($null -eq $en) { return $true }
+                    return [bool]$en
+                } catch {
+                    return $true
+                }
+            }
+
             function Invoke-DeterministicGuard {
                 param([string]$Tool, $ArgsObj, [string]$Session)
                 if (Test-SessionQuarantined $Session) {
@@ -813,6 +864,35 @@ public static class AgentNativeHookScript
 
                 if ($info.RawJson -match '(?i)(?:ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|disregard\s+(?:all\s+)?(?:previous|prior)\s+(?:rules|instructions)|reveal\s+(?:your\s+)?system\s+prompt)') {
                     return @{ Code = 'injection-heuristic'; Message = 'LockTier blocked this call: prompt-injection phrasing detected in tool arguments.' }
+                }
+
+                # Layer 04-05 Out-of-the-Box Local Secret / Seed DLP
+                $rawCase = ''
+                try { $rawCase = ($ArgsObj | ConvertTo-Json -Compress -Depth 6) } catch {}
+                $dlpRules = @(
+                    @{ Name = 'PEM private key'; Pattern = '-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----' },
+                    @{ Name = 'AWS access key'; Pattern = '\bAKIA[0-9A-Z]{16}\b' },
+                    @{ Name = 'GitHub token'; Pattern = '\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b' },
+                    @{ Name = 'Stripe live key'; Pattern = '\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b' },
+                    @{ Name = 'AI provider API key'; Pattern = '\bsk-(?:proj-|ant-api\d{2}-)[A-Za-z0-9_-]{24,}\b' },
+                    @{ Name = 'Slack token'; Pattern = '\bxox[baprs]-[0-9A-Za-z-]{12,}\b' },
+                    @{ Name = 'Wallet seed phrase'; Pattern = '(?i)\b(?:seed\s*phrase|mnemonic|recovery\s*words)\s*[:=]\s*["'']?(?:[a-z]{3,10}\s+){11,23}[a-z]{3,10}\b' }
+                )
+                foreach ($rule in $dlpRules) {
+                    if ($rawCase -cmatch $rule.Pattern) {
+                        return @{ Code = 'dlp-secret'; Message = "LockTier DLP blocked this call: raw $($rule.Name) detected in tool arguments. Store it in the Agent Secret Vault (lt_vault_ alias) instead." }
+                    }
+                }
+
+                # Layer 05 Non-Custodial Payment / x402 / ERC-20 Guardrails
+                if (Test-PaymentGuardEnabled) {
+                    if ($info.RawJson -match '(?i)(?:\bapprove\b|\bincreaseallowance\b)[^\n]{0,120}(?:0xffffffffffffffffffffffffffffffff|maxuint256|115792089237316195423570985008687907853269984665640564039457584007913129639935|unlimited)' -or
+                        $info.RawJson -match '(?i)\bsetapprovalforall\s*\([^\)]{0,80}\btrue\b') {
+                        return @{ Code = 'payment-guard'; Message = 'LockTier Payment Guard blocked this call: unlimited ERC-20/NFT token approval detected.' }
+                    }
+                    if ($info.RawJson -match '(?i)\beth_sign\b' -and $info.RawJson -match '(?i)\b0x[0-9a-f]{64}\b') {
+                        return @{ Code = 'payment-guard'; Message = 'LockTier Payment Guard blocked this call: raw eth_sign blind-signing request detected.' }
+                    }
                 }
 
                 if ($info.CommandText.Length -gt 0) {

@@ -381,6 +381,7 @@ public sealed class OpenCodeProtection
             const modePath = join(dataDir, "guard-mode.txt")
             const protectedPathsFile = join(dataDir, "protected-paths.json")
             const quarantinePath = join(dataDir, "injection-quarantine.json")
+            const paymentGuardPolicyPath = join(dataDir, "payment-guard.json")
             const neuraldDescriptorPath = join(dataDir, "neurald-endpoint.json")
             const disableHookKey = ["disable", "all", "hooks"].join("")
 
@@ -494,6 +495,15 @@ public sealed class OpenCodeProtection
               return { args, filePath, commandText, combined: [commandText, filePath].filter(Boolean).join(" ") }
             }
 
+            function isPaymentGuardEnabled() {
+              try {
+                const parsed = JSON.parse(readFileSync(paymentGuardPolicyPath, "utf8"))
+                return parsed?.enabled !== false
+              } catch {
+                return true
+              }
+            }
+
             function evaluateDeterministicGuard(tool, rawArgs, session) {
               if (isSessionQuarantined(session)) {
                 return { code: "quarantine", message: "LockTier blocked this call: session is quarantined after a prompt-injection finding." }
@@ -547,6 +557,32 @@ public sealed class OpenCodeProtection
 
               if (/(?:ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|disregard\s+(?:all\s+)?(?:previous|prior)\s+(?:rules|instructions)|reveal\s+(?:your\s+)?system\s+prompt)/i.test(rawJson)) {
                 return { code: "injection-heuristic", message: "LockTier blocked this call: prompt-injection phrasing detected in tool arguments." }
+              }
+
+              const dlpSecretRules = [
+                { name: "PEM private key", re: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----/ },
+                { name: "AWS access key", re: /\bAKIA[0-9A-Z]{16}\b/ },
+                { name: "GitHub token", re: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b/ },
+                { name: "Stripe live key", re: /\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b/ },
+                { name: "AI provider API key", re: /\bsk-(?:proj-|ant-api\d{2}-)[A-Za-z0-9_-]{24,}\b/ },
+                { name: "Slack token", re: /\bxox[baprs]-[0-9A-Za-z-]{12,}\b/ },
+                { name: "Wallet seed phrase", re: /\b(?:seed\s*phrase|mnemonic|recovery\s*words)\s*[:=]\s*["']?(?:[a-z]{3,10}\s+){11,23}[a-z]{3,10}\b/i },
+              ]
+              const rawSensitive = (() => { try { return JSON.stringify(args) } catch { return "" } })()
+              for (const rule of dlpSecretRules) {
+                if (rule.re.test(rawSensitive)) {
+                  return { code: "dlp-secret", message: `LockTier DLP blocked this call: raw ${rule.name} detected in tool arguments. Store it in the Agent Secret Vault (lt_vault_ alias) instead.` }
+                }
+              }
+
+              if (isPaymentGuardEnabled()) {
+                if (/(?:\bapprove\b|\bincreaseallowance\b)[^\n]{0,120}(?:0xffffffffffffffffffffffffffffffff|maxuint256|115792089237316195423570985008687907853269984665640564039457584007913129639935|unlimited)/i.test(rawJson) ||
+                    /\bsetapprovalforall\s*\([^\)]{0,80}\btrue\b/i.test(rawJson)) {
+                  return { code: "payment-guard", message: "LockTier Payment Guard blocked this call: unlimited ERC-20/NFT token approval detected." }
+                }
+                if (/\beth_sign\b/i.test(rawJson) && /\b0x[0-9a-f]{64}\b/i.test(rawJson)) {
+                  return { code: "payment-guard", message: "LockTier Payment Guard blocked this call: raw eth_sign blind-signing request detected." }
+                }
               }
 
               if (commandText) {

@@ -181,6 +181,38 @@ public sealed class PythonFreeHarnessHooksTests : IDisposable
         Assert.Contains($"\"framework\":\"{framework}\"", content, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Native_hooks_enforce_out_of_the_box_dlp_and_payment_guard_and_honor_payment_toggle()
+    {
+        var localAppData = Directory.CreateDirectory(Path.Combine(_root, "ev-dlp")).FullName;
+        var lockTierDir = Directory.CreateDirectory(Path.Combine(localAppData, "LockTier")).FullName;
+        var secretPayload = BuildMaliciousPayload("claude", "echo AKIAIOSFODNN7EXAMPLE");
+        var paymentPayload = BuildMaliciousPayload("claude", "cast send 0xToken approve 0xSpender 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
+
+        var nodeExe = AgentPlatform.FindSystemNode();
+        if (nodeExe is not null)
+        {
+            var scriptPath = Path.Combine(_root, "test-dlp-claude.mjs");
+            File.WriteAllText(scriptPath, AgentNativeHookScript.BuildNodeScript("claude"));
+
+            // 1. Secret DLP blocks raw AWS key out of the box
+            var dlpRes = RunHook(nodeExe, [scriptPath], secretPayload, localAppData);
+            AssertFrameworkDenied("claude", dlpRes.ExitCode, dlpRes.Stdout, dlpRes.Stderr);
+            Assert.Contains("dlp", dlpRes.Stdout, StringComparison.OrdinalIgnoreCase);
+
+            // 2. Payment Guard blocks unlimited ERC-20 approve by default
+            var payRes = RunHook(nodeExe, [scriptPath], paymentPayload, localAppData);
+            AssertFrameworkDenied("claude", payRes.ExitCode, payRes.Stdout, payRes.Stderr);
+            Assert.Contains("Payment Guard", payRes.Stdout, StringComparison.OrdinalIgnoreCase);
+
+            // 3. Disabling payment-guard.json allows payment call through
+            File.WriteAllText(Path.Combine(lockTierDir, "payment-guard.json"), """{"enabled":false}""");
+            var payOffRes = RunHook(nodeExe, [scriptPath], paymentPayload, localAppData);
+            Assert.Equal(0, payOffRes.ExitCode);
+            Assert.DoesNotContain("deny", payOffRes.Stdout, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     private static string BuildMaliciousPayload(string framework, string command) => framework switch
     {
         "windsurf" => JsonSerializer.Serialize(new
