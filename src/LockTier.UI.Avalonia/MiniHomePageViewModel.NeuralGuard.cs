@@ -30,12 +30,14 @@ public sealed partial class MiniHomePageViewModel
         OnPropertyChanged(nameof(HasNeural));
         OnPropertyChanged(nameof(IsNeuralOn));
         OnPropertyChanged(nameof(NeuralButtonText));
+        SyncAttentionItems();
     }
 
     private void OnNeuralPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         OnPropertyChanged(nameof(IsNeuralOn));
         OnPropertyChanged(nameof(NeuralButtonText));
+        SyncAttentionItems();
     }
 
     [RelayCommand]

@@ -11,6 +11,16 @@ namespace LockTier.UI.Avalonia;
 
 public sealed record MiniBlockedNetworkItem(string Title, string Detail, string Badge);
 
+public sealed record MiniAttentionItem(
+    string Severity,
+    string Title,
+    string Detail,
+    string TargetRoute)
+{
+    public bool IsCritical => string.Equals(Severity, "CRITICAL", StringComparison.OrdinalIgnoreCase);
+    public bool IsWarning => !IsCritical;
+}
+
 /// <summary>
 /// Compact widget-like home page for Mini mode showing only blocked/pending items across
 /// Network, AI Agents, and Privacy alongside quick protection toggles and core links.
@@ -92,6 +102,7 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         SyncBlockedAgents();
         SyncBlockedPrivacy();
         SyncRecentAgentActivity();
+        SyncAttentionItems();
     }
 
     public FirewallPageViewModel Firewall { get; }
@@ -145,6 +156,75 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
     public bool HasAgentActivity => RecentAgentActivity.Count > 0;
 
     public ObservableCollection<RecentBlockedGroup> BlockedPrivacy { get; } = [];
+
+    public ObservableCollection<MiniAttentionItem> AttentionItems { get; } = [];
+
+    private bool _isAttentionExpanded;
+
+    public bool IsAttentionExpanded
+    {
+        get => _isAttentionExpanded;
+        set
+        {
+            if (_isAttentionExpanded != value)
+            {
+                _isAttentionExpanded = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowAttentionList));
+                OnPropertyChanged(nameof(AttentionToggleText));
+            }
+        }
+    }
+
+    public bool HasAttentionItems => AttentionItems.Count > 0;
+
+    public bool HasNoAttentionItems => AttentionItems.Count == 0;
+
+    public bool ShowAttentionList => HasAttentionItems && IsAttentionExpanded;
+
+    public string AttentionSummaryText => HasAttentionItems
+        ? $"{AttentionItems.Count} item{(AttentionItems.Count == 1 ? string.Empty : "s")} need your attention"
+        : "All clear — nothing needs your attention";
+
+    public string AttentionToggleText => IsAttentionExpanded ? "Hide ▴" : "Review ▾";
+
+    [RelayCommand]
+    private void ToggleAttentionExpanded() => IsAttentionExpanded = !IsAttentionExpanded;
+
+    [RelayCommand]
+    private void OpenAttentionItem(MiniAttentionItem? item)
+    {
+        if (item is null)
+        {
+            Expand();
+            return;
+        }
+
+        switch (item.TargetRoute)
+        {
+            case "firewall":
+                OpenNetworkOverview();
+                break;
+            case "neural":
+                OpenNeural();
+                break;
+            case "guard":
+                OpenThreatShield();
+                break;
+            case "device":
+                OpenDeviceShield();
+                break;
+            case "agents":
+                OpenAgents();
+                break;
+            case "privacy":
+                OpenPrivacy();
+                break;
+            default:
+                Expand();
+                break;
+        }
+    }
 
     public bool HasBlockedNetwork => BlockedNetwork.Count > 0;
 
@@ -347,6 +427,7 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
     private void OnFirewallCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         SyncBlockedNetwork();
+        SyncAttentionItems();
         OnPropertyChanged(nameof(NetworkBlockedCountText));
     }
 
@@ -354,6 +435,7 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
     {
         SyncBlockedAgents();
         SyncRecentAgentActivity();
+        SyncAttentionItems();
         OnPropertyChanged(nameof(AgentsBlockedCountText));
     }
 
@@ -395,6 +477,89 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         OnPropertyChanged(nameof(NetworkBlockedCountText));
         OnPropertyChanged(nameof(AgentsBlockedCountText));
         OnPropertyChanged(nameof(PrivacyBlockedCountText));
+        SyncAttentionItems();
+    }
+
+    internal void SyncAttentionItems()
+    {
+        var items = new List<MiniAttentionItem>();
+
+        if (Firewall.Pending.Count > 0)
+        {
+            var first = Firewall.Pending[0];
+            items.Add(new MiniAttentionItem(
+                "WARN",
+                $"{Firewall.Pending.Count} app{(Firewall.Pending.Count == 1 ? string.Empty : "s")} awaiting Firewall decision",
+                $"Latest: {first.AppName} → {first.RemoteSummary}",
+                "firewall"));
+        }
+
+        if (Neural is { HighConfCount: > 0 })
+        {
+            items.Add(new MiniAttentionItem(
+                "CRITICAL",
+                $"{Neural.HighConfCount} high-confidence Neural AI alert{(Neural.HighConfCount == 1 ? string.Empty : "s")}",
+                "Inspect behavioral signals, quarantine, or allowlist.",
+                "neural"));
+        }
+
+        if (ThreatShield is { BlockedHitCount: > 0 })
+        {
+            items.Add(new MiniAttentionItem(
+                "CRITICAL",
+                $"{ThreatShield.BlockedHitCount} LockTier Guard block{(ThreatShield.BlockedHitCount == 1 ? string.Empty : "s")}",
+                "Malware, ransomware, or IOC activity blocked.",
+                "guard"));
+        }
+
+        if (DeviceShield is { ClipboardBlockedCount: > 0 })
+        {
+            items.Add(new MiniAttentionItem(
+                "WARN",
+                $"{DeviceShield.ClipboardBlockedCount} Clipboard Shield intercept{(DeviceShield.ClipboardBlockedCount == 1 ? string.Empty : "s")}",
+                "ClickFix lure, crypto-clipper, or secret auto-clear.",
+                "device"));
+        }
+
+        if (Firewall.ProtectionKnown && !Firewall.ShieldEnabled)
+        {
+            items.Add(new MiniAttentionItem(
+                "WARN",
+                "OS Firewall Shield is OFF",
+                "Outbound application Ask/Block enforcement is paused.",
+                "firewall"));
+        }
+
+        if (Agents.Enforcement.IsUnprotected)
+        {
+            items.Add(new MiniAttentionItem(
+                "WARN",
+                "AI Agent Guard needs attention",
+                Agents.Enforcement.Summary,
+                "agents"));
+        }
+
+        if (DeviceShield is not null &&
+            DeviceShield.OsPostureChecks.Any(c => !c.IsPass))
+        {
+            var warnCount = DeviceShield.OsPostureChecks.Count(c => !c.IsPass);
+            items.Add(new MiniAttentionItem(
+                "WARN",
+                $"{warnCount} OS Hardening recommendation{(warnCount == 1 ? string.Empty : "s")}",
+                "Open Device Shield → OS Hardening for 1-click fixes.",
+                "device"));
+        }
+
+        AttentionItems.Clear();
+        foreach (var item in items.Take(MaxItemsPerSection))
+        {
+            AttentionItems.Add(item);
+        }
+
+        OnPropertyChanged(nameof(HasAttentionItems));
+        OnPropertyChanged(nameof(HasNoAttentionItems));
+        OnPropertyChanged(nameof(ShowAttentionList));
+        OnPropertyChanged(nameof(AttentionSummaryText));
     }
 
     private void SyncBlockedNetwork()

@@ -16,8 +16,9 @@
       <Setter Property="Fill" Value="{DynamicResource LockTier.TextMuted}" />
     </Style>
   </UserControl.Styles>
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" Margin="12,10,12,10" RowSpacing="8">
+  <Grid RowDefinitions="*,Auto">
+  <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" Margin="12,10,12,8" RowSpacing="8">
 
     <!-- Quick protection toggles (all 6 shields + Expand) -->
     <StackPanel Grid.Row="0" Spacing="4">
@@ -344,8 +345,55 @@
       </StackPanel>
     </Border>
 
+    <!-- Collapsible Needs Attention summary (1-row status when clear; expandable checklist when items need action) -->
+    <Border Grid.Row="4" Classes="card" Padding="10,8">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+          <Ellipse Grid.Column="0" Width="8" Height="8" VerticalAlignment="Center"
+                   Classes.tone-ok="{Binding HasNoAttentionItems}"
+                   Classes.tone-warn="{Binding HasAttentionItems}" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <controls:LockTierSelectableTextBlock Text="NEEDS ATTENTION" Classes="kpi-label" VerticalAlignment="Center" />
+            <controls:LockTierSelectableTextBlock Text="{Binding AttentionSummaryText}" FontSize="10.5"
+                                                    Foreground="{DynamicResource LockTier.TextSecondary}"
+                                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Grid.Column="2" Content="{Binding AttentionToggleText}"
+                  IsVisible="{Binding HasAttentionItems}"
+                  Command="{Binding ToggleAttentionExpandedCommand}"
+                  Padding="8,2" FontSize="10"
+                  ToolTip.Tip="Expand or collapse items across Firewall, Neural AI, Guard, Agents, and OS Hardening that need your review" />
+        </Grid>
+
+        <ItemsControl ItemsSource="{Binding AttentionItems}" IsVisible="{Binding ShowAttentionList}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Background="{DynamicResource LockTier.SurfaceAlt}" BorderBrush="{DynamicResource LockTier.Border}"
+                      BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,2">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <Border Grid.Column="0" Background="{DynamicResource LockTier.Surface}" CornerRadius="4" Padding="5,1" VerticalAlignment="Center">
+                    <controls:LockTierSelectableTextBlock Text="{Binding Severity}" FontSize="9" FontWeight="Bold"
+                                                            Foreground="{DynamicResource LockTier.Warning}" />
+                  </Border>
+                  <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                    <controls:LockTierSelectableTextBlock Text="{Binding Title}" FontSize="11" FontWeight="SemiBold"
+                                                            Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                    <controls:LockTierSelectableTextBlock Text="{Binding Detail}" FontSize="10"
+                                                            Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Content="Open" Padding="8,2" FontSize="10" VerticalAlignment="Center"
+                          Command="{Binding $parent[ItemsControl].DataContext.OpenAttentionItemCommand}"
+                          CommandParameter="{Binding}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
     <!-- Latest agent actions -->
-    <Border Grid.Row="4" Classes="card" Padding="10">
+    <Border Grid.Row="5" Classes="card" Padding="10">
       <StackPanel Spacing="6">
         <Grid ColumnDefinitions="*,Auto">
           <controls:LockTierSelectableTextBlock Text="AGENT ACTIVITY" Classes="kpi-label" VerticalAlignment="Center" />
@@ -372,8 +420,11 @@
       </StackPanel>
     </Border>
 
-    <!-- Bottom bar: LockTier logo, Support, GitHub, Settings -->
-    <Border Grid.Row="5" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+  </Grid>
+  </ScrollViewer>
+
+  <!-- Pinned bottom bar: LockTier logo, Support, GitHub, Settings -->
+  <Border Grid.Row="1" Margin="12,0,12,8" BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
         <Button Grid.Column="0" Command="{Binding OpenWebsiteCommand}" Classes="website-logo"
                 Cursor="Hand" ToolTip.Tip="Open opendkg.org/locktier"
@@ -404,7 +455,6 @@
           <Button Content="Settings" Command="{Binding OpenSettingsCommand}" Padding="8,4" FontSize="11" />
         </StackPanel>
       </Grid>
-    </Border>
+  </Border>
   </Grid>
-</ScrollViewer>
 </UserControl>
