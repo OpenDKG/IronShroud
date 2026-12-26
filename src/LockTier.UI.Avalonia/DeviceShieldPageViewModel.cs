@@ -81,12 +81,12 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
         _vault = vault ?? new AgentSecretVault();
         _openDeviceDashboard = openDeviceDashboard;
 
-        _auditStore.Updated += OnAuditStoreUpdated;
+        _auditStore.HitsUpdated += OnAuditStoreUpdated;
         _threatShield.ClipboardRestoreStateChanged += OnClipboardRestoreStateChanged;
 
         RefreshClipboardEvents();
         RefreshVaultEntries();
-        LoadInitialOsPosture();
+        LoadInitialOsPostureAsync();
     }
 
     [ObservableProperty]
@@ -575,17 +575,33 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
     [ObservableProperty]
     private bool _isOsPostureBusy;
 
-    private void LoadInitialOsPosture()
+    private void LoadInitialOsPostureAsync()
     {
-        try
+        _ = Task.Run(() =>
         {
-            ApplyPostureSummary(OsHardeningAuditor.RunAuditWithScore());
-        }
-        catch
-        {
-            OsPostureScoreBadge = "—";
-            OsPostureSummaryText = "Click 'Re-Scan OS Posture' to inspect system hardening.";
-        }
+            try
+            {
+                var summary = OsHardeningAuditor.RunAuditWithScore();
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_disposed)
+                    {
+                        ApplyPostureSummary(summary);
+                    }
+                });
+            }
+            catch
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_disposed)
+                    {
+                        OsPostureScoreBadge = "—";
+                        OsPostureSummaryText = "Click 'Re-Scan OS Posture' to inspect system hardening.";
+                    }
+                });
+            }
+        });
     }
 
     [RelayCommand]
@@ -737,7 +753,7 @@ public sealed partial class DeviceShieldPageViewModel : PageViewModel, IDisposab
         }
 
         _disposed = true;
-        _auditStore.Updated -= OnAuditStoreUpdated;
+        _auditStore.HitsUpdated -= OnAuditStoreUpdated;
         _threatShield.ClipboardRestoreStateChanged -= OnClipboardRestoreStateChanged;
     }
 }

@@ -43,6 +43,65 @@ public sealed class LockTierGuardModeStore
         set => StrictOfflineManagedPolicyBridge.ManagedPolicyLoaderForTests = value;
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Ticks, long Length, string Mode, bool? Offline)> FileCache =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    public static void InvalidateCache() => FileCache.Clear();
+
+    private static (string Mode, bool? Offline) ReadConfigFromFileCached(string path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return (AuditMode, null);
+            }
+
+            var info = new FileInfo(path);
+            if (!info.Exists)
+            {
+                FileCache.TryRemove(path, out _);
+                return (AuditMode, null);
+            }
+
+            var ticks = info.LastWriteTimeUtc.Ticks;
+            var length = info.Length;
+            if (FileCache.TryGetValue(path, out var cached) &&
+                cached.Ticks == ticks &&
+                cached.Length == length)
+            {
+                return (cached.Mode, cached.Offline);
+            }
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            var parsedMode = AuditMode;
+            if (doc.RootElement.TryGetProperty("mode", out var modeProp))
+            {
+                var value = (modeProp.GetString() ?? string.Empty).Trim().ToLowerInvariant();
+                if (value is AuditMode or BlockMode)
+                {
+                    parsedMode = value;
+                }
+            }
+
+            bool? parsedOffline = null;
+            if (doc.RootElement.TryGetProperty("offlineMode", out var offProp) &&
+                offProp.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                parsedOffline = offProp.GetBoolean();
+            }
+
+            FileCache[path] = (ticks, length, parsedMode, parsedOffline);
+            return (parsedMode, parsedOffline);
+        }
+        catch
+        {
+            // Fail closed when an existing mode file is corrupt/truncated.
+            FileCache.TryRemove(path, out _);
+            return (AuditMode, true);
+        }
+    }
+
     public string GetMode()
     {
         var managedPolicy = StrictOfflineManagedPolicyBridge.LoadEffectivePolicy();
@@ -51,29 +110,7 @@ public sealed class LockTierGuardModeStore
             return BlockMode;
         }
 
-        try
-        {
-            if (!File.Exists(ConfigPath))
-            {
-                return AuditMode;
-            }
-
-            using var doc = JsonDocument.Parse(File.ReadAllText(ConfigPath));
-            if (doc.RootElement.TryGetProperty("mode", out var prop))
-            {
-                var value = (prop.GetString() ?? string.Empty).Trim().ToLowerInvariant();
-                if (value is AuditMode or BlockMode)
-                {
-                    return value;
-                }
-            }
-
-            return AuditMode;
-        }
-        catch
-        {
-            return AuditMode;
-        }
+        return ReadConfigFromFileCached(ConfigPath).Mode;
     }
 
     public bool GetOfflineMode()
@@ -105,31 +142,8 @@ public sealed class LockTierGuardModeStore
         return ReadOfflineModeFromFile(ConfigPath) ?? false;
     }
 
-    private static bool? ReadOfflineModeFromFile(string path)
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-            {
-                return null;
-            }
-
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            if (doc.RootElement.TryGetProperty("offlineMode", out var prop) &&
-                prop.ValueKind is JsonValueKind.True or JsonValueKind.False)
-            {
-                return prop.GetBoolean();
-            }
-
-            return null;
-        }
-        catch
-        {
-            // Fail closed when an existing mode file is corrupt/truncated. A missing path was
-            // already filtered above, so an exception here means the file exists but is bad.
-            return true;
-        }
-    }
+    private static bool? ReadOfflineModeFromFile(string path) =>
+        ReadConfigFromFileCached(path).Offline;
 
     public static bool IsOfflineEnvActive()
     {
@@ -188,12 +202,23 @@ public sealed class LockTierGuardModeStore
 
     private bool SaveConfig(string mode, bool offlineMode)
     {
+        string? tempPath = null;
         try
         {
             var dir = Path.GetDirectoryName(ConfigPath);
             if (!string.IsNullOrWhiteSpace(dir))
             {
+                if (StorageSafety.IsReparsePointInPath(dir))
+                {
+                    return false;
+                }
+
                 Directory.CreateDirectory(dir);
+            }
+
+            if (File.Exists(ConfigPath) && StorageSafety.IsReparsePointInPath(ConfigPath))
+            {
+                return false;
             }
 
             var json = JsonSerializer.Serialize(new
@@ -202,11 +227,20 @@ public sealed class LockTierGuardModeStore
                 offlineMode,
                 updatedUtc = DateTimeOffset.UtcNow.ToString("O"),
             });
-            File.WriteAllText(ConfigPath, json + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            tempPath = ConfigPath + $".{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tempPath, json + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tempPath, ConfigPath, overwrite: true);
+            tempPath = null;
+            FileCache.TryRemove(ConfigPath, out _);
             return true;
         }
         catch
         {
+            if (!string.IsNullOrWhiteSpace(tempPath))
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
+
             return false;
         }
     }

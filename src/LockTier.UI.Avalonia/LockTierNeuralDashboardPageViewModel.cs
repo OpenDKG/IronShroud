@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -115,6 +116,8 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     private readonly Dictionary<string, DateTimeOffset> _observedFlows = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> _recentFindingDedupe = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, NeuralTrackedEntityRow> _trackedEntityMap = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentQueue<(NormalizedBehaviorEvent Ev, NeuralScoreResult Score, DateTimeOffset NowUtc)> _pendingScoredEvents = new();
+    private int _scoredFlushScheduled;
     private const int MaxRecentScoredEvents = 100;
     private const int MaxTrackedEntitiesDisplayed = 64;
     private DateTimeOffset _lastLiveHealthRefreshUtc = DateTimeOffset.MinValue;
@@ -854,33 +857,47 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             SyncAllowlist();
 
             var modelDir = _client.ResolveModelDirectory(saved);
-            var verify = NeuralModelVerifier.VerifyBundle(modelDir);
-            if (!verify.IsValid)
-            {
-                StatusBadge = "MODEL NEEDED";
-                ModelBundleSummaryText = $"{verify.Summary} Click 'Update Model' to sync the ECDSA P-256 signed model package.";
-            }
-            else
-            {
-                _activeModelVersion = verify.ModelVersion;
-                StatusBadge = saved.Enabled ? "STARTING" : $"READY · v{verify.ModelVersion}";
-                ModelBundleSummaryText = $"ECDSA P-256 verified · {verify.Summary}";
-            }
-
-            if (saved.Enabled && verify.IsValid)
-            {
-                _ = StartNeuralAsync();
-            }
-
-            if (saved.Enabled && saved.AutoSyncModel && NeuralGuardClient.CanDownloadModelBundle(out _))
-            {
-                _ = CheckAndAutoSyncModelAsync(hasValidLocalBundle: verify.IsValid);
-            }
+            StatusBadge = saved.Enabled ? "STARTING" : "CHECKING";
+            ModelBundleSummaryText = "Verifying local ECDSA P-256 signed model bundle…";
+            _ = VerifyAndStartInitialBundleAsync(modelDir, saved);
         }
         finally
         {
             _initializing = false;
             RaiseModeProperties();
+        }
+    }
+
+    private async Task VerifyAndStartInitialBundleAsync(string modelDir, NeuralGuardSettings saved)
+    {
+        var verify = await Task.Run(() => NeuralModelVerifier.VerifyBundle(modelDir)).ConfigureAwait(true);
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!verify.IsValid)
+        {
+            StatusBadge = "MODEL NEEDED";
+            ModelBundleSummaryText = $"{verify.Summary} Click 'Update Model' to sync the ECDSA P-256 signed model package.";
+        }
+        else
+        {
+            _activeModelVersion = verify.ModelVersion;
+            StatusBadge = saved.Enabled ? "STARTING" : $"READY · v{verify.ModelVersion}";
+            ModelBundleSummaryText = $"ECDSA P-256 verified · {verify.Summary}";
+        }
+
+        RaiseModeProperties();
+
+        if (saved.Enabled && verify.IsValid)
+        {
+            _ = StartNeuralAsync();
+        }
+
+        if (saved.Enabled && saved.AutoSyncModel && NeuralGuardClient.CanDownloadModelBundle(out _))
+        {
+            _ = CheckAndAutoSyncModelAsync(hasValidLocalBundle: verify.IsValid);
         }
     }
 
@@ -1783,30 +1800,47 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
             return;
         }
 
-        var nowUtc = DateTimeOffset.UtcNow;
-        var surfaceLabel = FormatSurfaceLabel(ev.Surface);
-        var appFamily = string.IsNullOrWhiteSpace(ev.AppFamily) ? "unknown" : ev.AppFamily.Trim();
-        var verdict = score.HighConfidence ? "HIGH CONF" : (score.Advisory ? "ADVISORY" : "CLEAR");
-        var detail = NeuralBehaviorFeatureExtractor.RedactText(ev.Text, 140);
-        var eventRow = new NeuralScoredEventRow(
-            nowUtc,
-            ev.EntityId,
-            surfaceLabel,
-            appFamily,
-            verdict,
-            IsClear: !score.Advisory && !score.HighConfidence,
-            IsAdvisory: score.Advisory && !score.HighConfidence,
-            HighConfidence: score.HighConfidence,
-            score.RiskScore,
-            score.LatencyMs,
-            detail);
-
-        Dispatcher.UIThread.Post(() =>
+        _pendingScoredEvents.Enqueue((ev, score, DateTimeOffset.UtcNow));
+        if (Interlocked.CompareExchange(ref _scoredFlushScheduled, 1, 0) == 0)
         {
-            if (_disposed)
-            {
-                return;
-            }
+            _ = Task.Delay(150).ContinueWith(
+                _ => Dispatcher.UIThread.Post(FlushPendingScoredEvents),
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                TaskScheduler.Default);
+        }
+    }
+
+    private void FlushPendingScoredEvents()
+    {
+        Interlocked.Exchange(ref _scoredFlushScheduled, 0);
+        if (_disposed)
+        {
+            while (_pendingScoredEvents.TryDequeue(out _)) { }
+            return;
+        }
+
+        var processed = 0;
+        while (processed < 64 && _pendingScoredEvents.TryDequeue(out var item))
+        {
+            processed++;
+            var (ev, score, nowUtc) = item;
+            var surfaceLabel = FormatSurfaceLabel(ev.Surface);
+            var appFamily = string.IsNullOrWhiteSpace(ev.AppFamily) ? "unknown" : ev.AppFamily.Trim();
+            var verdict = score.HighConfidence ? "HIGH CONF" : (score.Advisory ? "ADVISORY" : "CLEAR");
+            var detail = NeuralBehaviorFeatureExtractor.RedactText(ev.Text, 140);
+            var eventRow = new NeuralScoredEventRow(
+                nowUtc,
+                ev.EntityId,
+                surfaceLabel,
+                appFamily,
+                verdict,
+                IsClear: !score.Advisory && !score.HighConfidence,
+                IsAdvisory: score.Advisory && !score.HighConfidence,
+                HighConfidence: score.HighConfidence,
+                score.RiskScore,
+                score.LatencyMs,
+                detail);
 
             RecentScoredEvents.Insert(0, eventRow);
             while (RecentScoredEvents.Count > MaxRecentScoredEvents)
@@ -1829,12 +1863,20 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                 };
                 _trackedEntityMap[entityKey] = updated;
                 var idx = TrackedEntities.IndexOf(existing);
-                if (idx >= 0)
+                if (idx > 0)
                 {
-                    TrackedEntities.RemoveAt(idx);
+                    TrackedEntities.Move(idx, 0);
+                    TrackedEntities[0] = updated;
+                }
+                else if (idx == 0)
+                {
+                    TrackedEntities[0] = updated;
+                }
+                else
+                {
+                    TrackedEntities.Insert(0, updated);
                 }
 
-                TrackedEntities.Insert(0, updated);
                 if (ReferenceEquals(SelectedTrackedEntity, existing))
                 {
                     SelectedTrackedEntity = updated;
@@ -1860,14 +1902,26 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
                     _trackedEntityMap.Remove(dropped.EntityId);
                 }
             }
+        }
 
+        if (processed > 0)
+        {
             OnPropertyChanged(nameof(HasRecentScoredEvents));
             OnPropertyChanged(nameof(HasNoRecentScoredEvents));
             OnPropertyChanged(nameof(ScoredEventsTabLabel));
             OnPropertyChanged(nameof(HasTrackedEntities));
             OnPropertyChanged(nameof(HasNoTrackedEntities));
             OnPropertyChanged(nameof(TrackedEntitiesTabLabel));
-        });
+        }
+
+        if (!_pendingScoredEvents.IsEmpty && Interlocked.CompareExchange(ref _scoredFlushScheduled, 1, 0) == 0)
+        {
+            _ = Task.Delay(150).ContinueWith(
+                _ => Dispatcher.UIThread.Post(FlushPendingScoredEvents),
+                CancellationToken.None,
+                TaskContinuationOptions.None,
+                TaskScheduler.Default);
+        }
     }
 
     public void Dispose()

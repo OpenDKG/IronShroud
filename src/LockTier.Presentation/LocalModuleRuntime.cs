@@ -21,6 +21,35 @@ public static class LocalModuleRuntime
     public const int StandaloneDkgPort = 9200;
 
     /// <summary>
+    /// Asynchronous loopback TCP listener probe with bounded timeout — safe for UI callers
+    /// without blocking the calling thread.
+    /// </summary>
+    public static async Task<bool> IsPortListeningAsync(
+        int port,
+        int timeoutMilliseconds = 500,
+        CancellationToken cancellationToken = default)
+    {
+        if (port is <= 0 or > 65535 || timeoutMilliseconds < 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var client = new TcpClient();
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(timeoutMilliseconds);
+            await client.ConnectAsync("127.0.0.1", port, cts.Token).ConfigureAwait(false);
+            return client.Connected;
+        }
+        catch (Exception exception) when (exception is
+                     SocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// True when something is listening on the loopback port. This is deliberate: a listener that
     /// has not finished its HTTP handshake still must not be joined by a second process.
     /// </summary>
@@ -180,7 +209,7 @@ public static class LocalModuleRuntime
         while (DateTimeOffset.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (IsPortListening(port))
+            if (await IsPortListeningAsync(port, 500, cancellationToken).ConfigureAwait(false))
             {
                 return true;
             }
@@ -188,7 +217,7 @@ public static class LocalModuleRuntime
             await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
         }
 
-        return IsPortListening(port);
+        return await IsPortListeningAsync(port, 500, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -46,9 +46,79 @@ public sealed record EnterpriseManagedPolicy
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "LockTier", "managed-policy.json")
             : "/etc/locktier/managed-policy.json";
 
+    private static readonly object CacheGate = new();
+    private const long CacheTtlMs = 5_000;
+    private static long _cachedAtTickMs;
+    private static bool _cachedLicenseHasPolicy;
+    private static string? _cachedLicenseOrg;
+    private static (bool Exists, long Ticks, long Length) _cachedPolicyStamp;
+    private static EnterpriseManagedPolicy? _cachedPolicy;
+
+    public static void InvalidateCache()
+    {
+        lock (CacheGate)
+        {
+            _cachedPolicy = null;
+            _cachedAtTickMs = 0;
+        }
+    }
+
+    private static (bool Exists, long Ticks, long Length) GetFileStamp(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? (true, info.LastWriteTimeUtc.Ticks, info.Length) : default;
+        }
+        catch
+        {
+            return default;
+        }
+    }
+
     public static EnterpriseManagedPolicy Load(LockTierLicenseInfo license, string? policyPath = null)
     {
         ArgumentNullException.ThrowIfNull(license);
+
+        var useCache = string.IsNullOrWhiteSpace(policyPath);
+        var hasPolicyFeatureForCache = license.IsValid &&
+                                       (license.HasFeature("managed-policy") || license.HasFeature("mdm-policy"));
+        (bool Exists, long Ticks, long Length) policyStamp = default;
+        if (useCache)
+        {
+            policyStamp = GetFileStamp(DefaultPolicyPath());
+            var nowTick = Environment.TickCount64;
+            lock (CacheGate)
+            {
+                if (_cachedPolicy is not null &&
+                    nowTick - _cachedAtTickMs < CacheTtlMs &&
+                    _cachedLicenseHasPolicy == hasPolicyFeatureForCache &&
+                    string.Equals(_cachedLicenseOrg, license.Organization, StringComparison.Ordinal) &&
+                    _cachedPolicyStamp == policyStamp)
+                {
+                    return _cachedPolicy;
+                }
+            }
+        }
+
+        var loaded = LoadUncached(license, policyPath);
+        if (useCache)
+        {
+            lock (CacheGate)
+            {
+                _cachedPolicy = loaded;
+                _cachedAtTickMs = Environment.TickCount64;
+                _cachedLicenseHasPolicy = hasPolicyFeatureForCache;
+                _cachedLicenseOrg = license.Organization;
+                _cachedPolicyStamp = policyStamp;
+            }
+        }
+
+        return loaded;
+    }
+
+    private static EnterpriseManagedPolicy LoadUncached(LockTierLicenseInfo license, string? policyPath)
+    {
 
         string path;
         try

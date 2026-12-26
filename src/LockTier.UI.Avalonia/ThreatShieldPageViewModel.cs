@@ -1007,31 +1007,47 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 trustRejectReason = $"manifest request failed: {exception.Message}";
             }
 
-            // Verify Bloom filter SHA-256 integrity strictly against the signed TUF manifest digest.
+            // Verify Bloom filter SHA-256 integrity strictly against the signed TUF manifest digest
+            // off the UI thread so SHA-256 hashing and Bloom filter parsing never stall animations,
+            // while preserving the caller's UI synchronization context via ConfigureAwait(true).
             var verified = false;
             string? shortSha = null;
             if (!trustRejected && !string.IsNullOrWhiteSpace(expectedSha256))
             {
-                using (var binResp = await _http.GetAsync($"{_relayBaseUrl}/v1/index/bloom.bin").ConfigureAwait(true))
+                var expected = expectedSha256;
+                var bloomResult = await Task.Run(async () =>
                 {
-                    if (binResp.IsSuccessStatusCode)
+                    using var binResp = await _http.GetAsync($"{_relayBaseUrl}/v1/index/bloom.bin").ConfigureAwait(false);
+                    if (!binResp.IsSuccessStatusCode)
                     {
-                        var raw = await binResp.Content.ReadAsByteArrayAsync().ConfigureAwait(true);
-                        var actualSha = Convert.ToHexStringLower(SHA256.HashData(raw));
-                        shortSha = actualSha.Length >= 12 ? actualSha[..12] : actualSha;
-                        verified = LockTierGuardTrustVerifier.VerifyTargetSha256(raw, expectedSha256);
-                        if (verified)
+                        return (false, (string?)null, (LockTierGuardBloomFilter?)null);
+                    }
+
+                    var raw = await binResp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                    var actualSha = Convert.ToHexStringLower(SHA256.HashData(raw));
+                    var shortHash = actualSha.Length >= 12 ? actualSha[..12] : actualSha;
+                    var isMatch = LockTierGuardTrustVerifier.VerifyTargetSha256(raw, expected);
+                    LockTierGuardBloomFilter? parsed = null;
+                    if (isMatch)
+                    {
+                        try
                         {
-                            try
-                            {
-                                _bloom = LockTierGuardBloomFilter.FromBytes(raw);
-                            }
-                            catch
-                            {
-                                verified = false;
-                            }
+                            parsed = LockTierGuardBloomFilter.FromBytes(raw);
+                        }
+                        catch
+                        {
+                            isMatch = false;
                         }
                     }
+
+                    return (isMatch, (string?)shortHash, parsed);
+                }).ConfigureAwait(true);
+
+                verified = bloomResult.Item1;
+                shortSha = bloomResult.Item2;
+                if (bloomResult.Item3 is not null)
+                {
+                    _bloom = bloomResult.Item3;
                 }
             }
 
@@ -1560,11 +1576,20 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
     }
 
+    private long _lastAuditHitsVersion = -1;
     private int _lastSnapshotHitCount = -1;
     private DateTimeOffset _lastSnapshotTopTimestamp = DateTimeOffset.MinValue;
 
     private void RefreshAuditSnapshot()
     {
+        TotalCheckedCount = _auditStore.TotalChecked;
+        var hitsVersion = _auditStore.HitsVersion;
+        if (hitsVersion == _lastAuditHitsVersion)
+        {
+            return;
+        }
+
+        _lastAuditHitsVersion = hitsVersion;
         TrustedIndicatorCount = _auditStore.TrustedCount;
         var snap = _auditStore.GetSnapshot();
         var guardHits = snap.RecentHits.Where(h => !IsClipboardShieldHit(h)).ToList();
@@ -1596,11 +1621,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             ? $"{guardBlocked} blocked · {guardAudited} audited · {guardFlagged} flagged (Clipboard Shield alerts appear in Device Dashboard)"
             : "No Guard Threat Shield hits recorded yet. Click Test Shield to verify Malware, Phishing, Ransomware, or AI Supply Chain detection.";
 
-        LiveHits.Clear();
-        foreach (var hit in guardHits)
-        {
-            LiveHits.Add(hit);
-        }
+        CollectionSync.SyncInPlace(LiveHits, guardHits);
 
         OnPropertyChanged(nameof(HasHits));
         OnPropertyChanged(nameof(HasNoHits));
@@ -1873,10 +1894,27 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         var now = DateTimeOffset.UtcNow;
         if (_seenEndpoints.Count > 4096)
         {
-            _seenEndpoints.Clear();
+            var removed = 0;
+            foreach (var entry in _seenEndpoints)
+            {
+                if (entry.Value <= now)
+                {
+                    _seenEndpoints.TryRemove(entry.Key, out _);
+                    removed++;
+                }
+            }
+
+            if (_seenEndpoints.Count > 3072)
+            {
+                foreach (var oldest in _seenEndpoints.OrderBy(kv => kv.Value).Take(1024))
+                {
+                    _seenEndpoints.TryRemove(oldest.Key, out _);
+                }
+            }
         }
 
         var bloom = _bloom;
+        var cleanChecks = 0;
         foreach (var row in connections)
         {
             var host = ExtractRemoteHost(row.RemoteEndpoint);
@@ -1946,7 +1984,6 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             // 3. Outbound binary launched from Temp / Downloads / AppData -> async SHA-256 Bloom check
             if (!string.IsNullOrWhiteSpace(appPath) &&
                 PersistenceAndHostsGuard.IsHighRiskTarget(appPath) &&
-                File.Exists(appPath) &&
                 (!_hashedOutboundPaths.TryGetValue(appPath, out var hashUntil) || hashUntil <= now))
             {
                 _hashedOutboundPaths[appPath] = now.AddMinutes(30);
@@ -1955,6 +1992,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 var capturedRemoteIp = IPAddress.TryParse(host, out _) ? host : null;
                 _ = Task.Run(async () =>
                 {
+                    if (!File.Exists(capturedPath)) return;
                     var sha = await DownloadsThreatWatcher.ComputeSha256Async(capturedPath).ConfigureAwait(false);
                     if (string.IsNullOrWhiteSpace(sha)) return;
                     var hashInd = $"ioc:hash:{sha}";
@@ -1966,7 +2004,12 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 });
             }
 
-            _auditStore.RecordCleanCheck();
+            cleanChecks++;
+        }
+
+        if (cleanChecks > 0)
+        {
+            _auditStore.RecordCleanChecks(cleanChecks);
         }
     }
 

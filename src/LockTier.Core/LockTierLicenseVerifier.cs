@@ -36,6 +36,8 @@ public static class LockTierLicenseVerifier
 
     public static readonly IReadOnlySet<string> RevokedLicenseIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+    public static void InvalidateCache() { }
+
     public static LockTierLicenseInfo LoadFromMachineOrEnvironment(
         string? explicitKey = null,
         DateTimeOffset? utcNow = null) =>

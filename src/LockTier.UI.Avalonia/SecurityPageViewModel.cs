@@ -828,11 +828,15 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         CancellationToken cancellationToken)
     {
         var offline = LiteModuleRuntime.IsStrictOfflineActive();
-        var membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 1000);
+        var membridgeUp = await LocalModuleRuntime
+            .IsPortListeningAsync(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 500, cancellationToken)
+            .ConfigureAwait(false);
         if (!membridgeUp && !offline)
         {
-            _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
-            membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 1000);
+            _ = await Task.Run(() => LiteModuleRuntime.TryEnsureMembridgedStarted(), cancellationToken).ConfigureAwait(false);
+            membridgeUp = await LocalModuleRuntime
+                .IsPortListeningAsync(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 500, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         if (offline)
@@ -967,7 +971,9 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             return false;
         }
 
-        if (LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 1000))
+        if (await LocalModuleRuntime
+                .IsPortListeningAsync(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 500, cancellationToken)
+                .ConfigureAwait(true))
         {
             return true;
         }
@@ -981,13 +987,17 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         for (var i = 0; i < 15 && !cancellationToken.IsCancellationRequested; i++)
         {
             await Task.Delay(250, cancellationToken).ConfigureAwait(true);
-            if (LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 1000))
+            if (await LocalModuleRuntime
+                    .IsPortListeningAsync(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 500, cancellationToken)
+                    .ConfigureAwait(true))
             {
                 return true;
             }
         }
 
-        return LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 1000);
+        return await LocalModuleRuntime
+            .IsPortListeningAsync(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 500, cancellationToken)
+            .ConfigureAwait(true);
     }
 
     private void AppendHealthSample(bool dkgConnected, bool blackboxConnected)

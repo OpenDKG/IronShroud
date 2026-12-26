@@ -2730,7 +2730,9 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     private async Task OpenDashboardAsync()
     {
         const string blackboxDashboardUrl = "http://127.0.0.1:9700";
-        var isRunning = LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 250);
+        var isRunning = await LocalModuleRuntime
+            .IsPortListeningAsync(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 250)
+            .ConfigureAwait(true);
         if (isRunning)
         {
             try

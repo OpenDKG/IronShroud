@@ -661,7 +661,7 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
     }
 
     [RelayCommand]
-    private void ExportComplianceEvidence()
+    private async Task ExportComplianceEvidenceAsync()
     {
         if (!HasComplianceBundles)
         {
@@ -670,31 +670,43 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
         }
 
         var posture = _getLivePosture?.Invoke() ?? (FirewallOn: false, PrivacyOn: false, ThreatBlockOn: false, Blocks24h: 0);
-        var osPosture = OsHardeningAuditor.RunAuditWithScore();
-        var activePacks = EnterpriseDlpPacks.LoadSelectedPackIds();
-        var allowlist = ApprovedMcpAllowlistStore.Load();
-        var assets = ApprovedMcpAllowlistStore.DiscoverLocalMcpAssets(allowlist);
-        var neuralGuardOn = new NeuralGuardSettingsStore().Load().Enabled || _managedPolicy.ForceNeuralGuardOn;
+        var license = _license;
+        var managedPolicy = _managedPolicy;
+        var outboundDlp = EnforceOutboundDlp;
+        var inboundDlp = EnforceInboundDlp;
+        var semanticShield = EnforceSemanticShield;
+        var maxDenials = CircuitBreakerMaxDenials;
 
-        var input = new ComplianceEvidenceInput(
-            License: _license,
-            ManagedPolicy: _managedPolicy,
-            FirewallOn: posture.FirewallOn,
-            PrivacyOn: posture.PrivacyOn,
-            ThreatBlockOn: posture.ThreatBlockOn,
-            Blocks24h: posture.Blocks24h,
-            OutboundPiiDlp: EnforceOutboundDlp,
-            InboundPiiDlp: EnforceInboundDlp,
-            SemanticShield: EnforceSemanticShield,
-            CircuitBreakerMaxDenials: CircuitBreakerMaxDenials,
-            ActiveDlpPacks: activePacks,
-            McpAllowlist: allowlist,
-            DiscoveredMcpAssets: assets,
-            OsPosture: osPosture,
-            VaultSecretCount: 0,
-            NeuralGuardOn: neuralGuardOn);
+        SetFeedback("Generating signed Compliance Evidence Bundle…", isError: false);
+        var result = await Task.Run(() =>
+        {
+            var osPosture = OsHardeningAuditor.RunAuditWithScore();
+            var activePacks = EnterpriseDlpPacks.LoadSelectedPackIds();
+            var allowlist = ApprovedMcpAllowlistStore.Load();
+            var assets = ApprovedMcpAllowlistStore.DiscoverLocalMcpAssets(allowlist);
+            var neuralGuardOn = new NeuralGuardSettingsStore().Load().Enabled || managedPolicy.ForceNeuralGuardOn;
 
-        var result = ComplianceEvidencePackBuilder.ExportZipBundle(input);
+            var input = new ComplianceEvidenceInput(
+                License: license,
+                ManagedPolicy: managedPolicy,
+                FirewallOn: posture.FirewallOn,
+                PrivacyOn: posture.PrivacyOn,
+                ThreatBlockOn: posture.ThreatBlockOn,
+                Blocks24h: posture.Blocks24h,
+                OutboundPiiDlp: outboundDlp,
+                InboundPiiDlp: inboundDlp,
+                SemanticShield: semanticShield,
+                CircuitBreakerMaxDenials: maxDenials,
+                ActiveDlpPacks: activePacks,
+                McpAllowlist: allowlist,
+                DiscoveredMcpAssets: assets,
+                OsPosture: osPosture,
+                VaultSecretCount: 0,
+                NeuralGuardOn: neuralGuardOn);
+
+            return ComplianceEvidencePackBuilder.ExportZipBundle(input);
+        }).ConfigureAwait(true);
+
         SetFeedback(result.Message, isError: !result.Succeeded);
     }
 
@@ -731,6 +743,8 @@ public sealed partial class EnterprisePageViewModel : PageViewModel, IDisposable
 
     private void ReloadLicenseState()
     {
+        LockTierLicenseVerifier.InvalidateCache();
+        EnterpriseManagedPolicy.InvalidateCache();
         _license = LockTierLicenseVerifier.LoadFromMachineOrEnvironment();
         _managedPolicy = EnterpriseManagedPolicy.Load(_license);
 

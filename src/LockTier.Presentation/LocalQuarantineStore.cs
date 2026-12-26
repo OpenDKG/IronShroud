@@ -69,6 +69,8 @@ public sealed class LocalQuarantineStore
     private readonly object _gate;
     private readonly List<QuarantinedFileEntry> _entries = new();
     private readonly List<AllowedHashEntry> _allowedHashes = new();
+    private (bool Exists, long Ticks, long Length) _lastIndexStamp = (false, -1, -1);
+    private (bool Exists, long Ticks, long Length) _lastAllowlistStamp = (false, -1, -1);
 
     public LocalQuarantineStore(string? localAppData = null)
     {
@@ -636,48 +638,66 @@ public sealed class LocalQuarantineStore
         }
     }
 
-    private void ReloadLocked()
+    private static (bool Exists, long Ticks, long Length) GetFileStamp(string path)
     {
-        _entries.Clear();
-        _allowedHashes.Clear();
-        LoadExisting();
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? (true, info.LastWriteTimeUtc.Ticks, info.Length) : default;
+        }
+        catch
+        {
+            return default;
+        }
     }
 
-    private void LoadExisting()
+    private void ReloadLocked()
     {
-        try
+        var indexStamp = GetFileStamp(IndexPath);
+        if (indexStamp != _lastIndexStamp)
         {
-            if (File.Exists(IndexPath))
+            _entries.Clear();
+            _lastIndexStamp = indexStamp;
+            if (indexStamp.Exists)
             {
-                var list = JsonSerializer.Deserialize<List<QuarantinedFileEntry>>(File.ReadAllText(IndexPath), JsonOptions);
-                if (list is not null)
+                try
                 {
-                    _entries.AddRange(list.Where(entry =>
-                        entry is not null &&
-                        IsValidEntryId(entry.Id) &&
-                        !string.IsNullOrWhiteSpace(entry.OriginalPath)));
+                    var list = JsonSerializer.Deserialize<List<QuarantinedFileEntry>>(File.ReadAllText(IndexPath), JsonOptions);
+                    if (list is not null)
+                    {
+                        _entries.AddRange(list.Where(entry =>
+                            entry is not null &&
+                            IsValidEntryId(entry.Id) &&
+                            !string.IsNullOrWhiteSpace(entry.OriginalPath)));
+                    }
+                }
+                catch
+                {
+                    // Start clean if index is unreadable.
                 }
             }
-        }
-        catch
-        {
-            // Start clean if index is unreadable.
         }
 
-        try
+        var allowStamp = GetFileStamp(AllowlistPath);
+        if (allowStamp != _lastAllowlistStamp)
         {
-            if (File.Exists(AllowlistPath))
+            _allowedHashes.Clear();
+            _lastAllowlistStamp = allowStamp;
+            if (allowStamp.Exists)
             {
-                var allowed = JsonSerializer.Deserialize<List<AllowedHashEntry>>(File.ReadAllText(AllowlistPath), JsonOptions);
-                if (allowed is not null)
+                try
                 {
-                    _allowedHashes.AddRange(allowed);
+                    var allowed = JsonSerializer.Deserialize<List<AllowedHashEntry>>(File.ReadAllText(AllowlistPath), JsonOptions);
+                    if (allowed is not null)
+                    {
+                        _allowedHashes.AddRange(allowed);
+                    }
+                }
+                catch
+                {
+                    // Start clean if allowlist is unreadable.
                 }
             }
-        }
-        catch
-        {
-            // Start clean if allowlist is unreadable.
         }
     }
 
@@ -688,6 +708,7 @@ public sealed class LocalQuarantineStore
             Directory.CreateDirectory(QuarantineDirectory);
             var json = JsonSerializer.Serialize(_entries, JsonOptions);
             File.WriteAllText(IndexPath, json + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            _lastIndexStamp = GetFileStamp(IndexPath);
         }
         catch
         {
@@ -702,6 +723,7 @@ public sealed class LocalQuarantineStore
             Directory.CreateDirectory(QuarantineDirectory);
             var json = JsonSerializer.Serialize(_allowedHashes, JsonOptions);
             File.WriteAllText(AllowlistPath, json + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            _lastAllowlistStamp = GetFileStamp(AllowlistPath);
         }
         catch
         {

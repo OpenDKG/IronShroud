@@ -51,6 +51,29 @@ public sealed class ThreatShieldAuditStore
     private int _blockedCount;
     private int _auditedCount;
     private int _flaggedCount;
+    private long _hitsVersion;
+
+    public int TotalChecked
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _totalChecked;
+            }
+        }
+    }
+
+    public long HitsVersion
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _hitsVersion;
+            }
+        }
+    }
 
     public ThreatShieldAuditStore(string? localAppData = null)
     {
@@ -125,8 +148,11 @@ public sealed class ThreatShieldAuditStore
             {
                 return false;
             }
+
+            _hitsVersion++;
         }
 
+        HitsUpdated?.Invoke(this, EventArgs.Empty);
         Updated?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -142,18 +168,33 @@ public sealed class ThreatShieldAuditStore
 
             _trustedIndicators.Clear();
             SaveTrustedLocked();
+            _hitsVersion++;
         }
 
+        HitsUpdated?.Invoke(this, EventArgs.Empty);
         Updated?.Invoke(this, EventArgs.Empty);
     }
 
     public event EventHandler? Updated;
 
-    public void RecordCleanCheck()
+    /// <summary>
+    /// Raised only when hits or trusted indicators change (not on clean connection counter ticks),
+    /// so hit-list subscribers avoid unnecessary snapshot clones on clean network traffic.
+    /// </summary>
+    public event EventHandler? HitsUpdated;
+
+    public void RecordCleanCheck() => RecordCleanChecks(1);
+
+    public void RecordCleanChecks(int count)
     {
+        if (count <= 0)
+        {
+            return;
+        }
+
         lock (_gate)
         {
-            _totalChecked++;
+            _totalChecked += count;
         }
 
         Updated?.Invoke(this, EventArgs.Empty);
@@ -213,8 +254,10 @@ public sealed class ThreatShieldAuditStore
             }
 
             AppendToDisk(record);
+            _hitsVersion++;
         }
 
+        HitsUpdated?.Invoke(this, EventArgs.Empty);
         Updated?.Invoke(this, EventArgs.Empty);
     }
 
@@ -259,8 +302,11 @@ public sealed class ThreatShieldAuditStore
             {
                 // Best-effort cleanup.
             }
+
+            _hitsVersion++;
         }
 
+        HitsUpdated?.Invoke(this, EventArgs.Empty);
         Updated?.Invoke(this, EventArgs.Empty);
     }
 

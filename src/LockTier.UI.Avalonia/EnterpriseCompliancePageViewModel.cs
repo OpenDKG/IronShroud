@@ -103,7 +103,7 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
 
         LoadDlpPacks();
         LoadMcpAllowlist();
-        ScanLocalMcpAssetsCore(reportFeedback: false);
+        _ = ScanLocalMcpAssetsCoreAsync(reportFeedback: false);
 
         _enterprise.PropertyChanged += OnEnterprisePropertyChanged;
     }
@@ -267,12 +267,16 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
     }
 
     [RelayCommand]
-    private void ScanLocalMcpAssets() => ScanLocalMcpAssetsCore(reportFeedback: true);
+    private Task ScanLocalMcpAssetsAsync() => ScanLocalMcpAssetsCoreAsync(reportFeedback: true);
 
-    private void ScanLocalMcpAssetsCore(bool reportFeedback)
+    private async Task ScanLocalMcpAssetsCoreAsync(bool reportFeedback)
     {
         var state = BuildAllowlistState();
-        var found = ApprovedMcpAllowlistStore.DiscoverLocalMcpAssets(state);
+        var found = await Task.Run(() => ApprovedMcpAllowlistStore.DiscoverLocalMcpAssets(state)).ConfigureAwait(true);
+        if (_disposed)
+        {
+            return;
+        }
 
         DiscoveredMcpAssets.Clear();
         foreach (var item in found)
@@ -341,7 +345,7 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
     }
 
     [RelayCommand]
-    private void ExportComplianceBundle()
+    private async Task ExportComplianceBundleAsync()
     {
         if (!HasComplianceBundles)
         {
@@ -350,31 +354,43 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
         }
 
         var posture = _getLivePosture?.Invoke() ?? (FirewallOn: false, PrivacyOn: false, ThreatBlockOn: false, Blocks24h: 0);
-        var osPosture = OsHardeningAuditor.RunAuditWithScore();
         var activePacks = DlpPacks.Where(p => p.IsSelected).Select(p => p.Id).ToArray();
         var allowlistState = BuildAllowlistState();
         var assets = DiscoveredMcpAssets.Select(m => m.Asset with { IsApproved = m.IsApproved }).ToArray();
+        var license = _enterprise.CurrentLicense;
+        var managedPolicy = _enterprise.CurrentManagedPolicy;
+        var outboundDlp = EnforceOutboundDlp;
+        var inboundDlp = EnforceInboundDlp;
+        var semanticShield = EnforceSemanticShield;
+        var maxDenials = CircuitBreakerMaxDenials;
+        var vaultCount = _deviceShield.VaultEntries.Count;
 
-        var neuralGuardOn = new NeuralGuardSettingsStore().Load().Enabled || _enterprise.CurrentManagedPolicy.ForceNeuralGuardOn;
-        var input = new ComplianceEvidenceInput(
-            License: _enterprise.CurrentLicense,
-            ManagedPolicy: _enterprise.CurrentManagedPolicy,
-            FirewallOn: posture.FirewallOn,
-            PrivacyOn: posture.PrivacyOn,
-            ThreatBlockOn: posture.ThreatBlockOn,
-            Blocks24h: posture.Blocks24h,
-            OutboundPiiDlp: EnforceOutboundDlp,
-            InboundPiiDlp: EnforceInboundDlp,
-            SemanticShield: EnforceSemanticShield,
-            CircuitBreakerMaxDenials: CircuitBreakerMaxDenials,
-            ActiveDlpPacks: activePacks,
-            McpAllowlist: allowlistState,
-            DiscoveredMcpAssets: assets,
-            OsPosture: osPosture,
-            VaultSecretCount: _deviceShield.VaultEntries.Count,
-            NeuralGuardOn: neuralGuardOn);
+        FeedbackText = "Generating signed Compliance Evidence Bundle…";
+        var result = await Task.Run(() =>
+        {
+            var osPosture = OsHardeningAuditor.RunAuditWithScore();
+            var neuralGuardOn = new NeuralGuardSettingsStore().Load().Enabled || managedPolicy.ForceNeuralGuardOn;
+            var input = new ComplianceEvidenceInput(
+                License: license,
+                ManagedPolicy: managedPolicy,
+                FirewallOn: posture.FirewallOn,
+                PrivacyOn: posture.PrivacyOn,
+                ThreatBlockOn: posture.ThreatBlockOn,
+                Blocks24h: posture.Blocks24h,
+                OutboundPiiDlp: outboundDlp,
+                InboundPiiDlp: inboundDlp,
+                SemanticShield: semanticShield,
+                CircuitBreakerMaxDenials: maxDenials,
+                ActiveDlpPacks: activePacks,
+                McpAllowlist: allowlistState,
+                DiscoveredMcpAssets: assets,
+                OsPosture: osPosture,
+                VaultSecretCount: vaultCount,
+                NeuralGuardOn: neuralGuardOn);
 
-        var result = ComplianceEvidencePackBuilder.ExportZipBundle(input);
+            return ComplianceEvidencePackBuilder.ExportZipBundle(input);
+        }).ConfigureAwait(true);
+
         FeedbackText = result.Message;
         if (result.Succeeded)
         {
@@ -383,27 +399,38 @@ public sealed partial class EnterpriseCompliancePageViewModel : PageViewModel, I
     }
 
     [RelayCommand]
-    private void VerifyLatestComplianceBundle()
+    private async Task VerifyLatestComplianceBundleAsync()
     {
-        var target = LastBundlePath;
-        if (string.IsNullOrWhiteSpace(target) || !File.Exists(target))
+        var initialTarget = LastBundlePath;
+        FeedbackText = "Verifying compliance bundle cryptographic attestation…";
+        var (target, verification) = await Task.Run(() =>
         {
-            var dir = ComplianceEvidencePackBuilder.DefaultOutputDirectory();
-            if (Directory.Exists(dir))
+            var resolved = initialTarget;
+            if (string.IsNullOrWhiteSpace(resolved) || !File.Exists(resolved))
             {
-                target = Directory.EnumerateFiles(dir, "locktier-compliance-*.zip")
-                    .OrderByDescending(File.GetLastWriteTimeUtc)
-                    .FirstOrDefault() ?? string.Empty;
+                var dir = ComplianceEvidencePackBuilder.DefaultOutputDirectory();
+                if (Directory.Exists(dir))
+                {
+                    resolved = Directory.EnumerateFiles(dir, "locktier-compliance-*.zip")
+                        .OrderByDescending(File.GetLastWriteTimeUtc)
+                        .FirstOrDefault() ?? string.Empty;
+                }
             }
-        }
 
-        if (string.IsNullOrWhiteSpace(target) || !File.Exists(target))
+            if (string.IsNullOrWhiteSpace(resolved) || !File.Exists(resolved))
+            {
+                return (string.Empty, (ComplianceBundleVerificationResult?)null);
+            }
+
+            return (resolved, ComplianceEvidencePackBuilder.VerifyComplianceBundleZipDetailed(resolved));
+        }).ConfigureAwait(true);
+
+        if (verification is null || string.IsNullOrWhiteSpace(target))
         {
             FeedbackText = "No exported compliance bundle (.zip) found yet. Export a bundle first.";
             return;
         }
 
-        var verification = ComplianceEvidencePackBuilder.VerifyComplianceBundleZipDetailed(target);
         LastBundlePath = target;
         FeedbackText = verification.Verified
             ? $"VERIFIED OK ({Path.GetFileName(target)}): {verification.Detail}"

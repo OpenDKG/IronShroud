@@ -322,6 +322,8 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
     private DateTimeOffset _lastDohScanUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastAdapterScanUtc = DateTimeOffset.MinValue;
     private bool _dohScanRunning;
+    private bool _adapterScanRunning;
+    private bool _disposed;
 
     private static readonly TimeSpan DohScanInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan AdapterScanInterval = TimeSpan.FromSeconds(15);
@@ -354,8 +356,11 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         {
             source.Enabled = true;
         }
-        Adapters = new ObservableCollection<PrivacyShieldAdapterOption>(BuildAdapterOptions());
-        _selectedAdapter = Adapters.FirstOrDefault();
+        Adapters = new ObservableCollection<PrivacyShieldAdapterOption>();
+        _selectedAdapter = null;
+        _adapterScanRunning = true;
+        _lastAdapterScanUtc = DateTimeOffset.UtcNow;
+        _ = RefreshAdaptersAsync(updateOutageWarning: false);
 
         if (_client is null)
         {
@@ -663,6 +668,7 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
 
     public void Dispose()
     {
+        _disposed = true;
         _statsTimer?.StopTimer();
         _statsTimer?.Dispose();
         ClearBlockedHistoryGroups();
@@ -2101,27 +2107,49 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
     private void RefreshAdapters(bool force = true)
     {
         var now = DateTimeOffset.UtcNow;
-        if (force || now - _lastAdapterScanUtc >= AdapterScanInterval)
+        if ((force || now - _lastAdapterScanUtc >= AdapterScanInterval) && !_adapterScanRunning)
         {
+            _adapterScanRunning = true;
             _lastAdapterScanUtc = now;
-            var selectedName = SelectedAdapter?.Name;
-            var options = BuildAdapterOptions();
-            if (!Adapters.SequenceEqual(options))
-            {
-                Adapters.Clear();
-                foreach (var option in options)
-                {
-                    Adapters.Add(option);
-                }
-
-                SelectedAdapter = Adapters.FirstOrDefault(adapter =>
-                                      string.Equals(adapter.Name, selectedName, StringComparison.OrdinalIgnoreCase))
-                                  ?? Adapters.FirstOrDefault();
-            }
+            _ = RefreshAdaptersAsync();
         }
 
         UpdateDnsOutageWarning();
         QueueDohScan();
+    }
+
+    private async Task RefreshAdaptersAsync(bool updateOutageWarning = true)
+    {
+        try
+        {
+            var options = await Task.Run(BuildAdapterOptions).ConfigureAwait(true);
+            if (_disposed)
+            {
+                return;
+            }
+
+            var selectedName = SelectedAdapter?.Name;
+            if (!Adapters.SequenceEqual(options))
+            {
+                CollectionSync.SyncInPlace(Adapters, options);
+                SelectedAdapter = Adapters.FirstOrDefault(adapter =>
+                                      string.Equals(adapter.Name, selectedName, StringComparison.OrdinalIgnoreCase))
+                                  ?? Adapters.FirstOrDefault();
+            }
+
+            if (updateOutageWarning)
+            {
+                UpdateDnsOutageWarning();
+            }
+        }
+        catch
+        {
+            // Keep existing adapter list if OS network interface enumeration fails transiently.
+        }
+        finally
+        {
+            _adapterScanRunning = false;
+        }
     }
 
     private void ApplyProfileCategories(PrivacyShieldProfile profile)

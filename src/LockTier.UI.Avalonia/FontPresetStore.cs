@@ -38,8 +38,17 @@ public static class FontPresetStore
     private static readonly FontFamily JetBrainsMonoFont = new("avares://LockTier.UI.Avalonia/Assets/Fonts#JetBrains Mono");
     private static readonly FontFamily SystemFont = new("Segoe UI Variable Text, Segoe UI, Inter, Noto Sans");
 
+    private static volatile string? _cachedPreset;
+
     public static string Load()
     {
+        var cached = _cachedPreset;
+        if (cached is not null)
+        {
+            return cached;
+        }
+
+        var resolved = Auto;
         try
         {
             var path = GetPath();
@@ -48,7 +57,7 @@ public static class FontPresetStore
                 var raw = File.ReadAllText(path).Trim();
                 if (AllPresets.Contains(raw, StringComparer.Ordinal))
                 {
-                    return raw;
+                    resolved = raw;
                 }
             }
         }
@@ -57,12 +66,14 @@ public static class FontPresetStore
             // Ignore unreadable preference file; fall back to Auto.
         }
 
-        return Auto;
+        _cachedPreset = resolved;
+        return resolved;
     }
 
     public static void Save(string preset)
     {
         var normalized = AllPresets.Contains(preset, StringComparer.Ordinal) ? preset : Auto;
+        _cachedPreset = normalized;
         try
         {
             var path = GetPath();
