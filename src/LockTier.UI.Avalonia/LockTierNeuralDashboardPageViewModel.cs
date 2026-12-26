@@ -783,7 +783,7 @@ public sealed partial class LockTierNeuralDashboardPageViewModel : PageViewModel
     private bool _autoSyncModel = true;
 
     [ObservableProperty]
-    private bool _edgeJudgeEnabled = true;
+    private bool _edgeJudgeEnabled;
 
     [ObservableProperty]
     private bool _sharingEnabled;

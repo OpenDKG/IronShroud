@@ -81,7 +81,7 @@ public sealed record NeuralGuardSettings(
     IReadOnlyList<string>? AllowlistedAppFamilies = null,
     bool CommunitySharingEnabled = false,
     bool AutoSyncModel = true,
-    bool EdgeJudgeEnabled = true,
+    bool EdgeJudgeEnabled = false,
     bool PreExecutionAgentGuardEnabled = true,
     string PreExecutionMode = "block",
     bool HybridClickFixEscalationEnabled = true);

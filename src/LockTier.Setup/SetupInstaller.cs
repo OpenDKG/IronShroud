@@ -446,11 +446,19 @@ internal static class SetupInstaller
                         log);
                 }
 
+                var canonicalProfile = options.EffectiveMode switch
+                {
+                    SetupInstallMode.Complete => InstallProfileStore.FullProfile,
+                    SetupInstallMode.Light => InstallProfileStore.PartialProfile,
+                    SetupInstallMode.Slim => InstallProfileStore.SlimProfile,
+                    SetupInstallMode.Enterprise => InstallProfileStore.EnterpriseProfile,
+                    _ => InstallProfileStore.CustomProfile,
+                };
                 var manifest = new
                 {
                     product = "LockTier",
                     version,
-                    profile = options.EffectiveMode.ToString().ToLowerInvariant(),
+                    profile = canonicalProfile,
                     sha256 = HashFile(desktopTarget),
                     serviceSha256 = installedServiceSha256,
                     managedFiles = installedRelativeFiles.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray(),
@@ -784,6 +792,7 @@ internal static class SetupInstaller
                     Report($"DKG Edge Lite (membridged) started on loopback port {LiteModuleRuntime.DefaultMembridgePort}.");
                 }
 
+                var anyAgentHookInstalled = false;
                 if (options.EffectiveInstallAgentHooks)
                 {
                     Report("Installing AI coding agent hooks...");
@@ -817,6 +826,7 @@ internal static class SetupInstaller
                     var cline = clineProtection.EnsureInstalled();
                     var zCode = zCodeProtection.EnsureInstalled();
                     var deepSeek = deepSeekProtection.EnsureInstalled();
+                    anyAgentHookInstalled = openCode || codex || claude || antigravity || cursor || copilot || gemini || windsurf || cline || zCode || deepSeek;
                     var unexpectedChanges = await Task.Run(
                         () => protection.Verify(
                             protectedBefore,
@@ -895,7 +905,7 @@ internal static class SetupInstaller
                         serviceRegisteredEarly,
                         blackboxInstalled,
                         dkgInstalled,
-                        options.EffectiveInstallAgentHooks,
+                        anyAgentHookInstalled,
                         expectedServiceSha256,
                         serviceRegistrationAttempted: options.RequiresWindowsService)
                     .ConfigureAwait(false);
@@ -2151,10 +2161,10 @@ internal static class SetupInstaller
                 {
                     foreach (var file in new[]
                              {
-                                 "Netpetra.Desktop.exe", "Netpetra.Service.exe",
-                                 "Axiom.Desktop.exe", "Axiom.Service.exe",
-                                 "Ironshroud.Desktop.exe", "Ironshroud.Service.exe",
-                                 "IronShroud.Desktop.exe", "IronShroud.Service.exe",
+                                 "Netpetra.Desktop.exe", "Netpetra.Service.exe", "Netpetra-Setup.exe",
+                                 "Axiom.Desktop.exe", "Axiom.Service.exe", "Axiom-Setup.exe",
+                                 "Ironshroud.Desktop.exe", "Ironshroud.Service.exe", "Ironshroud-Setup.exe",
+                                 "IronShroud.Desktop.exe", "IronShroud.Service.exe", "IronShroud-Setup.exe",
                                  "install.json", "LockTier.Desktop.exe", "LockTier.Service.exe",
                              })
                     {

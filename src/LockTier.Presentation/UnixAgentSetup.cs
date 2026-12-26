@@ -85,7 +85,7 @@ public static class UnixAgentSetup
         // Guard Block mode, Device Shield & LockTier Neural AI defaults (preserve existing user settings on update)
         try
         {
-            var guardStore = new LockTierGuardModeStore(Path.Combine(dir, "locktier-guard-mode.json"));
+            var guardStore = new LockTierGuardModeStore(localData);
             if (!File.Exists(guardStore.ConfigPath))
             {
                 guardStore.SetMode(LockTierGuardModeStore.BlockMode);
@@ -117,7 +117,8 @@ public static class UnixAgentSetup
                     StartWithWindows: true,
                     Mode: NeuralGuardMode.HighConfidenceAlert,
                     CommunitySharingEnabled: false,
-                    AutoSyncModel: true));
+                    AutoSyncModel: true,
+                    EdgeJudgeEnabled: false));
             }
         }
         catch

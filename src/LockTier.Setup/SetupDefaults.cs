@@ -416,7 +416,7 @@ internal static class SetupDefaults
         {
             var tbStore = string.IsNullOrWhiteSpace(localAppDataOverride)
                 ? new LockTierGuardModeStore()
-                : new LockTierGuardModeStore(Path.Combine(lockTierDataDir, "locktier-guard-mode.json"));
+                : new LockTierGuardModeStore(baseLocalAppData);
             if (!File.Exists(tbStore.ConfigPath) && !StorageSafety.IsReparsePointInPath(tbStore.ConfigPath))
             {
                 tbStore.SetMode(LockTierGuardModeStore.BlockMode);
@@ -458,12 +458,13 @@ internal static class SetupDefaults
                     StartWithWindows: options.EffectiveNeuralGuard && options.EffectiveAutostartAndFeed,
                     Mode: NeuralGuardMode.HighConfidenceAlert,
                     CommunitySharingEnabled: false,
-                    AutoSyncModel: options.EffectiveNeuralGuard && !options.ForceStrictOfflinePreset);
+                    AutoSyncModel: options.EffectiveNeuralGuard && !options.ForceStrictOfflinePreset,
+                    EdgeJudgeEnabled: false);
                 neuralStore.Save(neuralSettings);
             }
 
             report(options.EffectiveNeuralGuard
-                ? $"LockTier Neural AI: enabled locally (~2 ms CPU, Auto-Sync {(options.ForceStrictOfflinePreset ? "OFF (Strict Offline)" : "ON")}, sharing OFF)."
+                ? $"LockTier Neural AI: enabled locally (~2 ms CPU, Edge Judge OFF by default, Auto-Sync {(options.ForceStrictOfflinePreset ? "OFF (Strict Offline)" : "ON")}, sharing OFF)."
                 : "LockTier Neural AI: skipped by Custom settings.");
         }
         catch
