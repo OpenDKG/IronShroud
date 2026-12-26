@@ -162,32 +162,34 @@
                                   CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
                       </ContextMenu>
                     </Border.ContextMenu>
-                    <Grid ColumnDefinitions="*,180,86,76,150,148">
-                      <StackPanel Grid.Column="0" Spacing="2">
-                        <controls:LockTierSelectableTextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                        <controls:LockTierSelectableTextBlock Text="{Binding Path}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
-                        <controls:LockTierSelectableTextBlock Text="{Binding CommunityText}" IsVisible="{Binding IsCommunityMatch}"
-                                   FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.Critical}" TextWrapping="Wrap" />
-                      </StackPanel>
-                      <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding HashText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}"
-                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding SizeText}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding StatusText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-                      <controls:LockTierSelectableTextBlock Grid.Column="4" Text="{Binding VerdictText}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}"
-                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                      <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Button Content="VT Check" Padding="8,3" FontSize="11"
-                                IsEnabled="{Binding HasHash}"
-                                ToolTip.Tip="Look up this SHA-256 hash online via VirusTotal (free personal API key supported — configure under Reputation provider). Local Community feed hashes are checked automatically on scan."
-                                Command="{Binding $parent[ItemsControl].DataContext.CheckHashCommand}"
-                                CommandParameter="{Binding}" />
-                        <Button Content="Block" Classes="danger" Padding="8,3" FontSize="11"
-                                IsVisible="{Binding CanBlockFromCommunity}"
-                                ToolTip.Tip="Create an outbound LockTier firewall block rule for this executable"
-                                Command="{Binding $parent[ItemsControl].DataContext.BlockCommunityMatchCommand}"
-                                CommandParameter="{Binding}" />
-                      </StackPanel>
-                    </Grid>
+                    <StackPanel Spacing="4">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                          <controls:LockTierSelectableTextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding Path}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
+                          <controls:LockTierSelectableTextBlock Text="{Binding CommunityText}" IsVisible="{Binding IsCommunityMatch}"
+                                     FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.Critical}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                          <Button Content="VT Check" Padding="8,3" FontSize="11" Margin="0,2,6,2"
+                                  IsEnabled="{Binding HasHash}"
+                                  ToolTip.Tip="Look up this SHA-256 hash online via VirusTotal (free personal API key supported — configure under Reputation provider). Local Community feed hashes are checked automatically on scan."
+                                  Command="{Binding $parent[ItemsControl].DataContext.CheckHashCommand}"
+                                  CommandParameter="{Binding}" />
+                          <Button Content="Block" Classes="danger" Padding="8,3" FontSize="11" Margin="0,2,0,2"
+                                  IsVisible="{Binding CanBlockFromCommunity}"
+                                  ToolTip.Tip="Create an outbound LockTier firewall block rule for this executable"
+                                  Command="{Binding $parent[ItemsControl].DataContext.BlockCommunityMatchCommand}"
+                                  CommandParameter="{Binding}" />
+                        </WrapPanel>
+                      </Grid>
+                      <WrapPanel Orientation="Horizontal">
+                        <controls:LockTierSelectableTextBlock Text="{Binding HashText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextSecondary}" MaxWidth="240" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding SizeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" Margin="0,0,12,0" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding StatusText}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" Margin="0,0,12,0" />
+                        <controls:LockTierSelectableTextBlock Text="{Binding VerdictText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                      </WrapPanel>
+                    </StackPanel>
                   </Border>
                 </DataTemplate>
             </ListBox.ItemTemplate>

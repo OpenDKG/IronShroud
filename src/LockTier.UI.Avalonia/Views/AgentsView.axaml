@@ -108,20 +108,21 @@
       </Border>
 
       <!-- Sub-Tab Navigation Bar -->
-      <Grid ColumnDefinitions="Auto,*">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
         <Border Grid.Column="0" Classes="segmented-control" HorizontalAlignment="Left">
-          <StackPanel Orientation="Horizontal" Spacing="2">
+          <WrapPanel Orientation="Horizontal">
             <Button Content="Setup &amp; Relays" Classes="segment" Classes.primary="{Binding IsSetupSection}"
-                    Command="{Binding SelectSetupSectionCommand}" Padding="14,5" FontSize="11" />
+                    Command="{Binding SelectSetupSectionCommand}" Padding="12,5" Margin="1" FontSize="11" />
             <Button Content="Verified Graph" Classes="segment" Classes.primary="{Binding IsGraphSection}"
-                    Command="{Binding SelectGraphSectionCommand}" Padding="14,5" FontSize="11" />
+                    Command="{Binding SelectGraphSectionCommand}" Padding="12,5" Margin="1" FontSize="11" />
             <Button Content="Threat Sharing" Classes="segment" Classes.primary="{Binding IsSharingSection}"
-                    Command="{Binding SelectSharingSectionCommand}" Padding="14,5" FontSize="11" />
-          </StackPanel>
+                    Command="{Binding SelectSharingSectionCommand}" Padding="12,5" Margin="1" FontSize="11" />
+          </WrapPanel>
         </Border>
         <controls:LockTierSelectableTextBlock Grid.Column="1"
                                                 Text="{Binding Security.AgentStatusBadge}"
                                                 FontSize="10.5" FontWeight="SemiBold"
+                                                TextTrimming="CharacterEllipsis"
                                                 Classes.tone-ok="{Binding Security.IsAgentConnected}"
                                                 Classes.tone-fail="{Binding !Security.IsAgentConnected}"
                                                 HorizontalAlignment="Right" VerticalAlignment="Center" />
@@ -196,20 +197,18 @@
 
         <!-- Agent Protection Status & Quick Actions -->
         <Border Classes="card" Padding="14">
-          <StackPanel Spacing="6">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-              <StackPanel Grid.Column="0" Spacing="3">
-                <controls:LockTierSelectableTextBlock Text="{Binding Security.AgentStatusTitle}" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-                <controls:LockTierSelectableTextBlock Text="{Binding Security.AgentStatusText}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
-                <controls:LockTierSelectableTextBlock Text="{Binding Security.AgentHookInstallHint}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
-                <Button Content="Configure" Command="{Binding ConfigureCommand}" Classes="primary" Padding="11,5" FontSize="11" />
-                <Button Content="Test Protection" Command="{Binding TestProtectionCommand}" Padding="11,5" FontSize="11" />
-                <Button Content="Refresh" Command="{Binding RefreshAllCommand}" Padding="11,5" FontSize="11" />
-                <Button Content="Open Dashboard" Command="{Binding OpenDashboardCommand}" Padding="11,5" FontSize="11" />
-              </StackPanel>
-            </Grid>
+          <StackPanel Spacing="8">
+            <StackPanel Spacing="3">
+              <controls:LockTierSelectableTextBlock Text="{Binding Security.AgentStatusTitle}" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="{Binding Security.AgentStatusText}" FontSize="11" Foreground="{DynamicResource LockTier.TextSecondary}" TextWrapping="Wrap" />
+              <controls:LockTierSelectableTextBlock Text="{Binding Security.AgentHookInstallHint}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+            </StackPanel>
+            <WrapPanel Orientation="Horizontal">
+              <Button Content="Configure" Command="{Binding ConfigureCommand}" Classes="primary" Padding="11,5" FontSize="11" Margin="0,2,6,2" />
+              <Button Content="Test Protection" Command="{Binding TestProtectionCommand}" Padding="11,5" FontSize="11" Margin="0,2,6,2" />
+              <Button Content="Refresh" Command="{Binding RefreshAllCommand}" Padding="11,5" FontSize="11" Margin="0,2,6,2" />
+              <Button Content="Open Dashboard" Command="{Binding OpenDashboardCommand}" Padding="11,5" FontSize="11" Margin="0,2,0,2" />
+            </WrapPanel>
             <StackPanel Orientation="Horizontal" Spacing="14">
               <controls:LockTierSelectableTextBlock Text="{Binding Security.LastCheckedText}" FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" />
               <controls:LockTierSelectableTextBlock Text="{Binding Security.InstallStatusText}" FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
@@ -346,7 +345,7 @@
           <StackPanel Spacing="6">
             <controls:LockTierSelectableTextBlock Text="Verified graph threats" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
             <controls:LockTierSelectableTextBlock Text="{Binding VerifiedGraphListStatus}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-            <Grid ColumnDefinitions="*,12,320">
+            <Grid ColumnDefinitions="1.35*,12,1*">
               <ListBox Grid.Column="0" Classes="data-list" ItemsSource="{Binding VerifiedGraphThreats}"
                        SelectedItem="{Binding SelectedThreat}" MaxHeight="200"
                        AutoScrollToSelectedItem="False"
@@ -355,12 +354,16 @@
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <Grid ColumnDefinitions="*,110,80,90" Margin="0,2" Background="Transparent">
-                      <TextBlock Grid.Column="0" Text="{Binding DisplayName}" FontSize="10" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Grid.Column="1" Text="{Binding CategoryLabel}" FontSize="9" Foreground="{DynamicResource LockTier.TextSecondary}" />
-                      <TextBlock Grid.Column="2" Text="{Binding SeverityLabel}" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" />
-                      <TextBlock Grid.Column="3" Text="{Binding Source}" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
-                    </Grid>
+                    <StackPanel Spacing="2" Margin="0,2" Background="Transparent">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0" Text="{Binding DisplayName}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding SeverityLabel}" FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0" Text="{Binding CategoryLabel}" FontSize="9.5" Foreground="{DynamicResource LockTier.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Source}" FontSize="9" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                    </StackPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
@@ -410,21 +413,21 @@
 
         <Border Classes="card" Padding="14">
           <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <controls:LockTierSelectableTextBlock Text="Manual Threat Reporting Queue" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" />
-                <Border Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+            <StackPanel Spacing="6">
+              <WrapPanel Orientation="Horizontal">
+                <controls:LockTierSelectableTextBlock Text="Manual Threat Reporting Queue" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" Margin="0,0,8,2" VerticalAlignment="Center" />
+                <Border Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="4" Padding="6,1" Margin="0,0,0,2" VerticalAlignment="Center">
                   <controls:LockTierSelectableTextBlock Text="{Binding ThreatSharingStatusText}" FontSize="9" Foreground="{DynamicResource LockTier.Accent}" />
                 </Border>
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Content="Add indicator…" Command="{Binding AddThreatShareIndicatorCommand}" IsEnabled="{Binding CanAddThreatShareIndicator}" Padding="12,6" />
-                <Button Content="Send now" Command="{Binding SubmitThreatShareCommand}" IsEnabled="{Binding CanSubmitThreatShare}" Padding="12,6" />
+              </WrapPanel>
+              <WrapPanel Orientation="Horizontal">
+                <Button Content="Add indicator…" Command="{Binding AddThreatShareIndicatorCommand}" IsEnabled="{Binding CanAddThreatShareIndicator}" Padding="11,5" Margin="0,2,8,2" />
+                <Button Content="Send now" Command="{Binding SubmitThreatShareCommand}" IsEnabled="{Binding CanSubmitThreatShare}" Padding="11,5" Margin="0,2,8,2" />
                 <Button Content="{Binding ThreatSharingButtonText}"
                         Command="{Binding ToggleThreatSharingCommand}" IsEnabled="{Binding CanToggleThreatSharing}"
-                        Padding="12,6" />
-              </StackPanel>
-            </Grid>
+                        Padding="11,5" Margin="0,2,0,2" />
+              </WrapPanel>
+            </StackPanel>
             <controls:LockTierSelectableTextBlock
                        Text="LockTier keeps AI suggestions, observed endpoints and public blocklist matches local until you verify evidence or add an indicator manually. Every manual report shows the exact indicator for confirmation."
                        FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />

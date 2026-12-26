@@ -17,45 +17,45 @@
   <ScrollViewer x:Name="PageScroll" BringIntoViewOnFocusChange="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="24,16,24,22" Spacing="12">
 
-      <!-- Unified Compact KPI Strip -->
-      <Grid ColumnDefinitions="*,10,*,10,*,10,*,10,*,10,*">
-        <Border Grid.Column="0" Classes="card" Padding="12,10">
+      <!-- Unified Compact KPI Strip (3x2 grid never crushes narrow windows) -->
+      <UniformGrid Columns="3" Rows="2">
+        <Border Classes="card" Padding="12,10" Margin="0,0,8,8">
           <StackPanel Spacing="2">
-            <controls:LockTierSelectableTextBlock Text="SESSIONS" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="SESSIONS" Classes="kpi-label" TextTrimming="CharacterEllipsis" />
             <controls:LockTierSelectableTextBlock Text="{Binding SessionCount}" Classes="kpi-value" FontSize="22" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="2" Classes="card" Padding="12,10">
+        <Border Classes="card" Padding="12,10" Margin="0,0,8,8">
           <StackPanel Spacing="2">
-            <controls:LockTierSelectableTextBlock Text="TOOL CALLS" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="TOOL CALLS" Classes="kpi-label" TextTrimming="CharacterEllipsis" />
             <controls:LockTierSelectableTextBlock Text="{Binding ToolCallCount}" Classes="kpi-value" FontSize="22" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="4" Classes="card" Padding="12,10">
+        <Border Classes="card" Padding="12,10" Margin="0,0,0,8">
           <StackPanel Spacing="2">
-            <controls:LockTierSelectableTextBlock Text="API CALLS" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="API CALLS" Classes="kpi-label" TextTrimming="CharacterEllipsis" />
             <controls:LockTierSelectableTextBlock Text="{Binding ApiCallCount}" Classes="kpi-value" FontSize="22" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="6" Classes="card" Padding="12,10">
+        <Border Classes="card" Padding="12,10" Margin="0,0,8,0">
           <StackPanel Spacing="2">
-            <controls:LockTierSelectableTextBlock Text="BLOCKED" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="BLOCKED" Classes="kpi-label" TextTrimming="CharacterEllipsis" />
             <controls:LockTierSelectableTextBlock Text="{Binding BlockedFindingCount}" Classes="kpi-value" FontSize="22" Foreground="{DynamicResource LockTier.Success}" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="8" Classes="card" Padding="12,10">
+        <Border Classes="card" Padding="12,10" Margin="0,0,8,0">
           <StackPanel Spacing="2">
-            <controls:LockTierSelectableTextBlock Text="FLAGGED" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="FLAGGED" Classes="kpi-label" TextTrimming="CharacterEllipsis" />
             <controls:LockTierSelectableTextBlock Text="{Binding FlaggedFindingCount}" Classes="kpi-value" FontSize="22" Foreground="{DynamicResource LockTier.Warning}" />
           </StackPanel>
         </Border>
-        <Border Grid.Column="10" Classes="card" Padding="12,10">
+        <Border Classes="card" Padding="12,10" Margin="0">
           <StackPanel Spacing="2">
-            <controls:LockTierSelectableTextBlock Text="THREATS" Classes="kpi-label" />
+            <controls:LockTierSelectableTextBlock Text="THREATS" Classes="kpi-label" TextTrimming="CharacterEllipsis" />
             <controls:LockTierSelectableTextBlock Text="{Binding ThreatCount}" Classes="kpi-value" FontSize="22" Foreground="{DynamicResource LockTier.Critical}" />
           </StackPanel>
         </Border>
-      </Grid>
+      </UniformGrid>
 
       <!-- Organized Apple Tabbed Explorer (eliminates vertical wall of 4 stacked tables) -->
       <Border Classes="card" Padding="14,12">
@@ -63,18 +63,18 @@
           <!-- TAB 1: Live Activity -->
           <TabItem Header="Live Activity">
             <StackPanel Spacing="10" Margin="0,12,0,0">
-              <Grid ColumnDefinitions="*,Auto">
-                <WrapPanel Grid.Column="0" Orientation="Horizontal">
-                  <ComboBox ItemsSource="{Binding ActivityFilters}" SelectedItem="{Binding SelectedActivityFilter}" Width="136" Margin="0,0,8,0" />
-                  <ComboBox ItemsSource="{Binding AgentFilters}" SelectedItem="{Binding SelectedAgentFilter}" Width="136" Margin="0,0,8,0" />
-                  <ComboBox ItemsSource="{Binding SeverityFilters}" SelectedItem="{Binding SelectedSeverityFilter}" Width="136" Margin="0,0,8,0" />
-                  <Button Content="Load more" Command="{Binding LoadMoreActivityCommand}" IsEnabled="{Binding CanLoadMoreActivity}" Padding="10,4" />
+              <StackPanel Spacing="6">
+                <WrapPanel Orientation="Horizontal">
+                  <ComboBox ItemsSource="{Binding ActivityFilters}" SelectedItem="{Binding SelectedActivityFilter}" Width="136" Margin="0,2,8,2" />
+                  <ComboBox ItemsSource="{Binding AgentFilters}" SelectedItem="{Binding SelectedAgentFilter}" Width="136" Margin="0,2,8,2" />
+                  <ComboBox ItemsSource="{Binding SeverityFilters}" SelectedItem="{Binding SelectedSeverityFilter}" Width="136" Margin="0,2,8,2" />
+                  <Button Content="Load more" Command="{Binding LoadMoreActivityCommand}" IsEnabled="{Binding CanLoadMoreActivity}" Padding="10,4" Margin="0,2,0,2" />
                 </WrapPanel>
-                <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding ActivityBreakdownText}" FontSize="10.5"
-                           Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-              </Grid>
+                <controls:LockTierSelectableTextBlock Text="{Binding ActivityBreakdownText}" FontSize="10.5"
+                           Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
+              </StackPanel>
               <controls:LockTierSelectableTextBlock Text="{Binding ActivityStatusText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-              <Grid ColumnDefinitions="*,12,340" MinHeight="420">
+              <Grid ColumnDefinitions="1.4*,12,1*" MinHeight="420">
                 <ListBox x:Name="ActivityList" Grid.Column="0" Classes="flat-list" ItemsSource="{Binding Activity}"
                          SelectedItem="{Binding SelectedActivity, Mode=TwoWay}"
                          MaxHeight="480" Background="Transparent" BorderThickness="0"
@@ -91,22 +91,24 @@
                   </ListBox.ContextMenu>
                   <ListBox.ItemTemplate>
                     <DataTemplate>
-                      <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8"
+                      <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,7"
                               BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1">
-                        <Grid ColumnDefinitions="126,78,*,Auto" ColumnSpacing="8">
-                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-                          <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
-                            <controls:LockTierSelectableTextBlock Text="{Binding SecurityOutcome}" FontSize="9.5" FontWeight="Bold"
-                                                                  Foreground="{DynamicResource LockTier.Success}"
-                                                                  Classes.tone-fail="{Binding IsBlocked}"
-                                                                  Classes.tone-warn="{Binding IsFlagged}" />
-                          </Border>
-                          <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
-                            <controls:LockTierSelectableTextBlock Text="{Binding ActionSummary}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                            <controls:LockTierSelectableTextBlock Text="{Binding Details}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
-                          </StackPanel>
-                          <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding Agent}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
-                        </Grid>
+                        <StackPanel Spacing="3">
+                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                            <Border Grid.Column="0" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                              <controls:LockTierSelectableTextBlock Text="{Binding SecurityOutcome}" FontSize="9.5" FontWeight="Bold"
+                                                                    Foreground="{DynamicResource LockTier.Success}"
+                                                                    Classes.tone-fail="{Binding IsBlocked}"
+                                                                    Classes.tone-warn="{Binding IsFlagged}" />
+                            </Border>
+                            <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding ActionSummary}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding Agent}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
+                          </Grid>
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding Details}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
+                            <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding DateTimeText}" Classes="mono" FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          </Grid>
+                        </StackPanel>
                       </Border>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
@@ -192,7 +194,7 @@
                   <controls:LockTierSelectableTextBlock Text="{Binding LastBlockedText}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
                 </StackPanel>
               </Border>
-              <Grid ColumnDefinitions="*,12,340" MinHeight="380">
+              <Grid ColumnDefinitions="1.4*,12,1*" MinHeight="380">
                 <ListBox Grid.Column="0" Classes="flat-list" ItemsSource="{Binding Findings}"
                          SelectedItem="{Binding SelectedFinding, Mode=TwoWay}"
                          MaxHeight="420" Background="Transparent" BorderThickness="0"
@@ -207,22 +209,24 @@
                   </ListBox.ContextMenu>
                   <ListBox.ItemTemplate>
                     <DataTemplate>
-                      <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8"
+                      <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,7"
                               BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1">
-                        <Grid ColumnDefinitions="126,78,*,Auto" ColumnSpacing="8">
-                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-                          <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
-                            <controls:LockTierSelectableTextBlock Text="{Binding SecurityOutcome}" FontSize="9.5" FontWeight="Bold"
-                                                                  Foreground="{DynamicResource LockTier.Success}"
-                                                                  Classes.tone-fail="{Binding IsBlocked}"
-                                                                  Classes.tone-warn="{Binding IsFlagged}" />
-                          </Border>
-                          <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
-                            <controls:LockTierSelectableTextBlock Text="{Binding Title}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                            <controls:LockTierSelectableTextBlock Text="{Binding Identifier}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
-                          </StackPanel>
-                          <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding Category}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
-                        </Grid>
+                        <StackPanel Spacing="3">
+                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                            <Border Grid.Column="0" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                              <controls:LockTierSelectableTextBlock Text="{Binding SecurityOutcome}" FontSize="9.5" FontWeight="Bold"
+                                                                    Foreground="{DynamicResource LockTier.Success}"
+                                                                    Classes.tone-fail="{Binding IsBlocked}"
+                                                                    Classes.tone-warn="{Binding IsFlagged}" />
+                            </Border>
+                            <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding Title}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding Category}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
+                          </Grid>
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding Identifier}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
+                            <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding DateTimeText}" Classes="mono" FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" />
+                          </Grid>
+                        </StackPanel>
                       </Border>
                     </DataTemplate>
                   </ListBox.ItemTemplate>
@@ -341,7 +345,7 @@
             <StackPanel Spacing="10" Margin="0,12,0,0">
               <controls:LockTierSelectableTextBlock Text="Runtime evidence evaluated by LockTier's local agent hooks. Select any row to inspect what was allowed, audited, or blocked."
                          FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-              <Grid ColumnDefinitions="*,12,340" MinHeight="400">
+              <Grid ColumnDefinitions="1.4*,12,1*" MinHeight="400">
                 <ListBox Grid.Column="0" Classes="flat-list" ItemsSource="{Binding HookEvidence}"
                          SelectedItem="{Binding SelectedHookEvidence, Mode=TwoWay}"
                          MaxHeight="460" Background="Transparent" BorderThickness="0"
@@ -356,22 +360,21 @@
                   </ListBox.ContextMenu>
                   <ListBox.ItemTemplate>
                     <DataTemplate>
-                      <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,8"
+                      <Border Background="{DynamicResource LockTier.SurfaceAlt}" CornerRadius="8" Margin="0,0,0,6" Padding="10,7"
                               BorderBrush="{DynamicResource LockTier.Border}" BorderThickness="1">
-                        <Grid ColumnDefinitions="126,86,*,Auto" ColumnSpacing="8">
-                          <controls:LockTierSelectableTextBlock Grid.Column="0" Text="{Binding DateTimeText}" Classes="mono" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}" VerticalAlignment="Center" />
-                          <Border Grid.Column="1" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
-                            <controls:LockTierSelectableTextBlock Text="{Binding GuardStatus}" FontSize="9.5" FontWeight="Bold"
-                                                                  Foreground="{DynamicResource LockTier.Success}"
-                                                                  Classes.tone-fail="{Binding IsBlocked}"
-                                                                  Classes.tone-warn="{Binding IsFlagged}" />
-                          </Border>
-                          <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
-                            <controls:LockTierSelectableTextBlock Text="{Binding EventType}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" />
-                            <controls:LockTierSelectableTextBlock Text="{Binding Framework}" FontSize="10.5" Foreground="{DynamicResource LockTier.TextMuted}" TextTrimming="CharacterEllipsis" />
-                          </StackPanel>
-                          <controls:LockTierSelectableTextBlock Grid.Column="3" Text="{Binding Framework}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
-                        </Grid>
+                        <StackPanel Spacing="3">
+                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                            <Border Grid.Column="0" Background="{DynamicResource LockTier.Surface}" CornerRadius="5" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                              <controls:LockTierSelectableTextBlock Text="{Binding GuardStatus}" FontSize="9.5" FontWeight="Bold"
+                                                                    Foreground="{DynamicResource LockTier.Success}"
+                                                                    Classes.tone-fail="{Binding IsBlocked}"
+                                                                    Classes.tone-warn="{Binding IsFlagged}" />
+                            </Border>
+                            <controls:LockTierSelectableTextBlock Grid.Column="1" Text="{Binding EventType}" FontSize="11.5" Foreground="{DynamicResource LockTier.TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding Framework}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextSecondary}" VerticalAlignment="Center" />
+                          </Grid>
+                          <controls:LockTierSelectableTextBlock Text="{Binding DateTimeText}" Classes="mono" FontSize="9.5" Foreground="{DynamicResource LockTier.TextMuted}" HorizontalAlignment="Right" />
+                        </StackPanel>
                       </Border>
                     </DataTemplate>
                   </ListBox.ItemTemplate>

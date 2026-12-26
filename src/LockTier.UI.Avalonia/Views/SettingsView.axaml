@@ -34,15 +34,15 @@
                                                Foreground="{DynamicResource LockTier.TextSecondary}" Margin="0,4,0,0" />
             <ComboBox ItemsSource="{Binding FontPresets}"
                       SelectedItem="{Binding SelectedFontPreset, Mode=TwoWay}"
-                      MinWidth="240" HorizontalAlignment="Left" />
+                      HorizontalAlignment="Stretch" MaxWidth="320" />
             <controls:LockTierSelectableTextBlock Text="Interface scale" FontSize="12"
                                                Foreground="{DynamicResource LockTier.TextSecondary}" Margin="0,4,0,0" />
             <Border Classes="segmented-control" HorizontalAlignment="Left">
-              <StackPanel Orientation="Horizontal" Spacing="2">
-                <Button Content="Compact" Command="{Binding UseCompactScaleCommand}" Classes="segment" Classes.primary="{Binding IsCompactScale}" Padding="12,4" />
-                <Button Content="Comfortable" Command="{Binding UseComfortableScaleCommand}" Classes="segment" Classes.primary="{Binding IsComfortableScale}" Padding="12,4" />
-                <Button Content="Large" Command="{Binding UseLargeScaleCommand}" Classes="segment" Classes.primary="{Binding IsLargeScale}" Padding="12,4" />
-              </StackPanel>
+              <WrapPanel Orientation="Horizontal">
+                <Button Content="Compact" Command="{Binding UseCompactScaleCommand}" Classes="segment" Classes.primary="{Binding IsCompactScale}" Padding="10,4" Margin="1" />
+                <Button Content="Comfortable" Command="{Binding UseComfortableScaleCommand}" Classes="segment" Classes.primary="{Binding IsComfortableScale}" Padding="10,4" Margin="1" />
+                <Button Content="Large" Command="{Binding UseLargeScaleCommand}" Classes="segment" Classes.primary="{Binding IsLargeScale}" Padding="10,4" Margin="1" />
+              </WrapPanel>
             </Border>
             <controls:LockTierSelectableTextBlock Text="Visual effects" FontSize="12"
                                                Foreground="{DynamicResource LockTier.TextSecondary}" Margin="0,4,0,0" />

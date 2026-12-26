@@ -106,7 +106,7 @@
                       <controls:LockTierSelectableTextBlock Text="{Binding ErrorText}" FontSize="10" Foreground="{DynamicResource LockTier.Critical}" TextWrapping="Wrap" />
                     </StackPanel>
                     <controls:LockTierSelectableTextBlock Grid.Column="2" Text="{Binding UpdatedText}" FontSize="10" Foreground="{DynamicResource LockTier.TextMuted}"
-                               VerticalAlignment="Center" Width="190" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" MaxWidth="140" TextTrimming="CharacterEllipsis"
                                TextAlignment="Right" />
                   </Grid>
                 </DataTemplate>
@@ -199,14 +199,16 @@
                 <Button Grid.Column="1" Content="{Binding RecentBlockedToggleText}" Command="{Binding ToggleRecentBlockedCommand}" Padding="10,4" FontSize="11" />
               </Grid>
               <controls:LockTierSelectableTextBlock Text="{Binding RecentBlockedSummary}" FontSize="11" Foreground="{DynamicResource LockTier.TextMuted}" TextWrapping="Wrap" />
-              <Grid ColumnDefinitions="1.6*,1.1*,72,38,134,Auto,Auto,Auto" Margin="0,2">
-                <controls:LockTierSelectableTextBlock Text="DOMAIN" Classes="table-header" />
-                <controls:LockTierSelectableTextBlock Grid.Column="1" Text="APP" Classes="table-header" />
-                <controls:LockTierSelectableTextBlock Grid.Column="2" Text="KIND" Classes="table-header" />
-                <controls:LockTierSelectableTextBlock Grid.Column="3" Text="N" Classes="table-header" />
-                <controls:LockTierSelectableTextBlock Grid.Column="4" Text="DATE / TIME" Classes="table-header" />
-              </Grid>
-              <ListBox Classes="flat-list" MaxHeight="210" ItemsSource="{Binding RecentBlockedGroups}">
+              <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <Grid RowDefinitions="Auto,*" MinWidth="560">
+                  <Grid Grid.Row="0" ColumnDefinitions="1.6*,1.1*,72,38,134,Auto,Auto,Auto" Margin="0,2">
+                    <controls:LockTierSelectableTextBlock Text="DOMAIN" Classes="table-header" />
+                    <controls:LockTierSelectableTextBlock Grid.Column="1" Text="APP" Classes="table-header" />
+                    <controls:LockTierSelectableTextBlock Grid.Column="2" Text="KIND" Classes="table-header" />
+                    <controls:LockTierSelectableTextBlock Grid.Column="3" Text="N" Classes="table-header" />
+                    <controls:LockTierSelectableTextBlock Grid.Column="4" Text="DATE / TIME" Classes="table-header" />
+                  </Grid>
+                  <ListBox Grid.Row="1" Classes="flat-list" MaxHeight="210" ItemsSource="{Binding RecentBlockedGroups}">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                       <Grid ColumnDefinitions="1.6*,1.1*,72,38,134,Auto,Auto,Auto" Margin="0,2" ToolTip.Tip="{Binding Tooltip}"
@@ -251,6 +253,8 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
+                </Grid>
+              </ScrollViewer>
               <controls:LockTierSelectableTextBlock Text="Top blocked domains" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource LockTier.TextPrimary}" Margin="0,6,0,0" />
               <ItemsControl ItemsSource="{Binding TopBlocked}">
                 <ItemsControl.ItemTemplate>

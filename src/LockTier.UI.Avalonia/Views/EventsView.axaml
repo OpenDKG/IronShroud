@@ -5,31 +5,27 @@
   <Grid RowDefinitions="Auto,Auto,*" Margin="24,18,24,24">
     <Border Grid.Row="0" Classes="card" Padding="12,10">
       <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="Auto,14,Auto,14,*,14,Auto,10,Auto,10,Auto">
-          <StackPanel Grid.Column="0" Spacing="5">
+        <WrapPanel Orientation="Horizontal">
+          <StackPanel Spacing="4" Margin="0,0,10,4">
             <controls:LockTierSelectableTextBlock Text="Range" Foreground="{DynamicResource LockTier.TextMuted}" FontSize="11" />
             <ComboBox Width="96" ItemsSource="{Binding Ranges}" SelectedItem="{Binding SelectedRange}" />
           </StackPanel>
-          <StackPanel Grid.Column="2" Spacing="5">
+          <StackPanel Spacing="4" Margin="0,0,10,4">
             <controls:LockTierSelectableTextBlock Text="Category" Foreground="{DynamicResource LockTier.TextMuted}" FontSize="11" />
             <ComboBox Width="116" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" />
           </StackPanel>
-          <StackPanel Grid.Column="4" Spacing="5">
+          <StackPanel Spacing="4" Margin="0,0,10,4">
             <controls:LockTierSelectableTextBlock Text="Search app, path, remote or PID" Foreground="{DynamicResource LockTier.TextMuted}" FontSize="11" />
-            <TextBox Text="{Binding SearchText}" PlaceholderText="Search application, path, endpoint or PID…" />
+            <TextBox MinWidth="220" Text="{Binding SearchText}" PlaceholderText="Search application, path, endpoint or PID…" />
           </StackPanel>
-          <StackPanel Grid.Column="6" VerticalAlignment="Bottom" Spacing="5" Margin="0,0,0,2">
-            <CheckBox Content="Group by application" IsChecked="{Binding IsGroupedByApp}" Foreground="{DynamicResource LockTier.TextPrimary}" />
-          </StackPanel>
-          <Button Grid.Column="8" Content="Refresh" Command="{Binding RefreshCommand}"
-                  VerticalAlignment="Bottom" Padding="12,6" />
-          <StackPanel Grid.Column="10" Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
-            <Button Content="Export CSV" Command="{Binding ExportCsvCommand}"
-                    IsEnabled="{Binding CanExport}" Classes="primary" Padding="12,6" />
-            <Button Content="Export JSON" Command="{Binding ExportJsonCommand}"
-                    IsEnabled="{Binding CanExport}" Padding="12,6" />
-          </StackPanel>
-        </Grid>
+          <CheckBox Content="Group by application" IsChecked="{Binding IsGroupedByApp}" Foreground="{DynamicResource LockTier.TextPrimary}" VerticalAlignment="Bottom" Margin="0,0,10,6" />
+          <Button Content="Refresh" Command="{Binding RefreshCommand}"
+                  VerticalAlignment="Bottom" Padding="12,6" Margin="0,0,6,4" />
+          <Button Content="Export CSV" Command="{Binding ExportCsvCommand}"
+                  IsEnabled="{Binding CanExport}" Classes="primary" VerticalAlignment="Bottom" Padding="12,6" Margin="0,0,6,4" />
+          <Button Content="Export JSON" Command="{Binding ExportJsonCommand}"
+                  IsEnabled="{Binding CanExport}" VerticalAlignment="Bottom" Padding="12,6" Margin="0,0,0,4" />
+        </WrapPanel>
         <controls:LockTierSelectableTextBlock Text="Times are stored in UTC and shown in local time. Byte counts are not stored yet."
                    Foreground="{DynamicResource LockTier.TextMuted}" FontSize="11" TextWrapping="Wrap" />
       </StackPanel>
@@ -45,7 +41,7 @@
             <StackPanel Grid.Column="0" Spacing="2">
               <controls:LockTierSelectableTextBlock Text="Event timeline" Classes="section-title" />
               <controls:LockTierSelectableTextBlock Text="Persisted network flows from the local service. Right-click any event to inspect details, copy endpoints, block or end the process."
-                         Foreground="{DynamicResource LockTier.TextMuted}" FontSize="11" />
+                         Foreground="{DynamicResource LockTier.TextMuted}" FontSize="11" TextWrapping="Wrap" />
             </StackPanel>
             <Border Grid.Column="1" Background="{DynamicResource LockTier.AccentSoft}" CornerRadius="5" Padding="8,3" VerticalAlignment="Top">
               <controls:LockTierSelectableTextBlock Text="NETWORK" Foreground="{DynamicResource LockTier.Accent}" FontSize="10" FontWeight="Bold" />
@@ -86,7 +82,8 @@
         </Border>
 
         <Grid Grid.Row="2" MinHeight="340">
-          <Grid IsVisible="{Binding !IsGroupedByApp}" RowDefinitions="Auto,*">
+          <ScrollViewer IsVisible="{Binding !IsGroupedByApp}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <Grid RowDefinitions="Auto,*" MinWidth="960">
             <Grid Grid.Row="0" ColumnDefinitions="72,1.2*,58,58,1.1*,1.2*,44,86,80,130,130" Margin="16,10,16,6">
               <controls:LockTierSelectableTextBlock Grid.Column="0" Text="TYPE" Classes="table-header" />
               <controls:LockTierSelectableTextBlock Grid.Column="1" Text="APPLICATION" Classes="table-header" />
@@ -161,6 +158,7 @@
               </ListBox.ItemTemplate>
             </ListBox>
           </Grid>
+          </ScrollViewer>
 
           <ScrollViewer IsVisible="{Binding IsGroupedByApp}" VerticalScrollBarVisibility="Auto"
                         HorizontalScrollBarVisibility="Disabled" Margin="0,4,0,0">
